@@ -1,24 +1,39 @@
-"""Reading the state of the machine: health, services, web server."""
+"""Reading the state of the machine: health, services, people, web server."""
+import glob
 import os
+import pwd
+import re
 import shutil
 import subprocess
+import time
+
+from . import guard
 
 
-def run(cmd, timeout=15, input_text=None):
-    """Run a command without root and return (code, output)."""
+def run(cmd, timeout=15, input_text=None, plain=False):
+    """Run a command without root and return (code, output).
+
+    plain=True asks for English output, for when j++ reads the text itself."""
+    env = dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="") if plain else None
+    # Without input the command gets an empty one, so it can't take keys typed in j++.
+    source = {"input": input_text} if input_text is not None else {"stdin": subprocess.DEVNULL}
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
-                           input=input_text)
+                           errors="replace", env=env, **source)
         out = (p.stdout or "") + (p.stderr or "")
         return p.returncode, out
     except FileNotFoundError:
         return 127, f"{cmd[0]}: not installed"
+    except OSError as e:
+        return 126, f"{cmd[0]}: {e.strerror}"
     except subprocess.TimeoutExpired:
         return 124, "It took too long, so I stopped waiting."
 
 
 def have(program):
-    return shutil.which(program) is not None
+    # /usr/sbin isn't on a normal person's PATH on Debian, but nginx, sshd and ufw live there.
+    return shutil.which(program) is not None or \
+        shutil.which(program, path="/usr/local/sbin:/usr/sbin:/sbin") is not None
 
 
 def memory_percent():
@@ -59,7 +74,7 @@ def unit_exists(name):
     if not have("systemctl"):
         return False
     code, out = run(["systemctl", "list-unit-files", "--no-legend", f"{name}.service"])
-    return name in out
+    return any(line.split()[:1] == [f"{name}.service"] for line in out.splitlines())
 
 
 ACTIVE_STATES = {"active", "inactive", "failed", "activating", "deactivating", "reloading"}
@@ -150,3 +165,88 @@ def site_values(path, key):
     except OSError:
         pass
     return vals
+
+
+# ---------- people, remote login ----------
+
+def me():
+    return pwd.getpwuid(os.geteuid()).pw_name
+
+
+def admins():
+    """People who can manage the server: members of the sudo group who can log in."""
+    gids, names = set(), set()
+    try:
+        with open("/etc/group") as f:
+            for line in f:
+                p = line.strip().split(":")
+                if len(p) >= 4 and p[0] in guard.ADMIN_GROUPS:
+                    gids.add(p[2])
+                    names.update(x for x in p[3].split(",") if x)
+    except OSError:
+        return set()
+    found = set()
+    for u in pwd.getpwall():
+        if (u.pw_name in names or str(u.pw_gid) in gids) and not u.pw_shell.endswith(guard.NO_LOGIN):
+            found.add(u.pw_name)
+    return found
+
+
+def ssh_ports():
+    """Port 22, plus whatever port SSH really uses here."""
+    ports = {22}
+    for path in ["/etc/ssh/sshd_config"] + glob.glob("/etc/ssh/sshd_config.d/*.conf"):
+        try:
+            with open(path) as f:
+                for line in f:
+                    m = re.match(r"\s*(?:Port\s+|ListenAddress\s+\S+:)(\d+)\s*$", line, re.I)
+                    if m:
+                        ports.add(int(m.group(1)))
+        except OSError:
+            pass
+    here = os.environ.get("SSH_CONNECTION", "").split()
+    if len(here) == 4 and here[3].isdigit():
+        ports.add(int(here[3]))
+    return frozenset(ports)
+
+
+def client_ip():
+    """Where this person is connected from, or None at the machine itself."""
+    here = os.environ.get("SSH_CONNECTION", "").split()
+    return here[0] if here else None
+
+
+def ssh_service():
+    return "ssh" if unit_exists("ssh") or not unit_exists("sshd") else "sshd"
+
+
+# ---------- packages, services ----------
+
+def installed(package):
+    code, out = run(["dpkg-query", "-W", "-f", "${db:Status-Abbrev}", package], plain=True)
+    return code == 0 and out.startswith("ii")
+
+
+def show_unit(name, *props):
+    """Properties of a service, like {"ActiveState": "failed", "User": "www-data"}."""
+    code, out = run(["systemctl", "show", name if "." in name else f"{name}.service"] +
+                    [f"-p{p}" for p in props], plain=True)
+    return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+
+def started_at(name):
+    """When a running service started, in seconds since 1970, or None."""
+    p = show_unit(name, "ActiveState", "ActiveEnterTimestampMonotonic")
+    mono = p.get("ActiveEnterTimestampMonotonic", "0")
+    if p.get("ActiveState") != "active" or not mono.isdigit() or mono == "0":
+        return None
+    return time.time() - (time.clock_gettime(time.CLOCK_MONOTONIC) - int(mono) / 1e6)
+
+
+def gigabytes(n):
+    """62 GB, 1.4 GB, 350 MB: short, for people."""
+    for unit, size in (("TB", 1e12), ("GB", 1e9), ("MB", 1e6)):
+        if n >= size:
+            v = n / size
+            return f"{v:.0f} {unit}" if v >= 10 else f"{v:.1f} {unit}"
+    return f"{round(n / 1e3)} KB" if n >= 1000 else f"{n} bytes"

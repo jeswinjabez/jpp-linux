@@ -10,7 +10,7 @@ import re
 import shlex
 import socket
 
-from . import history, system
+from . import configs, doctor, files, history, lookonly, report, system
 
 q = shlex.quote
 
@@ -47,9 +47,13 @@ def _service_do(ui, verb, name):
                     undo=[f"systemctl {undo} {q(name)}"] if undo else None,
                     undo_what=f"{undo.capitalize()} {name}" if undo else None, root=True)
         ui.say(f"{verb.capitalize()}ed {name}. It is now {state}.".replace("Stoped", "Stopped"))
+        if verb == "restart":
+            configs.keep_working(name)
     else:
-        ui.page(f"Couldn't {verb} {name}", out.strip() or "systemctl gave no reason.",
+        ui.fail(f"Couldn't {verb} {name}", out.strip() or "systemctl gave no reason.",
                 command=f"sudo systemctl {verb} {name}")
+        if verb != "stop" and not ui.refused and system.unit_exists(name):
+            ui.say(f"{name} didn't {verb}. For the cause and a fix, type: what's wrong with {name}", bad=True)
 
 
 # ---------- Upkeep › Services ----------
@@ -77,7 +81,7 @@ def services_restart(ui, target=None):
 
 def services_stop(ui, target=None):
     name = _pick_service(ui, "Stop which service?", target, only={"active", "reloading"})
-    if name and ui.confirm(f"Stop {name}?", [f"This runs: sudo systemctl stop {name}",
+    if name and not ui.blocked(["systemctl", "stop", name]) and ui.confirm(f"Stop {name}?", [f"This runs: sudo systemctl stop {name}",
                                              "You can undo it with: undo"], 1):
         _service_do(ui, "stop", name)
 
@@ -94,6 +98,8 @@ def services_boot(ui, target=None):
         return
     now = system.is_enabled(name)
     verb, back = ("disable", "enable") if now == "enabled" else ("enable", "disable")
+    if ui.blocked(["systemctl", verb, name]):
+        return
     if not ui.confirm(f"Turn start at boot {'off' if verb == 'disable' else 'on'} for {name}?",
                       [f"Now: {now}", f"This runs: sudo systemctl {verb} {name}"], 1):
         return
@@ -103,7 +109,7 @@ def services_boot(ui, target=None):
                     undo=[f"systemctl {back} {q(name)}"], undo_what=f"{back} {name}", root=True)
         ui.say(f"Done. {name} start at boot is now {system.is_enabled(name)}.")
     else:
-        ui.page("That didn't work", out)
+        ui.fail("That didn't work", out)
 
 
 def services_logs(ui, target=None):
@@ -118,25 +124,13 @@ def services_failed(ui, target=None):
     if not names:
         ui.say("No services have failed.")
         return
-    i = ui.choose("Failed services", names)
+    i = ui.choose("Failed services", names, hint="Pick one to find out what's wrong")
     if i is not None:
         services_wrong(ui, names[i])
 
 
 def services_wrong(ui, target=None):
-    if target:
-        code, status = ui.capture(["systemctl", "status", target, "--no-pager", "-l"])
-        code, logs = ui.capture(["journalctl", "-u", target, "-p", "warning", "-n", "40",
-                                 "--no-pager"], root=True)
-        ui.page(f"What's wrong with {target}?",
-                status.strip() + "\n\nRecent warnings and errors:\n" + (logs.strip() or "None."),
-                command=f"systemctl status {target}")
-        return
-    names = system.failed_services()
-    code, errs = ui.capture(["journalctl", "-p", "err", "-b", "-n", "60", "--no-pager"], root=True)
-    head = ("Failed services: " + ", ".join(names)) if names else "No services have failed."
-    ui.page("What's wrong?", head + "\n\nRecent errors since the last start:\n" +
-            (errs.strip() or "None."), command="journalctl -p err -b")
+    doctor.whats_wrong(ui, target)
 
 
 # ---------- Upkeep › Processes ----------
@@ -186,14 +180,14 @@ def _signal(ui, target, sig, word):
         lines.append("Unsaved work in that program is lost.")
     if not ui.confirm(f"{word} process {pid}?", lines, 1):
         return
-    code, out = system.run(["kill", f"-{sig}", pid])
+    code, out = ui.capture(["kill", f"-{sig}", pid])
     if code != 0:
         code, out = ui.capture(["kill", f"-{sig}", pid], root=True)
     if code == 0:
         history.add(f"{word} process {pid} ({cmdline.strip()[:40]})", f"kill -{sig} {pid}")
-        ui.say(f"Sent {word.lower()} to process {pid}.")
+        ui.say(f"Told process {pid} to close." if sig == "TERM" else f"Closed process {pid}.")
     else:
-        ui.page("That didn't work", out)
+        ui.fail("That didn't work", out)
 
 
 def proc_close(ui, target=None):
@@ -209,7 +203,11 @@ def proc_tree(ui, target=None):
 
 
 def proc_top(ui, target=None):
-    ui.interactive("htop" if system.have("htop") else "top", wait=False)
+    locked = ui.lock.locked            # look-only mode: without the keys that close programs
+    if system.have("htop"):
+        ui.interactive("htop --readonly" if locked else "htop", wait=False)
+    else:
+        ui.interactive("top -s" if locked else "top", wait=False)
 
 
 # ---------- Upkeep › Disks ----------
@@ -252,23 +250,31 @@ def disks_swap(ui, target=None):
 # ---------- Upkeep › Updates and software ----------
 
 def updates_check(ui, target=None):
-    ui.say("Checking for new updates...")
-    code, out = ui.capture(["apt-get", "update", "-q"], root=True, timeout=300)
-    code, up = system.run(["apt", "list", "--upgradable"])
-    rows = [l for l in up.splitlines() if "/" in l]
+    note = ""
+    if ui.lock.locked or not ui.can_admin():
+        note = "This is what the last check found. Only an admin can check for newer ones.\n\n"
+    else:
+        ui.say("Checking for new updates...")
+        code, out = ui.capture(["apt-get", "update", "-q"], root=True, timeout=300)
+        ui.say("")
+        if code != 0:
+            ui.fail("Couldn't check for new updates", out, "sudo apt update")
+            return
+    code, up = system.run(["apt", "list", "--upgradable"], plain=True, timeout=60)
+    rows = [l for l in up.splitlines() if "/" in l and "[" in l]
     text = (f"{len(rows)} updates waiting.\n\n" + "\n".join(rows)) if rows else "Everything is up to date."
-    ui.page("Updates waiting", text, command="sudo apt update; apt list --upgradable")
+    ui.page("Updates waiting", note + text, command="sudo apt update; apt list --upgradable")
 
 
 def updates_install(ui, target=None):
-    code, up = system.run(["apt", "list", "--upgradable"])
-    n = len([l for l in up.splitlines() if "/" in l])
+    code, up = system.run(["apt", "list", "--upgradable"], plain=True, timeout=60)
+    n = len([l for l in up.splitlines() if "/" in l and "[" in l])
     if not ui.confirm("Install all updates?", [f"{n} updates are waiting (from the last check).",
                                               "This runs: sudo apt update && sudo apt upgrade",
                                               "apt shows the list and asks once more."], 1):
         return
-    ui.interactive("apt-get update && apt-get upgrade", root=True)
-    history.add("Installed updates", "sudo apt update && sudo apt upgrade", root=True)
+    if ui.interactive("apt-get update && apt-get upgrade", root=True) == 0:
+        history.add("Installed updates", "sudo apt update && sudo apt upgrade", root=True)
 
 
 def _package_name(ui, target, question):
@@ -283,8 +289,11 @@ def updates_add(ui, target=None):
     name = _package_name(ui, target, "Which software? (like htop)")
     if not name:
         return
+    if system.installed(name):
+        ui.say(f"{name} is already installed.")
+        return
     code = ui.interactive(f"apt install {q(name)}", root=True)
-    if code == 0:
+    if code == 0 and system.installed(name):
         history.add(f"Installed {name}", f"sudo apt install {name}",
                     undo=[f"apt-get remove -y {q(name)}"], undo_what=f"Remove {name}", root=True)
 
@@ -293,11 +302,16 @@ def updates_remove(ui, target=None):
     name = _package_name(ui, target, "Which software should I remove?")
     if not name:
         return
+    if not system.installed(name):
+        ui.say(f"{name} isn't installed.")
+        return
+    if ui.blocked(["apt", "remove", name]):
+        return
     if not ui.confirm(f"Remove {name}?", [f"This runs: sudo apt remove {name}",
                                           "Its settings stay, so undo can put it back."], 1):
         return
     code = ui.interactive(f"apt remove {q(name)}", root=True)
-    if code == 0:
+    if code == 0 and not system.installed(name):
         history.add(f"Removed {name}", f"sudo apt remove {name}",
                     undo=[f"apt-get install -y {q(name)}"], undo_what=f"Install {name} again", root=True)
 
@@ -330,8 +344,8 @@ def updates_sources(ui, target=None):
 def updates_clean(ui, target=None):
     if ui.confirm("Clean up old packages?", ["This runs: sudo apt autoremove",
                                              "apt shows what it removes and asks once more."], 1):
-        ui.interactive("apt autoremove", root=True)
-        history.add("Cleaned up old packages", "sudo apt autoremove", root=True)
+        if ui.interactive("apt autoremove", root=True) == 0:
+            history.add("Cleaned up old packages", "sudo apt autoremove", root=True)
 
 
 # ---------- Upkeep › Logs, alerts, jobs, system ----------
@@ -387,7 +401,7 @@ def sys_reboot(ui, target=None):
 
 
 def sys_poweroff(ui, target=None):
-    if ui.confirm("Shut down the server now?", ["You'll have to start it again from UTM.",
+    if ui.confirm("Shut down the server now?", ["j++ can't switch it on again. Do that where the server runs.",
                                                 "This runs: sudo systemctl poweroff"], 1):
         ui.capture(["systemctl", "poweroff"], root=True)
 
@@ -419,15 +433,18 @@ def _need_nginx(ui):
 
 
 def web_install(ui, target=None):
+    if system.installed("nginx"):
+        ui.say("nginx is already installed.")
+        return
     code = ui.interactive("apt install nginx", root=True)
-    if code == 0:
+    if code == 0 and system.installed("nginx"):
         history.add("Installed nginx", "sudo apt install nginx",
                     undo=["apt-get remove -y nginx"], undo_what="Remove nginx", root=True)
 
 
 def _nginx_test(ui):
-    code, out = ui.capture(["nginx", "-t"], root=True)
-    return code == 0, out.strip()
+    ok, out = configs.check("nginx", lambda cmd: ui.capture(cmd, root=True))
+    return bool(ok), out or "nginx isn't installed."
 
 
 def _reload(ui):
@@ -490,8 +507,18 @@ def sites_add(ui, target=None):
     if os.path.exists(f"/etc/nginx/sites-available/{name}"):
         ui.say(f"A site called {name} already exists.", bad=True)
         return
-    domain = ui.ask("Domain (Enter for any name, _ ):", f"{name}.local") or "_"
-    root = ui.ask("Folder for its files:", f"/var/www/{name}") or f"/var/www/{name}"
+    domain = ui.ask("Domain (type _ for any name):", f"{name}.local")
+    if not domain:
+        return
+    if not re.fullmatch(r"[\w.*-]+(\s+[\w.*-]+)*", domain):
+        ui.say("That doesn't look like a domain name.", bad=True)
+        return
+    root = ui.ask("Folder for its files:", f"/var/www/{name}")
+    if not root:
+        return
+    if not re.fullmatch(r"/[\w./-]+", root):
+        ui.say("Give the whole path, like /var/www/shop, without spaces.", bad=True)
+        return
     conf = SITE_TEMPLATE.format(name=name, domain=domain, root=root)
     if not ui.confirm(f"Add the site {name}?",
                       [f"New file /etc/nginx/sites-available/{name}:", ""] + conf.splitlines() +
@@ -506,7 +533,7 @@ def sites_add(ui, target=None):
     for cmd, data in steps:
         code, out = ui.capture(cmd, root=True, input_text=data)
         if code != 0:
-            ui.page("Couldn't add the site", out)
+            ui.fail("Couldn't add the site", out)
             return
     if not os.path.exists(os.path.join(root, "index.html")):
         ui.capture(["tee", os.path.join(root, "index.html")], root=True, input_text=page)
@@ -519,7 +546,7 @@ def sites_add(ui, target=None):
     if not ok:
         for c in undo[:2]:
             ui.capture(["sh", "-c", c], root=True)
-        ui.page("The new settings had a mistake, so I put things back", out)
+        ui.fail("nginx refused the new settings, so I put things back", out, "sudo nginx -t")
         return
     _reload(ui)
     history.add(f"Added site {name}", f"create /etc/nginx/sites-available/{name}; ln -s; reload nginx",
@@ -543,10 +570,13 @@ def sites_toggle(ui, target=None):
                                                "then checks the settings and reloads nginx."], 1):
         return
     code, out = ui.capture(cmd, root=True)
+    if code != 0:
+        ui.fail(f"Couldn't turn {name} {word}", out, "sudo " + " ".join(cmd))
+        return
     ok, test = _nginx_test(ui)
     if not ok:
         ui.capture(["sh", "-c", undo], root=True)
-        ui.page("That would break nginx, so I put it back", test)
+        ui.fail("That would break nginx, so I put it back", test, "sudo nginx -t")
         return
     _reload(ui)
     history.add(f"Turned site {name} {word}", "sudo " + " ".join(cmd) + "; reload nginx",
@@ -562,20 +592,21 @@ def sites_folder(ui, target=None):
         _show(ui, f"Files in {roots[0]}", ["ls", "-la", roots[0]])
 
 
-def _edit_file(ui, path, what):
-    """Edit a root-owned file safely: copy, edit, preview the change, check, save, undo."""
-    try:
-        with open(path) as f:
-            old = f.read()
-    except OSError as e:
-        ui.say(f"Couldn't read {path}: {e}", bad=True)
+def edit_settings(ui, path, what, service=None, line=None):
+    """Edit a settings file safely: copy, edit, preview the change, check, save, undo."""
+    code, old = ui.capture(["cat", path], root=True)
+    if code != 0:
+        ui.fail(f"Couldn't read {path}", old)
         return
-    tmp = os.path.join(history.DIR, "edit-" + os.path.basename(path))
+    if not ui.may_change(f"edit {path}"):
+        return
+    editor = configs.free_editor()
     os.makedirs(history.DIR, exist_ok=True)
-    with open(tmp, "w") as f:
+    tmp = os.path.join(history.DIR, "edit-" + os.path.basename(path))
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(old)
-    editor = os.environ.get("EDITOR") or ("nano" if system.have("nano") else "vi")
-    ui.interactive(f"{editor} {q(tmp)}", wait=False)
+    at = f"+{line} " if line and re.match(r"(nano|vi|vim|nvim|micro|emacs)\b", os.path.basename(editor)) else ""
+    ui.interactive(f"{editor} {at}{q(tmp)}", wait=False)
     with open(tmp) as f:
         new = f.read()
     os.unlink(tmp)
@@ -583,31 +614,41 @@ def _edit_file(ui, path, what):
         ui.say("No changes, so nothing was saved.")
         return
     diff = list(difflib.unified_diff(old.splitlines(), new.splitlines(), "before", "after", lineterm=""))
+    checks = configs.KNOWN.get(configs.known_name(service or ""), (None, None))[1]
     if not ui.confirm(f"Save these changes to {what}?", ["Preview (- removed, + added):", ""] + diff +
-                      ["", "I check the settings before nginx uses them, and you can undo."], 1):
+                      ["", f"I check the settings before {service} uses them, and you can undo." if checks else
+                       "You can undo this."], 1):
         ui.say("Not saved.")
         return
-    bdir = history.backup_dir()
-    backup = os.path.join(bdir, os.path.basename(path))
-    with open(backup, "w") as f:
-        f.write(old)
-    ui.capture(["tee", path], root=True, input_text=new)
-    ok, out = _nginx_test(ui)
-    if not ok:
-        ui.capture(["tee", path], root=True, input_text=old)
-        ui.page("The settings had a mistake, so I put the old ones back", out)
+    code, out, back = doctor.write_file(ui, path, new)
+    if code != 0:
+        ui.fail(f"Couldn't save {path}", out)
         return
-    _reload(ui)
-    history.add(f"Edited {what}", f"edit {path}; nginx -t; reload",
-                undo=[f"cp {q(backup)} {q(path)}", "systemctl try-reload-or-restart nginx"],
-                undo_what=f"Put back the old {what}", root=True)
-    ui.say(f"Saved and reloaded. The old version is kept in {bdir}.")
+    ok, out = configs.check(service or "", lambda cmd: ui.capture(cmd, root=True))
+    if ok is False:
+        for c in back:
+            ui.capture(["sh", "-c", c], root=True)
+        ui.fail("The settings had a mistake, so I put the old ones back", out, " ".join(checks))
+        return
+    use = f"systemctl try-reload-or-restart {q(service)}" if service else "true"
+    if service:
+        failed = system.is_active(service) != "active"
+        verb = "restart" if failed or service != "nginx" else "try-reload-or-restart"
+        if failed:
+            ui.capture(["systemctl", "reset-failed", service], root=True)
+        code, out = ui.capture(["systemctl", verb, service], root=True)
+        if code != 0:
+            ui.fail(f"Saved, but {service} doesn't start", out)
+    history.add(f"Edited {what}", f"edit {path}" + (f"; restart {service}" if service else ""),
+                undo=back + [use], undo_what=f"Put back the old {what}", root=True)
+    if code == 0:
+        ui.say(f"Saved{f' and {service} uses it now' if service else ''}. Type undo to put the old version back.")
 
 
 def sites_settings(ui, target=None):
     s = _pick_site(ui, "Settings for which site?", target)
     if s:
-        _edit_file(ui, s[2], f"settings of {s[0]}")
+        edit_settings(ui, s[2], f"settings of {s[0]}", "nginx")
 
 
 def sites_https(ui, target=None):
@@ -629,8 +670,8 @@ def sites_https(ui, target=None):
         return
     if ui.confirm(f"Get a free certificate for {', '.join(domains)}?",
                   ["certbot changes the site file and asks a few questions.",
-                   "This runs: sudo certbot --nginx -d " + " -d ".join(domains)], 1):
-        ui.interactive("certbot --nginx " + " ".join(f"-d {q(d)}" for d in domains), root=True)
+                   "This runs: sudo certbot --nginx -d " + " -d ".join(domains)], 1) and \
+            ui.interactive("certbot --nginx " + " ".join(f"-d {q(d)}" for d in domains), root=True) == 0:
         history.add(f"HTTPS for {s[0]}", "sudo certbot --nginx -d " + " -d ".join(domains), root=True)
 
 
@@ -650,22 +691,31 @@ def sites_logs(ui, target=None):
 def sites_test(ui, target=None):
     import urllib.request
     import urllib.error
-    host = target
-    if not host:
-        s = _pick_site(ui, "Test which site?") if system.nginx_sites() else None
-        names = system.site_values(s[2], "server_name") if s else []
+    site = None
+    if not target:
+        site = _pick_site(ui, "Test which site?") if system.nginx_sites() else None
+    else:
+        site = next((x for x in system.nginx_sites() if x[0] == target), None)
+    if site:
+        names = system.site_values(site[2], "server_name")
         host = next((n for n in names if n != "_"), "localhost")
-    url = host if host.startswith("http") else f"http://{host}/"
-    lines = []
-    for try_url, headers in ((url, {}), ("http://127.0.0.1/", {"Host": host.split('/')[-2] if host.startswith('http') else host})):
+    else:
+        host = re.sub(r"^https?://", "", target or "localhost").split("/")[0]
+    url = target if target and re.match(r"https?://", target) else f"http://{host}/"
+    lines, good = [], False
+    for what, try_url, headers in (("From the outside", url, {}),
+                                   ("On this server", "http://127.0.0.1/", {"Host": host})):
         try:
             req = urllib.request.Request(try_url, headers=headers, method="GET")
             with urllib.request.urlopen(req, timeout=8) as r:
-                lines.append(f"{try_url} {headers or ''} -> {r.status} {r.reason}, {len(r.read())} bytes")
+                lines.append(f"{what}: works. {try_url} answered {r.status} {r.reason}, {len(r.read())} bytes")
+                good = True
         except urllib.error.HTTPError as e:
-            lines.append(f"{try_url} {headers or ''} -> {e.code} {e.reason}")
+            lines.append(f"{what}: it answers, but with an error. {try_url} said {e.code} {e.reason}")
         except Exception as e:
-            lines.append(f"{try_url} {headers or ''} -> didn't load ({e.__class__.__name__}: {e})")
+            lines.append(f"{what}: doesn't load. {try_url}: {getattr(e, 'reason', e)}")
+    if not good:
+        lines += ["", "For the cause, type: what's wrong with my site"]
     ui.page(f"Test {host}", "\n".join(lines))
 
 
@@ -698,21 +748,27 @@ def web_stopstart(ui, target=None):
 def web_reload(ui, target=None):
     ok, out = _nginx_test(ui)
     if not ok:
-        ui.page("The settings have a mistake, so I didn't reload", out)
+        ui.fail("The settings have a mistake, so I didn't reload", out, "sudo nginx -t")
         return
     code, out = _reload(ui)
-    ui.say("Reloaded with no downtime." if code == 0 else out.strip(), bad=code != 0)
+    if code == 0:
+        ui.say("Reloaded with no downtime.")
+    else:
+        ui.fail("Couldn't reload", out)
 
 
 def web_check(ui, target=None):
     if _need_nginx(ui):
         ok, out = _nginx_test(ui)
-        ui.page("Settings look right" if ok else "The settings have a mistake", out, command="sudo nginx -t")
+        if ok:
+            ui.say("The settings look right.")
+        else:
+            ui.fail("The settings have a mistake", out, "sudo nginx -t")
 
 
 def web_edit(ui, target=None):
     if _need_nginx(ui):
-        _edit_file(ui, "/etc/nginx/nginx.conf", "the main nginx settings")
+        edit_settings(ui, "/etc/nginx/nginx.conf", "the main nginx settings", "nginx")
 
 
 def web_errorlog(ui, target=None):
@@ -888,13 +944,14 @@ def history_undo(ui, target=None):
         ui.say("There's nothing to undo yet.")
         return
     if not ui.confirm(f"Undo: {r['what']}?", [f"Done at {r['time']}.",
-                                              f"This puts it back: {r.get('undo_what') or ''}",
-                                              "It runs:"] + [("sudo " if r.get("root") else "") + c for c in r["undo"]], 1):
+                                              f"This puts it back: {r.get('undo_what') or ''}", "",
+                                              "It runs:"] + ["    " + ("sudo " if r.get("root") else "") + c
+                                                             for c in r["undo"]], 1):
         return
     for c in r["undo"]:
         code, out = ui.capture(["sh", "-c", c], root=r.get("root"))
         if code != 0:
-            ui.page("Undo stopped part way", f"$ {c}\n{out}")
+            ui.fail("Undo stopped part way", out or "the command gave no reason", c)
             return
     history.mark_undone(i)
     history.add(f"Undid: {r['what']}", "; ".join(r["undo"]), root=r.get("root"))
@@ -934,4 +991,7 @@ ACTIONS = {
     "net.ports": net_ports, "net.port": net_port, "net.ping": net_ping,
     "sec.ssh": sec_ssh, "sec.last": sec_last, "sec.failed": sec_failed,
     "history.show": history_show, "history.undo": history_undo,
+    "report.create": lambda ui, target=None: report.create(ui, target),
+    "look.toggle": lookonly.toggle,
+    "files.open": files.open_folder, "files.copy": files.start_copy, "files.move": files.start_move,
 }
