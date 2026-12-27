@@ -1,0 +1,15 @@
+Package: jpp
+Version: 0.1.0
+Section: admin
+Priority: optional
+Architecture: all
+Depends: python3 (>= 3.9)
+Recommends: sudo
+Suggests: nginx, htop
+Maintainer: j++ project <jpp@localhost>
+Description: j++, a plain-English home screen for Debian servers
+ j++ opens a home screen in the terminal with eight areas (Websites,
+ Databases, Shared files, Users, Containers, Networking, Security and
+ Upkeep). Type a number, plain English or any Linux command. Capital L
+ and Enter opens the normal Linux shell, and typing j++ comes back.
+ This is test version 0.1.0.
