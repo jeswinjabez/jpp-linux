@@ -9,8 +9,9 @@ import subprocess
 import sys
 import time
 
-from . import __version__, actions, doctor, files, guard, history, live, lookonly, match, spec, system
-from .ui import S, Item, Screen, Ui, asc
+from . import __version__, actions, doctor, files, guard, history, live, lookonly, match, spec, system, theme
+from .theme import S, asc
+from .ui import LETTERS, Item, Screen, Ui
 
 SETTINGS = os.path.expanduser("~/.config/jpp/settings.json")
 
@@ -94,9 +95,15 @@ class MachineFacts(guard.Facts):
 
 
 class App(Ui):
-    def __init__(self, scr):
+    ready = {}                          # examples that already do something, for each area
+
+    def __init__(self, scr, terminal=None):
         super().__init__(scr)
         self.settings = load_settings()
+        self.terminal = terminal or theme.Terminal()
+        self.cpu, self.cpu_time = system.Cpu(), 0
+        self.tries = -1                 # which suggestion Tab put in the input box
+        self.dress()
         self.mouse = self.settings.get("mouse", True)
         self.health_cache, self.health_time = None, 0
         self.lock = lookonly.Lock()
@@ -119,11 +126,17 @@ class App(Ui):
 
     def health_line(self):
         ok, problems, disk, mem = self.health()
-        tail = f"Disk {disk}% {S['dot']} Memory {mem}%"
         if ok:
-            return f"{S['ok']} All good {S['dot']} {tail}", "ok"
+            return "Everything looks good", "ok"
         more = f" (+{len(problems) - 1} more)" if len(problems) > 1 else ""
-        return f"{S['bad']} {problems[0]['text']}{more} {S['dot']} {tail} {S['dot']} Enter here for fixes", "bad"
+        return problems[0]["text"] + more, "bad"
+
+    def meters(self):
+        _, _, disk, mem = self.health()
+        if time.monotonic() - self.cpu_time > 2:
+            self.cpu_time = time.monotonic()
+            self.cpu.look()
+        return [("Disk", disk), ("Memory", mem), ("CPU", self.cpu.percent)]
 
     def status_base(self, status):
         """"health", an area's number, or a ready list of (text, mood)."""
@@ -133,26 +146,131 @@ class App(Ui):
         if status == "health" or status == 8:
             return [health]
         count = self.live.counts.get(status)
-        rows = [(f"{S['ok'] if count.ok else S['bad']} {count.long}", "ok" if count.ok else "bad")
-                if count else ("Looking\u2026", "plain")]
+        rows = [(count.long, {"red": "bad", "yellow": "warn"}.get(count.tone, "ok")) if count else ("Looking\u2026", "plain")]
         return rows + ([health] if health[1] == "bad" else [])
 
-    def title_right(self):
-        sides = super().title_right()
-        if self.lock.on:
-            word = "LOOK ONLY" if self.lock.locked else f"UNLOCKED, {self.lock.minutes_left()} min"
-            sides = [f"{word}  {s}" for s in sides[:2]] + [word]
-        return sides
+    def badge(self):
+        if not self.lock.on:
+            return ""
+        return "LOOK ONLY" if self.lock.locked else f"UNLOCKED {self.lock.minutes_left()} min"
 
-    def tag_for(self, item):
-        if item.kind == "area":
-            count = self.live.counts.get(item.num)
-            return (count.short, self.c(1 if count.ok else 2) | curses.A_BOLD) if count else None
-        return super().tag_for(item)
+    def card_line(self, item):
+        if item.kind != "area":
+            return None
+        count = self.live.counts.get(item.num)
+        return (count.card, count.tone) if count else (["\u2026"], "faint")
+
+    def strip(self, scr):
+        it = scr.items[scr.sel]
+        if it.kind == "area":
+            return [s["name"] for s in it.data["subs"]], \
+                f"Enter opens {it.title}. A and Enter lists everything you can do there."
+        if it.kind == "sub":
+            return [o["label"] for o in it.data[1]["options"]], ""
+        if it.kind == "more":
+            return [o["label"] for o in it.data], ""
+        if it.kind == "option":
+            text = it.title + (f": {it.body}" if it.body else "") + "."
+            if it.stub:
+                return None, text + " Not built yet; Enter shows the Linux command."
+            return None, text + {1: " Asks first.", 2: " Can't be undone."}.get(it.data["level"], "")
+        if it.kind == "status":
+            return None, "Enter shows how to fix it." if not self.health()[0] else "Enter shows the details."
+        return None, ""
+
+    def suggestions(self):
+        """Things to try on this screen. Clicking one, or Tab, puts it in the input box."""
+        if not self.health()[0]:
+            return ["what's wrong"] + [t for t in self._examples() if t != "what's wrong"]
+        return self._examples()
+
+    def _examples(self):
+        scr = self.stack[-1]
+        if len(scr.crumbs) == 1:
+            web = self.live.counts.get(1)
+            first = "install nginx" if web and web.short == "none yet" else "restart nginx"
+            return [first, "what is filling the disk", "show my sites", "what is my ip", "install security updates"]
+        area = next((a for a in spec.AREAS if a["name"] == scr.crumbs[1]), None)
+        if not area:
+            return ["what's wrong", "create a report"]
+        if area["name"] not in self.ready:                   # only sentences that do something already
+            found = [(s, match.match(s["example"])[0]) for s in area["subs"]]
+            self.ready[area["name"]] = [s for s, r in found if r and r[0][1] in actions.ACTIONS]
+        found = sorted(self.ready[area["name"]], key=lambda s: s["name"] != scr.crumbs[-1])
+        return [s["example"] for s in found] or ["what's wrong", "help"]
+
+    def has_actions(self):
+        scr = self.stack[-1]
+        return any(it.kind in ("area", "sub") for it in scr.items)
+
+    def all_actions(self):
+        """A: everything that can be done in the chosen area or sub-screen, in one list."""
+        it = self.stack[-1].items[self.stack[-1].sel]
+        if it.kind == "area":
+            rows = [(s["name"], o) for s in it.data["subs"] for o in s["options"] + s["more"]]
+            rows += [("More", o) for o in it.data["more"]]
+        elif it.kind == "sub":
+            rows = [(it.title, o) for o in it.data[1]["options"] + it.data[1]["more"]]
+        else:
+            self.open_item(self.stack[-1].sel)
+            return
+        rows = [r for r in rows if r[1]["action"]]
+        if not rows:
+            self.say(f"Nothing in {it.title} is built yet. It comes in a later version.")
+            return
+        wide, long = max(len(name) for name, _ in rows), max(len(o["label"]) for _, o in rows)
+        i = self.choose(f"Everything in {it.title}",
+                        [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for name, o in rows])
+        if i is not None:
+            self.run_option(rows[i][1])
+
+    # ---------- how j++ looks ----------
+    def dress(self):
+        """Use the corners and colours that were chosen for this kind of terminal."""
+        kind = self.terminal.kind
+        look = self.settings.get("look", {}).get(kind, {})
+        nested = os.environ.get("TERM", "").startswith(("tmux", "screen"))      # tmux hides what is around it
+        usual = "square" if kind in ("putty", "linux") or nested else "round"
+        theme.characters("plain" if not self.terminal.utf8 else look.get("corners", usual))
+        self.simple = look.get("simple", False)
+
+    def pick_look(self, first=False):
+        """Three boxes to compare. Only the person at the screen can see which one is drawn well."""
+        while True:
+            samples = []
+            for n, (name, glyphs) in enumerate((("Round", theme.ROUND), ("Square", theme.SQUARE), ("Plain", theme.ASCII))):
+                line, side = ("-", "|") if name == "Plain" else ("\u2500", "\u2502")
+                samples.append([glyphs["tl"] + line * 12 + glyphs["tr"], f"{side} {n + 1}  {name:<7} {side}",
+                                glyphs["bl"] + line * 12 + glyphs["br"]])
+            rows = [[("Which box has neat corners and closed lines on your screen?", self.at("text", bold=True))], []]
+            rows += [[("   ".join(s[n] for s in samples), self.at("blue"))] for n in range(3)]
+            rows += [[], [("Round is the nicest. If its corners are missing or odd, take Square.", self.at("soft"))]]
+            keys = [("1", "round"), ("2", "square"), ("3", "plain"), ("Esc", "keep it")]
+            if not first:
+                rows += [[], [("4  All colours    ", self.at("mauve" if not self.simple else "soft")),
+                              ("5  Only simple colours, if the screen looks wrong", self.at("mauve" if self.simple else "soft"))]]
+                keys[3:3] = [("4 5", "colours")]
+            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=keys,
+                       hint="Type a number")
+            k = self.getkey()
+            if k in ("1", "2", "3", "4", "5", "esc", "enter", "^c"):
+                look = self.settings.setdefault("look", {}).setdefault(self.terminal.kind, {})
+                if k in ("1", "2", "3"):
+                    look["corners"] = ("round", "square", "plain")[int(k) - 1]
+                elif k in ("4", "5") and not first:
+                    look["simple"] = k == "5"
+                elif first:
+                    look["corners"] = "square"
+                save_settings(self.settings)
+                self.dress()
+                self.start_colours()
+                self.say("Type theme to change this later." if first else "This is how j++ looks here from now on.")
+                if k not in ("4", "5"):
+                    return
 
     # ---------- screens ----------
     def home(self):
-        return Screen(["j++"], "Pick an area, or type what you need.",
+        return Screen(["j++"], "",
                       [Item(a["num"], a["name"], a["items"], "area", a) for a in spec.AREAS],
                       example="show my sites")
 
@@ -161,17 +279,17 @@ class App(Ui):
         if a["more"]:
             items.append(Item(9, "More", " \u00b7 ".join(m["label"] for m in a["more"]), "more", a["more"]))
         everything = [o for s in a["subs"] for o in s["options"]]
-        return Screen(["j++", a["name"]], a["lead"], items, example=a["example"], status=a["num"],
+        return Screen(["j++", a["name"]], "", items, example=a["example"], status=a["num"],
                       note=options_note(everything) or ("" if everything else "This area comes in a later version."))
 
     def sub_screen(self, a, sub):
-        return Screen(["j++", a["name"], sub["name"]], sub["items"], option_items(sub["options"], sub["more"]),
+        return Screen(["j++", a["name"], sub["name"]], "", option_items(sub["options"], sub["more"]),
                       example=sub["example"], status=a["num"], legend=True,
                       note=options_note(sub["options"]) if sub["options"]
                       else "This screen comes in a later version of j++.")
 
     def more_screen(self, scr, more):
-        return Screen(scr.crumbs + ["More"], "More options", option_items(more), status=scr.status, legend=True)
+        return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status, legend=True)
 
     def show(self, screen):
         self.stack.append(screen)
@@ -190,6 +308,7 @@ class App(Ui):
         self.health_cache = None
         self.live.refresh()
         self.draw()
+        self.plain_keypad()
 
     def in_terminal(self, cmd, env=None):
         """Run a program that uses the whole terminal. Ctrl+C stops it, not j++."""
@@ -323,8 +442,8 @@ class App(Ui):
                 self.show_details()
             elif self.health(force=True)[0]:
                 _, _, disk, mem = self.health()
-                self.page("Status", f"All good.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
-                                    "No services have failed.")
+                self.page("Status", f"Everything looks good.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
+                                    f"Running for {system.uptime()}.\nNo services have failed.")
             else:
                 self.open_fixes(self.health()[1])
             return
@@ -465,7 +584,8 @@ class App(Ui):
 
     # ---------- help and search ----------
     def show_help(self):
-        self.page("Help", HELP + f"\nj++ version {__version__}. History is in ~/.local/share/jpp/.")
+        # One line per sentence group: the page wraps them to the width of the window.
+        self.page("Help", re.sub(r"(?<![.:?!)])\n  (?=\S)", " ", HELP) + f"\nj++ version {__version__}. History is in ~/.local/share/jpp/.")
 
     def search(self, words=None):
         words = words or self.ask("Search every option for:")
@@ -495,6 +615,10 @@ class App(Ui):
             self.go_back()
         elif low in ("menu", "home"):
             self.stack = [self.stack[0]]
+        elif low == "actions":
+            self.all_actions()
+        elif low in ("theme", "colours", "colors", "corners"):
+            self.pick_look()
         elif low in ("help", "?"):
             self.show_help()
         elif low == "details":
@@ -504,11 +628,11 @@ class App(Ui):
             self.details = None
             self.stack[0].sel = 0
             self.open_item(0)
-        elif low == "undo":
+        elif low in ("undo", "u"):
             self.run_action("history.undo")
         elif low == "search" or low.startswith("search ") and not re.match(r"search (the )?(\w+ )?logs?\b", low):
             self.search(line[7:].strip() or None)
-        elif low in ("exit", "quit"):
+        elif low in ("exit", "quit", "q"):
             raise SystemExit(0)
         elif low in ("mouse on", "mouse off"):
             self.mouse = low.endswith("on")
@@ -541,6 +665,12 @@ class App(Ui):
             return
         if line == "L":
             self.linux_shell()
+            return
+        if line in LETTERS and line in "AUQ":
+            line = {"A": "actions", "U": "undo", "Q": "exit"}[line]
+        elif line.startswith("/") and "/" not in line[1:] and not os.path.exists(line.split()[0] if line[1:] else ""):
+            self.msg, self.details = "", None
+            self.search(line[1:].strip() or None)            # "/logs" searches, "/usr/bin/id" runs
             return
         low = line.lower()
         if low != "details":
@@ -619,18 +749,17 @@ class App(Ui):
                     self.say("Cleared. Type exit to leave j++.")
             elif k == "backspace" or (k == "left" and self.buf):
                 self.buf = self.buf[:-1]
-            elif k == "left":
-                self.go_back()
-            elif k in ("tab", "down"):
-                self.move(1)
-            elif k in ("btab", "up"):
-                self.move(-1)
-            elif k == "right" and not self.buf:
-                self.safely(lambda: self.open_item(scr.sel))
+            elif k in ("tab", "btab"):
+                tries = self.suggestions()
+                if tries:
+                    self.tries = (self.tries + (1 if k == "tab" else -1)) % len(tries) if self.buf in tries else 0
+                    self.buf = tries[self.tries]
+            elif k in ("up", "down", "left", "right"):
+                self.move(k)
             elif k == "pgdn":
-                scr.sel = min(len(scr.items) - 1, scr.sel + 4)
+                scr.sel = min(len(scr.items) - 1, scr.sel + 2 * scr.cols)
             elif k == "pgup":
-                scr.sel = max(0, scr.sel - 4)
+                scr.sel = max(0, scr.sel - 2 * scr.cols)
             elif k == "home":
                 self.stack = [self.stack[0]]
                 self.msg = ""
@@ -638,8 +767,11 @@ class App(Ui):
                 self.show_help()
             elif k == "mouse":
                 y, x, what = self.getclick()
+                pill = next((t for r, x0, x1, t in self.hot if r == y and x0 <= x < x1), None)
                 if what in ("up", "down"):
-                    self.move(-1 if what == "up" else 1)
+                    self.move(what)
+                elif what and pill:
+                    self.buf = pill
                 elif what:
                     idx = self.click(y, x)
                     if idx is not None:
@@ -654,8 +786,11 @@ class App(Ui):
 
 HELP = asc("""How to use j++
 
-Numbers: press 1 to 9 to open a box. Inside an area, 1 to 8 are the common jobs and 9 is More.
-Arrows: \u2191 \u2193 move, \u2192 or Enter opens, \u2190 or Esc goes back.
+Numbers: press 1 to 9 to open a card. Inside an area, 1 to 8 are the common jobs and 9 is More.
+Arrows: move between the cards. Enter opens one, Esc goes back.
+Letters: type one capital letter and press Enter. L Linux shell, A everything you can do in the
+  chosen area, U undo, Q exit. / searches, like "/logs". ? shows this help.
+Tab: puts one of the suggestions in the input box.
 Plain English: type what you need, like "restart nginx" or "what is filling the disk".
   Small typos are fixed. If more than one thing fits, you get a numbered list.
   If you write "not" or "don't", j++ runs nothing.
@@ -679,6 +814,9 @@ Look-only mode: Security \u203a More. Everybody can look, but changes ask for th
 Lock-out guard: j++ refuses to block remote login (SSH, port 22) or to remove the last admin.
   The Linux shell (L) is not guarded.
 
+Theme: type "theme" to choose round or square corners, or simple colours. PuTTY can only draw
+  round corners when its font has them (Window > Appearance), like DejaVu Sans Mono.
+
 Mouse: click selects, double click opens. Type "mouse off" if your terminal (like PuTTY) works
   better without it. With the mouse on, hold Shift to select text for copying.
 
@@ -693,9 +831,9 @@ Undo: changes made in j++ (services, sites, settings files, software, files, fix
 def check():
     ok, problems, disk, mem = system.health()
     if ok:
-        print(f"{S['ok']} All good {S['dot']} Disk {disk}% {S['dot']} Memory {mem}%")
+        print(f"All good {S['dot']} Disk {disk}% {S['dot']} Memory {mem}%")
     else:
-        print(f"{S['bad']} " + "; ".join(p["text"] for p in problems) +
+        print("; ".join(p["text"] for p in problems) +
               f" {S['dot']} Disk {disk}% {S['dot']} Memory {mem}%")
     return 0 if ok else 1
 
@@ -718,11 +856,20 @@ def main(argv=None):
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print("j++ needs a terminal. Try j++ --check for a one-line status.")
         return 1
-    os.environ.setdefault("ESCDELAY", "25")
+    os.environ.setdefault("ESCDELAY", "50")
+    terminal = theme.ask_terminal()
+    term = os.environ.get("TERM", "")
+    os.environ["TERM"] = theme.better_term(term)            # only for j++'s own screens
 
     def run(scr):
+        if term:
+            os.environ["TERM"] = term
         try:
-            App(scr).loop()
+            app = App(scr, terminal)
+            if terminal.kind == "putty" and terminal.utf8 and "putty" not in app.settings.get("look", {}):
+                app.pick_look(first=True)
+            app.buf = terminal.typed
+            app.loop()
         except SystemExit:
             pass
     curses.wrapper(run)

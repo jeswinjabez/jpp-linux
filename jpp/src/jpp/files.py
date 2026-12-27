@@ -240,7 +240,7 @@ def _browse(ui, folder):
         shown = [i for i, r in enumerate(entries) if words in r[0].lower()] if words and not words.isdigit() \
             else list(range(len(entries)))
         sel = max(0, min(sel, len(shown) - 1))
-        width = ui.scr.getmaxyx()[1] - 40
+        width = ui.scr.getmaxyx()[1] - 41
         texts = []
         for name, is_dir, size, when in entries:
             cut = ui.clip and ui.clip[1] == os.path.join(folder, name)
@@ -254,12 +254,13 @@ def _browse(ui, folder):
             status.append((f"{'Copied' if ui.clip[0] == 'copy' else 'Cut'}: {ui.clip[1]} {d} Ctrl+V puts it in the "
                            f"open folder", "plain"))
         crumbs = ["j++", "Shared files", "Browse files", os.path.basename(folder) or "/"]
-        drawn = ui.pick_rows(shown, texts, sel)
+        drawn = ui.pick_rows(shown, texts, sel, lambda i: "blue" if entries[i][1] else None)
         ui.backdrop = (crumbs, drawn, status, [folder, ""])
         scroll, top, fits = ui.frame(
-            crumbs, drawn, "", status, buf=buf, prompt="Type part of a name or a number, then Enter to open", scroll=scroll,
+            crumbs, drawn, "", status, buf=buf, hint="Type part of a name or a number, then Enter to open", scroll=scroll,
             focus=(sel, sel), right=[folder, ""],
-            keys=f"Ctrl+C copy {d} Ctrl+X cut {d} Ctrl+V paste {d} Enter open {d} \u2190 folder up {d} Esc back {d} undo")
+            keys=[("^C", "copy"), ("^X", "cut"), ("^V", "paste"), ("Enter", "open"), ("\u2190", "folder up"),
+                  ("Esc", "back")])
         k = ui.getkey()
         if k is None or k == "resize":
             continue

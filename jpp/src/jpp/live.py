@@ -16,8 +16,10 @@ DATABASES = ("mariadb", "mysql", "postgresql", "redis-server", "mongod")
 class Count:
     """short goes on the box, long goes in the area's status box."""
 
-    def __init__(self, short, long="", ok=True):
+    def __init__(self, short, long="", ok=True, card=(), tone=None):
         self.short, self.long, self.ok = short, long or short, ok
+        self.card = [t[:1].upper() + t[1:] for t in list(card) + [short]]      # longest first, the card shows what fits
+        self.tone = tone or ("red" if not ok else "faint" if short == "none yet" else "green")
 
 
 def _plural(n, word):
@@ -36,7 +38,7 @@ def websites():
     long = f"nginx {'running' if state == 'active' else 'stopped'} \u00b7 {_plural(len(sites), 'site')}, {on} on"
     if state != "active":
         return Count("stopped", long, ok=on == 0)
-    return Count(f"{on} running", long)
+    return Count(f"{on} running", long, card=[f"{_plural(on, 'site')} running"])
 
 
 def databases():
@@ -46,8 +48,9 @@ def databases():
     if not have:
         return Count("none yet", "No database server yet")
     up = [n for n in have if system.is_active(n) == "active"]
-    long = " \u00b7 ".join(f"{n} {'running' if n in up else 'stopped'}" for n in have)
-    return Count(f"{len(up)} running" if up else "stopped", long, ok=bool(up))
+    long = " \u00b7 ".join(f"{n.removesuffix('-server')} {'running' if n in up else 'stopped'}" for n in have)
+    return Count(f"{len(up)} running" if up else "stopped", long, ok=bool(up),
+                 card=[long] if len(have) < 3 else [])
 
 
 def files():
@@ -149,13 +152,16 @@ class Live:
         on = firewall_on()
         total, security = self.updates()
         fw = f"Firewall {'on' if on else 'off'}"
-        self._set(7, Count(fw.lower(), f"{fw} \u00b7 {_plural(security, 'security update')} waiting", ok=True))
+        ssh = system.is_active(system.ssh_service()) == "active"
+        self._set(7, Count(fw.lower(), f"{fw} \u00b7 {_plural(security, 'security update')} waiting", ok=True,
+                           card=[f"{fw} \u00b7 SSH open"] if ssh else [], tone="green" if on else "yellow"))
         failed = system.failed_services()
         if failed:
             self._set(8, Count(f"{len(failed)} stopped", f"{', '.join(failed)} stopped", ok=False))
         else:
             self._set(8, Count(_plural(total, "update") if total else "up to date",
-                               f"{_plural(total, 'update')} waiting" if total else "Everything is up to date"))
+                               f"{_plural(total, 'update')} waiting" if total else "Everything is up to date",
+                               card=[f"{_plural(total, 'update')} waiting"] if total else []))
 
     def updates(self):
         """(all, security) updates waiting. Slow, so only asked again when apt changed something."""

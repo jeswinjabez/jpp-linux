@@ -103,6 +103,39 @@ def web_server():
     return None
 
 
+def uptime():
+    """How long the server has been running: "3 days", "5 hours", "12 min"."""
+    try:
+        with open("/proc/uptime") as f:
+            minutes = int(float(f.read().split()[0]) // 60)
+    except (OSError, ValueError, IndexError):
+        return ""
+    for size, word in ((1440, "day"), (60, "hour")):
+        if minutes >= size:
+            n = minutes // size
+            return f"{n} {word}" if n == 1 else f"{n} {word}s"
+    return f"{minutes} min"
+
+
+class Cpu:
+    """How busy the processor was since the last question, in percent."""
+
+    def __init__(self):
+        self.idle, self.total, self.percent = 0, 0, None
+
+    def look(self):
+        try:
+            with open("/proc/stat") as f:
+                numbers = [int(x) for x in f.readline().split()[1:9]]
+        except (OSError, ValueError):
+            return self.percent
+        idle, total = numbers[3] + numbers[4], sum(numbers)
+        if total > self.total:
+            self.percent = round(100 * (1 - (idle - self.idle) / (total - self.total)))
+        self.idle, self.total = idle, total
+        return self.percent
+
+
 def health():
     """Return (ok, problems, disk, mem). problems is a list of dicts."""
     problems = []

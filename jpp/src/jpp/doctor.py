@@ -17,7 +17,7 @@ import socket
 import time
 
 from . import configs, guard, history, match, system
-from .ui import S, Item, Screen
+from .ui import Item, Screen
 
 q = shlex.quote
 
@@ -1160,7 +1160,7 @@ def whats_wrong(ui, target=None, line=""):
                       lambda f=f: show_finding(ui, f, getattr(f, "service", None) or service, line, depth))
                  for n, f in enumerate(found[:9])]
         ui.show(Screen(["j++", "What's wrong?"], "The first one is the most likely cause. Open one for the fix.", items,
-                       status=[(f"{S['bad']} I found {len(found)} problems.", "bad")]))
+                       status=[(f"I found {len(found)} problems", "bad")]))
 
 
 def check_everything(root, line=""):
@@ -1214,7 +1214,7 @@ def show_finding(ui, finding, service, line, depth):
     screen = Screen(["j++", "What's wrong?", finding.title],
                     "Pick a fix. Nothing changes before you say yes." if finding.fixes else
                     "I can explain this one, but not fix it by myself.", items, legend=bool(finding.fixes),
-                    status=[(f"{S['bad']} {finding.title}", "bad"), (finding.cause, "plain")])
+                    status=[(finding.title, "bad"), (finding.cause, "plain")])
     screen.show = finding.show
     ui.show(screen)
 
