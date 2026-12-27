@@ -2,7 +2,7 @@
 
 It is on for the whole machine while /etc/jpp/look-only exists. The password goes
 straight to sudo or su, so j++ never sees it. After it is given, changes are
-allowed for five minutes.
+allowed for a few minutes (/etc/jpp/unlock-minutes, 5 when nothing else was chosen).
 
 This is a lock on j++, not on the account: somebody who logs in to a normal shell
 still has the rights of the account they use.
@@ -14,7 +14,16 @@ import time
 from . import history, system
 
 FLAG = "/etc/jpp/look-only"
-OPEN_FOR = 5 * 60
+MINUTES = "/etc/jpp/unlock-minutes"
+
+
+def minutes():
+    """How long changes stay allowed after the password."""
+    try:
+        with open(MINUTES) as f:
+            return min(480, max(1, int(f.read().split()[0])))
+    except (OSError, ValueError, IndexError):
+        return 5
 
 
 class Lock:
@@ -33,7 +42,7 @@ class Lock:
         return max(1, round((self.open_until - time.monotonic()) / 60))
 
     def open(self):
-        self.open_until = time.monotonic() + OPEN_FOR
+        self.open_until = time.monotonic() + 60 * minutes()
 
     def close(self):
         self.open_until = 0.0
@@ -114,7 +123,7 @@ def toggle(ui, target=None):
             "Everybody who opens j++ on this server can look at everything,",
             "but nothing changes without the admin password.",
             "",
-            "Once the password is given, changes are allowed for 5 minutes. Type lock to lock sooner.",
+            f"Once the password is given, changes are allowed for {minutes()} minutes. Type lock to lock sooner.",
             "It locks j++, not the accounts: a normal Linux shell still works as before.",
             "",
             f"This runs: sudo mkdir -p /etc/jpp && sudo touch {FLAG}"], 1):

@@ -9,7 +9,9 @@ import subprocess
 import sys
 import time
 
-from . import __version__, actions, doctor, files, guard, history, live, lookonly, match, spec, system, theme
+from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, network, rights, roles, spec, system, theme, watch
+from . import (actions, containers, databases, directory, jobs, people, security, servers, shares, upkeep, websites)  # noqa: F401 (their jobs)
+from .steps import ACTIONS, Back, Stop
 from .theme import S, asc
 from .ui import LETTERS, Item, Screen, Ui
 
@@ -38,26 +40,23 @@ def mark_for(level):
     return {1: " " + S["dag"], 2: " " + S["ddag"]}.get(level, "")
 
 
-def option_items(options, more=None):
-    """Options as numbered boxes: 1 to 8 are the common jobs, 9 is More."""
-    items = [Item(i + 1, o["label"], o["desc"], "option", o, mark_for(o["level"]), o["action"] is None)
-             for i, o in enumerate(options[:8])]
+def option_items(options, more=()):
+    """Options as numbered cards: 1 to 8 are the common jobs, 9 is More. More than fit go to More too."""
+    more = list(more)
+    if len(options) + (1 if more else 0) > 9:
+        options, more = options[:8], list(options[8:]) + more
+    items = [Item(i + 1, o["label"], o["desc"], "option", o, mark_for(o["level"])) for i, o in enumerate(options)]
     if more:
         items.append(Item(9, "More", " \u00b7 ".join(m["label"] for m in more), "more", more))
     return items
 
 
-def options_note(options):
-    if options and all(o["action"] is None for o in options):
-        return "Not built yet in this version. Each option shows the Linux command to use for now."
-    return ""
-
-
 class MachineFacts(guard.Facts):
     """What the lock-out guard needs to know, asked from this machine only when needed."""
 
-    def __init__(self, ui):
+    def __init__(self, ui, before=()):
         self.ui = ui
+        self.planned = [c for c in before if re.match(r"ufw (allow|limit) ", c)]
         self.ssh_ports = system.ssh_ports()
         self.client_ip = system.client_ip()
         self.ssh_installed = system.have("sshd")
@@ -83,7 +82,8 @@ class MachineFacts(guard.Facts):
         return self.ui.capture(["test", "-s", keys], root=True)[0] == 0
 
     def ufw_rules(self):
-        return self._ask("ufw", "show", "added")
+        rules = self._ask("ufw", "show", "added")
+        return rules + self.planned if rules is not None else self.planned or None
 
     def ufw_numbered(self, number):
         rows = self._ask("ufw", "status", "numbered") or []
@@ -94,9 +94,15 @@ class MachineFacts(guard.Facts):
         return out.splitlines() if code == 0 else None
 
 
-class App(Ui):
-    ready = {}                          # examples that already do something, for each area
+def meaning(code):
+    """An exit code in plain words."""
+    return {126: "it's there, but it isn't a program that can run", 127: "Linux doesn't know this command. Is it installed?",
+            130: "stopped with Ctrl+C", 137: "it was closed by force, perhaps because memory was full",
+            124: "it took too long", 139: "the program crashed", 141: "stopped"}.get(
+                code, "it was closed" if code > 128 or code < 0 else f"it reported a problem (code {code})")
 
+
+class App(Ui):
     def __init__(self, scr, terminal=None):
         super().__init__(scr)
         self.settings = load_settings()
@@ -112,6 +118,9 @@ class App(Ui):
         self.warned = None              # a lock-out warning already answered with yes
         self.changed = False
         self.refused = None             # why the last command wasn't even tried
+        self.typed = ""                 # the sentence that started a job, or "" for one from a list
+        self.last_key = time.monotonic()
+        self._role, self._sudo = None, None
         self.stack = [self.home()]
         os.environ["JPP_RUNNING"] = "1"
         self.setup_curses()
@@ -162,67 +171,57 @@ class App(Ui):
 
     def strip(self, scr):
         it = scr.items[scr.sel]
+        self.jobs = {}
+
+        def pills(options):
+            for o in options:
+                self.jobs[f" {o['label']} "] = self.jobs[f"[{o['label']}]"] = o["action"]
+            return [o["label"] for o in options]
         if it.kind == "area":
-            return [s["name"] for s in it.data["subs"]], \
-                f"Enter opens {it.title}. A and Enter lists everything you can do there."
+            return pills(spec.JOBS[a] for a in it.data["top"]), \
+                f"Enter opens {it.title}. A and Enter lists everything j++ can do."
         if it.kind == "sub":
-            return [o["label"] for o in it.data[1]["options"]], ""
+            return pills(it.data[1]["options"]), ""
         if it.kind == "more":
-            return [o["label"] for o in it.data], ""
+            return pills(it.data), ""
         if it.kind == "option":
             text = it.title + (f": {it.body}" if it.body else "") + "."
-            if it.stub:
-                return None, text + " Not built yet; Enter shows the Linux command."
-            return None, text + {1: " Asks first.", 2: " Can't be undone."}.get(it.data["level"], "")
+            say = [s for s in it.data["say"] if "{" not in s]
+            return None, text + {1: " Asks first.", 2: " Can't be undone."}.get(it.data["level"], "") + \
+                (f' You can also type: {say[0]}' if say else "")
         if it.kind == "status":
             return None, "Enter shows how to fix it." if not self.health()[0] else "Enter shows the details."
         return None, ""
 
     def suggestions(self):
-        """Things to try on this screen. Clicking one, or Tab, puts it in the input box."""
-        if not self.health()[0]:
-            return ["what's wrong"] + [t for t in self._examples() if t != "what's wrong"]
-        return self._examples()
-
-    def _examples(self):
+        """Ready-made questions, only inside an area. Clicking one, or Tab, puts it in the input box."""
         scr = self.stack[-1]
-        if len(scr.crumbs) == 1:
-            web = self.live.counts.get(1)
-            first = "install nginx" if web and web.short == "none yet" else "restart nginx"
-            return [first, "what is filling the disk", "show my sites", "what is my ip", "install security updates"]
-        area = next((a for a in spec.AREAS if a["name"] == scr.crumbs[1]), None)
+        area = next((a for a in spec.AREAS if a["name"] == scr.crumbs[1]), None) if len(scr.crumbs) > 1 else None
         if not area:
-            return ["what's wrong", "create a report"]
-        if area["name"] not in self.ready:                   # only sentences that do something already
-            found = [(s, match.match(s["example"])[0]) for s in area["subs"]]
-            self.ready[area["name"]] = [s for s, r in found if r and r[0][1] in actions.ACTIONS]
-        found = sorted(self.ready[area["name"]], key=lambda s: s["name"] != scr.crumbs[-1])
-        return [s["example"] for s in found] or ["what's wrong", "help"]
-
-    def has_actions(self):
-        scr = self.stack[-1]
-        return any(it.kind in ("area", "sub") for it in scr.items)
+            return []
+        screen = next((s for s in area["subs"] if len(scr.crumbs) > 2 and s["name"] == scr.crumbs[2]), None)
+        return screen["asks"] + [q for q in area["asks"] if q not in screen["asks"]] if screen else area["asks"]
 
     def all_actions(self):
-        """A: everything that can be done in the chosen area or sub-screen, in one list."""
-        it = self.stack[-1].items[self.stack[-1].sel]
-        if it.kind == "area":
-            rows = [(s["name"], o) for s in it.data["subs"] for o in s["options"] + s["more"]]
-            rows += [("More", o) for o in it.data["more"]]
-        elif it.kind == "sub":
-            rows = [(it.title, o) for o in it.data[1]["options"] + it.data[1]["more"]]
-        else:
-            self.open_item(self.stack[-1].sel)
-            return
-        rows = [r for r in rows if r[1]["action"]]
-        if not rows:
-            self.say(f"Nothing in {it.title} is built yet. It comes in a later version.")
-            return
-        wide, long = max(len(name) for name, _ in rows), max(len(o["label"]) for _, o in rows)
-        i = self.choose(f"Everything in {it.title}",
-                        [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for name, o in rows])
+        """A: everything j++ can do, in plain words, grouped by the eight areas. Picking one starts it."""
+        scr = self.stack[-1]
+        it = scr.items[scr.sel]
+        here = scr.crumbs[1] if len(scr.crumbs) > 1 else it.title if it.kind == "area" else ""
+        screen = scr.crumbs[2] if len(scr.crumbs) > 2 else it.title if it.kind == "sub" else ""
+        rows, heads, start = [], {}, None
+        for area, name, o in spec.every():
+            if not rows or rows[-1][0] is not area:
+                heads[len(rows)] = f"{area['num']} {area['name']}"
+            if area["name"] == here and (start is None or name == screen and rows[start][1] != screen):
+                start = len(rows)
+            rows.append((area, name, o))
+        long, wide = max(len(o["label"]) for _, _, o in rows), max(len(n) for _, n, _ in rows)
+        i = self.choose("Everything j++ can do",
+                        [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows],
+                        hint="Type a word, like password, backup or port, then Enter", heads=heads, start=start or 0,
+                        status=[(f"{len(spec.JOBS)} jobs in 8 areas", "plain")])
         if i is not None:
-            self.run_option(rows[i][1])
+            self.run_action(rows[i][2]["action"])
 
     # ---------- how j++ looks ----------
     def dress(self):
@@ -270,23 +269,17 @@ class App(Ui):
 
     # ---------- screens ----------
     def home(self):
-        return Screen(["j++"], "",
-                      [Item(a["num"], a["name"], a["items"], "area", a) for a in spec.AREAS],
-                      example="show my sites")
+        return Screen(["j++"], "", [Item(a["num"], a["name"], a["items"], "area", a) for a in spec.AREAS])
 
     def area_screen(self, a):
         items = [Item(i + 1, sub["name"], sub["items"], "sub", (a, sub)) for i, sub in enumerate(a["subs"])]
         if a["more"]:
             items.append(Item(9, "More", " \u00b7 ".join(m["label"] for m in a["more"]), "more", a["more"]))
-        everything = [o for s in a["subs"] for o in s["options"]]
-        return Screen(["j++", a["name"]], "", items, example=a["example"], status=a["num"],
-                      note=options_note(everything) or ("" if everything else "This area comes in a later version."))
+        return Screen(["j++", a["name"]], "", items, example=a["asks"][0], status=a["num"])
 
     def sub_screen(self, a, sub):
         return Screen(["j++", a["name"], sub["name"]], "", option_items(sub["options"], sub["more"]),
-                      example=sub["example"], status=a["num"], legend=True,
-                      note=options_note(sub["options"]) if sub["options"]
-                      else "This screen comes in a later version of j++.")
+                      example=sub["example"], status=a["num"], legend=True)
 
     def more_screen(self, scr, more):
         return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status, legend=True)
@@ -331,33 +324,54 @@ class App(Ui):
 
     # ---------- admin rights and safety ----------
     def can_admin(self):
-        """Could this person get admin rights at all?"""
-        return os.geteuid() == 0 or system.have("sudo") and (
-            system.me() in system.admins() or
-            subprocess.run(["sudo", "-n", "true"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0)
+        """Could this person get admin rights, or at least the rights of an operator?"""
+        if os.geteuid() == 0:
+            return True
+        if not system.have("sudo"):
+            return False
+        if system.me() in system.admins() or self.role() in ("admin", "operator"):
+            return True
+        if self._sudo is None:              # a rule of its own in the sudo files; asked once, because sudo logs a "no"
+            self._sudo = subprocess.run(["sudo", "-n", "true"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
+        return self._sudo
 
-    def ensure_root(self, why=""):
+    def role(self):
+        """The j++ role of this person: "admin", "operator", "viewer" or "" when none was given."""
+        if self._role is None:
+            self._role = roles.mine()
+        return self._role
+
+    def ensure_root(self, why="", cmd=None):
         if os.geteuid() == 0:
             return True
         if not system.have("sudo"):
             self.say("This needs admin rights and sudo isn't installed. Log in as root, "
                      "or install sudo.", bad=True)
             return False
-        if subprocess.run(["sudo", "-n", "true"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0:
-            return True
         if not self.can_admin():
             self.say(f"This needs admin rights, and {system.me()} isn't an admin here.", bad=True)
             return False
-        self.leave()
-        print("\nj++ needs your password for admin rights" + (f" ({why})" if why else "") + ".")
-        ok = subprocess.run(["sudo", "-v"]).returncode == 0
-        self.come_back()
-        if not ok:
-            self.say("No admin rights, so nothing was run.", bad=True)
-        return ok
+        limited = self.role() == "operator" and system.me() not in system.admins()
+        if subprocess.run(["sudo", "-n", "-v"], capture_output=True, stdin=subprocess.DEVNULL).returncode != 0:
+            self.leave()
+            print("\nj++ needs your password for admin rights" + (f" ({why})" if why else "") + ".")
+            ok = subprocess.run(["sudo", "-v"]).returncode == 0
+            self.come_back()
+            if not ok:
+                self.say("No admin rights, so nothing was run.", bad=True)
+                return False
+        if limited and cmd and subprocess.run(["sudo", "-n", "-l", "--"] + cmd, capture_output=True,
+                                              stdin=subprocess.DEVNULL).returncode != 0:
+            self.say("Your role is operator: you can start, stop and restart services and read logs. "
+                     "This needs an admin.", bad=True)
+            return False
+        return True
 
     def may_change(self, what=""):
         """In look-only mode, ask for the admin password before a change. True to go ahead."""
+        if self.role() == "viewer":
+            self.say("Your role is viewer: you can look at everything, but not change it.", bad=True)
+            return False
         if not self.lock.locked:
             return True
         if not lookonly.ask_password(self, what or "a change"):
@@ -365,9 +379,10 @@ class App(Ui):
         self.lock.open()
         return True
 
-    def blocked(self, command):
-        """Would this lock everybody out? Then say why and return True. For use before asking."""
-        verdict = guard.lockout(command, MachineFacts(self))
+    def blocked(self, command, before=()):
+        """Would this lock everybody out? Then say why and return True. For use before asking.
+        before: the commands of the same plan that run earlier."""
+        verdict = guard.lockout(command, MachineFacts(self, before))
         if verdict and verdict[0] == guard.REFUSE:
             self.refused = verdict[1]
             self.say(verdict[1], bad=True)
@@ -378,6 +393,8 @@ class App(Ui):
         """The one gate every command goes through. Returns (go ahead, reason if not)."""
         if guard.read_only(command):
             return True, ""
+        if self.role() == "viewer":
+            return False, "Your role is viewer: you can look at everything, but not change it."
         self.changed = True             # so the status box and the counts look again
         if self.lock.locked:
             if not self.may_change(command if isinstance(command, str) else shlex.join(command)):
@@ -392,22 +409,32 @@ class App(Ui):
             self.warned = verdict[1]
         return True, ""
 
-    def capture(self, cmd, root=False, input_text=None, timeout=60):
-        """Run a command and return (code, output). root=True runs it with admin rights."""
+    def capture(self, cmd, root=False, input_text=None, timeout=60, look=False):
+        """Run a command and return (code, output). root=True runs it with admin rights.
+        look=True: j++ itself knows that this only reads something."""
         cmd, self.refused = list(cmd), None
-        ok, reason = self.allowed(cmd)
+        look = look or guard.read_only(cmd)
+        ok, reason = (True, "") if look else self.allowed(cmd)
         if not ok:
             self.refused = reason
             return 1, reason
         if root and os.geteuid() != 0:
-            if guard.read_only(cmd) and not self.can_admin():
+            if look and (not self.can_admin() or self.role() == "operator" and system.me() not in system.admins()
+                         and subprocess.run(["sudo", "-n", "-l", "--"] + cmd, capture_output=True,
+                                            stdin=subprocess.DEVNULL).returncode != 0):
                 pass            # looking around without admin rights: show what Linux lets them see
-            elif not self.ensure_root(" ".join(cmd)[:60]):
+            elif not self.ensure_root(shlex.join(cmd)[:60], cmd):
                 self.refused = self.msg or "Admin rights weren't given, so nothing was run."
                 return 1, self.refused
             else:
                 cmd = ["sudo", "-n"] + cmd
-        return system.run(cmd, timeout=timeout, input_text=input_text)
+        code, out = system.run(cmd, timeout=timeout, input_text=input_text)
+        if code != 0 and not look:
+            often = system.started_too_often(" ".join(cmd))
+            if often:                   # systemd refuses a service that started 5 times in 10 seconds
+                system.run((["sudo", "-n"] if cmd[0] == "sudo" else []) + ["systemctl", "reset-failed", *often])
+                code, out = system.run(cmd, timeout=timeout, input_text=input_text)
+        return code, out
 
     def interactive(self, cmd, root=False, wait=True, note=""):
         self.refused = None
@@ -418,7 +445,7 @@ class App(Ui):
             return 1
         shown, full = cmd, ["sh", "-c", cmd]
         if root and os.geteuid() != 0 and not (guard.read_only(cmd) and not self.can_admin()):
-            if not self.ensure_root(cmd[:60]):
+            if not self.ensure_root(cmd[:60], full):
                 return 1
             shown, full = "sudo " + cmd, ["sudo"] + full
         self.leave()
@@ -479,25 +506,19 @@ class App(Ui):
         self.show(Screen(["j++", "Fixes"], "The status box stays red until this is fixed.", items[:9]))
 
     def run_option(self, o):
-        if o["action"] is None:
-            lines = [f"{o['label']} isn't built yet in this version."]
-            if o["hint"]:
-                lines += ["", "For now, the Linux command is:", "", "    " + o["hint"],
-                          "", "You can type it in j++ and it runs as it is."]
-            self.page(o["label"], "\n".join(lines))
-            return
         self.run_action(o["action"])
 
-    def run_action(self, action_id, target=None):
+    def run_action(self, action_id, target=None, said=None):
+        """Start a job. said: what the typed sentence told already, or None when it came from a list."""
+        if said is None:
+            self.typed = ""
+        for name in {str(v) for v in (said or {}).values()}:        # "give reader1 access" doesn't say "read"
+            self.typed = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", " ", self.typed, count=1)
         if action_id in match.SCREENS:
             area, sub, _ = match.SCREENS[action_id]
             self.stack = [self.stack[0], self.area_screen(area)] + ([self.sub_screen(area, sub)] if sub else [])
-        elif action_id in match.STUBS:
-            self.run_option(match.STUBS[action_id][0])
-        elif action_id in actions.ACTIONS:
-            self.safely(lambda: actions.ACTIONS[action_id](self, target))
         else:
-            self.say("That isn't built yet in this version.")
+            self.safely(lambda: ACTIONS[action_id](self, target, **(said or {})))
 
     def safely(self, fn):
         """Do something and keep j++ open if it breaks."""
@@ -507,6 +528,8 @@ class App(Ui):
             fn()
         except KeyboardInterrupt:
             self.say("Stopped.")
+        except (Stop, Back):
+            self.say("Stopped. Nothing was changed.")
         except Exception as e:
             self.say(f"Something went wrong in j++: {e.__class__.__name__}: {e}", bad=True)
         if self.changed:
@@ -518,7 +541,7 @@ class App(Ui):
             self.stack.pop()
             self.msg, self.details = "", None
         else:
-            self.say("You're on the home screen. Type exit to leave j++.")
+            self.say("You're on the home screen. Type exit, or Q and Enter, to leave j++.")
 
     # ---------- Linux ----------
     def run_linux(self, line):
@@ -536,7 +559,8 @@ class App(Ui):
                 self.say(f"cd: {path}: {e.strerror}", bad=True)
             return
         if tokens and tokens[0] in ("j++", "jpp"):
-            self.say("You're already in j++.")
+            self.stack = [self.stack[0]]
+            self.say("You're in j++. This is the home screen.")
             return
         self.warned = None
         if self.lock.locked and line in ("top", "htop"):
@@ -559,10 +583,10 @@ class App(Ui):
         print(f"\n$ {line}")
         code = self.in_terminal(["bash", "-c", line], env)
         if first not in FULLSCREEN:
-            self.press_enter(f"\n[{'done' if code == 0 else f'exit code {code}'}] Press Enter to go back to j++ ")
-        history.add("Linux command", line)
+            self.press_enter(f"\n[{'done' if code == 0 else meaning(code)}] Press Enter to go back to j++ ")
+        history.add("Linux command", line, look=guard.read_only(line))
         self.come_back()
-        self.say(f"Ran: {line}" + ("" if code == 0 else f" (exit code {code})"), bad=code != 0)
+        self.say(f"Ran: {line}" if code == 0 else f"{line}: {meaning(code)}", bad=code not in (0, 130))
 
     def linux_shell(self):
         if not self.may_change("open the Linux shell"):
@@ -572,7 +596,8 @@ class App(Ui):
         rc = os.path.join(rc_dir, "lshell.rc")
         with open(rc, "w") as f:
             f.write('[ -f ~/.bashrc ] && . ~/.bashrc\n'
-                    'export JPP_LMODE=1\n'
+                    'export JPP_LMODE=$$\n'
+                    'unalias j++ jpp 2>/dev/null\n'
                     'j++() { exit 0; }\n'
                     'jpp() { exit 0; }\n'
                     'PS1="(L) ${PS1:-\\u@\\h:\\w\\$ }"\n'
@@ -587,26 +612,61 @@ class App(Ui):
         # One line per sentence group: the page wraps them to the width of the window.
         self.page("Help", re.sub(r"(?<![.:?!)])\n  (?=\S)", " ", HELP) + f"\nj++ version {__version__}. History is in ~/.local/share/jpp/.")
 
+    def help_for_screen(self):
+        """?: what can be done on this very screen."""
+        scr = self.stack[-1]
+        out = []
+        if len(scr.crumbs) == 1:
+            out = ["This is the home screen. It shows how the server is doing, and eight areas.", ""]
+            out += [f"{a['num']}  {a['name']}: {a['items']}" for a in spec.AREAS]
+        else:
+            out = ["This is " + " \u203a ".join(scr.crumbs[1:]) + ".", ""]
+            for it in scr.items[1:]:
+                out.append(f"{it.num}  {it.title}" + (f": {it.body}" if it.body else ""))
+                if it.kind == "option":
+                    say = [x for x in it.data["say"]][:3]
+                    if say:
+                        out.append("     You can also type: " + ", or ".join(
+                            '"' + re.sub(r"\{(\w+)\}", lambda m: m.group(1).upper(), x) + '"' for x in say))
+        out += ["", "Press the number, or move with the arrows and press Enter. A mouse click works too.",
+                "Esc, Backspace, or the left arrow in the first column goes back one level.",
+                "Type what you need in plain English, or any Linux command, and press Enter.",
+                "A and Enter lists everything j++ can do. For the whole guide, type help and press Enter."]
+        self.page("Help for this screen", "\n".join(out))
+
     def search(self, words=None):
-        words = words or self.ask("Search every option for:")
+        words = words or self.ask("Search everything j++ can do for:")
         if not words:
             return
-        found = []
-        wl = words.lower()
-        for a in spec.AREAS:
-            for s in a["subs"] + [{"name": "More", "options": a["more"], "more": []}]:
-                for o in s["options"] + s["more"]:
-                    hay = f"{o['label']} {o['desc']} {s['name']} {a['name']}".lower()
-                    score = sum(1 for w in wl.split() if w in hay or match.fix_typo(w)[0] in hay)
-                    if score:
-                        found.append((score, o, f"{a['name']} \u203a {s['name']}"))
+        found, wl = [], words.lower().split()
+        for a, name, o in spec.every():
+            hay = f"{o['label']} {o['desc']} {name} {a['name']} {' '.join(o['say'])}".lower()
+            score = sum(1 for w in wl if w in hay or match.fix_typo(w)[0] in hay) + \
+                sum(0.5 for w in wl if w in o["label"].lower())
+            if score and all(o["action"] != f[1]["action"] for f in found):
+                found.append((score, o, f"{a['name']} \u203a {name}"))
         found.sort(key=lambda r: -r[0])
+        found = [f for f in found if f[0] >= found[0][0] - 1]
         if not found:
-            self.say(f"Nothing matches {words}.")
+            self.say(f"Nothing matches {words}. Try A and Enter: that lists everything j++ can do.")
             return
-        self.show(Screen(["j++", f"Search: {words}"], "Pick a number.", [
-            Item(n + 1, o["label"], where, "option", o, mark_for(o["level"]), o["action"] is None)
-            for n, (_, o, where) in enumerate(found[:9])], legend=True))
+        long = max(len(o["label"]) for _, o, _ in found)
+        i = self.choose(f"Search: {words}", [f"{o['label']:<{long}}  {where}" for _, o, where in found])
+        if i is not None:
+            self.run_action(found[i][1]["action"])
+
+    def open_path(self, path):
+        """A path typed on its own: a folder opens, a text file is shown. False when it is a program."""
+        real = os.path.abspath(os.path.expanduser(path))
+        if os.path.isdir(real):
+            files.open_folder(self, real)
+        elif os.path.isfile(real) and not os.access(real, os.X_OK):
+            files.view(self, real)
+        elif not os.path.lexists(real):
+            self.say(f"There's no file or folder called {path}.", bad=True)
+        else:
+            return False
+        return True
 
     # ---------- what was typed ----------
     def handle_word(self, low, line):
@@ -619,8 +679,10 @@ class App(Ui):
             self.all_actions()
         elif low in ("theme", "colours", "colors", "corners"):
             self.pick_look()
-        elif low in ("help", "?"):
+        elif low == "help":
             self.show_help()
+        elif low == "?":
+            self.help_for_screen()
         elif low == "details":
             self.show_details()
         elif low in ("status", "fix", "fixes", "alerts", "fix it"):
@@ -651,7 +713,7 @@ class App(Ui):
             if not self.lock.locked:
                 self.say("Nothing is locked. Changes are allowed.")
             elif self.may_change("unlock changes"):
-                self.say("Unlocked for 5 minutes. Type lock to lock sooner.")
+                self.say(f"Unlocked for {lookonly.minutes()} minutes. Type lock to lock sooner.")
         elif low == "paste":
             self.safely(lambda: files.paste(self, os.getcwd()))
         else:
@@ -661,6 +723,7 @@ class App(Ui):
     def handle_text(self, text):
         line = text.strip()
         self.buf = ""
+        self.typed = line
         if not line:
             return
         if line == "L":
@@ -668,6 +731,11 @@ class App(Ui):
             return
         if line in LETTERS and line in "AUQ":
             line = {"A": "actions", "U": "undo", "Q": "exit"}[line]
+        elif re.fullmatch(r"(/|~/|\.{1,2}/)\S*|~|\.\.", line) and line != "/" and \
+                (os.path.lexists(os.path.expanduser(line)) or "/" in line[1:]):
+            self.msg, self.details = "", None
+            if self.open_path(line):
+                return
         elif line.startswith("/") and "/" not in line[1:] and not os.path.exists(line.split()[0] if line[1:] else ""):
             self.msg, self.details = "", None
             self.search(line[1:].strip() or None)            # "/logs" searches, "/usr/bin/id" runs
@@ -689,13 +757,14 @@ class App(Ui):
         if low.startswith("l ") and len(line) > 2:
             self.run_linux(line[2:])
             return
-        if match.is_trouble(line):
+        kind = match.route(line)
+        if kind == "trouble":
             self.safely(lambda: doctor.whats_wrong(self, None, line))
             return
-        if match.is_linux(line):
+        if kind == "linux":
             self.run_linux(line)
             return
-        if match.has_negation(line):
+        if kind == "not":
             self.say("You wrote \"not\", so I didn't run anything. Tell me what you'd like instead.")
             return
         self.handle_request(line)
@@ -710,16 +779,17 @@ class App(Ui):
                             "If something is broken, type: what's wrong", bad=True)
             return
         top = results[0]
-        second = results[1][0] if len(results) > 1 else 0
-        if top[0] >= 0.75 and top[0] - second >= 0.1:
+        if match.sure(results):
             self.msg = note
-            self.run_action(top[1], match.extract_target(line, top[1]))
+            self.run_action(top[1], *match.names_in(line, top[1]))
             if note and not self.msg.startswith("I read"):
                 self.msg = note + self.msg
             return
-        self.show(Screen(["j++", f'"{line}"'], note + "Which one did you mean? Pick a number.", [
-            Item(n + 1, label, where, "action", (aid, match.extract_target(line, aid)))
-            for n, (_, aid, label, where) in enumerate(results[:9])]))
+        long = max(len(r[2]) for r in results)
+        i = self.choose(f'"{line}"', [f"{label:<{long}}  {where}" for _, _, label, where in results],
+                        status=[(note + "Which one did you mean? Pick a number.", "plain")])
+        if i is not None:
+            self.run_action(results[i][1], *match.names_in(line, results[i][1]))
 
     # ---------- the main loop ----------
     def loop(self):
@@ -731,14 +801,42 @@ class App(Ui):
             self.draw()
             k = self.getkey()
             if k is None or k == "resize":
+                idle = os.environ.get("TMOUT", "")
+                if idle.isdigit() and int(idle) and time.monotonic() - self.last_key > int(idle):
+                    raise SystemExit(0)                     # log out people who do nothing, also from j++
                 continue
+            self.last_key = time.monotonic()
             scr = self.stack[-1]
+            if k == "mouse":
+                y, x, what = self.pressed()
+                if isinstance(what, tuple):
+                    kind, value = what
+                    if kind == "text":
+                        self.buf = value
+                        continue
+                    if kind == "run":
+                        self.buf = ""
+                        self.run_action(value)
+                        continue
+                    k = value or ""
+                    if k in LETTERS and k != "?":
+                        self.safely(lambda: self.handle_text(k if k != "/" else "search"))
+                        continue
+                else:
+                    if what in ("up", "down"):
+                        self.move(what)
+                    elif what:
+                        idx = self.click(y, x)
+                        if idx is not None:
+                            scr.sel = idx
+                            self.safely(lambda: self.open_item(idx))
+                    continue
             if k == "enter":
                 if self.buf.strip():
                     self.safely(lambda: self.handle_text(self.buf))
                 else:
                     self.safely(lambda: self.open_item(scr.sel))
-            elif k == "esc":
+            elif k == "esc" or self.goes_back(k, self.buf) and (k == "backspace" or self.leftmost()) and len(self.stack) > 1:
                 if self.buf:
                     self.buf = ""
                 else:
@@ -763,21 +861,8 @@ class App(Ui):
             elif k == "home":
                 self.stack = [self.stack[0]]
                 self.msg = ""
-            elif k == "f1":
-                self.show_help()
-            elif k == "mouse":
-                y, x, what = self.getclick()
-                pill = next((t for r, x0, x1, t in self.hot if r == y and x0 <= x < x1), None)
-                if what in ("up", "down"):
-                    self.move(what)
-                elif what and pill:
-                    self.buf = pill
-                elif what:
-                    idx = self.click(y, x)
-                    if idx is not None:
-                        scr.sel = idx
-                        if what == "double":
-                            self.safely(lambda: self.open_item(idx))
+            elif k == "f1" or k == "?" and not self.buf:
+                self.safely(self.help_for_screen)
             elif k.isdigit() and not self.buf and k != "0":
                 self.safely(lambda: self.handle_text(k))
             elif len(k) == 1 and k.isprintable():
@@ -786,30 +871,39 @@ class App(Ui):
 
 HELP = asc("""How to use j++
 
-Numbers: press 1 to 9 to open a card. Inside an area, 1 to 8 are the common jobs and 9 is More.
-Arrows: move between the cards. Enter opens one, Esc goes back.
-Letters: type one capital letter and press Enter. L Linux shell, A everything you can do in the
-  chosen area, U undo, Q exit. / searches, like "/logs". ? shows this help.
-Tab: puts one of the suggestions in the input box.
-Plain English: type what you need, like "restart nginx" or "what is filling the disk".
-  Small typos are fixed. If more than one thing fits, you get a numbered list.
+Say it: type what you need in plain English and press Enter, like "add a user called anita" or
+  "why is the disk full". Small typos are fixed. If more than one thing fits, you get a list.
   If you write "not" or "don't", j++ runs nothing.
+Steps: a job shows all its steps, and asks one thing at a time. Esc goes one step back. At the end
+  you see exactly what will happen. Nothing changes before you say yes.
+Actions: type a capital A and press Enter for everything j++ can do, in plain English, in eight
+  groups. Type a word there to find something, and pick a line to start.
+Numbers: press 1 to 9 to open a card. Inside an area, 9 is More.
+Arrows: move between the cards. Enter opens one. A mouse click opens it too.
+Back: Esc goes up one level, and so do Backspace and the left arrow in the first column.
+Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, like "/logs".
+  ? explains the screen you are on. Tab puts one of the suggestions in the input box.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
   Commands that delete data (rm -r, find -delete, mkfs...) ask you to type yes.
-  You can also type l and then a command, like "l top".
-Linux shell: type capital L and press Enter. Type exit, Ctrl+D or j++ to come back.
-Words: back, menu (home screen), help, undo, search, details, exit.
+Linux shell: type a capital L and press Enter. Type exit, j++ or Ctrl+D to come back.
+Words: back, home, help, undo, search, actions, details, exit.
 
 Something is broken? Say it: "nginx won't start", "no internet", "what's wrong", or paste an
   error message. j++ explains the cause and offers a fix. Nothing is fixed without asking you.
   If it can't tell, "create a report" puts the logs an expert needs into one file.
 
-Files: type "open folder" and then use Ctrl+C to copy, Ctrl+X to cut and Ctrl+V to paste.
-  To rename, cut a file and paste it in the same folder.
-  Everywhere else Ctrl+C clears what you typed, or stops a running command.
+Files: type a folder, like /var/log, to open it. Ctrl+C copies, Ctrl+X cuts and Ctrl+V pastes. The
+  other keys are at the bottom of the screen, and ? explains them.
 
-Look-only mode: Security \u203a More. Everybody can look, but changes ask for the admin password.
-  Type "unlock" to allow changes for 5 minutes and "lock" to lock again.
+Undo: what j++ changes can be undone with "undo", or later in Security \u203a History. When something
+  can't be undone, j++ says so first and you type its name to go ahead.
+
+Look-only mode: everybody can look, but changes ask for the admin password. Type "read only mode"
+  to turn it on, "unlock" to allow changes for a while and "lock" to lock again. How long that is,
+  5 minutes to 8 hours: "unlock for 30 minutes".
+
+People: an operator may restart services and read logs, a viewer may only look. Type "give a role".
+  Security \u203a History shows who changed what, and when.
 
 Lock-out guard: j++ refuses to block remote login (SSH, port 22) or to remove the last admin.
   The Linux shell (L) is not guarded.
@@ -817,14 +911,10 @@ Lock-out guard: j++ refuses to block remote login (SSH, port 22) or to remove th
 Theme: type "theme" to choose round or square corners, or simple colours. PuTTY can only draw
   round corners when its font has them (Window > Appearance), like DejaVu Sans Mono.
 
-Mouse: click selects, double click opens. Type "mouse off" if your terminal (like PuTTY) works
-  better without it. With the mouse on, hold Shift to select text for copying.
+Mouse: with the mouse on, hold Shift to select text for copying. Type "mouse off" if your
+  terminal works better without it.
 
 Marks:  \u2020 asks first.  \u2021 can't be undone: you type the name to go ahead.
-        soon: not built yet in this version; it shows the Linux command.
-
-Undo: changes made in j++ (services, sites, settings files, software, files, fixes) can be undone
-  with "undo". Everything is listed in Security \u203a History.
 """)
 
 
@@ -838,8 +928,41 @@ def check():
     return 0 if ok else 1
 
 
+# What systemd, or an undo, starts without a screen.
+BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rights-save": rights.save, "--rights-restore": rights.restore}
+
+
+def leave_shell():
+    """j++ typed in the Linux shell that j++ opened (also after sudo -i or bash there): go back to it."""
+    pid, chain = os.getpid(), []
+    while pid > 1:
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                parent = int(f.read().rsplit(")", 1)[1].split()[1])
+            with open(f"/proc/{parent}/cmdline", "rb") as f:
+                command = f.read().split(b"\0")
+        except (OSError, ValueError, IndexError):
+            return False
+        chain.append(pid)
+        if any(c.endswith(b"/jpp/run.py") for c in command[:4]) and len(chain) > 1:
+            break
+        pid = parent
+    else:
+        return False
+    print("Back to j++.")
+    try:
+        for shell in chain[:0:-1]:                          # from the outside in, but not this program itself
+            os.kill(shell, signal.SIGHUP)
+    except PermissionError:
+        print("Type exit until you see j++ again.")
+    return True
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    here = os.environ.get("PATH", "/usr/bin:/bin").split(":")           # people often don't have the admin programs in theirs
+    os.environ["PATH"] = ":".join(here + [p for p in ("/usr/local/sbin", "/usr/sbin", "/sbin") if p not in here])
+    os.umask(os.umask(0o077) | 0o022)               # nobody else may write in what j++ makes, whatever the shell says
     if argv and argv[0] in ("--version", "-V"):
         print(f"j++ {__version__}")
         return 0
@@ -850,8 +973,9 @@ def main(argv=None):
         return 0
     if argv and argv[0] == "--check":
         return check()
-    if os.environ.get("JPP_RUNNING"):
-        print("j++ is already open. Type exit to go back to it.")
+    if argv and argv[0] in BACKGROUND:
+        return BACKGROUND[argv[0]](argv[1:])
+    if leave_shell():
         return 0
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print("j++ needs a terminal. Try j++ --check for a one-line status.")
@@ -869,6 +993,7 @@ def main(argv=None):
             if terminal.kind == "putty" and terminal.utf8 and "putty" not in app.settings.get("look", {}):
                 app.pick_look(first=True)
             app.buf = terminal.typed
+            app.safely(lambda: network.pending(app))
             app.loop()
         except SystemExit:
             pass

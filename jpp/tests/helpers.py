@@ -50,21 +50,23 @@ class QuietApp(App):
     def page(self, title, text, command=None, status="health"):
         self.pages.append((title, text))
 
-    def ask(self, question, default=""):
+    def ask(self, question, default="", secret=False, empty=False):
         return self.answers.pop(0) if self.answers else default or None
 
-    def choose(self, title, items, hint="", status="health"):
+    def choose(self, title, items, hint="", status="health", heads=None, start=0):
         return self.answers.pop(0) if self.answers else None
 
-    def confirm(self, title, lines, level, name=None):
+    def confirm(self, title, lines, level, name=None, yes="", no=""):
         self.confirmed.append((title, lines, level))
         return bool(self.yes) and self.may_change(title)
 
     def press_enter(self, text):
         pass
 
+    typing = "y\n" * 20                 # what a person types at the questions of other programs
+
     def in_terminal(self, cmd, env=None):
-        p = subprocess.run(cmd, input="y\n" * 20, env=env, capture_output=True, text=True)
+        p = subprocess.run(cmd, input=self.typing, env=env, capture_output=True, text=True)
         self.terminal = p.stdout + p.stderr
         return p.returncode
 

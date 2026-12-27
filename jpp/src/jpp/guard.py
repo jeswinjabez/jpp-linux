@@ -270,6 +270,21 @@ def _plain(args):
 SYSTEM_DIRS = {"/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/proc", "/root", "/run",
                "/sbin", "/srv", "/sys", "/usr", "/var", "/opt"}
 
+# Without these the server doesn't start, or nobody can log in.
+_CORE = {f"/etc/{n}" for n in """passwd group shadow gshadow subuid subgid fstab crypttab sudoers sudoers.d ssh pam.d security nsswitch.conf hosts hostname resolv.conf login.defs shells
+         profile environment ld.so.conf ld.so.conf.d ld.so.cache machine-id systemd apt dpkg default init.d udev netplan network NetworkManager ssl alternatives ssh/sshd_config
+         ssh/sshd_config.d apt/sources.list apt/sources.list.d debian_version os-release cron.d cron.daily""".split()} | \
+    {f"/var/{n}" for n in "lib log cache spool run lock tmp mail backups".split()} | {"/usr/local", "/usr/local/bin", "/usr/local/lib", "/usr/local/sbin", "/usr/local/share"}
+_CORE_BELOW = ("/boot", "/dev", "/proc", "/sys", "/bin", "/sbin", "/lib", "/lib64", "/usr", "/var/lib")
+FINE_BELOW = ("/usr/local", "/usr/src", "/var/lib/jpp")
+
+
+def core(path):
+    """Is this a file or folder that Linux itself needs, where it is?"""
+    path = os.path.normpath(os.path.expanduser(path))
+    below = any(path.startswith(d + "/") for d in _CORE_BELOW) and not any(path.startswith(d + "/") for d in FINE_BELOW)
+    return path in SYSTEM_DIRS or path in _CORE or below
+
 
 def _danger(c):
     n, a = c.name, c.args
@@ -282,6 +297,10 @@ def _danger(c):
             return "It deletes a folder and everything in it."
         if c.many:
             return "It deletes every file it finds."
+    if n in ("rm", "unlink", "mv"):
+        gone = next((x for x in (_plain(a)[:-1] if n == "mv" else _plain(a)) if x.startswith(("/", "~")) and core(x) and not x.startswith("/dev/shm/")), None)
+        if gone:
+            return f"The server or one of its programs needs {gone}."
     if n == "find" and "-delete" in a:
         return "It deletes every file it finds."
     if n.startswith("mkfs") or n in ("wipefs", "blkdiscard", "mke2fs"):
@@ -455,7 +474,7 @@ def _firewall(c, facts):
         if "--dry-run" in w or not w:
             return None
         first_allow = (REFUSE, f"I won't do that yet: the firewall has no rule that lets remote login (SSH) in, so "
-                               f"it would lock you out. First run: sudo ufw allow {port}/tcp")
+                               f"it would lock you out. First type: open port {port}")
         if w[0] == "insert":
             w = w[2:]
         elif w[0] == "prepend":
@@ -535,6 +554,9 @@ def _remote_login(c, facts):
     stops_ssh = stops_net = False
     if n == "systemctl":
         words = _plain(a)
+        if words and words[0] in ("stop", "restart", "try-restart", "kill") and any(w.removesuffix(".service") in ("dbus", "dbus-broker") for w in words[1:]):
+            return ASK, ("dbus is how the parts of Linux talk to each other. Without a restart of the whole server, logins and "
+                         "other things break after this. Better: restart the server.")
         if words and words[0] in ("stop", "disable", "mask", "kill"):
             stops_ssh = any(w in SSH_UNITS for w in words[1:])
             stops_net = words[0] == "stop" and any(w.removesuffix(".service") in NET_UNITS for w in words[1:])
@@ -596,11 +618,11 @@ def _admins_removed(c, admins):
             return who
         if (_after(a, "-s", "--shell") or "").endswith(NO_LOGIN):
             return who
-        if _after(a, "-e", "--expiredate") in ("0", "1", "1970-01-01", "1970-01-02"):
+        if _after(a, "-e", "--expiredate") not in (None, "", "-1"):       # today or later: the last admin must stay
             return who
     if n == "passwd" and words and (_short(a, "l") or "--lock" in a):
         return {words[0]}
-    if n == "chage" and words and _after(a, "-E", "--expiredate") in ("0", "1"):
+    if n == "chage" and words and _after(a, "-E", "--expiredate") not in (None, "", "-1"):
         return {a[-1]}
     return set()
 
@@ -627,7 +649,7 @@ def lockout(line, facts):
             if gone & keep and not keep - gone:
                 name = sorted(gone & keep)[0]
                 return REFUSE, (f"I won't do that: {name} is the last admin. Without an admin nobody could manage "
-                                f"this server. Make someone else an admin first: sudo usermod -aG sudo NAME")
+                                f"this server. Make someone else an admin first: make NAME an admin")
     return ask
 
 

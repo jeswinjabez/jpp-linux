@@ -2,35 +2,47 @@
 
 A plain-English home screen for Debian servers, right in the terminal.
 
-j++ puts a numbered menu on top of Debian. Pick an area by number, type what you need in plain English ("restart ssh", "what is filling the disk"), or type any Linux command and it runs as is. No AI, just keyword matching, so it works offline and gives the same answer every time.
+Say what you need in plain English ("add a user called anita", "back up the database every night", "why is the disk full") and j++ walks you through the steps. It shows exactly what will happen before anything changes, and most changes can be undone. Any Linux command still runs as it is. No AI, just matching of words, so it works offline and gives the same answer every time.
 
 ![The j++ home screen in PuTTY at 80 x 24](docs/home.png)
 
+## What it can do
+
+Everything is in eight areas. Type a capital `A` and Enter for the whole list in plain English: pick a line, and j++ asks for one thing at a time.
+
+| Area | For example |
+|---|---|
+| **Websites** | Add, copy, pause and remove sites, HTTPS certificates that renew themselves, passwords, redirects, an app behind a site, PHP, who visits, sending mail |
+| **Databases** | MariaDB, PostgreSQL and Redis: databases, people and their rights, back up, restore, copy, sizes, slow questions |
+| **Shared files** | Browse, copy, move, rename, trash, search, compare, zip, who may read what, shared folders for Windows and Linux, disk room, new and bigger disks |
+| **Users** | People, groups, admins, roles (admin, operator, viewer), login keys, password rules, who logged in, company login (LDAP and Active Directory) |
+| **Containers** | Docker apps: start, update, logs, limits, data and its backups, several apps together |
+| **Networking** | Fixed or automatic address, DNS, server name, tests, ports in use, a list of your servers, and one job on many servers at once |
+| **Security** | Firewall, remote login, break-in protection, who changed what, look-only mode, a security check |
+| **Upkeep** | Services, updates (also by themselves), jobs on a schedule, backups and restore, snapshots, logs, alerts by mail or chat, clock, memory, restart |
+
 ## Features
 
-- **Made for PuTTY:** everything is text, in 256 soft colours, and fits PuTTY's standard 80 x 24 window. The number pad, Home, End and the mouse work. Without UTF-8 or colours j++ falls back to plain characters.
-- **Eight areas:** Websites, Databases, Shared files, Users, Containers, Networking, Security and Upkeep, with bars for disk, memory and processor on top.
-- **Numbered cards:** press the number or move with the arrows. Options 1 to 8 hold the common jobs, 9 is More.
-- **Capital letters, then Enter:** L Linux shell, A everything you can do in the chosen area, U undo, Q exit. `/` searches and `?` helps. Tab fills in a suggestion.
-- **Theme:** type `theme` to choose round or square corners, or simple colours. j++ asks once in PuTTY, because only you can see which corners your font draws well.
-- **Plain English:** synonyms ("stop", "pause", "turn off"), typos and partial words ("mem", "serv") all work. When a word fits several things, j++ shows a short numbered choice.
+- **Made for PuTTY:** everything is text, in 256 soft colours, and fits PuTTY's standard 80 x 24 window. One click opens a card. The number pad, Home and End work. Without UTF-8 or colours j++ falls back to plain characters.
+- **Guided steps:** every job shows its steps, suggests an answer where it can, and goes one step back with Esc. At the end you see what will run, and which files change.
+- **All or nothing:** when a step fails, j++ puts back what the earlier steps did.
+- **Undo:** `undo` takes back the last change, and Security › History the ones before. If something can't be undone, j++ says so first and you type its name to go ahead.
+- **Plain English:** synonyms ("stop", "pause", "turn off"), typos and partial words all work. When a sentence fits several things, j++ shows a short numbered choice.
 - **Linux passthrough:** any real Linux command runs directly. Only clearly destructive ones (like `rm -r` or `mkfs`) ask you to type yes.
-- **What's wrong?** Type "nginx won't start", "what's wrong", or paste an error message. j++ looks at the machine, explains the cause in plain words and offers a fix. Nothing changes before you say yes. It knows about 30 common problems: disk full, port in use, permission denied, out of memory, DNS, certificates, broken installs and more. For a mistake in a settings file it shows the line, and offers the last copy that worked if it has one.
+- **What's wrong?** Type "nginx won't start", "what's wrong", or paste an error message. j++ looks at the machine, explains the cause in plain words and offers a fix. It knows about 30 common problems: disk full, port in use, permission denied, out of memory, DNS, certificates, broken installs and more. Messages that every healthy server writes are left out.
+- **Changing the network address is safe:** if nobody says "keep it" within 3 minutes, the old address comes back by itself.
 - **Create report:** when nothing matches, j++ puts the relevant logs in one file (`~/jpp-reports/`) for somebody who knows Linux. Passwords and keys it recognises are taken out. Nothing is sent anywhere.
-- **Look-only mode:** everybody can look around, and changes ask for an admin's password. Turn it on under Security › More, or type `lock`.
+- **Look-only mode:** everybody can look around, and changes ask for an admin's password. Type `read only mode`. How long it stays unlocked is up to you: 5 minutes, 15, 30 or longer.
 - **Lock-out guard:** j++ refuses commands that would block remote login (SSH) or remove the last admin.
-- **Live counts:** the home boxes show what is going on ("2 running", "4 updates", "62 GB free").
-- **Files:** Shared files › Browse files, with Ctrl+C, Ctrl+X and Ctrl+V. Pasting never overwrites without asking, and undo takes it back.
 - **Linux shell:** capital L and Enter opens the normal shell. Type `exit` or `j++` to come back.
-- **Undo:** changes to services, sites, config files, files and installs can be undone.
-- **Mouse:** single click selects, double click opens.
+- **Theme:** type `theme` to choose round or square corners, or simple colours. j++ asks once in PuTTY, because only you can see which corners your font draws well.
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.2.1_all.deb` from the Releases page, then:
+Download `jpp_0.3.0_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.2.1_all.deb
+sudo apt install ./jpp_0.3.0_all.deb
 j++
 ```
 
@@ -44,10 +56,12 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.2.1 is a test version. Browsing files and most of Upkeep and Websites (nginx) work. Networking, Users and Security mostly show information. Databases, Containers and the other options marked "soon" come later and show the matching Linux command meanwhile.
+Version 0.3.0 is a test version. Every option in the eight areas works. It was tested on Ubuntu 24.04 and Debian 13 test machines; see `TESTING.md` for what was tested and what wasn't.
 
 Good to know:
 
+- Some jobs need extra software, like nginx, Docker or MariaDB. j++ says what is missing and offers to install it.
+- An operator or viewer (roles) is limited by Linux itself (sudo). Look-only mode is not: see the next line.
 - Look-only mode protects j++, not the whole server. Somebody who can log in can still use Linux outside j++ with whatever rights their account has.
 - The lock-out guard checks what is typed or picked in j++. The Linux shell (L) is the plain shell, so nothing is checked there.
 - "The last copy that worked" exists for nginx, SSH and other services j++ knows, from the first time j++ has seen them run with those settings.
@@ -67,7 +81,9 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/theme.py`: colours, characters, and finding out which terminal this is
 - `src/jpp/spec.py`: the eight areas, their options and plain-English phrases
 - `src/jpp/match.py`: plain-English matching
-- `src/jpp/actions.py`: what each option does
+- `src/jpp/steps.py`: guided steps, and carrying out a plan with undo
+- `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`: the jobs of the eight areas
+- `src/jpp/actions.py`: the jobs that were there first (services, sites, software)
 - `src/jpp/doctor.py`: What's wrong?
 - `src/jpp/report.py`: Create report
 - `src/jpp/configs.py`: checks settings files and keeps the last copy that worked
@@ -78,7 +94,7 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/system.py`: health, services, nginx sites
 - `src/jpp/history.py`: history and undo
 - `packaging/`: Debian package files and the j++ launcher
-- `tests/`: `cd tests && python3 -m unittest` (`machine_test.py` breaks a throwaway machine on purpose, see the top of that file)
+- `tests/`: `cd tests && python3 -m unittest` (`machine_test.py` and `areas_test.py` change and break a throwaway machine on purpose, see the top of those files)
 - `TESTING.md`: how to test in a Debian virtual machine
 
 ## License

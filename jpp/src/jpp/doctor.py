@@ -146,7 +146,7 @@ class Look:
                 code, out = self.run("tail", "-n", "60", path, root=True)
                 if code == 0:
                     lines += [ln for ln in out.splitlines() if _recent(ln, since)]
-        return lines
+        return [ln for ln in lines if not harmless(ln)]
 
 
 def _recent(line, since):
@@ -158,6 +158,24 @@ def _recent(line, since):
         return time.mktime(tuple(int(x) for x in m.groups()) + (0, 0, -1)) >= since - 1
     except (ValueError, OverflowError):
         return True
+
+
+# Errors that Linux writes on healthy servers too. Nobody can or has to do something about them.
+HARMLESS = re.compile("|".join((
+    r"AF_VSOCK|systemd-ssh-generator",                                              # no virtual socket: normal
+    r"sudo\S*: +\S+ : a password is required|sudo:auth\): (conversation failed|auth could not identify password)",   # j++ asking first
+    r"COMMAND=(validate|list|/usr/bin/true)\b|pam_unix\(sudo:session\)",
+    r"ACPI (BIOS )?(Error|Warning|Exception)|ACPI: .*AE_NOT_FOUND|AE_ALREADY_EXISTS",
+    r"vmwgfx|vmw_host_printf|piix4_smbus|shpchp|i8042|pcieport .*AER: Corrected|hdaudio|RAPL|cros-ec",
+    r"Assuming drive cache|No Caching mode page|Asking for cache data failed",
+    r"unhandled (rd|wr)msr|RETBleed|Spectre|MDS CPU bug|MMIO Stale Data|TSA|x86/cpu: |SRBDS",
+    r"blkmapd.*blocklayout|gkr-pam|Failed to connect to coldplug|bluetoothd|wpa_supplicant.*bgscan",
+    r"kauditd_printk_skb|watchdog did not stop|lpc_ich|sp5100_tco|iTCO_wdt")))
+
+
+def harmless(line):
+    """Is this one of the errors that every healthy server has?"""
+    return HARMLESS.search(line) is not None
 
 
 FORGET = "systemctl reset-failed "
@@ -1015,7 +1033,7 @@ STAMP = re.compile(r"\b\d{4}[-/]\d\d[-/]\d\d[ T]?|\b\d\d:\d\d:\d\d(?:[.,]\d+)?Z?
 
 def from_text(look, lines):
     """Findings for error messages, one per kind of problem. The newest message counts."""
-    lines = [STAMP.sub("", ln) for ln in lines]          # so 08:49:12 is never read as port 49
+    lines = [STAMP.sub("", ln) for ln in lines if not harmless(ln)]          # so 08:49:12 is never read as port 49
     found = {}
     for pattern, fn in RULES:
         for line in reversed(lines):
@@ -1291,21 +1309,30 @@ def _new_lines(path, text):
     return [ln for ln in difflib.unified_diff(old.splitlines(), text.splitlines(), "now", "new", lineterm="", n=1)][2:]
 
 
-def write_file(ui, path, text):
+def write_file(ui, path, text, root=True, mode=None):
     """Write a system file, keeping the old one. Returns (code, output, undo commands)."""
-    there, _ = ui.capture(["test", "-e", path], root=True)
+    there, _ = ui.capture(["test", "-e", path], root=root)
     if there != 0:
         folder = os.path.dirname(path)
         if not os.path.isdir(folder):
-            code, out = ui.capture(["mkdir", "-p", folder], root=True)
+            code, out = ui.capture(["mkdir", "-p", folder], root=root)
             if code != 0:
                 return code, out, []
-        back = [f"rm {q(path)}"]
+        back = [f"rm -f {q(path)}"]
+        if mode:                            # closed before anything secret goes in
+            ui.capture(["install", "-m", mode, "/dev/null", path], root=root)
     else:
         backup = os.path.join(history.backup_dir(), os.path.basename(path))
-        code, out = ui.capture(["cp", "--", path, backup], root=True)
+        code, out = ui.capture(["cp", "-p", "--", path, backup], root=root)
         if code != 0:
             return code, out, []
-        back = [f"cp {q(backup)} {q(path)}"]
-    code, out = ui.capture(["tee", path], root=True, input_text=text)
+        back = [f"cp -p {q(backup)} {q(path)}"]
+        if mode:
+            ui.capture(["chmod", mode, path], root=root)
+    # Linux refuses "tee" on somebody else's file in a shared folder, like a crontab, also as root
+    write = ["dd", f"of={path}", "conv=nocreat", "status=none"] if os.path.lexists(path) else ["tee", path]
+    code, out = ui.capture(write, root=root, input_text=text)
+    if code != 0:
+        for c in back:
+            ui.capture(["sh", "-c", c], root=root)
     return code, out if code else "", back if code == 0 else []

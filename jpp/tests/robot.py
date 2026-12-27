@@ -1,0 +1,209 @@
+"""Opens every job of j++ on a real machine and answers its questions, to find crashes.
+
+    python3 robot.py look [action ...]    never says yes, so nothing changes
+    python3 robot.py esc                  presses Esc at the first question
+    sudo JPP_BREAK_THIS_MACHINE=yes python3 robot.py do ACTION [answer ...]    really does one job
+"""
+import os
+import random
+import re
+import signal
+import sys
+import time
+import traceback
+
+from helpers import QuietApp
+from jpp import match, spec
+from jpp.steps import ACTIONS
+
+SAMPLE = {"person": "anita", "group": "developers", "site": "shop", "domain": "shop.example.com", "database": "shopdb", "dbuser": "anitadb", "app": "grafana", "image": "redis:7", "port": "8443", "ip": "10.0.0.9",
+          "path": "/srv/x", "to": "/srv/y", "host": "web1", "service": "nginx", "package": "htop", "name": "report", "n": "15", "size": "100M", "time": "14:30", "date": "2027-01-31", "zone": "Europe/Berlin",
+          "url": "http://127.0.0.1/", "text": "uptime -p", "job": "nightly", "volume": "pgdata", "role": "viewer", "dir": "x"}
+WORDS = [("address or range|which address|new address|own address|allow|gateway|router", "10.0.0.9"), ("port", "8443"), ("domain|look up", "shop.example.com"), ("mail address|which address\\?|email|mails come", "anita@example.com"),
+         ("web address|website|url", "http://127.0.0.1/"), ("date|day", "2027-01-31"), ("time|when", "14:30"), ("how many|percent|minutes|number|days|size", "15"), ("folder|file|path", "/srv/x"), ("password", "Correct-Horse-9"),
+         ("command|script", "uptime -p"), ("name|user|group|login", "anita"), ("sql", "SELECT 1;"), ("image", "redis:7"), ("host|server", "10.0.0.9")]
+
+
+import curses  # noqa: E402
+curses.raw = curses.noraw = curses.cbreak = lambda *a: None
+
+
+class Lost(Exception):
+    pass
+
+
+class Robot(QuietApp):
+    def __init__(self, mode, answers=(), seed=0):
+        super().__init__(answers, yes=mode == "do")
+        self.mode, self.log, self.asked, self.crash = mode, [], 0, None
+        self.dice = random.Random(seed)
+
+    def count(self):
+        self.asked += 1
+        if self.asked > 60:
+            raise Lost("asks for ever: " + " | ".join(self.log[-4:]))
+
+    def maybe(self, items=()):
+        """Answers that start with ? are only for a question that has them. Drops the ones that don't fit now."""
+        while self.answers and isinstance(self.answers[0], str) and self.answers[0].startswith("?"):
+            if any(self.answers[0][1:].lower() in t.lower() for t in items):
+                self.answers[0] = self.answers[0][1:]
+                return True
+            self.answers.pop(0)
+        return False
+
+    def ask(self, question, default="", secret=False, empty=False):
+        self.count()
+        self.maybe()
+        if self.answers:
+            a = self.answers.pop(0)
+        elif self.mode == "esc":
+            a = None
+        elif self.mode == "do":
+            assert default or empty, f"asked for an answer: {question}"
+            a = default
+        else:
+            a = default or ("" if empty and self.dice.random() < .5 else next((w for r, w in WORDS if re.search(r"\b(%s)" % r, question.lower())), "report"))
+            if self.asked > 12 and self.dice.random() < .5:
+                a = None
+        self.log.append(f"ask {question!r} -> {a!r}")
+        return a
+
+    def choose(self, title, items, hint="", status="health", heads=None, start=0):
+        self.count()
+        assert items or self.mode, title
+        for it in items:
+            assert isinstance(it, str), (title, it)
+        self.maybe(items)
+        if self.answers:
+            a = self.answers.pop(0)
+            if isinstance(a, str):
+                found = [i for i, t in enumerate(items) if a.lower() in t.lower()]
+                assert found, f"{a!r} isn't in {title}: {items}"
+                a = found[0]
+        else:
+            assert self.mode != "do" or self.changed, f"asked for an answer: {title} {items[:20]}"      # done, and the list is back: Esc
+            a = None if self.mode in ("esc", "do") or not items or self.asked > 10 else self.dice.randrange(min(len(items), 12))
+        self.log.append(f"choose {title!r} {[t[:60] for t in items[:12]]} -> {a}")
+        return a
+
+    def confirm(self, title, lines, level, name=None, yes="", no=""):
+        for ln in lines:
+            assert isinstance(ln, str), (title, ln)
+        self.log.append(f"confirm {title!r} level {level}\n      " + "\n      ".join(lines))
+        return super().confirm(title, lines, level, name)
+
+    def page(self, title, text, command=None, status="health"):
+        assert isinstance(text, str), title
+        self.log.append(f"page {title!r}\n      " + text[:1500].replace("\n", "\n      "))
+        super().page(title, text, command, status)
+
+    def say(self, text, bad=False):
+        assert isinstance(text, str)
+        if not self.log or self.log[-1] != f"say {'BAD ' if bad else ''}{text}":
+            self.log.append(f"say {'BAD ' if bad else ''}{text}")
+        super().say(text, bad)
+
+    def fail(self, title, text="", command=None):
+        self.log.append(f"fail {title}\n      " + (text or "")[:800].replace("\n", "\n      "))
+        super().fail(title, text, command)
+
+    def interactive(self, cmd, root=False, wait=True, note=""):
+        if self.mode != "do":
+            self.log.append(f"interactive {cmd}")
+            return 0
+        return super().interactive(cmd, root, wait, note)
+
+    def getkey(self):
+        return "esc"
+
+    def getclick(self):
+        return "esc"
+
+    def edit(self, *a, **k):
+        return None
+
+    def safely(self, fn):
+        self.warned, self.changed = None, False
+        try:
+            fn()
+        except (Lost, AssertionError, Exception) as e:
+            if e.__class__.__name__ in ("Stop", "Back"):
+                return
+            self.crash = traceback.format_exc()
+        except SystemExit as e:
+            self.crash = f"SystemExit {e}"
+
+
+def said_for(action):
+    """What a sentence for this job would tell it."""
+    out = []
+    for p in spec.PHRASES.get(action, []):
+        slots = re.findall(r"\{(\w+)\}", p)
+        if slots and slots not in [s for s, _ in out]:
+            line = re.sub(r"\{(\w+)\}", lambda m: SAMPLE[m.group(1)], p).replace("(", "").replace(")", "")
+            out.append((slots, line))
+    return [line for _, line in out]
+
+
+def one(action, mode, line=None, answers=(), seed=0):
+    ui = Robot(mode, answers, seed)
+    start = time.time()
+    if line:
+        ui.typed = line
+        target, said = match.names_in(line, action)
+        ui.run_action(action, target, said)
+    else:
+        ui.run_action(action)
+    return ui, time.time() - start
+
+
+def alarm(*_):
+    raise Lost("took more than 90 seconds")
+
+
+def main():
+    mode, rest = sys.argv[1], sys.argv[2:]
+    if mode == "do":
+        if os.environ.get("JPP_BREAK_THIS_MACHINE") != "yes":
+            sys.exit(__doc__)
+        action, *answers = rest
+        line = None
+        if " " in action:
+            line = action
+            results, _ = match.match(line)
+            action = results[0][1]
+            print("does:", action)
+        ui, took = one(action, mode, line, [None if a == "-" else a for a in answers])
+        print("\n".join(ui.log))
+        print(ui.crash or "fine", f"{took:.1f}s", f"answers left: {ui.answers}" if ui.answers else "")
+        sys.exit(1 if ui.crash else 0)
+    actions = rest or [o.action for o in spec.OPTIONS] if hasattr(spec, "OPTIONS") else rest or list(ACTIONS)
+    signal.signal(signal.SIGALRM, alarm)
+    crashes = 0
+    for action in actions:
+        tries = [(None, s) for s in ((0,) if mode == "esc" else (1, 2, 3))] + ([(ln, 5) for ln in said_for(action)] if mode != "esc" else [])
+        seen = set()
+        for line, seed in tries:
+            signal.alarm(90)
+            try:
+                ui, took = one(action, mode, line, seed=seed)
+            except Lost as e:
+                print(f"SLOW {action} {line or ''}: {e}")
+                continue
+            finally:
+                signal.alarm(0)
+            if os.environ.get("ALL") and str(ui.log) not in seen:
+                seen.add(str(ui.log))
+                print(f"== {action} {line or ''} ({took:.1f}s)\n   " + "\n   ".join(ui.log))
+            if ui.crash:
+                crashes += 1
+                print(f"CRASH {action} {line or ''}\n   " + "\n   ".join(ui.log[-6:]) + "\n" + ui.crash[-900:])
+            elif took > 8:
+                print(f"slow {action} {line or ''}: {took:.0f}s")
+    print(f"{len(actions)} jobs, {crashes} crashes")
+    sys.exit(1 if crashes else 0)
+
+
+if __name__ == "__main__":
+    main()

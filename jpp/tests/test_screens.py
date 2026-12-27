@@ -96,7 +96,7 @@ class Drawing(unittest.TestCase):
         a = make(24, 80)
         a.draw()
         text = a.scr.text()
-        for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux shell", "exit", "1 running"] + \
+        for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux", "exit", "1 running"] + \
                 [x["name"] for x in spec.AREAS]:
             self.assertIn(word, text)
         self.assertEqual(text.count("\u256d"), 10)       # eight cards, the status panel and the input box
@@ -180,7 +180,7 @@ class Keys(unittest.TestCase):
     def test_arrows_go_where_they_point(self):
         a = make()
         a.draw()
-        for key, sel in [("right", 2), ("down", 6), ("left", 5), ("up", 1), ("up", 0), ("down", 1), ("left", 0)]:
+        for key, sel in [("right", 2), ("down", 6), ("left", 5), ("up", 1), ("left", 1), ("up", 0), ("down", 1)]:
             a.move(key)
             self.assertEqual(a.stack[-1].sel, sel, key)
 

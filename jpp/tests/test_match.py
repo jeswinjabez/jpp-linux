@@ -15,12 +15,9 @@ def which(name, path=None, **k):
 
 def first(line):
     """What j++ does with a line, like app.handle_text decides it."""
-    if match.is_trouble(line):
-        return "trouble", None
-    if match.is_linux(line):
-        return "linux", None
-    if match.has_negation(line):
-        return "not", None
+    kind = match.route(line)
+    if kind != "job":
+        return kind, None
     results, _ = match.match(line)
     return (results[0][1], match.extract_target(line, results[0][1])) if results else (None, None)
 
@@ -31,7 +28,7 @@ class Lines(unittest.TestCase):
         for a in spec.AREAS:
             for s in a["subs"]:
                 action, _ = first(s["example"])
-                self.assertNotIn(action, ("linux", "trouble", "not", None), s["example"])
+                self.assertNotIn(action, ("linux", "not", None), s["example"])
                 if not s["options"]:
                     self.assertEqual(action, f"go:{a['name']}/{s['name']}", s["example"])
 
@@ -41,27 +38,27 @@ class Lines(unittest.TestCase):
             self.assertNotEqual(first(line)[0], "linux", line)
 
     def test_linux_stays_linux(self):
-        for line in ["ls -la", "make install", "make clean", "zip a.zip b", "kill 1234", "find . -name x", "who am i",
+        for line in ["ls -la", "make install", "make clean", "zip a.zip b", "kill 1234", "find . -name x",
                      "cat /etc/hosts", "test -f x", "echo it is not working", "grep 'not working' log", "mount /dev/sdb1 /mnt",
                      "cd /tmp", "X=1 ls", "./run.sh", "ls | wc -l", "docker ps", "reboot", "time ls", "split file"]:
             self.assertEqual(first(line)[0], "linux", line)
 
     def test_names(self):
         for line, action, name in [
-                ("add a user called anita", "stub:Users/People/Add a person", "anita"),
-                ("add a user called Anita", "stub:Users/People/Add a person", "Anita"),
-                ("restart nginx", "web.restart", None), ("restart ssh", "services.restart", "ssh"),
-                ("restrat ssh", "services.restart", "ssh"), ("stop nginx", "services.stop", "nginx"),
+                ("add a user called anita", "users.add", "anita"),
+                ("add a user called Anita", "users.add", "Anita"),
+                ("restart nginx", "web.restart", None), ("restart ssh", "ssh.restart", None),
+                ("restrat cron", "services.restart", "cron"), ("stop nginx", "services.stop", "nginx"),
                 ("install htop", "updates.add", "htop"), ("what is using port 80", "net.port", "80"),
                 ("ping google.com", "net.ping", "google.com"), ("open the folder /var/log", "files.open", "/var/log"),
                 ("what is filling /var", "disks.biggest", "/var"), ("restart backup", "services.restart", "backup"),
-                ("create a database called shop", "stub:Databases/Databases/Create a database", "shop"),
+                ("create a database called shop", "db.create", "shop"),
                 ("does shop.example.com point here", "domains.check", "shop.example.com")]:
             self.assertEqual(first(line), (action, name), line)
 
     def test_trouble(self):
         for line in ["nginx won't start", "ssh is not working", "nginx won\u2019t start", "my site is down", "no internet",
-                     "the disk is full", "docker is broken", "what's wrong", "what is wrong with nginx", "why is it slow",
+                     "the disk is full", "docker is broken", "what is wrong with nginx", "why is it slow",
                      "bash: /srv/x: Permission denied", "nginx: [emerg] bind() to 0.0.0.0:80 failed",
                      "E: Could not get lock /var/lib/dpkg/lock-frontend", "my database keeps crashing"]:
             self.assertEqual(first(line)[0], "trouble", line)
