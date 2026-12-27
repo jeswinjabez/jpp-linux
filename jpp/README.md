@@ -4,7 +4,6 @@ A plain-English home screen for Debian servers, right in the terminal.
 
 j++ puts a numbered menu on top of Debian. Pick an area by number, type what you need in plain English ("restart ssh", "what is filling the disk"), or type any Linux command and it runs as is. No AI, just keyword matching, so it works offline and gives the same answer every time.
 
-![The j++ home screen in PuTTY at 80 x 24](docs/home.png)
 
 ## Features
 
