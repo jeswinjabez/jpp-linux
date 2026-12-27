@@ -9,7 +9,7 @@ BACKUPS = os.path.join(DIR, "backups")
 
 
 def _ensure():
-    os.makedirs(DIR, exist_ok=True)
+    os.makedirs(DIR, mode=0o700, exist_ok=True)
 
 
 def add(what, command, undo=None, undo_what=None, root=False):

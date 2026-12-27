@@ -19,7 +19,7 @@ AREAS = [
     {
         "num": 1, "name": "Websites", "status": "websites",
         "items": "Sites \u00b7 Web server \u00b7 HTTPS certificates \u00b7 Domains \u00b7 Site logs",
-        "lead": "Pick an area, or type what you need.",
+        "lead": "Pick a number, or type what you need.",
         "example": "show my sites",
         "subs": [
             sub("Sites", "All sites \u00b7 Add \u00b7 Turn on or off \u00b7 Settings", [
@@ -88,7 +88,7 @@ AREAS = [
     {
         "num": 2, "name": "Databases", "status": None,
         "items": "Databases \u00b7 Access \u00b7 Backups \u00b7 Speed",
-        "lead": "Pick an area, or type what you need.",
+        "lead": "Pick a number, or type what you need.",
         "example": "show my databases",
         "subs": [
             sub("Databases", "All \u00b7 Create \u00b7 Import \u00b7 Query console", [
@@ -110,13 +110,13 @@ AREAS = [
     {
         "num": 3, "name": "Shared files", "status": None,
         "items": "Browse files \u00b7 Permissions \u00b7 Trash \u00b7 Network shares \u00b7 Compress",
-        "lead": "Pick an area, or type what you need.",
+        "lead": "Pick a number, or type what you need.",
         "example": "zip the logs folder",
         "subs": [
             sub("Browse files", "Open \u00b7 Copy \u00b7 Move \u00b7 Find \u00b7 Size", [
-                opt("Open a folder", "", None, 0, "ls -la FOLDER"),
-                opt("Copy", "", None, 0, "cp"),
-                opt("Move or rename", "", None, 0, "mv"),
+                opt("Open a folder", "See files, Ctrl+C, Ctrl+X, Ctrl+V", "files.open"),
+                opt("Copy", "Ctrl+C on a file, Ctrl+V where you want it", "files.copy"),
+                opt("Move or rename", "Ctrl+X on a file, Ctrl+V where you want it", "files.move"),
                 opt("New file or folder", "", None, 0, "touch / mkdir"),
                 opt("Move to Trash", "", None, 0, "gio trash"),
                 opt("Open a file", "", None, 0, "nano FILE"),
@@ -133,7 +133,7 @@ AREAS = [
     {
         "num": 4, "name": "Users", "status": None,
         "items": "People \u00b7 Groups \u00b7 Admin rights \u00b7 Passwords \u00b7 Login keys",
-        "lead": "Pick an area, or type what you need.",
+        "lead": "Pick a number, or type what you need.",
         "example": "add a user called anita",
         "subs": [
             sub("People", "All \u00b7 Add \u00b7 Lock \u00b7 Who's logged in", [
@@ -156,7 +156,7 @@ AREAS = [
     {
         "num": 5, "name": "Containers", "status": None,
         "items": "Running apps \u00b7 Images \u00b7 Start and stop \u00b7 App logs",
-        "lead": "Pick an area, or type what you need.",
+        "lead": "Pick a number, or type what you need.",
         "example": "restart the shop app",
         "subs": [
             sub("Running apps", "All apps \u00b7 Start a new app \u00b7 Details", [], [], "restart the shop app"),
@@ -169,7 +169,7 @@ AREAS = [
     {
         "num": 6, "name": "Networking", "status": None,
         "items": "IP address \u00b7 Server name \u00b7 DNS \u00b7 Ports \u00b7 Test a connection",
-        "lead": "Pick an area, or type what you need.",
+        "lead": "Pick a number, or type what you need.",
         "example": "what is using port 80",
         "subs": [
             sub("IP address", "Addresses \u00b7 Gateway", [
@@ -200,7 +200,7 @@ AREAS = [
     {
         "num": 7, "name": "Security", "status": None,
         "items": "Firewall \u00b7 Remote login \u00b7 Who logged in \u00b7 Security updates \u00b7 History",
-        "lead": "Pick an area, or type what you need.",
+        "lead": "Pick a number, or type what you need.",
         "example": "who logged in yesterday",
         "subs": [
             sub("Firewall", "Open ports \u00b7 Open or close a port", [
@@ -228,12 +228,14 @@ AREAS = [
                 opt("Undo the last change", "", "history.undo", 1),
             ], [], "undo the last change"),
         ],
-        "more": [],
+        "more": [
+            opt("Look-only mode on or off", "Explore freely; changes need the admin password", "look.toggle", 1),
+        ],
     },
     {
         "num": 8, "name": "Upkeep", "status": "upkeep",
         "items": "Services \u00b7 Processes \u00b7 Disks and swap \u00b7 Updates and sources \u00b7 Scheduled jobs \u00b7 Backups and snapshots \u00b7 Logs \u00b7 Alerts",
-        "lead": "Pick an area, or type what you need.",
+        "lead": "Pick a number, or type what you need.",
         "example": "what is filling the disk",
         "subs": [
             sub("Services", "All services \u00b7 Restart \u00b7 Failed \u00b7 What's wrong?", [
@@ -244,7 +246,7 @@ AREAS = [
                 opt("Start at boot on or off", "", "services.boot"),
                 opt("Service logs", "", "services.logs"),
                 opt("Failed services", "", "services.failed"),
-                opt("What's wrong?", "Failed services and recent errors", "services.wrong"),
+                opt("What's wrong?", "Finds common problems and offers a fix", "services.wrong"),
             ], [], "restart nginx"),
             sub("Processes", "Top by CPU and memory \u00b7 Close a process", [
                 opt("Top by CPU", "", "proc.cpu"),
@@ -287,9 +289,12 @@ AREAS = [
                 opt("Search logs", "", "logs.search"),
                 opt("Logs since the last start", "", "logs.boot"),
                 opt("Kernel and hardware messages", "", "logs.kernel"),
+                opt("Create a report", "One file with the logs an expert needs", "report.create"),
             ], [], "show errors from today"),
             sub("Alerts", "Current alerts \u00b7 Disk full \u00b7 Service stopped", [
                 opt("Current alerts", "", "alerts.current"),
+                opt("What's wrong?", "Finds common problems and offers a fix", "services.wrong"),
+                opt("Create a report", "One file with the logs an expert needs", "report.create"),
             ], [], "show alerts"),
         ],
         "more": [
@@ -309,6 +314,7 @@ SYNONYMS = {
     "restart": ["restart", "bounce", "reboot"],
     "show": ["show", "list", "display", "see", "view", "what", "whats", "which", "tell"],
     "remove": ["remove", "delete", "uninstall", "erase", "drop"],
+    "folder": ["folder", "folders", "directory", "directories"],
     "install": ["install", "get", "setup"],
     "site": ["site", "sites", "website", "websites", "web", "page"],
     "service": ["service", "services", "daemon", "daemons"],
@@ -326,13 +332,20 @@ SYNONYMS = {
 # Plain-English phrases for each working action.
 PHRASES = {
     "services.all": ["show services", "list services", "all services"],
-    "services.restart": ["restart service", "restart"],
-    "services.stop": ["stop service", "stop"],
+    "services.restart": ["restart service", "restart", "restart app"],
+    "services.stop": ["stop service", "stop", "stop app"],
     "services.start": ["start service", "start"],
     "services.boot": ["start at boot", "start service at boot"],
     "services.logs": ["service logs", "show log for service"],
     "services.failed": ["failed services", "show failed services"],
-    "services.wrong": ["what's wrong", "what is wrong", "whats wrong", "show errors"],
+    "services.wrong": ["what's wrong", "what is wrong", "whats wrong", "show errors", "find problems",
+                       "something is broken", "help me fix it", "fix problems"],
+    "report.create": ["create a report", "make a report", "report for an expert", "error report", "collect logs"],
+    "look.toggle": ["look-only mode", "look only mode", "look only", "turn on look only mode",
+                    "turn off look only mode", "read only mode", "lock changes"],
+    "files.open": ["open a folder", "browse files", "show files", "show my files", "open my files"],
+    "files.copy": ["copy a file", "copy file", "copy a folder"],
+    "files.move": ["move a file", "move file", "cut a file", "rename a file", "move a folder"],
     "proc.cpu": ["what is using the most cpu", "top cpu", "show processes by cpu", "cpu"],
     "proc.mem": ["what is using the most memory", "show memory", "top memory", "memory status", "memory"],
     "proc.find": ["find a process", "find process"],
@@ -368,6 +381,8 @@ PHRASES = {
     "sites.test": ["test a site", "test website", "check site", "is my site working"],
     "web.status": ["web server status", "is nginx running"],
     "web.restart": ["restart the web server", "restart web server", "restart nginx"],
+    "web.stopstart": ["stop the web server", "start the web server", "turn off the web server",
+                      "turn on the web server"],
     "web.reload": ["reload web server", "reload nginx"],
     "web.check": ["check web server settings", "test nginx config", "check nginx"],
     "web.edit": ["edit web server settings", "edit nginx"],
@@ -377,7 +392,7 @@ PHRASES = {
     "https.renew": ["renew certificates", "renew certificate"],
     "https.test": ["test renewal"],
     "domains.list": ["show domains", "domains on this server"],
-    "domains.check": ["does domain point here", "check domain"],
+    "domains.check": ["does domain point here", "does this point here", "check domain"],
     "sitelogs.access": ["recent visits", "show visits", "access log"],
     "sitelogs.live": ["live site log"],
     "sitelogs.search": ["search site logs"],

@@ -1,0 +1,179 @@
+"""The live counts on the area boxes, like "2 running" and "62 GB free".
+
+They are worked out in the background, so the screen never waits for them.
+Nothing here needs admin rights, and nothing here changes the machine.
+"""
+import os
+import shutil
+import threading
+
+from . import configs, system
+
+EVERY = 20                      # seconds between two looks
+DATABASES = ("mariadb", "mysql", "postgresql", "redis-server", "mongod")
+
+
+class Count:
+    """short goes on the box, long goes in the area's status box."""
+
+    def __init__(self, short, long="", ok=True, card=(), tone=None):
+        self.short, self.long, self.ok = short, long or short, ok
+        self.card = [t[:1].upper() + t[1:] for t in list(card) + [short]]      # longest first, the card shows what fits
+        self.tone = tone or ("red" if not ok else "faint" if short == "none yet" else "green")
+
+
+def _plural(n, word):
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def websites():
+    ws = system.web_server()
+    if not ws:
+        return Count("none yet", "No web server yet \u00b7 type: install web server")
+    state = system.is_active(ws)
+    if ws != "nginx":
+        return Count("running" if state == "active" else "stopped", f"{ws} {state}", state == "active")
+    sites = system.nginx_sites()
+    on = sum(1 for s in sites if s[1])
+    long = f"nginx {'running' if state == 'active' else 'stopped'} \u00b7 {_plural(len(sites), 'site')}, {on} on"
+    if state != "active":
+        return Count("stopped", long, ok=on == 0)
+    return Count(f"{on} running", long, card=[f"{_plural(on, 'site')} running"])
+
+
+def databases():
+    have = [n for n in DATABASES if system.unit_exists(n)]
+    if "mariadb" in have and "mysql" in have:      # the same service under two names
+        have.remove("mysql")
+    if not have:
+        return Count("none yet", "No database server yet")
+    up = [n for n in have if system.is_active(n) == "active"]
+    long = " \u00b7 ".join(f"{n.removesuffix('-server')} {'running' if n in up else 'stopped'}" for n in have)
+    return Count(f"{len(up)} running" if up else "stopped", long, ok=bool(up),
+                 card=[long] if len(have) < 3 else [])
+
+
+def files():
+    u = shutil.disk_usage("/")
+    return Count(f"{system.gigabytes(u.free)} free",
+                 f"{system.gigabytes(u.free)} free of {system.gigabytes(u.total)}", ok=u.free > u.total * 0.05)
+
+
+def people():
+    n = 0
+    with open("/etc/passwd") as f:
+        for line in f:
+            p = line.split(":")
+            if len(p) > 6 and 1000 <= int(p[2]) < 60000:
+                n += 1
+    admins = len(system.admins())
+    return Count("1 person" if n == 1 else f"{n} people",
+                 f"{'1 person' if n == 1 else f'{n} people'} \u00b7 {_plural(admins, 'admin')}")
+
+
+def containers():
+    engine = next((e for e in ("docker", "podman") if system.have(e)), None)
+    if not engine:
+        return Count("none yet", "Docker and Podman aren't installed")
+    code, out = system.run([engine, "ps", "-q"], timeout=8, plain=True)
+    if code == 0:
+        n = len(out.split())
+    else:          # not allowed to ask Docker: count what systemd sees
+        code, out = system.run(["systemctl", "list-units", "--type=scope", "--no-legend", "--plain",
+                                "docker-*", "libpod-*"], plain=True)
+        n = len(out.splitlines()) if code == 0 else 0
+    return Count(f"{n} running", f"{engine} \u00b7 {_plural(n, 'container')} running")
+
+
+def network():
+    code, out = system.run(["ip", "-4", "route", "get", "1.1.1.1"], plain=True)
+    words = out.split()
+    if code == 0 and "src" in words:
+        ip = words[words.index("src") + 1]
+        return Count(ip, f"This server's address is {ip}")
+    return Count("no network", "This server isn't connected to a network", ok=False)
+
+
+def firewall_on():
+    try:
+        with open("/etc/ufw/ufw.conf") as f:
+            if any(line.strip().lower() == "enabled=yes" for line in f):
+                return True
+    except OSError:
+        pass
+    return any(system.is_active(n) == "active" for n in ("nftables", "firewalld"))
+
+
+class Live:
+    """Refreshes the counts in the background. Read them from .counts."""
+
+    AREAS = {1: websites, 2: databases, 3: files, 4: people, 5: containers, 6: network}
+
+    def __init__(self):
+        self.counts, self.version = {}, 0
+        self._updates, self._updates_for = None, None
+        self._wake = threading.Event()
+
+    def start(self):
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def refresh(self):
+        self._wake.set()
+
+    def _set(self, num, count):
+        old = self.counts.get(num)
+        self.counts[num] = count
+        if not old or (old.short, old.long, old.ok) != (count.short, count.long, count.ok):
+            self.version += 1
+
+    def _loop(self):
+        while True:
+            self.look()
+            for service in configs.KNOWN:
+                try:
+                    configs.keep_working(service)
+                except Exception:
+                    pass
+            self._wake.wait(EVERY)
+            self._wake.clear()
+
+    def look(self):
+        for num, fn in self.AREAS.items():
+            try:
+                self._set(num, fn())
+            except Exception:       # a count is never worth an error on the screen
+                self.counts.pop(num, None)
+        try:
+            self._security_and_upkeep()
+        except Exception:
+            pass
+
+    def _security_and_upkeep(self):
+        on = firewall_on()
+        total, security = self.updates()
+        fw = f"Firewall {'on' if on else 'off'}"
+        ssh = system.is_active(system.ssh_service()) == "active"
+        self._set(7, Count(fw.lower(), f"{fw} \u00b7 {_plural(security, 'security update')} waiting", ok=True,
+                           card=[f"{fw} \u00b7 SSH open"] if ssh else [], tone="green" if on else "yellow"))
+        failed = system.failed_services()
+        if failed:
+            self._set(8, Count(f"{len(failed)} stopped", f"{', '.join(failed)} stopped", ok=False))
+        else:
+            self._set(8, Count(_plural(total, "update") if total else "up to date",
+                               f"{_plural(total, 'update')} waiting" if total else "Everything is up to date",
+                               card=[f"{_plural(total, 'update')} waiting"] if total else []))
+
+    def updates(self):
+        """(all, security) updates waiting. Slow, so only asked again when apt changed something."""
+        stamp = []
+        for path in ("/var/lib/apt/lists", "/var/lib/dpkg/status"):
+            try:
+                stamp.append(os.stat(path).st_mtime)
+            except OSError:
+                stamp.append(0)
+        if self._updates is None or stamp != self._updates_for:
+            code, out = system.run(["apt", "list", "--upgradable"], timeout=60, plain=True)
+            rows = [line for line in out.splitlines() if "/" in line and "[" in line]
+            self._updates = (len(rows), sum(1 for r in rows if "-security" in r.split()[0]))
+            self._updates_for = stamp
+        return self._updates

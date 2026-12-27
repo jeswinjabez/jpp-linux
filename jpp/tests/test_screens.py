@@ -1,0 +1,224 @@
+"""Draws every screen at many window sizes, without a terminal."""
+import curses
+import unittest
+from unittest import mock
+
+import helpers  # noqa: F401
+from jpp import actions, app, live, spec, theme
+from jpp.ui import Item, Screen, Ui, shorten
+
+
+class Paper:
+    """Remembers what is drawn, and complains when something is drawn outside the window or over other text."""
+
+    def __init__(self, rows, cols, keys=()):
+        self.size, self.keys, self.cells = (rows, cols), list(keys), {}
+
+    def getmaxyx(self):
+        return self.size
+
+    def erase(self):
+        self.cells = {}
+
+    def addstr(self, y, x, text, attr=0):
+        for n, ch in enumerate(text):
+            if not (0 <= y < self.size[0] and 0 <= x + n < self.size[1]):
+                raise AssertionError(f"outside the window: {text!r} at {y},{x}")
+            if self.cells.get((y, x + n), " ") != " ":
+                raise AssertionError(f"{text!r} is drawn over other text at {y},{x + n}")
+            self.cells[y, x + n] = ch
+
+    def get_wch(self):
+        if not self.keys:
+            raise curses.error("no input")
+        return self.keys.pop(0)
+
+    def lines(self):
+        return ["".join(self.cells.get((y, x), " ") for x in range(self.size[1])).rstrip() for y in range(self.size[0])]
+
+    def text(self):
+        return "\n".join(self.lines())
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+COUNTS = {n: live.Count("1 running", "nginx running \u00b7 1 site, 1 on", card=["1 site running"]) for n in range(1, 9)}
+GOOD = (True, [], 41, 12)
+BAD = (False, [{"kind": "service", "name": "nginx", "text": "nginx stopped"}], 97, 12)
+SIZES = [(24, 80), (18, 50), (18, 60), (20, 72), (24, 76), (30, 100), (36, 120), (45, 160), (60, 240), (24, 132)]
+
+
+def make(rows=24, cols=80, keys=(), health=GOOD, corners="round"):
+    with mock.patch.object(app.App, "setup_curses", lambda self: None), \
+            mock.patch.object(live.Live, "start", lambda self: None), \
+            mock.patch.object(app, "load_settings", dict):
+        a = app.App(Paper(rows, cols, keys))
+    theme.characters(corners)
+    a.live.counts = COUNTS
+    a.health = lambda force=False: health
+    return a
+
+
+class Drawing(unittest.TestCase):
+    def tearDown(self):
+        theme.characters("square")
+
+    def screens(self, a):
+        yield a.home()
+        for area in spec.AREAS:
+            scr = a.area_screen(area)
+            yield scr
+            for sub in area["subs"]:
+                scr = a.sub_screen(area, sub)
+                yield scr
+                if sub["more"]:
+                    yield a.more_screen(scr, sub["more"])
+
+    def test_every_screen_fits_every_window(self):
+        for rows, cols in SIZES:
+            for corners in ("round", "plain"):
+                for health in (GOOD, BAD):
+                    a = make(rows, cols, health=health, corners=corners)
+                    for scr in self.screens(a):
+                        a.stack = [a.home(), scr]
+                        for sel in (0, 1, len(scr.items) - 1):
+                            scr.sel = min(sel, len(scr.items) - 1)
+                            with self.subTest(size=(rows, cols), screen=scr.crumbs, sel=sel, corners=corners):
+                                a.draw()
+                                text = a.scr.text()
+                                self.assertIn("j++", text)
+                                self.assertIn(">", text)
+                                if scr.sel:                     # the chosen card is on the screen
+                                    self.assertIn(scr.sel, a.regions)
+
+    def test_putty_default_size(self):
+        a = make(24, 80)
+        a.draw()
+        text = a.scr.text()
+        for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux shell", "exit", "1 running"] + \
+                [x["name"] for x in spec.AREAS]:
+            self.assertIn(word, text)
+        self.assertEqual(text.count("\u256d"), 10)       # eight cards, the status panel and the input box
+        for area in spec.AREAS:                            # no scrolling needed, and Esc and L are on the key bar
+            a.stack = [a.home(), a.area_screen(area)]
+            a.draw()
+            self.assertEqual(len(a.regions), len(a.stack[-1].items), area["name"])
+            last = a.scr.lines()[-1]
+            self.assertIn("Esc", last)
+            self.assertIn(" L ", last)
+
+    def test_long_messages_and_names(self):
+        for rows, cols in SIZES:
+            a = make(rows, cols)
+            a.stack.append(Screen(["j++", "What's wrong?", "x" * 90], "Pick a fix. Nothing changes before you say yes.", [
+                Item(1, "word " * 30, "cause " * 60, "call"), Item(2, "y" * 200, "", "call")],
+                status=[("A mistake " * 20, "bad"), ("because " * 40, "plain")], note="note " * 40))
+            a.say("Something went wrong " * 30, bad=True)
+            self.assertIn("details", a.scr.text())
+
+    def test_plain_characters_only(self):
+        a = make(corners="plain")
+        for scr in self.screens(a):
+            a.stack = [a.home(), scr]
+            a.draw()
+            self.assertTrue(a.scr.text().isascii(), scr.crumbs)
+
+    def test_only_characters_that_puttys_font_has(self):
+        usual = set("\u250c\u2510\u2514\u2518\u2500\u2502\u2588\u2591\u25cf\u25ba\u203a\u00b7\u2026\u2020\u2021"
+                    "\u2190\u2191\u2192\u2193\u2019")
+        a = make(corners="square")
+        for scr in self.screens(a):
+            a.stack = [a.home(), scr]
+            a.draw()
+            odd = {ch for ch in a.scr.text() if not ch.isascii()} - usual
+            self.assertEqual(odd, set(), scr.crumbs)
+
+    def test_lists_pages_and_questions(self):
+        for rows, cols in SIZES:
+            a = make(rows, cols, keys="\x1b")
+            self.assertIsNone(a.choose("Pick " * 30, [f"service{n}    active    text {'z' * 200}" for n in range(200)]))
+            a.scr.keys = ["\x1b"]
+            a.page("Log", "word " * 900 + "\n" + "q" * 1000 + "\nError: failed\n## Title\n$ ls", command="cat " + "x" * 300)
+            a.scr.keys = ["n"]
+            self.assertFalse(a.confirm("Stop nginx " * 20, ["This runs: sudo " + "x" * 300, "", "+new", "-old"] * 20, 1))
+            a.scr.keys = ["\x1b"]
+            self.assertFalse(a.confirm("Delete", ["All of it"], 2, "shop"))
+            a.scr.keys = ["y"]
+            self.assertTrue(a.confirm("Stop", ["x"], 1))
+
+    def test_shorten(self):
+        self.assertEqual(shorten("short", 10), "short")
+        self.assertEqual(shorten("All services \u00b7 Restart \u00b7 Failed", 24), "All services \u00b7 Restart\u2026")
+        self.assertLessEqual(len(shorten("x" * 50, 12)), 12)
+
+
+class Keys(unittest.TestCase):
+    def key(self, typed):
+        ui = Ui(Paper(24, 80, typed))
+        return ui.getkey(), ui
+
+    def test_what_putty_sends(self):
+        for typed, name in [("\x1b[1~", "home"), ("\x1b[4~", "end"), ("\x1b[11~", "f1"), ("\x1b[5~", "pgup"), ("\x1bOA", "up"),
+                            ("\x1b[B", "down"), ("\x1bOq", "1"), ("\x1bOx", "8"), ("\x1bOM", "enter"), ("\x1b", "esc"),
+                            ("\r", "enter"), ("\x7f", "backspace"), ("a", "a"), ("\x03", "^c"), ("\x1b[Z", "btab")]:
+            key, ui = self.key(typed)
+            self.assertEqual((key, ui.scr.keys), (name, []), repr(typed))
+
+    def test_unknown_codes_never_become_text(self):
+        for typed in ["\x1b[?6c", "\x1b[>0;136;0c", "\x1b[24~", "\x1b[1;5D", "\x1b[[E", "\x1bx", "\x1b[200~"]:
+            key, ui = self.key(typed)
+            self.assertEqual((key, ui.scr.keys), ("", []), repr(typed))
+
+    def test_mouse_codes(self):
+        for typed, where in [("\x1b[<0;12;5M", (4, 11, "click")), ("\x1b[M ,%", (4, 11, "click")),
+                             ("\x1b[<64;3;3M", (2, 2, "up")), ("\x1b[<65;3;3M", (2, 2, "down"))]:
+            key, ui = self.key(typed)
+            self.assertEqual((key, ui.getclick()), ("mouse", where), repr(typed))
+        self.assertEqual(self.key("\x1b[<0;12;5m")[0], "")             # letting go is not another click
+
+    def test_arrows_go_where_they_point(self):
+        a = make()
+        a.draw()
+        for key, sel in [("right", 2), ("down", 6), ("left", 5), ("up", 1), ("up", 0), ("down", 1), ("left", 0)]:
+            a.move(key)
+            self.assertEqual(a.stack[-1].sel, sel, key)
+
+
+class Terminals(unittest.TestCase):
+    def test_answers(self):
+        t = theme.read_answers("\x1b[>0;136;0c\x1b[1;2R\x1b[?6c")
+        self.assertEqual((t.kind, t.utf8, t.typed), ("putty", True, ""))
+        t = theme.read_answers("\x1b[>0;136;0c\x1b[24;3R\x1b[?6c")
+        self.assertEqual((t.kind, t.utf8), ("putty", False))
+        t = theme.read_answers("8\x1b[>41;379;0c\x1b[1;2R\x1b[?64;1;2c")
+        self.assertEqual((t.kind, t.utf8, t.typed), ("other", True, "8"))
+        self.assertEqual(theme.read_answers("").kind, "other")
+
+    def test_letters_and_slash(self):
+        a = make()
+        done = []
+        a.linux_shell = lambda: done.append("L")
+        a.run_action = lambda name, target=None: done.append(name)
+        a.search = lambda words=None: done.append(("search", words))
+        a.run_linux = lambda line: done.append(("run", line))
+        a.all_actions = lambda: done.append("A")
+        for line in ["L", "U", "A", "/", "/logs", "/usr/bin/id"]:
+            a.handle_text(line)
+        with self.assertRaises(SystemExit):
+            a.handle_text("Q")
+        self.assertEqual(done, ["L", "history.undo", "A", ("search", None), ("search", "logs"), ("run", "/usr/bin/id")])
+
+    def test_suggestions_work(self):
+        a = make()
+        from test_match import first, which
+        with mock.patch("shutil.which", which):
+            for scr in [a.home()] + [a.area_screen(x) for x in spec.AREAS]:
+                a.stack = [a.home(), scr] if len(scr.crumbs) > 1 else [scr]
+                for line in a.suggestions():
+                    does = first(line)[0]
+                    self.assertTrue(does == "trouble" or does in actions.ACTIONS or line == "help", line)
+
+
+if __name__ == "__main__":
+    unittest.main()
