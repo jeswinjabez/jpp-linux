@@ -13,11 +13,11 @@ import time
 import traceback
 
 from helpers import QuietApp
-from jpp import match, spec
+from jpp import history, match, spec
 from jpp.steps import ACTIONS
 
 SAMPLE = {"person": "anita", "group": "developers", "site": "shop", "domain": "shop.example.com", "database": "shopdb", "dbuser": "anitadb", "app": "grafana", "image": "redis:7", "port": "8443", "ip": "10.0.0.9",
-          "path": "/srv/x", "to": "/srv/y", "host": "web1", "service": "nginx", "package": "htop", "name": "report", "n": "15", "size": "100M", "time": "14:30", "date": "2027-01-31", "zone": "Europe/Berlin",
+          "path": "/srv/x", "to": "/srv/y", "host": "web1", "server": "web1", "service": "nginx", "package": "htop", "name": "report", "n": "15", "size": "100M", "time": "14:30", "date": "2027-01-31", "zone": "Europe/Berlin",
           "url": "http://127.0.0.1/", "text": "uptime -p", "job": "nightly", "volume": "pgdata", "role": "viewer", "dir": "x"}
 WORDS = [("address or range|which address|new address|own address|allow|gateway|router", "10.0.0.9"), ("port", "8443"), ("domain|look up", "shop.example.com"), ("mail address|which address\\?|email|mails come", "anita@example.com"),
          ("web address|website|url", "http://127.0.0.1/"), ("date|day", "2027-01-31"), ("time|when", "14:30"), ("how many|percent|minutes|number|days|size", "15"), ("folder|file|path", "/srv/x"), ("password", "Correct-Horse-9"),
@@ -158,6 +158,9 @@ def one(action, mode, line=None, answers=(), seed=0):
     return ui, time.time() - start
 
 
+LEVEL = {o["action"]: o["level"] for _, _, o in spec.every()}
+
+
 def alarm(*_):
     raise Lost("took more than 90 seconds")
 
@@ -186,6 +189,7 @@ def main():
         seen = set()
         for line, seed in tries:
             signal.alarm(90)
+            done = len(history.load())
             try:
                 ui, took = one(action, mode, line, seed=seed)
             except Lost as e:
@@ -196,6 +200,9 @@ def main():
             if os.environ.get("ALL") and str(ui.log) not in seen:
                 seen.add(str(ui.log))
                 print(f"== {action} {line or ''} ({took:.1f}s)\n   " + "\n   ".join(ui.log))
+            if LEVEL.get(action) and len(history.load()) > done and not any(x.startswith("confirm") for x in ui.log):
+                crashes += 1
+                print(f"CRASH {action} {line or ''}: its card says it asks first, and it didn't")
             if ui.crash:
                 crashes += 1
                 print(f"CRASH {action} {line or ''}\n   " + "\n   ".join(ui.log[-6:]) + "\n" + ui.crash[-900:])

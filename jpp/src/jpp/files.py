@@ -67,6 +67,8 @@ def refusal(mode, src, folder):
     real_src, real_folder = os.path.realpath(src), os.path.realpath(folder)
     if os.path.isdir(src) and not os.path.islink(src) and inside(real_folder, real_src):
         return "A folder can't go inside itself."
+    if mode == "move" and src != TRASH and inside(src, TRASH) and inside(folder, TRASH):
+        return "That is in the Trash already. To get the room back, type: empty the trash"
     return system.needed(src) if mode == "move" else None
 
 
@@ -706,6 +708,11 @@ def found_menu(ui, title, paths, texts=None, empty="Nothing found."):
         ui.say(empty)
         return
     paths, texts = list(paths), list(texts or paths)
+    thrown = [inside(p, TRASH) for p in paths]
+    if all(thrown):
+        texts = [t + "   (in the Trash)" for t in texts]
+    else:                                                   # who looks for a file doesn't mean the Trash
+        paths, texts = [p for p, x in zip(paths, thrown) if not x], [t for t, x in zip(texts, thrown) if not x]
     while paths and not ui.pending:
         i = ui.choose(title, texts, hint="Pick one to see what you can do with it")
         if i is None:
@@ -755,6 +762,9 @@ def big(ui, target=None, **said):
     ui.say("Looking for big files...")
     ok, out = look(ui, "find", folder, "-xdev", "-type", "f", "-size", "+10M", "-printf", r"%s\t%p\n", root=True, timeout=120)
     rows = sorted(((int(s), p) for s, p in (ln.split("\t", 1) for ln in out.splitlines() if "\t" in ln)), reverse=True)[:200]
+    thrown = sum(s for s, p in rows if inside(p, TRASH))
+    if thrown:
+        ui.say(f"The Trash holds {system.gigabytes(thrown)} of big files. To get that room back, type: empty the trash")
     found_menu(ui, "Biggest files", [p for _, p in rows], lines_of([(system.gigabytes(s), p) for s, p in rows]),
                empty="No file is bigger than 10 MB.")
 

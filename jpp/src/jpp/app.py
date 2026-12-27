@@ -726,11 +726,11 @@ class App(Ui):
         self.typed = line
         if not line:
             return
-        if line == "L":
+        if line in "Ll":
             self.linux_shell()
             return
-        if line in LETTERS and line in "AUQ":
-            line = {"A": "actions", "U": "undo", "Q": "exit"}[line]
+        if line in "AaUuQq":
+            line = {"A": "actions", "U": "undo", "Q": "exit"}[line.upper()]
         elif re.fullmatch(r"(/|~/|\.{1,2}/)\S*|~|\.\.", line) and line != "/" and \
                 (os.path.lexists(os.path.expanduser(line)) or "/" in line[1:]):
             self.msg, self.details = "", None
@@ -876,7 +876,7 @@ Say it: type what you need in plain English and press Enter, like "add a user ca
   If you write "not" or "don't", j++ runs nothing.
 Steps: a job shows all its steps, and asks one thing at a time. Esc goes one step back. At the end
   you see exactly what will happen. Nothing changes before you say yes.
-Actions: type a capital A and press Enter for everything j++ can do, in plain English, in eight
+Actions: type A and press Enter for everything j++ can do, in plain English, in eight
   groups. Type a word there to find something, and pick a line to start.
 Numbers: press 1 to 9 to open a card. Inside an area, 9 is More.
 Arrows: move between the cards. Enter opens one. A mouse click opens it too.
@@ -885,7 +885,7 @@ Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, li
   ? explains the screen you are on. Tab puts one of the suggestions in the input box.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
   Commands that delete data (rm -r, find -delete, mkfs...) ask you to type yes.
-Linux shell: type a capital L and press Enter. Type exit, j++ or Ctrl+D to come back.
+Linux shell: type L and press Enter. Type exit, j++ or Ctrl+D to come back.
 Words: back, home, help, undo, search, actions, details, exit.
 
 Something is broken? Say it: "nginx won't start", "no internet", "what's wrong", or paste an

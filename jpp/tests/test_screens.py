@@ -203,11 +203,11 @@ class Terminals(unittest.TestCase):
         a.search = lambda words=None: done.append(("search", words))
         a.run_linux = lambda line: done.append(("run", line))
         a.all_actions = lambda: done.append("A")
-        for line in ["L", "U", "A", "/", "/logs", "/usr/bin/id"]:
+        for line in ["L", "U", "A", "l", "u", "a", "/", "/logs", "/usr/bin/id"]:
             a.handle_text(line)
         with self.assertRaises(SystemExit):
             a.handle_text("Q")
-        self.assertEqual(done, ["L", "history.undo", "A", ("search", None), ("search", "logs"), ("run", "/usr/bin/id")])
+        self.assertEqual(done, ["L", "history.undo", "A", "L", "history.undo", "A", ("search", None), ("search", "logs"), ("run", "/usr/bin/id")])
 
     def test_suggestions_work(self):
         a = make()
@@ -218,6 +218,13 @@ class Terminals(unittest.TestCase):
                 for line in a.suggestions():
                     does = first(line)[0]
                     self.assertTrue(does == "trouble" or does in actions.ACTIONS or line == "help", line)
+
+    def test_good_news_is_not_red(self):
+        from jpp.ui import GOOD_NEWS
+        for line in ("No services have failed.", "Nothing failed.", "0 errors"):
+            self.assertTrue(GOOD_NEWS.match(line), line)
+        for line in ("No space left on device, write failed", "no such file: error", "nginx failed", "No route to host, failed"):
+            self.assertFalse(GOOD_NEWS.match(line), line)
 
 
 if __name__ == "__main__":

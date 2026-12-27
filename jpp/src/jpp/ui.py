@@ -37,7 +37,9 @@ def shorten(text, width):
 # Words that work on every screen.
 WORDS = {"back", "menu", "home", "help", "undo", "search", "exit", "quit", "details", "mouse on", "mouse off", "lock",
          "unlock", "theme", "actions"}
-# Capital letters that work like a key: type it, then Enter.
+# "No services have failed." has a word of trouble in it and is none.
+GOOD_NEWS = re.compile(r"(no(?! (such|space|route|permission|access|memory))|nothing|none|0)\b[^:,]{0,50}$", re.I)
+# Letters that work like a key: type it, then Enter.
 LETTERS = {"L": "Linux shell", "A": "everything j++ can do", "U": "undo", "Q": "exit j++", "/": "search",
            "?": "help for this screen"}
 
@@ -546,7 +548,7 @@ class Ui:
         room = w - 7
         shown = buf if len(buf) <= room else S["dots"] + buf[-(room - len(S["dots"])):]
         line = [(">", self.at(tone, fill, True)), (" ", self.at("text", fill))]
-        tip = LETTERS.get(buf) if not prompt else None
+        tip = LETTERS.get(buf.upper()) if not prompt else None
         if tip:
             line += [(shown, self.at("text", fill, True)), (f"   Enter: {tip}", self.at(tone, fill))]
         elif buf or not hint:
@@ -814,8 +816,8 @@ class Ui:
         if m:
             return [(m.group(1), self.at("blue", bold=True)), (m.group(2), 0)]
         from .doctor import harmless
-        if harmless(line):                          # every healthy server writes these
-            return [(line, self.at("faint"))]
+        if harmless(line) or GOOD_NEWS.match(line.strip()):         # every healthy server writes these
+            return [(line, self.at("faint") if harmless(line) else 0)]
         if re.search(r"\b(error|failed|failure|emerg|crit|denied|fatal)\b", line, re.I):
             return [(line, self.at("red"))]
         if re.search(r"\bwarn(ing)?\b", line, re.I):
@@ -825,7 +827,8 @@ class Ui:
     # Words in a list that say how something is doing, when they stand in a column of their own.
     STATES = {"active": "green", "running": "green", "on": "green", "enabled": "green", "failed": "red",
               "exited": "faint", "inactive": "faint", "dead": "faint", "off": "faint", "disabled": "faint",
-              "done": "faint", "crashing": "red", "starting": "yellow", "stopping": "yellow", "not known": "faint", "stopped": "red", "good": "green", "problem": "red", "waiting": "yellow"}
+              "done": "faint", "crashing": "red", "starting": "yellow", "stopping": "yellow", "not known": "faint", "stopped": "red",
+              "good": "green", "problem": "red", "waiting": "yellow"}
 
     def pick_rows(self, shown, items, sel, tint=None, heads=None):
         """A numbered list as rows, with the chosen line marked. tint(i) gives the colour of an item's name.

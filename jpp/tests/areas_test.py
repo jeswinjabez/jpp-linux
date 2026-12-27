@@ -28,10 +28,11 @@ from robot import Robot  # noqa: E402  (first: it finds j++)
 from jpp import backup, history, match, system  # noqa: E402
 
 TESTS = []
+SERVICE = "nginx" if shutil.which("nginx") else "sleeper"           # a service that may be restarted: see main()
 
 
 def test(needs=()):
-    """A test. needs: programs that must be there, else it is skipped."""
+    """A test. needs: programs that must be there, or "apt:zip" when apt must be able to install zip. Else it is skipped."""
     def keep(fn):
         TESTS.append((fn, [needs] if isinstance(needs, str) else list(needs)))
         return fn
@@ -231,12 +232,12 @@ def many_people_and_groups():
 @test()
 def one_admin_command():
     person("lena")
-    do("let lena restart nginx", "Never ask")
-    has(sh("sudo -l -U lena"), "systemctl restart nginx")
-    assert works("su lena -c 'sudo -n systemctl restart nginx'"), "lena can't"
+    do(f"let lena restart {SERVICE}", "Never ask")
+    has(sh("sudo -l -U lena"), f"systemctl restart {SERVICE}")
+    assert works(f"su lena -c 'sudo -n systemctl restart {SERVICE}'"), "lena can't"
     assert not works("su lena -c 'sudo -n systemctl restart ssh'"), "lena can do more"
     undo()
-    assert not works("su lena -c 'sudo -n systemctl restart nginx'")
+    assert not works(f"su lena -c 'sudo -n systemctl restart {SERVICE}'")
     gone("lena")
 
 
@@ -314,21 +315,21 @@ def roles():
         """With their own password, as sudo asks."""
         return works(f"echo Old-Word-7 | su paul -c \"sudo -S -k -p '' {command}\"")
     do("give paul the role operator")
-    assert may("systemctl restart nginx"), "an operator can't restart a service"
-    for bad in ("useradd evil", "cat /etc/shadow", "systemctl edit nginx", "systemctl restart nginx --root=/tmp", "journalctl -u nginx --file=/etc/shadow", "journalctl --no-pager --cursor-file=/etc/evil", "journalctl --vacuum-size=1", "systemctl start systemd-poweroff",
+    assert may(f"systemctl restart {SERVICE}"), "an operator can't restart a service"
+    for bad in ("useradd evil", "cat /etc/shadow", f"systemctl edit {SERVICE}", f"systemctl restart {SERVICE} --root=/tmp", f"journalctl -u {SERVICE} --file=/etc/shadow", "journalctl --no-pager --cursor-file=/etc/evil", "journalctl --vacuum-size=1", "systemctl start systemd-poweroff",
                 "systemctl stop ufw", "journalctl --cursor-fil=/etc/evil", "journalctl -D /tmp", "bash"):
         assert not may(bad), f"an operator can: {bad}"
-    assert may("journalctl -q --no-pager -n 5 -u nginx --since=-1hour"), "an operator can't read logs"
+    assert may(f"journalctl -q --no-pager -n 5 -u {SERVICE} --since=-1hour"), "an operator can't read logs"
     # j++ itself follows the role
-    code = "import sys; sys.path[:0] = ['/usr/lib/jpp', '/opt/jtests']; from robot import Robot; ui = Robot('do'); print(ui.role(), ui.allowed('systemctl restart nginx'), ui.allowed('useradd evil'))"
+    code = f"import sys; sys.path[:0] = ['/usr/lib/jpp', '/opt/jtests']; from robot import Robot; ui = Robot('do'); print(ui.role(), ui.allowed('systemctl restart {SERVICE}'), ui.allowed('useradd evil'))"
     has(sh(f"su paul -c \"python3 -c \\\"{code}\\\"\""), "operator (True")
     do("give paul the role viewer")
-    assert not may("systemctl restart nginx")
+    assert not may(f"systemctl restart {SERVICE}")
     has(sh(f"su paul -c \"python3 -c \\\"{code}\\\"\""), "viewer (False")
     undo()
-    assert may("systemctl restart nginx")
+    assert may(f"systemctl restart {SERVICE}")
     do("roles.take", "paul")
-    assert not may("systemctl restart nginx")
+    assert not may(f"systemctl restart {SERVICE}")
     gone("paul")
 
 
@@ -388,7 +389,7 @@ def edit_a_file_and_compare():
     has(do(f"how big is {d}", "-").text, "sub")
 
 
-@test()
+@test("apt:zip")
 def pack_and_unpack():
     d = fresh()
     sh(f"mkdir -p '{d}/a dir'; echo hello > '{d}/a dir/x.txt'")
@@ -405,7 +406,7 @@ def pack_and_unpack():
         assert not os.path.exists(f"{d}/a dir.{ending}")
 
 
-@test()
+@test("apt:acl")
 def rights_of_files():
     if not shutil.which("setfacl"):
         sh("apt-get install -y acl")
@@ -979,7 +980,7 @@ def who_did_what():
     gone("vera")
 
 
-@test()
+@test("apt:unattended-upgrades")
 def automatic_updates():
     if not works("dpkg -s unattended-upgrades"):
         sh("apt-get install -y unattended-upgrades")
@@ -1031,7 +1032,7 @@ def close_and_slow_programs():
         assert not ui.crash, ui.crash
 
 
-@test()
+@test(["curl", "ssh"])
 def updates_and_packages():
     do("updates.hold", "?Another", "curl") if works("dpkg -s curl") else None
     has(sh("apt-mark showhold"), "curl")
@@ -1103,6 +1104,9 @@ def scheduled_jobs():
     eq(sh("systemctl is-active jpp-job-stamp.timer"), "active")
     for n in ("stamp", "oops"):
         do("jobs.remove", n)
+    if not shutil.which("crontab"):                  # Debian 13 comes without cron
+        gone("xaver")
+        return
     # jobs from cron
     open("/etc/cron.d/t-cron", "w").write("SHELL=/bin/sh\n# a note\n15 2 * * 0 root /srv/jobs/weekly.sh --all\n")
     sh(f"echo '*/10 * * * * {d}/often.sh' | crontab -u xaver -")
@@ -1364,6 +1368,9 @@ def alerts():
         sh("j++ --watch")
         eq(len(chat.got), n + 2)
         has(chat.got[-1], "t-broken works again")
+        do("https.alert", "21")
+        eq(json.load(open("/etc/jpp/watch.json"))["rules"]["certificates"], 21)
+        undo()
         # a website that doesn't answer
         do("watch http://127.0.0.1:9898/")
         sh("j++ --watch")
@@ -1388,7 +1395,7 @@ def alerts():
         sh("systemctl reset-failed t-broken; rm -f /etc/systemd/system/t-broken.service; systemctl daemon-reload", ok=False)
 
 
-@test()
+@test("sshd")
 def many_servers():
     gone("zoe")
     person("zoe", admin=True)
@@ -1640,7 +1647,7 @@ def swap():
 
 
 def address():
-    return sorted(re.findall(r"inet (\S+)", sh("ip -4 addr show scope global | grep -v docker")))
+    return sorted(re.findall(r"inet (\S+)", sh("ip -4 addr show scope global | grep -v docker", ok=False)))
 
 
 def wait_for(what, seconds=60):
@@ -1669,7 +1676,8 @@ def the_address():
     assert wait_for(lambda: address() == [first]), address()
     undo()
     assert wait_for(lambda: address() == old), (address(), old)
-    eq(sh("cat /etc/netplan/*.yaml /etc/network/interfaces /etc/network/interfaces.d/* /etc/systemd/network/*", ok=False), files)
+    if not works("systemctl is-active NetworkManager"):              # that one writes its files in its own way
+        eq(sh("cat /etc/netplan/*.yaml /etc/network/interfaces /etc/network/interfaces.d/* /etc/systemd/network/*", ok=False), files)
     assert wait_for(lambda: works(f"ping -c 1 -W 3 {gate}"))
     do("use automatic address")
     assert wait_for(lambda: address() == old), (address(), old)
@@ -1878,7 +1886,7 @@ def typed_password(word):
     os.environ.update(SSH_ASKPASS="/tmp/askpass", SSH_ASKPASS_REQUIRE="force", DISPLAY=":9")
 
 
-@test()
+@test(["sshd", "rsync"])
 def to_another_server():
     """This machine under another address plays the other server."""
     ip = sh("hostname -I").split()[0]
@@ -1908,7 +1916,7 @@ def to_another_server():
         gone("remo")
 
 
-@test()
+@test("apt:rsyslog")
 def logs_to_a_log_server():
     got = []
     sh("rm -f /etc/rsyslog.d/90-jpp*")
@@ -1941,7 +1949,7 @@ def logs_to_a_log_server():
     server.close()
 
 
-@test()
+@test("apt:ufw")
 def always_let_in_and_free():
     do("always allow 198.51.100.77")
     has(sh("ufw show added"), "ufw allow from 198.51.100.77")
@@ -1975,7 +1983,7 @@ def all_updates():
         assert not sh("apt list --upgradable 2>/dev/null | grep -c '\\[upgradable' || true").strip("0\n") or works("apt-get -s upgrade | grep -q 'kept back\\|deferred'")
 
 
-@test()
+@test("ssh-keygen")
 def more_about_people():
     person("mona")
     do("change full name", "mona", "Mona Lisa")
@@ -2100,21 +2108,23 @@ def more_about_containers():
 
 @test()
 def more_about_upkeep():
-    sh("systemctl start cron; systemctl enable cron", ok=False)
-    do("restart cron")
-    do("stop cron")
-    eq(sh("systemctl is-active cron", ok=False), "inactive")
-    do("start cron")
-    do("services.boot", "cron")
-    eq(sh("systemctl is-enabled cron", ok=False), "disabled")
+    sh(f"systemctl start {SERVICE}; systemctl enable {SERVICE}", ok=False)
+    do(f"restart {SERVICE}")
+    do(f"stop {SERVICE}")
+    eq(sh(f"systemctl is-active {SERVICE}", ok=False), "inactive")
+    do(f"start {SERVICE}")
+    do("services.boot", SERVICE)
+    eq(sh(f"systemctl is-enabled {SERVICE}", ok=False), "disabled")
     undo()
-    eq(sh("systemctl is-enabled cron"), "enabled")
+    eq(sh(f"systemctl is-enabled {SERVICE}"), "enabled")
     if works("systemctl is-active rsyslog"):
         do("reload rsyslog", fails=True)
     for job in ("proc.close", "proc.kill"):
         p = subprocess.Popen(["sleep", "654"], start_new_session=True)
         do(job, f"{p.pid}", "sleep 654")
         p.wait(5)
+    if not works("apt-cache show hello"):           # no packages to be had here
+        return
     sh("fallocate -l 60M /var/cache/apt/archives/fake_1_all.deb")
     do("make room on the disk", "Downloaded packages")
     assert not os.path.exists("/var/cache/apt/archives/fake_1_all.deb")
@@ -2149,7 +2159,7 @@ def more_about_security():
     has(do("security check", "-").text, "irewall")
     do("check.changed")
     if works("systemctl is-active rsyslog"):
-        do("audit.send", "10.9.8.7", "514")
+        do("audit.send", "All logs", "10.9.8.7", "514", "TCP")
         has(sh("cat /etc/rsyslog.d/*jpp*"), "10.9.8.7")
         undo()
     do("look.toggle")
@@ -2199,15 +2209,47 @@ def a_snapshot():
     do("cancel restart")
 
 
+@test("docker")
+def restart_docker_itself():
+    before = sh("systemctl show -P MainPID docker")
+    do("restart docker")
+    assert sh("systemctl show -P MainPID docker") != before and works("docker ps")
+
+
+@test("apt:podman")
+def programs_that_are_not_there_yet():
+    """Only does something on a fresh machine."""
+    if not shutil.which("podman"):
+        do("install podman")
+        assert works("podman --version")
+    if not glob.glob("/usr/sbin/php-fpm*"):
+        do("install php")
+        assert works("php --version") and glob.glob("/usr/sbin/php-fpm*")
+    has(do("install podman").text, "already")
+
+
+@test("apt:cron")
+def broken_software():
+    sh("mkdir -p /tmp/brk/DEBIAN; printf 'Package: jpp-brk\\nVersion: 1\\nArchitecture: all\\nMaintainer: x <x@example.com>\\nDepends: bc\\nDescription: x\\n' > /tmp/brk/DEBIAN/control; dpkg-deb -b /tmp/brk /tmp/brk.deb; apt-get remove -y bc")
+    sh("dpkg -i /tmp/brk.deb", ok=False)
+    assert not works("apt-get check")
+    do("repair packages")
+    assert works("apt-get check") and works("dpkg -s bc"), sh("dpkg -l jpp-brk bc", ok=False)
+    has(do("repair packages").text, "nothing to repair")
+    sh("apt-get remove -y jpp-brk")
+
+
 def main():
     wanted = sys.argv[1:]
     todo = [(fn, needs) for fn, needs in TESTS if not wanted or any(w in fn.__name__ for w in wanted)]
     if os.environ.get("PART"):                       # "2/4": the second of four parts, for more machines at once
         n, of = map(int, os.environ["PART"].split("/"))
         todo = todo[n - 1::of]
+    if SERVICE == "sleeper":
+        sh("printf '[Service]\\nExecStart=/usr/bin/tail -f /dev/null\\n[Install]\\nWantedBy=multi-user.target\\n' > /etc/systemd/system/sleeper.service; systemctl daemon-reload; systemctl enable sleeper; systemctl restart sleeper")
     bad = 0
     for fn, needs in todo:
-        gone = [n for n in needs if not shutil.which(n)]
+        gone = [n for n in needs if not (works(f"apt-cache show {n[4:]}") if n.startswith("apt:") else shutil.which(n))]
         if gone:
             print(f"skipped  {fn.__name__}: no {', '.join(gone)} here", flush=True)
             continue

@@ -253,7 +253,7 @@ def check(ui, target=None, **said):
     for s, code, out in results:
         p = dict(ln.split(" ", 1) for ln in out.splitlines() if " " in ln)
         if "disk" not in p:
-            rows.append((s["name"], "problem", reason(s, code, out) or out.strip()[:100]))
+            rows.append((s["name"], "problem", "", "", "", reason(s, code, out) or out.strip()[:100]))
             bad += 1
             continue
         notes = []
@@ -273,6 +273,8 @@ def check(ui, target=None, **said):
         bad += bool(notes)
         rows.append((s["name"], "problem" if notes else "waiting" if later else "good", p["disk"], p["memory"], system.many(int(p.get("up") or 0), "day"), ", ".join(notes + later) or "all fine"))
     heads = ["Server", "", "Disk", "Memory", "Running", ""]
+    if not any(r[2] for r in rows):                 # none of them answered
+        rows, heads = [(r[0], r[1], r[-1]) for r in rows], ["Server", "", ""]
     ui.page(f"Check of {one_}" if one_ else "All servers", table(rows, heads) + ("\n\nTo install updates everywhere, type: update all servers" if any(r[1] == "waiting" for r in rows) else ""),
             status=[(f"{len(rows) - bad} of {len(rows)} are fine", "bad" if bad else "ok")])
 

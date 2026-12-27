@@ -445,7 +445,8 @@ def table(rows, heads=()):
     rows = [[system.one(str(c)) for c in r] for r in rows]
     if not rows:
         return ""
-    wide = [max(len(r[n]) for r in rows + ([list(heads)] if heads else []) if n < len(r)) for n in range(max(map(len, rows)))]
+    lines = rows + [list(heads)]
+    wide = [max(len(r[n]) for r in lines if n < len(r)) for n in range(max(map(len, lines)))]
 
     def line(r):
         return "  ".join(f"{c:<{wide[n]}}" for n, c in enumerate(r)).rstrip()

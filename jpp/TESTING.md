@@ -53,7 +53,23 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-The last full round of tests for 0.3.0 is still running. This part is filled in when it is done.
+Every job in the eight areas was opened by a test program that answers its questions, and nearly all that change something were really carried out, checked with ordinary Linux commands, and undone again.
+
+| Where | What |
+|---|---|
+| Ubuntu 24.04, in a container | All areas for real: nginx, MariaDB, PostgreSQL, Redis, Docker, Samba, NFS, firewall, fail2ban, certificates (with Let's Encrypt's own test server), LDAP, mail, backups, 27 kinds of trouble that j++ repairs |
+| Ubuntu 24.04, virtual machine | What needs a whole machine: network address, new and bigger disks, swap, snapshots, connecting a Windows share, clock and language, all updates, restart and shut down |
+| Debian 13, in a container | The screens and every job without crashes, users, roles, files, services, scheduled jobs. **Not** the jobs that install software: the test machine couldn't reach Debian's servers |
+| Network address | Netplan, Debian's `/etc/network/interfaces` (with dhclient and dhcpcd) and NetworkManager |
+| Company login | Active Directory with a Samba domain controller, and OpenLDAP |
+| Screens | PuTTY for Linux at 80 x 24 and larger, with keys and mouse |
+
+Not tested, so please look at these first:
+
+- Debian 13 with real packages: installing nginx, MariaDB, Docker, the firewall and so on from Debian's own servers
+- PuTTY on Windows, and an ARM (arm64) machine
+- The real Let's Encrypt with a real domain, and a Microsoft domain controller
+- Slack, Teams and mail providers for alerts: only a stand-in on the same machine
 
 ## Tests for developers
 
@@ -61,7 +77,12 @@ The last full round of tests for 0.3.0 is still running. This part is filled in 
     sudo JPP_BREAK_THIS_MACHINE=yes python3 areas_test.py                  does the jobs of every area for real
     sudo JPP_BREAK_THIS_MACHINE=yes python3 machine_test.py                breaks things and lets j++ repair them
 
-The last two are only for a machine you throw away afterwards.
+The last two are only for a machine you throw away afterwards. Tests for programs that aren't there are skipped. A few need something extra, and are skipped without it:
+
+- `JPP_DISK=/dev/vdb`: an empty disk. `JPP_ADDRESS=ADDRESS/24,ADDRESS/24,GATEWAY`: two free addresses. `JPP_RESTART=yes`: may install all updates. These work only on a whole (virtual) machine.
+- `JPP_AD=Administrator:PASSWORD`: a machine that can find the domain `firm.test`.
+- `/opt/pebble/pebble` and `/opt/pebble/pebble-challtestsrv`: Let's Encrypt's test server, for free certificates.
+- `python3 robot.py look` opens every job and never says yes. `python3 robot.py esc` presses Esc everywhere.
 
 History and undo data: `~/.local/share/jpp/`. Settings: `~/.config/jpp/settings.json`.
 Rebuild the .deb: `sh build.sh` (needs dpkg-deb). Remove j++: `sudo apt remove jpp`.

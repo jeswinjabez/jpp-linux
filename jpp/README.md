@@ -8,7 +8,7 @@ Say what you need in plain English ("add a user called anita", "back up the data
 
 ## What it can do
 
-Everything is in eight areas. Type a capital `A` and Enter for the whole list in plain English: pick a line, and j++ asks for one thing at a time.
+Everything is in eight areas. Type `A` and Enter for the whole list in plain English: pick a line, and j++ asks for one thing at a time.
 
 | Area | For example |
 |---|---|
@@ -34,7 +34,7 @@ Everything is in eight areas. Type a capital `A` and Enter for the whole list in
 - **Create report:** when nothing matches, j++ puts the relevant logs in one file (`~/jpp-reports/`) for somebody who knows Linux. Passwords and keys it recognises are taken out. Nothing is sent anywhere.
 - **Look-only mode:** everybody can look around, and changes ask for an admin's password. Type `read only mode`. How long it stays unlocked is up to you: 5 minutes, 15, 30 or longer.
 - **Lock-out guard:** j++ refuses commands that would block remote login (SSH) or remove the last admin.
-- **Linux shell:** capital L and Enter opens the normal shell. Type `exit` or `j++` to come back.
+- **Linux shell:** `L` and Enter opens the normal shell. Type `exit` or `j++` to come back.
 - **Theme:** type `theme` to choose round or square corners, or simple colours. j++ asks once in PuTTY, because only you can see which corners your font draws well.
 
 ## Install (Debian 12 or 13)
@@ -56,7 +56,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.3.0 is a test version. Every option in the eight areas works. It was tested on Ubuntu 24.04 and Debian 13 test machines; see `TESTING.md` for what was tested and what wasn't.
+Version 0.3.0 is a test version. Every option in the eight areas is there. Nearly all were carried out for real on Ubuntu 24.04 test machines, and a part of them on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 
