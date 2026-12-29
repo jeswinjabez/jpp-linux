@@ -355,7 +355,7 @@ def _need_nginx(ui):
     if ws == "nginx":
         return True
     if ws == "apache2":
-        ui.say("This server uses Apache. j++ can start, stop and check it, but changes sites only on nginx.", bad=True)
+        ui.say("This server uses Apache, and this job works only with nginx. For what works here, type: show apache sites", bad=True)
         return False
     return need(ui, "nginx", "No web server is installed yet. nginx is the one that j++ works with.", "nginx")
 

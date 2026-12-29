@@ -11,10 +11,10 @@ Everything is in twelve areas. Type `A` and Enter for the whole list in plain En
 
 | Area | For example |
 |---|---|
-| **Websites** | Add, copy, pause and remove sites, HTTPS certificates that renew themselves, passwords, redirects, an app behind a site, PHP, who visits, sending mail |
-| **Databases** | MariaDB, PostgreSQL and Redis: databases, people and their rights, back up, restore, copy, sizes, slow questions |
-| **Shared files** | Browse, copy, move, rename, trash, search, compare, zip, who may read what, shared folders for Windows and Linux, disk room, new and bigger disks |
-| **Users** | People, groups, admins, roles (admin, operator, viewer), login keys, password rules, who logged in, company login (LDAP and Active Directory) |
+| **Websites** | Add, copy, pause and remove sites, HTTPS certificates that renew themselves, passwords, redirects, an app behind a site, PHP, who visits, sending mail. WordPress and Nextcloud in one step, sites from Git, fast copies of pages. nginx and Apache |
+| **Databases** | MariaDB, PostgreSQL and Redis: databases, people and their rights, back up, restore, copy, sizes, slow questions, live copies on a second server, encryption. MongoDB and CouchDB |
+| **Shared files** | Browse, copy, move, rename, trash, search, compare, zip, who may read what, shared folders for Windows and Linux, disk room, new and bigger disks, locked files, two folders that stay the same, storage in the cloud, network disks |
+| **Users** | People, groups, admins, roles (admin, operator, viewer), login keys, password rules, who logged in, two-step login, login hours, limits, company login (LDAP and Active Directory), and a directory of your own |
 | **Containers** | Docker apps: start, update, logs, limits, data and its backups, several apps together. Kubernetes and Docker Swarm, for apps on several servers |
 | **Networking** | Fixed or automatic address, DNS, server name, tests, ports in use, a list of your servers, and one job on many servers at once |
 | **Security** | Firewall, remote login, break-in protection, who changed what, look-only mode, a security check |
@@ -49,10 +49,10 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.6.0_all.deb` from the Releases page, then:
+Download `jpp_0.7.0_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.6.0_all.deb
+sudo apt install ./jpp_0.7.0_all.deb
 j++
 ```
 
@@ -66,7 +66,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.6.0 is a test version. New in 0.6.0: two areas, Mail server and Monitoring. Also printers, sharing visits between servers, a second server that takes over, Kubernetes and Docker Swarm. Every option was tried on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.7.0 is a test version. New in 0.7.0: ready-made websites (WordPress, Nextcloud, Drupal), websites from Git, Apache, live copies of a database, MongoDB and CouchDB, folders that stay the same on two servers, storage in the cloud, network disks (iSCSI), locked files, two-step login, login hours, limits for people, and a directory of people of your own (LDAP). Every option was tried on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 
@@ -91,11 +91,11 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/menus.py`: the menus of the right mouse button, one for each kind of thing
 - `src/jpp/things.py`: what a line on the screen is about: a site, a person, a service
 - `src/jpp/theme.py`: colours, characters, and finding out which terminal this is
-- `src/jpp/spec.py`: the areas, their options and plain-English phrases (the newer areas in `spec_machines.py`, `spec_services.py`, `spec_mail.py` and `spec_monitor.py`)
+- `src/jpp/spec.py`: the areas, their options and plain-English phrases (the newer areas in `spec_machines.py`, `spec_services.py`, `spec_mail.py`, `spec_monitor.py` and `spec_extra.py`)
 - `src/jpp/match.py`: plain-English matching
 - `src/jpp/form.py`: finding all questions of a job, for its form
 - `src/jpp/steps.py`: checks for answers, and carrying out a plan with undo
-- `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`, `machines.py`, `systems.py`, `vpn.py`, `router.py`, `netserver.py`, `printers.py`, `balance.py`, `standby.py`, `mailserver.py`, `monitor.py`, `loghost.py`, `kube.py`, `swarm.py`: the jobs of the areas
+- `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`, `machines.py`, `systems.py`, `vpn.py`, `router.py`, `netserver.py`, `printers.py`, `balance.py`, `standby.py`, `mailserver.py`, `monitor.py`, `loghost.py`, `kube.py`, `swarm.py`, `webapps.py`, `sitetools.py`, `apache.py`, `dbserver.py`, `dbcopy.py`, `otherdb.py`, `filetools.py`, `sync.py`, `iscsi.py`, `limits.py`, `quotas.py`, `twostep.py`, `ldapserver.py`: the jobs of the areas
 - `src/jpp/missing.py`: what j++ can't do yet, for an honest answer
 - `src/jpp/actions.py`: the jobs that were there first (services, sites, software)
 - `src/jpp/doctor.py`: What's wrong?

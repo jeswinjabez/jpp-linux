@@ -320,7 +320,7 @@ class Sentences(unittest.TestCase):
                 continue
             with open(f) as source:
                 text = source.read()
-            for m in re.finditer(r"(?:[Tt]ype:|First:|Next:|then:|To stop it:|, type:|[Tt]ry:|To open more later:|To see which one:) ([a-z][^\"\\]*?)"
+            for m in re.finditer(r"(?:(?<![a-z])[Tt]ype:|First:|Next:|then:|To stop it:|, type:|[Tt]ry:|To open more later:|To see which one:) ([a-z][^\"\\]*?)"
                                  r"(?=[\"\\]|\. |\.$|\)|, or: |, or\b|, and\b|$)", text):
                 hint = re.sub(r"\{[^{}]*\}", lambda k: "/srv/data" if k.group() in ("{path}", "{first}") else "80" if "port" in k.group() else "notes.txt" if f.endswith("files.py") else "anita", m.group(1))
                 hint = hint.strip().rstrip(".").replace("NAME", "anita").replace("DOMAIN", "shop.example.com").replace("PATH", "/srv/data")

@@ -7,6 +7,7 @@ like {person}; a word in () may be left out.
 """
 
 from .spec_base import job, sub
+from .spec_extra import BASES, DIRECTORY, FILE_JOBS, LIMITS, SHARED, SITES, WILDCARD
 from .spec_machines import MACHINES
 from .spec_mail import MAIL
 from .spec_monitor import MONITOR
@@ -14,7 +15,7 @@ from .spec_services import SERVICES
 
 WEBSITES = {
     "num": 1, "name": "Websites",
-    "items": "Sites \u00b7 Web server \u00b7 HTTPS certificates \u00b7 Domains \u00b7 Site logs",
+    "items": "Sites \u00b7 HTTPS certificates \u00b7 WordPress \u00b7 From Git \u00b7 Domains \u00b7 Site logs",
     "top": ["sites.add", "web.restart", "sites.https", "web.errorlog", "sites.test"],
     "subs": [
         sub("Sites", "All sites \u00b7 Add \u00b7 Turn on or off \u00b7 Settings", [
@@ -43,7 +44,7 @@ WEBSITES = {
                 "put site {site} in maintenance", "show a back soon page", "maintenance mode for site {site}"),
             job("sites.proxy", "Send a site to an app", "Like an app on port 3000", 1, "send a site to an app", "reverse proxy",
                 "send {domain} to port {port}", "proxy {domain} to port {port}", "point site to app"),
-            job("sites.php", "Let a site use PHP", "", 1, "let a site use php", "turn on php for site {site}", "enable php"),
+            job("sites.php", "Let a site use PHP", "", 1, "let a site use php", "set up php for a site", "turn on php for site {site}", "enable php"),
             job("domains.site", "Which site uses a domain", "", 0, "which site uses {domain}",
                 "which site has {domain}"),
         ]),
@@ -95,6 +96,7 @@ WEBSITES = {
                 "when does the certificate {domain} expire"),
             job("https.renewone", "Renew one certificate", "", 1, "renew certificate {domain}"),
             job("https.sites", "Sites that use a certificate", "", 0, "which sites use certificate {domain}"),
+            WILDCARD,
         ]),
         sub("Domains", "Add \u00b7 Check DNS \u00b7 Send elsewhere", [
             job("domains.list", "Domains on this server", "", 0, "show domains", "domains on this server", "list domains"),
@@ -117,7 +119,7 @@ WEBSITES = {
             job("sitelogs.live", "Live log", "Ctrl+C to stop", 0, "live site log", "watch site visits"),
             job("sitelogs.search", "Search", "", 0, "search site logs", "search site logs for {text}"),
             job("sitelogs.top", "Most visited pages", "", 0, "top pages", "most visited pages", "which pages are visited most"),
-            job("sitelogs.visitors", "Busiest visitors", "By address", 0, "busiest visitors", "who visits my site most",
+            job("sitelogs.visitors", "Busiest visitors", "By address", 0, "busiest visitors", "who visits my site most", "who visits my sites",
                 "top visitors"),
             job("sitelogs.codes", "Errors by type", "404, 500 and others", 0, "errors by type", "site errors by type",
                 "how many 404 errors"),
@@ -130,6 +132,7 @@ WEBSITES = {
             job("sitelogs.visitor", "What one visitor did", "By address", 0, "what did visitor {ip} do",
                 "visits from {ip}"),
         ]),
+        *SITES,
     ],
     "more": [
         job("mail.setup", "Let this server send mail", "Through your mail provider", 1, "set up mail", "send mail from this server",
@@ -145,7 +148,7 @@ WEBSITES = {
 
 DATABASES = {
     "num": 2, "name": "Databases",
-    "items": "Databases \u00b7 Access \u00b7 Backups \u00b7 Speed",
+    "items": "Databases \u00b7 Access \u00b7 Backups \u00b7 Speed \u00b7 Copy on a second server",
     "top": ["db.backup", "db.create", "dbuser.give", "db.restart", "db.running"],
     "subs": [
         sub("Databases", "All \u00b7 Create \u00b7 Import \u00b7 Restart", [
@@ -240,6 +243,7 @@ DATABASES = {
             job("db.limit", "Most connections allowed", "", 1, "database connection limit", "change max connections",
                 "too many connections"),
         ]),
+        *BASES,
     ],
     "more": [
         job("db.remove", "Remove a database server", "The data stays", 1, "remove database server", "uninstall mariadb",
@@ -284,6 +288,7 @@ FILES = {
                 "copy {path} to {ip}", "copy {path} to server {host}"),
             job("files.download", "Get a file on your laptop", "Shows how", 0, "download a file", "download {path}",
                 "upload a file", "how do i download a file"),
+            *FILE_JOBS,
         ]),
         sub("Permissions", "Who can open it \u00b7 Let someone in \u00b7 Owner", [
             job("perm.show", "Who can open it", "", 0, "who can access {path}", "show permissions", "who can open {path}", "who can edit {path}",
@@ -336,6 +341,7 @@ FILES = {
             job("zip.into", "Extract to another folder", "", 0, "extract to another folder",
                 "extract {path} in another folder"),
         ]),
+        *SHARED,
     ],
     "more": [],
 }
@@ -363,12 +369,12 @@ USERS = {
                 "log out user {person}", "kick {person}"),
         ], [
             job("users.expire", "Account that ends on a date", "For temporary people", 1, "temporary account",
-                "account end date", "end account of {person} on {date}"),
+                "account end date", "end account of {person} on {date}", "end the account of {person} on {date}"),
             job("users.idle", "Who never logged in", "Or not for 90 days", 0, "who never logged in", "unused accounts",
                 "inactive users"),
             job("users.rename", "Change a login name", "", 1, "rename a user", "rename user {person} to {name}",
                 "change login name of {person}"),
-            job("users.many", "Add many people from a list", "One name per line", 1, "add many users", "add users from a list",
+            job("users.many", "Add many people from a list", "One name per line", 1, "add many users", "add users from a list", "add many users from a list",
                 "import users"),
         ]),
         sub("Groups", "Add a person \u00b7 Create \u00b7 Who is in it", [
@@ -443,6 +449,8 @@ USERS = {
                 "look up company user {person}"),
             job("ldap.refresh", "Get changes now", "Forgets what it remembered", 0, "refresh company logins", "clear login cache"),
             job("ldap.leave", "Leave the domain", "", 1, "leave the domain", "disconnect ldap", "leave active directory"),
+        ], [
+            *DIRECTORY,
         ]),
         sub("Roles", "Who may do what \u00b7 Give a role", [
             job("roles.list", "Who has which role", "", 0, "who has which role", "show roles", "list roles"),
@@ -454,6 +462,7 @@ USERS = {
         ], [
             job("roles.who", "Who has a role", "", 0, "who has role {role}"),
         ]),
+        LIMITS,
     ],
     "more": [],
 }

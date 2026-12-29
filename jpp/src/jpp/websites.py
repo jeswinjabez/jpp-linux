@@ -258,8 +258,7 @@ def install(ui, target=None):
     if system.have("nginx"):
         ui.say(f"nginx is already installed and {'running' if system.is_active('nginx') == 'active' else 'stopped'}.")
     elif system.have("apache2"):
-        ui.say("Apache is already installed here. Two web servers can't share port 80, so remove Apache first: remove apache2",
-               bad=True)
+        ui.say("Apache is already installed here, and j++ works with it too. Next: add a site")
     elif need(ui, "nginx", "nginx is the web server that j++ works with.", "nginx"):
         ui.say(f"nginx is installed and {'running' if system.is_active('nginx') == 'active' else 'stopped'}. "
                "Next: add a site")

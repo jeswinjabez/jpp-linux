@@ -1170,5 +1170,167 @@ def kubernetes():
     assert not works(kube + "get deploy mweb")
 
 
+# ---------- what came in 0.7.0 ----------
+
+@test("nginx")
+def git_sites():
+    import areas_data as d
+    sh("systemctl disable --now jpp-git-mgit.test.timer; rm -rf /etc/jpp/git/mgit.test* /srv/git-sites/mgit.test /etc/nginx/sites-*/mgit.test /srv/mrepo; mkdir -p /srv/mrepo", ok=False)
+    commit = "git -C /srv/mrepo -c user.name=t -c user.email=t@t.test"
+    sh(f"git config --system --replace-all safe.directory '*'; git init -q -b main /srv/mrepo; echo one > /srv/mrepo/index.html; {commit} add -A; {commit} commit -qm first; chmod -R a+rX /srv/mrepo")
+    do("put a website online from git", "file:///srv/mrepo", "main", "mgit.test", ".", "", "Only when")
+    s = thing("gitsite.list", "gitsite", "mgit.test")
+    sh(f"echo two > /srv/mrepo/index.html; {commit} commit -qam second; chmod -R a+rX /srv/mrepo")
+    pick(s, "Get the newest version now")
+    has(d.get("mgit.test"), "two")
+    pick(s, "Show an older version", "first")
+    has(d.get("mgit.test"), "one")
+    pick(s, "How often it follows Git", "Every hour")
+    has(pick(s, "Key for the repository").text, "needs no key")
+    pick(s, "Take it offline")
+    assert "one" not in d.get("mgit.test")
+
+
+@test("nginx")
+def ready_made():
+    if not os.path.exists("/opt/webapps/wordpress.tar.gz"):
+        print("           needs /opt/webapps/wordpress.tar.gz")
+        return
+    import areas_data as d
+    d.no_app("mwords.test")
+    d.shop_window()
+    do("install wordpress on mwords.test", "Soup", "anita", "Soup-1234-x", "Soup-1234-x", "anita@mwords.test", "No, not yet")
+    s = thing("webapp.list", "webapp", "mwords.test")
+    assert s.url == "http://mwords.test"
+    pick(s, "Copy its address")
+    pick(s, "New password", "anita", "Other-1234-x", "Other-1234-x")
+    pick(s, "Keep copies of pages", "5")
+    has(d.get("mwords.test") + d.get("mwords.test"), "X-Cache: HIT")
+    pick(s, "Limit visits per second", "30")
+    pick(s, "Remove it")
+    assert not os.path.exists("/var/www/mwords.test")
+
+
+@test("apache2ctl")
+def apache_sites():
+    if works("command -v nginx"):
+        return
+    import areas_data as d
+    sh("a2dissite -q msoup.test; rm -rf /etc/apache2/sites-*/msoup.test* /etc/apache2/jpp/msoup.test /var/www/msoup.test; systemctl restart apache2", ok=False)
+    do("add a site", "msoup.test", "msoup.test", "/var/www/msoup.test")
+    s = thing("sites.all", "apachesite", "msoup.test")
+    until_works("curl -s -H 'Host: msoup.test' http://127.0.0.1/ | grep -q 'msoup.test works'")
+    pick(s, "Turn it off")
+    s = thing("apache.list", "apachesite", "msoup.test")
+    lacks(s, "Turn it off")
+    pick(s, "Turn it on")
+    pick(s, "Domains", "msoup.test m.msoup.test")
+    has(d.get("m.msoup.test"), "msoup.test works")
+    pick(s, "Ask for a password", "anita", "Soup-1234-x", "Soup-1234-x")
+    has(d.get("msoup.test"), "401")
+    pick(s, "Send it to an app", "8732")
+    pick(s, "Logs", "Visits")
+    pick(s, "Remove it", "?Keep")
+
+
+@test("docker")
+def other_dbs():
+    if not works("docker image inspect couchdb:3"):
+        print("           needs the image couchdb:3")
+        return
+    sh("docker rm -f mcouch; docker volume rm mcouch-data; rm -f /var/backups/jpp/databases/mcouch-*", ok=False)
+    do("install couchdb", "mcouch", "5994", "Only programs", "Soup-1234-x", "Soup-1234-x")
+    s = thing("otherdb.list", "otherdb", "mcouch")
+    lacks(s, "Start")
+    pick(s, "Back it up")
+    until_works("curl -sf http://admin:Soup-1234-x@127.0.0.1:5994/_all_dbs")
+    pick(s, "Bring a backup back")
+    has(pick(s, "Logs").text, "mcouch")
+    pick(s, "CPU and memory")
+    pick(s, "Stop")
+    s = thing("otherdb.list", "otherdb", "mcouch")
+    lacks(s, "Stop", "Back it up")
+    pick(s, "Start")
+    pick(s, "Remove it", "Delete it for good")
+    assert not works("docker inspect mcouch")
+
+
+@test("apt:rclone")
+def synced_and_cloud():
+    if not works("command -v rclone"):
+        sh("DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends rclone fuse3 >/dev/null 2>&1")
+    sh("systemctl disable --now jpp-sync-mpics.timer; rm -rf /etc/jpp/sync /etc/jpp/rclone.conf /srv/mpics /srv/mcopy /srv/mdav; mkdir -p /srv/mpics /srv/mdav; echo one > /srv/mpics/1; systemctl stop mdav; systemctl reset-failed mdav", ok=False)
+    do("keep /srv/mpics and /srv/mcopy the same", "The second follows", "Every day", "", "mpics", "No, wait")
+    s = thing("sync.list", "sync", "mpics")
+    pick(s, "Make them the same now")
+    assert os.path.exists("/srv/mcopy/1")
+    pick(s, "Open the first folder")
+    pick(s, "Stop keeping them the same")
+    sh("systemd-run -q --unit=mdav rclone serve webdav /srv/mdav --addr 127.0.0.1:8735 --user anita --pass Soup-1234; sleep 1")
+    do("cloud.add", "Nextcloud, or another", "mstore", "http://127.0.0.1:8735", "anita", "Soup-1234")
+    c = thing("cloud.list", "cloud", "mstore")
+    pick(c, "Copy something there", "/srv/mpics", "?mstore", "copies")
+    has(pick(c, "What is in it", "copies/mpics").text, "1")
+    pick(c, "Bring something back", "copies/mpics", "/srv/mback")
+    pick(c, "Disconnect it")
+    has(do("show my cloud storage").text, "connect cloud storage")
+    sh("systemctl stop mdav; rm -rf /srv/mback")
+
+
+@test()
+def about_people():
+    """The menu of a person fits the list it comes from."""
+    gone("mravi")
+    person("mravi")
+    do("limit the memory of mravi", "300M", "0", "0")
+    p = thing("limits.list", "person", "mravi")
+    assert labels(p)[0] == "Limit memory and processor", labels(p)
+    pick(p, "Limit memory and processor", "0", "0", "0")
+    do("limit the login hours of mravi", "Every day", "8:00", "18:00")
+    p = thing("hours.list", "person", "mravi")
+    pick(p, "Login hours", "Always again")
+    do("env.set", "Everybody", "MSOUP", "hot")
+    v = thing("env.list", "envvar", "MSOUP")
+    pick(v, "Change it", "cold")
+    has(read_text("/etc/environment"), "MSOUP=cold")
+    pick(v, "Remove it")
+    assert "MSOUP" not in read_text("/etc/environment")
+    do("env.set", "One service", "cron", "MWORD", "x")
+    v = thing("env.list", "envvar", "MWORD")
+    pick(v, "Change it", "y")
+    has(sh("systemctl show cron -p Environment"), "MWORD=y")
+    pick(v, "Remove it")
+    gone("mravi")
+
+
+@test("sshd")
+def recorded_people():
+    import areas_data as d
+    gone("mravi")
+    person("mravi")
+    do("record the sessions of mravi")
+    assert d.login("mravi", "Old-Word-7") == "in"
+    until_works("grep -l 'echo in' /var/log/sessions/*-$(id -u mravi).cast")        # it is written when the session has ended
+    r = thing("record.list", "recording", None, person="mravi")
+    has(pick(r, "Play it", "As text").text, "echo in")
+    pick(r, "Stop recording")
+    gone("mravi")
+
+
+@test("apt:slapd")
+def directory_people():
+    sh("DEBIAN_FRONTEND=noninteractive apt-get purge -yq slapd >/dev/null 2>&1; rm -rf /etc/ldap/slapd.d /var/lib/ldap /etc/jpp/ldap-server /etc/ldap/jpp", ok=False)
+    do("set up a user directory", "mkitchen.test")
+    do("add a person to the directory", "molga", "Olga", "", "Soup-1234-x", "Soup-1234-x")
+    p = thing("ldapserver.list", "ldapperson", "molga")
+    pick(p, "Put in a group", "?A new group", "mcooks")
+    pick(p, "New password", "Other-1234-x", "Other-1234-x")
+    g = thing("ldapserver.list", "ldapgroup", "mcooks")
+    pick(g, "Put somebody in")
+    assert "in mcooks" not in do("people in the directory").text
+    pick(p, "Remove this person")
+    do("remove the user directory")
+
+
 if __name__ == "__main__":
     at.main()

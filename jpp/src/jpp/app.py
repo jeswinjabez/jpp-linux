@@ -10,12 +10,14 @@ import sys
 import time
 
 from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, menus, missing, network, rights, roles, spec, system, theme, watch
-from . import (actions, balance, containers, databases, directory, jobs, kube, loghost, machines, mailserver, monitor, netserver, people, printers, router, security, servers, shares, standby, swarm,
-               systems, upkeep, vpn, websites)  # noqa: F401 (their jobs)
+from . import (actions, apache, balance, containers, databases, dbcopy, dbserver, directory, filetools, iscsi, jobs, kube, ldapserver, limits, loghost,
+               machines, mailserver, monitor, netserver, otherdb, people, printers, quotas, router, security, servers, shares, sitetools, standby, swarm, sync, systems, upkeep, vpn, webapps, websites)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .theme import S, asc
 from .things import Again, Thing
 from .ui import LETTERS, Item, Screen, Ui
+
+apache.join()
 
 SETTINGS = os.path.expanduser("~/.config/jpp/settings.json")
 

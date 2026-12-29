@@ -55,6 +55,9 @@ def find(a, text):
 
 
 THINGS = {
+    "webapp": Thing("webapp", "words.example.com", app="wordpress", url="http://words.example.com"), "gitsite": Thing("gitsite", "shop.example.com"), "apachesite": Thing("apachesite", "shop.example.com", on=True),
+    "otherdb": Thing("otherdb", "mongo", running=True), "sync": Thing("sync", "pictures", folder="/srv/pictures"), "cloud": Thing("cloud", "store"), "iscsi": Thing("iscsi", "iqn.2026-01.test:vault", disk="sdb"),
+    "iscsigiven": Thing("iscsigiven", "vault"), "ldapperson": Thing("ldapperson", "olga"), "ldapgroup": Thing("ldapgroup", "cooks"), "recording": Thing("recording", "1.cast", person="ravi"), "envvar": Thing("envvar", "LANG", whose="everybody"),
     "vm": Thing("vm", "web2", on=True, state="running"), "vmsnap": Thing("vmsnap", "first", vm="web2"), "iso": Thing("iso", "debian.iso", path="/var/lib/libvirt/images/debian.iso"), "lxc": Thing("lxc", "test1", on=True),
     "vpndevice": Thing("vpndevice", "anita-phone"), "lease": Thing("lease", "02:00:00:00:77:02", ip="192.168.77.50", host="tablet", on=False), "dnsname": Thing("dnsname", "printer.home"),
     "blockedsite": Thing("blockedsite", "example.com"), "share_net": Thing("share_net", "eth1"), "forward": Thing("forward", "8088/tcp", ip="10.0.0.9", port="80"), "proxysite": Thing("proxysite", "example.com"),

@@ -343,6 +343,10 @@ def locked(ui, t):
 def person(ui, t):
     from .people import sessions
     name, shut = t.name, locked(ui, t)
+    first = {"twostep": [Entry("Two-step login", "twostep.on", name)], "hours": [Entry("Login hours", "hours.set", name)], "limits": [Entry("Limit memory and processor", "limits.set", name)],
+             "quota": [Entry("Limit the disk room", "quota.set", name)], "sftp": [Entry("Allow normal login again", "sftp.free", name)]}.get(t.about)
+    if first:                                               # from a list that is about one thing
+        return [*first, Entry("Details of this person", "users.details", name), Entry("Reset password", "pass.reset", name), Entry("Lock or unlock" if shut is None else "Unlock" if shut else "Lock", "users.lock", name), Entry("Remove the person", "users.remove", name)]
     return [Entry("Reset password", "pass.reset", name), Entry("Lock or unlock" if shut is None else "Unlock" if shut else "Lock", "users.lock", name), Entry("Add to a group", "groups.join", name),
             Entry("Take admin away", "admin.take", name) if name in system.admins() else Entry("Make admin", "admin.give", name), Entry("Add a login key", "keys.add", name), Entry("Last logins", "sec.person", name),
             Entry("Log them out", "users.logout", name) if any(r[0] == name for r in sessions(ui)) else None, Entry("Remove the person", "users.remove", name)]
@@ -796,3 +800,83 @@ def swarmnode(ui, t):
 @menu("swarmapp", 5, "Swarm", opens="swarm.logs")
 def swarmapp(ui, t):
     return [Entry("Its log", "swarm.logs", t.name), Entry("More or fewer copies", "swarm.scale", t.name), Entry("New version", "swarm.update", t.name), Entry("Restart it", "swarm.restart", t.name, ask=True), Entry("Remove it", "swarm.remove", t.name)]
+
+
+# ---------- ready-made sites, sites from Git and on Apache ----------
+
+@menu("webapp", 1, "Ready-made sites")
+def webapp(ui, t):
+    n = t.name
+    return [Entry("Copy its address", lambda ui: ui.copy_out(t.url)) if t.url else None, Entry("New password", "webapp.password", n) if t.app == "wordpress" else None, Entry("PHP settings", "php.settings"),
+            *([Entry("Get a free certificate", "sites.https", n), Entry("Keep copies of pages", "sitefast.cache", n), Entry("Limit visits per second", "sitefast.limit", n)] if system.web_server() == "nginx" else []), Entry("Remove it", "webapp.remove", n)]
+
+
+@menu("gitsite", 1, "Ready-made sites", opens="gitsite.back")
+def gitsite(ui, t):
+    n = t.name
+    return [Entry("Get the newest version now", "gitsite.update", n), Entry("Show an older version", "gitsite.back", n), Entry("How often it follows Git", "gitsite.auto", n), Entry("Key for the repository", "gitsite.key", n),
+            Entry("Get a free certificate", "sites.https", n), Entry("Take it offline", "gitsite.remove", n)]
+
+
+@menu("apachesite", 1, "Apache", opens="apache.logs")
+def apachesite(ui, t):
+    n = t.name
+    return [Entry("Turn it on" if t.on is False else "Turn it off", "apache.toggle", n), Entry("Get a free certificate", "apache.https", n), Entry("Domains", "apache.domain", n), Entry("Ask for a password", "apache.protect", n),
+            Entry("Send it to an app", "apache.proxy", n), Entry("Edit settings", "apache.edit", n), Entry("Logs", "apache.logs", n), Entry("Remove it", "apache.remove", n)]
+
+
+# ---------- other databases ----------
+
+@menu("otherdb", 2, "More databases", opens="apps.logs")
+def otherdb(ui, t):
+    n = t.name
+    on = t.running
+    return [Entry("Ask it yourself", "otherdb.console", n) if on else None, Entry("Restart", "apps.restart", n) if on else Entry("Start", "apps.start", n), Entry("Stop", "apps.stop", n) if on else None, Entry("Back it up", "otherdb.backup", n) if on else None,
+            Entry("Bring a backup back", "otherdb.restore", n) if on else None, Entry("Logs", "apps.logs", n), Entry("CPU and memory", "apps.use", n) if on else None, Entry("Remove it", "otherdb.remove", n)]
+
+
+# ---------- synced folders, the cloud, network disks ----------
+
+@menu("sync", 3, "Sync and cloud")
+def synced(ui, t):
+    return [Entry("Make them the same now", "sync.now", t.name), Entry("Open the first folder", lambda ui: go_in(ui, type(t)("folder", t.folder))) if t.folder else None, Entry("Stop keeping them the same", "sync.remove", t.name)]
+
+
+@menu("cloud", 3, "Sync and cloud", opens="cloud.files")
+def cloud(ui, t):
+    n = t.name
+    return [Entry("What is in it", "cloud.files", n), Entry("Bring something back", "cloud.get", n), Entry("Copy something there", "cloud.send"), Entry("Folder here: on or off", "cloud.mount", n), Entry("Disconnect it", "cloud.remove", n)]
+
+
+@menu("iscsi", 3, "Network disks")
+def iscsi(ui, t):
+    return [Entry("Use it as a folder", "disks.mount", t.disk) if t.disk else None, Entry("Copy its name", lambda ui: ui.copy_out(t.name)), Entry("Forget it" if t.off else "Disconnect it", "iscsi.disconnect", t.name)]
+
+
+@menu("iscsigiven", 3, "Network disks")
+def iscsigiven(ui, t):
+    return [Entry("Stop giving it", "iscsi.take", t.name)]
+
+
+# ---------- the directory, recordings, variables ----------
+
+@menu("ldapperson", 4, "Company login")
+def ldapperson(ui, t):
+    n = t.name
+    return [Entry("New password", "ldapserver.password", n), Entry("Put in a group, or take out", "ldapserver.member", n), Entry("Remove this person", "ldapserver.remove", n)]
+
+
+@menu("ldapgroup", 4, "Company login")
+def ldapgroup(ui, t):
+    return [Entry("Put somebody in, or take out", "ldapserver.member", said={"group": t.name})]
+
+
+@menu("recording", 4, "Limits and sessions", opens="record.play")
+def recording(ui, t):
+    return [Entry("Play it", "record.play", t.name), Entry(f"Stop recording {t.person}"[:40], "record.off", t.person) if t.person else None]
+
+
+@menu("envvar", 4, "Limits and sessions")
+def envvar(ui, t):
+    s = {"name": t.name, **({"service": t.whose} if t.whose and t.whose != "everybody" else {"everybody": True})}
+    return [Entry("Change it", "env.set", said=s), Entry("Remove it", "env.remove", said=s)]

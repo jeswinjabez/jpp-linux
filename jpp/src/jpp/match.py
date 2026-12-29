@@ -60,7 +60,7 @@ SLOTS = {
     "host": r"[A-Za-z0-9][A-Za-z0-9.:-]*", "package": r"[a-z0-9][a-z0-9+.-]+", "image": r"[a-z0-9][a-z0-9._/-]*(?::[\w.-]+)?",
     "role": r"(?:admin|operator|viewer)", "n": r"\d+", "size": r"\d+\s*[kmgKMG][bB]?", "time": r"\d{1,2}(?::\d\d)?(?:am|pm)?", "date": r"\d{4}-\d\d-\d\d", "zone": r"[A-Za-z_]+/\S+", "email": r"[^@\s]+@[^@\s]+",
 }
-SERVICES = {"docker", "podman", "mysql", "mariadb", "postgresql", "redis", "ssh", "sshd", "nginx", "apache2", "cron", "ufw",
+SERVICES = {"docker", "podman", "mysql", "mariadb", "postgresql", "redis", "ssh", "sshd", "nginx", "apache2", "apache", "cron", "ufw",
             "fail2ban", "samba", "backup", "networking"}
 APPS = {"grafana", "prometheus", "roundcube", "wordpress", "nextcloud", "gitlab", "gitea", "traefik", "portainer", "registry", "trivy", "adminer", "mongodb", "mongo", "webmail", "haproxy", "cups", "k3s", "keepalived", "dovecot", "postfix", "rspamd", "squid", "dnsmasq", "chrony"}      # so may an app be called
 WHEN = {"tonight", "tomorrow", "today", "yesterday", "later", "now", "soon", "monday", "sunday", "night", "day", "week", "hour"}
