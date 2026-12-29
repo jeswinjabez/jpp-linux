@@ -245,8 +245,9 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
 
 # ---------- small helpers ----------
 
-def need(ui, package, why, program=None):
-    """Make sure a program is there; offer to install it when it isn't."""
+def need(ui, package, why, program=None, lean=False):
+    """Make sure a program is there; offer to install it when it isn't. lean: without what Debian only
+    recommends, for programs that would bring a whole desktop along."""
     packages = package.split()
     program = program or packages[0]
     if all(system.installed(p) for p in packages):
@@ -258,12 +259,13 @@ def need(ui, package, why, program=None):
         package = " ".join(packages)
         why = f"{program} is here already, but this job also needs {'this' if len(packages) == 1 else 'these'}."
     ui.ready()
-    if not ui.sure(f"Install {packages[0]}?", [why, "", f"This runs: sudo apt-get install {package}"], 1):
+    less = "--no-install-recommends " * lean
+    if not ui.sure(f"Install {packages[0]}?", [why, "", f"This runs: sudo apt-get install {less}{package}"], 1):
         return False
     # j++ asks what it needs itself, so Debian's own questions (blue screens) take their usual answer.
-    ui.interactive(f"apt-get update -q; DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y {package}", root=True, wait=False)
+    ui.interactive(f"apt-get update -q; DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y {less}{package}", root=True, wait=False)
     if system.have(program) and (packages[0] == program or system.installed(packages[-1])) or system.installed(packages[0]):
-        history.add(f"Installed {package}", f"sudo apt-get install {package}",
+        history.add(f"Installed {package}", f"sudo apt-get install {less}{package}",
                     undo=[f"apt-get remove -y {package}"], undo_what=f"Remove {package}", root=True)
         ui.say(f"{packages[0]} is installed.")
         return True

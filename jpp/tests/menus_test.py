@@ -908,11 +908,11 @@ def local_network():
     do("set up a dns server", "lan0", "Quad9")
     with open("/var/lib/misc/dnsmasq.leases", "w") as f:
         f.write(f"{int(time.time()) + 9000} 02:00:00:00:77:05 192.168.77.120 mtablet *\n")
-    lease = thing("dhcp.leases", "lease", "02:00:00:00:77:05")
+    lease = thing("dhcp.status", "lease", "02:00:00:00:77:05")
     pick(lease, "Test the connection", fails=True)
     pick(lease, "Always give it this address", "?192.168.77.120", "?mtablet")
     has(read_text("/etc/dnsmasq.d/jpp.conf"), "dhcp-host=02:00:00:00:77:05,192.168.77.120")
-    lease = thing("dhcp.leases", "lease", "02:00:00:00:77:05")
+    lease = thing("dhcp.status", "lease", "02:00:00:00:77:05")
     pick(lease, "Stop its fixed address")
     pick(lease, "Add a name for it", "mtablet.home", "?192.168.77.120")
     pick(lease, "Block it in the firewall")

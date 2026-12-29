@@ -5,6 +5,7 @@ Nothing here needs admin rights, and nothing here changes the machine.
 """
 import glob
 import os
+import re
 import shutil
 import threading
 
@@ -115,15 +116,19 @@ def machines():
     return Count(f"{real + small} running", long, card=[f"{real} running \u00b7 {small} small"] if small else [])
 
 
+def _text(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
 def services():
     """What this server does for the others: VPN, addresses, names..."""
-    try:
-        with open("/etc/dnsmasq.d/jpp.conf") as f:
-            text = f.read()
-    except OSError:
-        text = ""
+    text = _text("/etc/dnsmasq.d/jpp.conf")
     done = {"VPN": any(system.is_enabled(u) == "enabled" for u in ("wg-quick@vpn0", "openvpn-server@vpn0")), "DHCP": "dhcp-range=" in text, "DNS": bool(text) and "port=0" not in text.splitlines(),
-            "router": system.is_enabled("jpp-router") == "enabled", "proxy": os.path.exists("/etc/squid/conf.d/jpp.conf"), "time": os.path.exists("/etc/chrony/conf.d/jpp.conf")}
+            "router": re.search(r"(?m)^#: (share|forward) ", _text("/etc/jpp/router.sh")) is not None, "proxy": os.path.exists("/etc/squid/conf.d/jpp.conf"), "time": os.path.exists("/etc/chrony/conf.d/jpp.conf")}
     units = {"VPN": ("wg-quick@vpn0", "openvpn-server@vpn0"), "DHCP": ("dnsmasq",), "DNS": ("dnsmasq",), "router": ("jpp-router",), "proxy": ("squid",), "time": ("chrony",)}
     on = [n for n, there in done.items() if there]
     off = [n for n in on if not any(system.is_active(u) == "active" for u in units[n])]

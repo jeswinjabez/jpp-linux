@@ -23,12 +23,12 @@ def arm():
 
 
 def packages():
-    return "virtinst libvirt-daemon-system libvirt-clients " + ("qemu-system-arm qemu-efi-aarch64" if arm() else "qemu-system-x86") + " qemu-utils"
+    return "virtinst libvirt-daemon-system libvirt-clients " + ("qemu-system-arm qemu-efi-aarch64" if arm() else "qemu-system-x86 ovmf") + " qemu-utils"
 
 
 def ready(ui):
     """Is there what runs virtual machines? Offers to install it."""
-    return need(ui, packages(), "Virtual machines need a few programs from Debian (libvirt and QEMU). They are about 400 MB.", "virt-install")
+    return need(ui, packages(), "Virtual machines need a few programs from Debian (libvirt and QEMU). They are about 200 MB.", "virt-install", lean=True)
 
 
 def virsh(ui, *args, timeout=30):

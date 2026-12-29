@@ -86,10 +86,10 @@ def plan_for(ui, rows):
         lans = [net for _, net in own_networks(ui, [r[1] for r in rows if r[0] == "vpn"])]
         fresh, first = read(ui, UNIT) is None, not rules(ui)
         return [Put(SYSCTL, "# Written by j++: this server passes on what is meant for others.\nnet.ipv4.ip_forward = 1\n"), Run("sysctl -q -w net.ipv4.ip_forward=1"),
-                Put(SCRIPT, script(rows, lans), mode="700")] + ([Put(UNIT, SERVICE), Run("systemctl daemon-reload", undo="systemctl daemon-reload")] if fresh else []) + \
+                Put(SCRIPT, script(rows, lans), mode="755")] + ([Put(UNIT, SERVICE), Run("systemctl daemon-reload", undo="systemctl daemon-reload")] if fresh else []) + \
                [Run("systemctl enable -q jpp-router", undo="systemctl disable -q jpp-router" if first else None), Run(again, undo="systemctl stop jpp-router" if first else again)]
     back = "systemctl enable -q --now jpp-router"
-    return [Run("systemctl disable -q --now jpp-router", undo=back), Put(SCRIPT, script([]), mode="700"), Run(f"rm -f {SYSCTL}", undo=f"echo net.ipv4.ip_forward = 1 > {SYSCTL}")]
+    return [Run("systemctl disable -q --now jpp-router", undo=back), Put(SCRIPT, script([]), mode="755"), Run(f"rm -f {SYSCTL}", undo=f"echo net.ipv4.ip_forward = 1 > {SYSCTL}")]
 
 
 def iptables(ui):
