@@ -4,7 +4,6 @@ A plain-English home screen for Debian servers, right in the terminal.
 
 Say what you need in plain English ("add a user called anita", "back up the database every night", "why is the disk full") and j++ walks you through the steps. It shows exactly what will happen before anything changes, and most changes can be undone. Any Linux command still runs as it is. No AI, just matching of words, so it works offline and gives the same answer every time.
 
-![The j++ home screen in PuTTY at 80 x 24](docs/home.png)
 
 ## What it can do
 
