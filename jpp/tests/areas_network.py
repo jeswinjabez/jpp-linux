@@ -119,7 +119,7 @@ def give_out_addresses():
     sh(ask)
     eq(read_text("/tmp/got").split()[0], "192.168.77.50")
     has(do("dhcp status").text, "192.168.77.50", "always this one")
-    do("reserve address 192.168.77.60", "Another one", "02-00-00-00-77-99", "printer")
+    do("reserve address 192.168.77.60", "?Another one", "02-00-00-00-77-99", "printer")
     has(do("dhcp status").text, "printer", "always this one, not here now")
     undo()
     do("remove a reserved address", "tablet")
@@ -247,7 +247,7 @@ def phone_up(name, how="up"):
         if ":" not in net and net != "0.0.0.0/0" and not net.startswith("192.168.77."):
             sh(LAN + f"ip route add {net} dev wgc")
     if "0.0.0.0/0" in allowed:
-        sh(LAN + "ip route add 192.168.78.0/24 dev wgc", ok=False)
+        sh(LAN + "ip route add 192.168.78.0/24 dev wgc; " + LAN + "ip route add 10.66.0.0/24 dev wgc", ok=False)
 
 
 @test(["wg", "qrencode"])
@@ -289,7 +289,7 @@ def vpn_with_wireguard():
     do("remove anita-phone from the vpn")
     assert not ping(LAN, "10.66.0.1")
     undo()
-    until_works(LAN + "ping -c 1 -W 2 10.66.0.1", 15)
+    until_works(LAN + "ping -c 1 -W 2 10.66.0.1", 40)          # a device notices after 15 seconds that it must log in again
     assert ping(LAN, "10.66.0.1")
     do("turn off the vpn")
     assert not ping(LAN, "10.66.0.1")
@@ -336,7 +336,7 @@ def vpn_with_openvpn():
     has(read_text("/etc/openvpn/vpn0-devices/bert-laptop.ovpn"), "<ca>", "BEGIN PRIVATE KEY", "remote 192.168.77.1 1443")
 
     def connect():
-        sh("pkill -f 'openvpn --config /tmp/dev.ovpn'; sleep 0.5; cp /etc/openvpn/vpn0-devices/bert-laptop.ovpn /tmp/dev.ovpn", ok=False)
+        sh("pkill -f '[o]penvpn --config /tmp/dev.ovpn'; sleep 0.5; cp /etc/openvpn/vpn0-devices/bert-laptop.ovpn /tmp/dev.ovpn", ok=False)
         sh(f"setsid {LAN} openvpn --config /tmp/dev.ovpn --connect-retry 1 2 > /tmp/dev.log 2>&1 & sleep 0.1")
         until_works("grep -q 'Initialization Sequence Completed' /tmp/dev.log", 25)
     connect()
@@ -348,7 +348,7 @@ def vpn_with_openvpn():
     assert not ping(LAN, "10.66.0.1")
     do("remove the vpn")
     assert not works("ip link show vpn0") and not os.path.exists("/etc/openvpn/server/vpn0.conf")
-    sh("pkill -f 'openvpn --config /tmp/dev.ovpn'; rm -f ~/vpn-bert-laptop.ovpn /tmp/dev.*", ok=False)
+    sh("pkill -f '[o]penvpn --config /tmp/dev.ovpn'; rm -f ~/vpn-bert-laptop.ovpn /tmp/dev.*", ok=False)
 
 
 @test("wg")
@@ -364,16 +364,16 @@ def this_server_in_another_vpn():
     do("use vpn file /tmp/office.conf", "")
     assert ping("", "10.9.0.1")
     has(do("vpn status").text, "office", "on")
-    has(do("disconnect from a vpn", "office", "keep the settings").text, "isn't in the VPN office any more")
-    assert not ping("", "10.9.0.1")
-    do("leave the vpn", "office", "Turn it on again")
+    has(do("disconnect from a vpn", "?office", "keep the settings").text, "isn't in the VPN office any more")
+    assert not works("ip link show office")
+    do("leave the vpn", "?office", "Turn it on again")
     assert ping("", "10.9.0.1")
-    do("leave the vpn", "office", "delete the settings")
-    assert not ping("", "10.9.0.1") and not os.path.exists("/etc/wireguard/office.conf")
+    do("leave the vpn", "?office", "delete the settings")
+    assert not works("ip link show office") and not os.path.exists("/etc/wireguard/office.conf")
     undo()
     until_works("ping -c 1 -W 2 10.9.0.1", 10)
-    do("leave the vpn", "office", "delete the settings")
+    do("leave the vpn", "?office", "delete the settings")
     with open("/tmp/notes.txt", "w") as f:
         f.write("hello\n")
-    has(do("connect this server to a vpn", "/tmp/notes.txt", "", fails=True).text, "isn't a file with VPN settings")
+    has(do("connect this server to a vpn", "/tmp/notes.txt", fails=True).text, "isn't a file with VPN settings")
     sh("rm -f /tmp/s.key /tmp/c.key /tmp/office.conf")

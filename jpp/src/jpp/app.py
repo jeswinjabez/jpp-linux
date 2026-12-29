@@ -62,6 +62,12 @@ class MachineFacts(guard.Facts):
         self.client_ip = system.client_ip()
         self.ssh_installed = system.have("sshd")
 
+    def client_card(self):
+        if not self.client_ip:
+            return None
+        m = re.search(r" dev (\S+)", system.run(["ip", "-o", "route", "get", self.client_ip])[1])
+        return m.group(1) if m else None
+
     def _ask(self, *cmd):
         code, out = self.ui.capture(list(cmd), root=True)
         return out.splitlines() if code == 0 else None

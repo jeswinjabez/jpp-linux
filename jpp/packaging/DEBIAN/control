@@ -8,8 +8,8 @@ Recommends: sudo
 Suggests: nginx, htop
 Maintainer: j++ project <jpp@localhost>
 Description: j++, a plain-English home screen for Debian servers
- j++ opens a home screen in the terminal with eight areas (Websites,
- Databases, Shared files, Users, Containers, Networking, Security and
- Upkeep). Type a number, plain English or any Linux command. The key L
+ j++ opens a home screen in the terminal with ten areas (Websites,
+ Databases, Shared files, Users, Containers, Networking, Security, Upkeep,
+ Virtual machines and Local network). Type a number, plain English or any Linux command. The key L
  and Enter opens the normal Linux shell, and typing j++ comes back.
  This is test version 0.5.0.

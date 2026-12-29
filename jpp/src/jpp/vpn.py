@@ -210,7 +210,7 @@ def pushes(ui, reach):
     if reach == "everything":
         return f'push "redirect-gateway def1 bypass-dhcp"\npush "dhcp-option DNS {dns_for(ui)}"\n'
     if reach == "network":
-        return "".join(f'push "route {ipaddress.ip_network(n).network_address} {ipaddress.ip_network(n).netmask}"\n' for _, n in router.own_networks(ui, [CARD]))
+        return "".join(f'push "route {ipaddress.ip_network(n).network_address} {ipaddress.ip_network(n).netmask} vpn_gateway 500"\n' for _, n in router.own_networks(ui, [CARD]))
     return ""
 
 
@@ -306,7 +306,7 @@ def hand_over(ui, name, what):
     app = "WireGuard, from wireguard.com" if wire else "OpenVPN Connect, from openvpn.net"
     get = f"  scp {system.me()}@{(os.environ.get('SSH_CONNECTION', '').split() + [''] * 4)[2] or 'SERVER'}:{copy} ."
     ui.page(f"VPN for {name}", "\n".join([f"1. Install {app}, on {name}.", f"2. Copy this file to it: {copy if done else path}", "   With WinSCP, or type this on a Mac or Linux computer:", get if done else "   (an admin has to fetch it)",
-                                          f"3. {'Click Add Tunnel, choose the file, and click Activate' if wire else 'Open the file with it, and connect'}.", "", "Whoever has this file can come in. Delete it here when it is copied.", "", "## What is in it", hidden(text)]))
+                                          f"3. {'Click Add Tunnel, choose the file, and click Activate' if wire else 'Open the file with it, and connect'}.", "", "In the same network as this server, turn the VPN off: there it isn't needed, and can get in the way.", "Whoever has this file can come in. Delete it here when it is copied.", "", "## What is in it", hidden(text)]))
 
 
 def hidden(text):

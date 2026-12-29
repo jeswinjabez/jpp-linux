@@ -1,14 +1,14 @@
-# Testing j++ 0.4.1 in a Debian virtual machine
+# Testing j++ 0.5.0 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.4.1_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.5.0_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.4.1_all.deb
+       sudo apt install ./jpp_0.5.0_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -36,6 +36,12 @@ Type these as they are. j++ shows a short form for the rest, then all your answe
 - **Networking:** `show network cards`, `set a fixed ip address` (if you don't say "keep it" within 3 minutes, the old address comes back), `add a server`, `run uptime on all servers`
 - **Security:** `turn on the firewall`, `open port 443`, `protect against break-ins`, `who changed what`, `check my security`
 - **Upkeep:** `make a backup every night`, `run a command every day`, `take a snapshot`, `warn me when the disk is full`, `install updates every night`, `recent errors`
+- **Virtual machines:** `can this server run virtual machines`, `new virtual machine web2`, `new linux system test1` (small and quick), `take a snapshot of a virtual machine`
+- **Local network:** `set up a vpn`, `add a phone to the vpn` (shows a code to scan), `share the internet`, `forward port 8080 to 192.168.1.20`, `block a website`
+
+Careful with `give out addresses`: in a network at home, your router does that already, and two at once cause trouble. j++ looks for the other one and warns.
+
+Also try to ask for something that j++ can't do, like `install wordpress`. It says so, instead of starting something else.
 
 ## Things that must be refused, or asked twice
 
@@ -77,12 +83,14 @@ Not tested, so please look at these first:
 
     cd tests && python3 -m unittest                                       quick, changes nothing
     sudo JPP_BREAK_THIS_MACHINE=yes python3 areas_test.py                  does the jobs of every area for real
+                                                                          (areas_machines.py and areas_network.py belong to it)
     sudo JPP_BREAK_THIS_MACHINE=yes python3 menus_test.py                  does the jobs of the right-click menus for real
     sudo JPP_BREAK_THIS_MACHINE=yes python3 machine_test.py                breaks things and lets j++ repair them
 
 The last three are only for a machine you throw away afterwards. Tests for programs that aren't there are skipped. A few need something extra, and are skipped without it:
 
 - `JPP_DISK=/dev/vdb`: an empty disk. `JPP_ADDRESS=ADDRESS/24,ADDRESS/24,GATEWAY`: two free addresses. `JPP_RESTART=yes`: may install all updates. These work only on a whole (virtual) machine.
+- `/root/cirros.img`: a small disk image for the tests of virtual machines. CirrOS is good for that.
 - `JPP_AD=Administrator:PASSWORD`: a machine that can find the domain `firm.test`.
 - `/opt/pebble/pebble` and `/opt/pebble/pebble-challtestsrv`: Let's Encrypt's test server, for free certificates.
 - `python3 robot.py look` opens every job and never says yes. `python3 robot.py esc` presses Esc everywhere. `python3 robot.py menus` opens the right-click menu of everything it can find and starts each line, also without ever saying yes. In all three, every command that changes something is stopped.

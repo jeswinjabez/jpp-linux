@@ -28,7 +28,7 @@ from jpp.ui import clean_lines
 
 SAMPLE = {"person": "anita", "group": "developers", "site": "shop", "domain": "shop.example.com", "database": "shopdb", "table": "orders", "dbuser": "anitadb", "app": "grafana", "image": "redis:7", "port": "8443", "ip": "10.0.0.9",
           "path": "/srv/x", "to": "/srv/y", "host": "web1", "server": "web1", "service": "nginx", "package": "htop", "name": "report", "n": "15", "size": "100M", "time": "14:30", "date": "2027-01-31", "zone": "Europe/Berlin",
-          "url": "http://127.0.0.1/", "text": "uptime -p", "job": "nightly", "volume": "pgdata", "role": "viewer", "dir": "x"}
+          "url": "http://127.0.0.1/", "text": "uptime -p", "job": "nightly", "volume": "pgdata", "role": "viewer", "dir": "x", "vm": "web2", "lxc": "test1", "device": "anita-phone"}
 WORDS = [("address or range|which address|new address|own address|allow|gateway|router", "10.0.0.9"), ("port", "8443"), ("domain|look up", "shop.example.com"), ("mail address|which address\\?|email|mails come", "anita@example.com"),
          ("web address|website|url", "http://127.0.0.1/"), ("date|day", "2027-01-31"), ("time|when", "14:30"), ("how many|percent|minutes|number|days|size", "15"), ("folder|file|path", "/srv/x"), ("password", "Correct-Horse-9"),
          ("command|script", "uptime -p"), ("name|user|group|login", "anita"), ("sql", "SELECT 1;"), ("image", "redis:7"), ("host|server", "10.0.0.9")]

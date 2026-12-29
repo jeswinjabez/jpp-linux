@@ -7,7 +7,7 @@ Say what you need in plain English ("add a user called anita", "back up the data
 
 ## What it can do
 
-Everything is in eight areas. Type `A` and Enter for the whole list in plain English: pick a line, and j++ shows everything that job needs to know in one short form. Or click with the right mouse button on a site, a person, a file or a service, and pick from what you can do with it.
+Everything is in ten areas. Type `A` and Enter for the whole list in plain English: pick a line, and j++ shows everything that job needs to know in one short form. Or click with the right mouse button on a site, a person, a file or a service, and pick from what you can do with it.
 
 | Area | For example |
 |---|---|
@@ -19,6 +19,8 @@ Everything is in eight areas. Type `A` and Enter for the whole list in plain Eng
 | **Networking** | Fixed or automatic address, DNS, server name, tests, ports in use, a list of your servers, and one job on many servers at once |
 | **Security** | Firewall, remote login, break-in protection, who changed what, look-only mode, a security check |
 | **Upkeep** | Services, updates (also by themselves), jobs on a schedule, backups and restore, snapshots, logs, alerts by mail or chat, clock, memory, restart |
+| **Virtual machines** | Whole computers inside this server: make one with Debian or from a disc, its screen, memory, disks, snapshots. Also small Linux systems (LXC) |
+| **Local network** | What this server does for others: VPN for phones and laptops (WireGuard, OpenVPN), giving out addresses and names (DHCP, DNS), blocking websites, sharing the internet, sending ports on, web proxy, time |
 
 In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that it can't be undone, so j++ asks you to type the name.
 
@@ -30,6 +32,7 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 - **All or nothing:** when a step fails, j++ puts back what the earlier steps did.
 - **Undo:** `undo` takes back the last change, and Security › History the ones before. If something can't be undone, j++ says so first and you type its name to go ahead.
 - **Plain English:** synonyms ("stop", "pause", "turn off"), typos and partial words all work. When a sentence fits several things, j++ shows a short numbered choice.
+- **Honest:** when you ask for something that j++ can't do yet, it says so, and names the Linux tools that people use for it, instead of starting something else.
 - **Linux passthrough:** any real Linux command runs directly. Only clearly destructive ones (like `rm -r` or `mkfs`) ask you to type yes.
 - **What's wrong?** Type "nginx won't start", "what's wrong", or paste an error message. j++ looks at the machine, explains the cause in plain words and offers a fix. It knows about 30 common problems: disk full, port in use, permission denied, out of memory, DNS, certificates, broken installs and more. Messages that every healthy server writes are left out.
 - **Changing the network address is safe:** if nobody says "keep it" within 3 minutes, the old address comes back by itself.
@@ -41,10 +44,10 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.4.1_all.deb` from the Releases page, then:
+Download `jpp_0.5.0_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.4.1_all.deb
+sudo apt install ./jpp_0.5.0_all.deb
 j++
 ```
 
@@ -58,7 +61,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.4.1 is a test version. New since 0.4.0: the mouse works like on a desktop, with a menu on the right button. New in 0.4.1: no more texts that pop up under the boxes, only Esc goes back, and the arrows move through what you typed. Every option in the eight areas is there, and was tried on Debian 13, on a PC (amd64) and on ARM (arm64). `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.5.0 is a test version. New in 0.5.0: two areas, Virtual machines and Local network (VPN, addresses, names, internet sharing, web proxy, time), and an honest answer when j++ can't do something. Every option was tried on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 
@@ -83,11 +86,12 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/menus.py`: the menus of the right mouse button, one for each kind of thing
 - `src/jpp/things.py`: what a line on the screen is about: a site, a person, a service
 - `src/jpp/theme.py`: colours, characters, and finding out which terminal this is
-- `src/jpp/spec.py`: the eight areas, their options and plain-English phrases
+- `src/jpp/spec.py`: the areas, their options and plain-English phrases (the newer areas in `spec_machines.py` and `spec_services.py`)
 - `src/jpp/match.py`: plain-English matching
 - `src/jpp/form.py`: finding all questions of a job, for its form
 - `src/jpp/steps.py`: checks for answers, and carrying out a plan with undo
-- `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`: the jobs of the eight areas
+- `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`, `machines.py`, `systems.py`, `vpn.py`, `router.py`, `netserver.py`: the jobs of the areas
+- `src/jpp/missing.py`: what j++ can't do yet, for an honest answer
 - `src/jpp/actions.py`: the jobs that were there first (services, sites, software)
 - `src/jpp/doctor.py`: What's wrong?
 - `src/jpp/report.py`: Create report
@@ -99,7 +103,7 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/system.py`: health, services, nginx sites
 - `src/jpp/history.py`: history and undo
 - `packaging/`: Debian package files and the j++ launcher
-- `tests/`: `cd tests && python3 -m unittest` (`machine_test.py`, `areas_test.py` and `menus_test.py` change and break a throwaway machine on purpose, see the top of those files)
+- `tests/`: `cd tests && python3 -m unittest` (`machine_test.py`, `areas_test.py` with `areas_machines.py` and `areas_network.py`, and `menus_test.py` change and break a throwaway machine on purpose, see the top of those files)
 - `TESTING.md`: how to test in a Debian virtual machine
 
 ## License

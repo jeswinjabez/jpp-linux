@@ -11,7 +11,7 @@ import shutil
 import time
 
 import areas_test as at
-from areas_test import do, eq, fresh, gone, has, person, sh, sql, test, undo, until_works, works
+from areas_test import do, eq, fresh, gone, has, person, read_text, sh, sql, test, undo, until_works, works
 from robot import Robot
 from jpp import menus
 
@@ -833,6 +833,147 @@ def the_clock():
     t = Thing("service", "systemd-timesyncd")
     pick(t, "Is the clock right?")
     pick(t, "Time servers used", fails=not works("systemctl is-active systemd-timesyncd"))
+
+
+# ---------- virtual machines ----------
+
+@test("virt-install")
+def machines():
+    v, room = "virsh -c qemu:///system ", "/var/lib/libvirt/images"
+    if not os.path.exists("/root/cirros.img"):
+        return
+    for n in ("mweb", "mweb2", "mweb3"):
+        sh(f"{v} destroy {n}; {v} undefine {n} --snapshots-metadata; rm -f {room}/{n}.qcow2", ok=False)
+    do("new virtual machine mweb", "disk image", "/root/cirros.img", "0.25", "1", "1", "?Behind this server", "No")
+    vm = thing("vm.list", "vm", "mweb")
+    lacks(vm, "Start it", "Copy it", "Rename it")
+    has(pick(vm, "Its graphical screen").text, "localhost:59")
+    has(pick(vm, "Details").text, "mweb.qcow2")
+    pick(vm, "Restart it", "At once")
+    pick(vm, "Make a snapshot", "first")
+    snap = thing("vmsnap.list", "vmsnap", "first")
+    pick(snap, "Make a new one of mweb", "second")
+    pick(snap, "Go back to it", "Forget it")
+    for n in ("first", "second"):
+        pick(thing("vmsnap.list", "vmsnap", n), "Delete it")
+    pick(vm, "Stop it", "Pull the plug")
+    vm = thing("vm.list", "vm", "mweb")
+    lacks(vm, "Its text screen", "Stop it", "Restart it")
+    pick(vm, "Memory and processors", "0.3", "1")
+    pick(vm, "Copy it", "mweb2")
+    pick(thing("vm.list", "vm", "mweb2"), "Rename it", "mweb3")
+    pick(vm, "Start it")
+    has(sh(v + "domstate mweb"), "running")
+    for n in ("mweb", "mweb3"):
+        pick(thing("vm.list", "vm", n), "Delete it", "Delete them too")
+    assert not sh(v + "list --all --name").strip() and not os.path.exists(f"{room}/mweb2.qcow2")
+    sh(f"cp /etc/hostname {room}/mdisc.iso")
+    disc = thing("iso.list", "iso", "mdisc.iso")
+    pick(disc, "Delete it")
+    assert not os.path.exists(f"{room}/mdisc.iso")
+
+
+@test("lxc-create")
+def linux_systems():
+    if not works("ip link show lxcbr0") and not works("systemctl start lxc-net"):
+        return
+    sh("lxc-destroy -f -n msys; lxc-destroy -f -n msys2", ok=False)
+    do("new linux system msys", "Debian 13", "No")
+    system = thing("lxc.list", "lxc", "msys")
+    lacks(system, "Start it", "Copy it")
+    has(pick(system, "Details").text, "/var/lib/lxc/msys")
+    pick(system, "Go inside")
+    pick(system, "Limit its memory", "300M")
+    pick(system, "Start with the server on or off")
+    has(read_text("/var/lib/lxc/msys/config"), "lxc.start.auto = 1", "memory.max = 300M")
+    pick(system, "Stop it")
+    system = thing("lxc.list", "lxc", "msys")
+    pick(system, "Copy it", "msys2")
+    pick(system, "Start it")
+    for n in ("msys", "msys2"):
+        pick(thing("lxc.list", "lxc", n), "Delete it")
+    assert not works("test -e /var/lib/lxc/msys")
+
+
+# ---------- local network ----------
+
+@test(["dnsmasq", "iptables", "squid"])
+def local_network():
+    import areas_network as net
+    from areas_network import LAN
+    net.dns_clean()
+    net.clean("squid")
+    net.nets()
+    do("set up a dhcp server", "lan0", "", "", "this server itself", "Quad9")
+    do("set up a dns server", "lan0", "Quad9")
+    with open("/var/lib/misc/dnsmasq.leases", "w") as f:
+        f.write(f"{int(time.time()) + 9000} 02:00:00:00:77:05 192.168.77.120 mtablet *\n")
+    lease = thing("dhcp.leases", "lease", "02:00:00:00:77:05")
+    pick(lease, "Test the connection", fails=True)
+    pick(lease, "Always give it this address", "?192.168.77.120", "?mtablet")
+    has(read_text("/etc/dnsmasq.d/jpp.conf"), "dhcp-host=02:00:00:00:77:05,192.168.77.120")
+    lease = thing("dhcp.leases", "lease", "02:00:00:00:77:05")
+    pick(lease, "Stop its fixed address")
+    pick(lease, "Add a name for it", "mtablet.home", "?192.168.77.120")
+    pick(lease, "Block it in the firewall")
+    undo()
+    name = thing("names.list", "dnsname", "mtablet.home")
+    pick(name, "Look it up", fails=True)
+    pick(name, "Add another name", "mprinter.home", "192.168.77.9")
+    pick(name, "Remove it")
+    assert "mtablet.home" not in read_text("/etc/dnsmasq.d/jpp.conf")
+    do("block website example.com")
+    site = thing("names.list", "blockedsite", "example.com")
+    pick(site, "Block another website", "example.org")
+    pick(site, "Allow it again")
+    text = read_text("/etc/dnsmasq.d/jpp.conf")
+    has(text, "example.org")
+    assert "example.com" not in text
+    do("stop giving out addresses")
+    do("stop the dns server")
+    # sharing
+    do("share the internet", "out0", "lan0")
+    share = thing("router.status", "share_net", "lan0")
+    do("forward port 8088 to 192.168.78.2", "80", "TCP")
+    port = thing("forward.list", "forward", "8088/tcp")
+    pick(port, "Test the other computer")
+    pick(port, "Send another port on", "8090", "192.168.78.2", "80", "TCP")
+    pick(port, "Stop sending it on")
+    pick(share, "Stop sharing")
+    do("stop forwarding port 8090")
+    assert not works("iptables -S JPP-FORWARD | grep -q 'lan0\\|dport'")
+    # web proxy
+    sh("grep -q far.example.com /etc/hosts || echo '192.168.78.2 far.example.com' >> /etc/hosts; rm -f /etc/squid/conf.d/jpp.conf /etc/squid/jpp-blocked.txt; : > /var/log/squid/access.log")
+    do("set up a web proxy", "lan0")
+    get = LAN + "curl -s -m 8 -x http://192.168.77.1:3128 http://far.example.com/"
+    until_works(get)
+    time.sleep(1)
+    site = thing("proxy.top", "proxysite", "far.example.com")
+    pick(site, "Block it")
+    has(read_text("/etc/squid/jpp-blocked.txt"), "far.example.com")
+    lacks(site, "Block it")
+    pick(site, "Allow it again")
+    do("remove the web proxy")
+    sh("sed -i '/far.example.com/d' /etc/hosts")
+
+
+@test(["wg", "qrencode"])
+def vpn_devices():
+    import areas_network as net
+    if not net.kernel_has("wireguard"):
+        return
+    net.vpn_clean()
+    net.nets()
+    do("set up wireguard", "192.168.77.1", "", "This server and the network")
+    do("add a phone to the vpn", "mphone", "A phone")
+    device = thing("vpn.status", "vpndevice", "mphone")
+    has(pick(device, "Show its settings", "?A phone").text, "mphone")
+    pick(device, "Add another device", "mlaptop", "A laptop")
+    pick(device, "Remove it")
+    assert "mphone" not in read_text("/etc/wireguard/vpn0.conf")
+    has(read_text("/etc/wireguard/vpn0.conf"), "mlaptop")
+    do("remove the vpn")
+    sh("rm -f ~/vpn-mlaptop.conf")
 
 
 if __name__ == "__main__":

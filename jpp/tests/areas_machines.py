@@ -129,10 +129,13 @@ def a_small_linux_system():
     has(sh("lxc-attach -n test1 -- cat /etc/os-release"), "trixie")
     has(do("details of linux system test1").text, "Memory", "no limit", "/var/lib/lxc/test1/rootfs")
     do("limit the memory of linux system test1", "200M")
-    eq(sh("lxc-cgroup -n test1 memory.max"), str(200 * 1024 * 1024))
+    limits = os.path.exists("/sys/fs/cgroup/cgroup.controllers")          # else an old kind of kernel settings
+    if limits:
+        eq(sh("lxc-cgroup -n test1 memory.max"), str(200 * 1024 * 1024))
     has(read_text("/var/lib/lxc/test1/config"), "lxc.cgroup2.memory.max = 200M")
     undo()
-    eq(sh("lxc-cgroup -n test1 memory.max"), "max")
+    if limits:
+        eq(sh("lxc-cgroup -n test1 memory.max"), "max")
     do("start linux system test1 with the server")
     has(read_text("/var/lib/lxc/test1/config"), "lxc.start.auto = 1")
     has(do("copy linux system test1 to test2", fails=True).text, "test1 is running")

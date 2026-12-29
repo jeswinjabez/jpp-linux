@@ -381,6 +381,9 @@ class Facts:
 
     ssh_ports = frozenset({22})
     client_ip = None              # where this person is connected from, if over SSH
+
+    def client_card(self):        # the network card they come in through; None if unknown
+        return None
     ssh_installed = True
 
     def admins(self):             # only people who can really log in and use sudo
@@ -436,6 +439,10 @@ def _ufw_targets_ssh(words, facts):
     if words[:1] == ["out"]:
         return False
     if "on" in words[:1]:
+        # a rule for one card is about them only when they come in through it
+        card, used = "".join(words[1:2]), facts.client_card()
+        if used and used != card or not facts.client_ip and re.match(r"(vpn|wg|tun|virbr|lxcbr|docker|br-)", card):
+            return False
         words = words[2:]
     if words and "from" not in words and "to" not in words:
         return port_hit(words[0], facts.ssh_ports)
