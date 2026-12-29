@@ -1,5 +1,6 @@
 """The mouse: one click chooses, a double click opens, the right button shows a menu of jobs."""
 import curses
+import itertools
 import unittest
 from unittest import mock
 
@@ -191,7 +192,7 @@ class Popup(unittest.TestCase):
         self.assertEqual((b.getkey(), b.getclick()), ("mouse", (1, 70, "right")))
 
 
-LEFT, ERASE = list("\x1b[D"), ["\x7f"]
+LEFT, RIGHT, ERASE = list("\x1b[D"), list("\x1b[C"), ["\x7f"]
 
 
 class OnlyEsc(unittest.TestCase):
@@ -224,6 +225,57 @@ class OnlyEsc(unittest.TestCase):
         from jpp import files
         with mock.patch("curses.raw"), mock.patch("curses.noraw"), mock.patch("curses.cbreak"):
             self.assertEqual(files.pick(app(keys=LEFT + ERASE + ["\n"]), "folder"), files.os.path.expanduser("~"))
+
+
+class Pointer(unittest.TestCase):
+    """Left and Right move the pointer in what is typed. Only Backspace deletes."""
+
+    # "shp", twice left, "x", Backspace, "o" ... : every step is used once
+    KEYS = list("shp") + LEFT + list("xy") + ERASE * 2 + ["o"] + LEFT * 9 + ["my"[0], "my"[1]] + RIGHT * 9 + ["2"]
+    TEXT = "myshop2"
+
+    def test_main_box(self):
+        a = app(keys=self.KEYS + ["\n"])
+        a.scr.ends, said = True, []
+        with mock.patch.object(a, "handle_text", lambda line: (said.append(line), setattr(a, "buf", ""))), self.assertRaises(SystemExit):
+            a.loop()
+        self.assertEqual((said, a.stack[-1].sel), ([self.TEXT], 1))
+
+    def test_the_other_boxes(self):
+        self.assertEqual(app(keys=self.KEYS + ["\n"]).ask("Name?"), self.TEXT)
+        self.assertEqual(app(keys=self.KEYS + ["\n"]).ask("Password?", secret=True), self.TEXT)
+        self.assertEqual(app(keys=["\t"] + LEFT * 2 + ERASE + ["\n"]).ask("Port?", "8080"), "880")
+        self.assertEqual(app(keys=self.KEYS + ["\n"]).choose("Sites", ["shop", "myshop2", "shp"]), 1)
+        with mock.patch("jpp.ui.time.monotonic", itertools.count().__next__):            # Enter counts after a moment
+            self.assertTrue(app(keys=self.KEYS + ["\n"]).confirm("Delete it?", ["All."], 2, name=self.TEXT))
+        for show in (lambda a: a.page("Logs", "one"), lambda a: a.choose("Sites", ["one"])):
+            a = app(keys=self.KEYS + ["\n"])
+            show(a)
+            self.assertEqual(a.pending, self.TEXT)
+
+    def test_folders(self):
+        from jpp import files
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as top, mock.patch("curses.raw"), mock.patch("curses.noraw"), mock.patch("curses.cbreak"):
+            os.makedirs(f"{top}/shop")
+            a = app(keys=list(f"{top}/sp") + LEFT + list("hxo") + LEFT + ERASE + RIGHT * 5 + ["\n", "\n"])
+            self.assertEqual(files.pick(a, "folder"), f"{top}/shop")
+
+    def test_where_the_pointer_is_drawn(self):
+        a = app()
+        spots = []
+        with mock.patch.object(a.scr, "move", lambda y, x: spots.append(x), create=True), mock.patch("curses.curs_set"):
+            for typed in ("abc", "long " * 40):
+                for back in (0, 1, 3, 120):
+                    a.back, a.buf = back, typed
+                    a.draw()
+                    row = next(ln for ln in a.scr.lines() if " > " in ln)
+                    self.assertEqual(len(row), 79, row)
+                    here = row[spots[-1]]
+                    if back in (1, 3):
+                        self.assertEqual(here, typed[-back])
+                    self.assertTrue(4 < spots[-1] < 78, spots[-1])
 
 
 class Together(unittest.TestCase):

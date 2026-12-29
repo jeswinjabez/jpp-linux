@@ -17,7 +17,7 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## The first look
 
-- One click on a box chooses it, a double click opens it. Only Esc, or typing `back`, goes one level up. The arrows never leave a screen. `exit` leaves j++.
+- One click on a box chooses it, a double click opens it. Only Esc, or typing `back`, goes one level up. The arrows never leave a screen. In what you typed, Left and Right move the pointer, and only Backspace deletes. `exit` leaves j++.
 - `A` and Enter: the actions, which is everything j++ can do. Type a word to find something, Enter starts it.
 - `?` explains the screen you are on, also in the file list.
 - Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.

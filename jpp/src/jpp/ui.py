@@ -67,6 +67,7 @@ FORM_HELP = ("This form has all the questions of the job together. Nothing chang
              "Esc: goes one question back. On the first question it leaves the form.\n"
              "A list: use the arrows, or type the number or a part of the name, and press Enter.\n"
              "Grey text: the usual answer. Enter takes it, Tab lets you change it.\n"
+             "Left and Right: move through what you typed. Only Backspace deletes.\n"
              "Passwords: only dots show. Leave a new password empty and j++ makes a strong one.\n"
              "Mouse: click on a question to go there. In a list, one click chooses and a double click takes it.\n"
              "Ctrl+C: stops.")
@@ -101,6 +102,7 @@ class Ui:
     def __init__(self, scr):
         self.scr = scr
         self.buf = ""
+        self.back = 0                # how far the pointer stands from the end of what is typed
         self.msg, self.msg_bad, self.details = "", False, None
         self.pending = None          # text typed on a page or list, for the main loop
         self.refused = None
@@ -527,6 +529,31 @@ class Ui:
                     return y, x, does
         return y, x, what
 
+    def edit(self, k, buf):
+        """What is typed, after one more key. The arrows only move the pointer, and only Backspace deletes."""
+        self.back = min(self.back, len(buf))
+        at = len(buf) - self.back
+        if k == "left":
+            self.back = min(len(buf), self.back + 1)
+        elif k == "right":
+            self.back = max(0, self.back - 1)
+        elif k == "backspace":
+            buf = buf[:max(0, at - 1)] + buf[at:]
+        elif len(k) == 1 and k.isprintable():
+            buf = buf[:at] + k + buf[at:]
+        return buf
+
+    def in_view(self, typed, room):
+        """(the part of a typed text that fits, where the pointer stands in it)."""
+        self.back = min(self.back, len(typed))
+        at, dots = len(typed) - self.back, S["dots"]
+        if len(typed) <= room:
+            return typed, at
+        start = min(len(typed) - room, max(0, at - room // 2))
+        shown = typed[start:start + room]
+        shown = dots + shown[len(dots):] if start else shown
+        return shown[:-len(dots)] + dots if start + room < len(typed) else shown, at - start
+
     def input_box(self, y, x, w, prompt, buf, color, buttons, hint):
         """The box to type in, or buttons for a yes-or-no question. Returns where the cursor goes."""
         if buttons:
@@ -541,7 +568,7 @@ class Ui:
         border = self.at(color or "line", bold=bool(color))
         fill = "panel"
         room = w - 7
-        shown = buf if len(buf) <= room else S["dots"] + buf[-(room - len(S["dots"])):]
+        shown, at = self.in_view(buf, room)
         line = [(">", self.at(tone, fill, True)), (" ", self.at("text", fill))]
         tip = LETTERS.get(buf.upper()) if not prompt else None
         if tip:
@@ -553,7 +580,7 @@ class Ui:
         left = [(f" {shorten(clean(prompt), w - 8)} ", self.at(tone, bold=True))] if prompt else []
         for n, r in enumerate(self.box(w, left, [line], border)):
             self.draw_row(y + n, r, x)
-        return y + 1, x + 4 + len(shown)
+        return y + 1, x + 4 + at
 
     def keybar(self):
         """The keys of a screen with cards: [(key, what it does)]."""
@@ -803,8 +830,6 @@ class Ui:
                 top = 0
             elif k == "end":
                 top = len(lines)
-            elif k == "backspace":
-                buf = buf[:-1]
             elif k == "mouse":
                 top = max(0, top - 3) if what == "up" else top + 3 if what == "down" else top
                 j = y - first + top
@@ -817,8 +842,8 @@ class Ui:
                 elif what == "double" and aimed is not None:
                     sel, wants = aimed, "open"
                 aimed = on if what == "click" else None
-            elif len(k) == 1 and k.isprintable():
-                buf += k
+            else:
+                buf = self.edit(k, buf)
             if self.pending:
                 break
 
@@ -1041,8 +1066,6 @@ class Ui:
                 later = [j for j in stops if j > shown.index(here)] if k == "tab" else [j for j in stops if j < sel][-1:]
                 sel = later[0] if later else 0
                 scroll = max(0, self.lines.index(sel) - 1) if sel in self.lines else 0
-            elif k == "backspace":
-                buf = buf[:-1]
             elif k == "mouse":
                 n = y - top + scroll
                 on = self.lines[n] if top <= y < top + view and 0 <= n < len(self.lines) else None
@@ -1058,8 +1081,8 @@ class Ui:
                 aimed = on if what == "click" else None
                 if what == "right":
                     wants = "line" if on is not None else "empty"
-            elif len(k) == 1 and k.isprintable():
-                buf += k
+            else:
+                buf = self.edit(k, buf)
             if k in MOVES and typed.isdigit():
                 buf = ""                     # the arrows take over from the number
 
@@ -1100,7 +1123,7 @@ class Ui:
             key, answer = field.key, form.answers[field.key]
             pick = field.kind == "pick"
             if buf is None:
-                buf = answer.text
+                buf, self.back = answer.text, 0
                 if answer.why:
                     self.say_here(answer.why, True)
             plain = [clean(t).lower() for _, t in field.pairs]
@@ -1159,7 +1182,7 @@ class Ui:
                 elif k == "esc":
                     return False
             elif k == "tab" and not pick and not buf and field.default:
-                buf = field.default
+                buf, self.back = field.default, 0
             elif k in ("enter", "tab") or k == "down" and not pick:
                 self.msg = ""
                 if pick:
@@ -1187,16 +1210,17 @@ class Ui:
             elif k in MOVES and pick:
                 sel = self.moved(k, sel, len(shown), 8)
                 buf = "" if buf.strip().isdigit() else buf
-            elif k in ("backspace", "^u"):
-                buf = "" if k == "^u" else buf[:-1]
+            elif k == "^u":
+                buf = ""
                 self.keep(form, field, buf)
             elif k == "?" and not buf and field.kind != "secret":
                 self.page("Help for this form", FORM_HELP)
                 if self.pending:
                     return False
-            elif len(k) == 1 and k.isprintable():
-                buf += k
-                self.keep(form, field, buf)
+            else:
+                was, buf = buf, self.edit(k, buf)
+                if buf != was:
+                    self.keep(form, field, buf)
 
     def keep(self, form, field, buf):
         """What is typed stays in the form, also when somebody first looks at another question."""
@@ -1236,9 +1260,9 @@ class Ui:
                 lines.append(("field", n))
                 continue
             typed = asc("\u2022") * len(buf) if f.kind == "secret" else clean(buf)
-            typed = typed if len(typed) < room else S["dots"] + typed[-(room - 1 - len(S["dots"])):]
-            empty = "" if typed else "Type a number or part of a name" if f.kind == "pick" else clean(f.default)
-            spot[0] = (len(rows) + 1, 2 + wide + 4 + len(typed))
+            typed, at = self.in_view(typed, room - 1)
+            empty = "" if typed or f.kind == "pick" else clean(f.default)
+            spot[0] = (len(rows) + 1, 2 + wide + 4 + at)
             row += [text(typed, "text", "lift", True), text(shorten(empty, room - 1), "faint", "lift")]
             row.append(text(" " * (room - sum(len(t) for t, _ in row[2:])), "text", "lift"))
             focus = (len(rows), len(rows) + 1)
@@ -1305,14 +1329,12 @@ class Ui:
                     continue
                 self.msg = ""
                 return (buf if secret else typed) or default
-            if k == "backspace":
-                buf = buf[:-1]
-            elif k == "^u":
+            if k == "^u":
                 buf = ""
-            elif k in ("tab", "right") and not buf and not secret:
-                buf = default
-            elif len(k) == 1 and k.isprintable():
-                buf += k
+            elif k == "tab" and not buf and not secret:
+                buf, self.back = default, 0
+            else:
+                buf = self.edit(k, buf)
 
     def ready(self):
         """From here on a job does something. While j++ only looks for its questions, this ends the search."""
@@ -1389,10 +1411,8 @@ class Ui:
                     break
                 self.say("That didn't match, so nothing was run.", bad=True)
                 return False
-            elif k == "backspace":
-                buf = buf[:-1]
-            elif len(k) == 1 and k.isprintable():
-                buf += k
+            else:
+                buf = self.edit(k, buf)
         self.draw()
         return self.may_change(title)
 

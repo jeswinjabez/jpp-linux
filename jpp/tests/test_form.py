@@ -113,6 +113,13 @@ class Forms(unittest.TestCase):
         self.assertEqual(done, [("anita", "", "", "made")])
         self.assertEqual(len(a.ran), 1)
 
+    def test_the_arrows_move_the_pointer(self):
+        done, left, right = [], "\x1b[D", "\x1b[C"
+        a = run(person(done), [*"aita", *left * 3, "n", *right * 9, "x", "\x7f", ENTER, *"Rao", *left * 9, *"Anita ", ENTER, *"sdo", *left * 2, "u", ENTER,
+                               *WORD[1:], *left * 40, WORD[0], ENTER, *WORD, *left, ENTER, "y"])
+        self.assertEqual(done, [("anita", "Anita Rao", "sudo", WORD)])
+        self.assertEqual(len(a.ran), 1)
+
     def test_a_mistake_is_said_and_can_be_repaired(self):
         done = []
         a = run(person(done), [*"Anita", ENTER, "\x15", *"anita", ENTER, ENTER, ENTER, ENTER, ENTER, "y"])

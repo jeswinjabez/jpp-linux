@@ -58,7 +58,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.4.1 is a test version. New since 0.4.0: the mouse works like on a desktop, with a menu on the right button. New in 0.4.1: no more texts that pop up under the boxes, and only Esc goes back. Every option in the eight areas is there, and was tried on Debian 13, on a PC (amd64) and on ARM (arm64). `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.4.1 is a test version. New since 0.4.0: the mouse works like on a desktop, with a menu on the right button. New in 0.4.1: no more texts that pop up under the boxes, only Esc goes back, and the arrows move through what you typed. Every option in the eight areas is there, and was tried on Debian 13, on a PC (amd64) and on ARM (arm64). `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 

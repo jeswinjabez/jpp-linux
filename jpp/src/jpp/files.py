@@ -499,12 +499,10 @@ def _browse(ui, folder, choosing=None):
                 return None
             else:
                 do(ui.handle_text, text)
-        elif k in ("enter", "right") and picked:
+        elif (k == "enter" or k == "right" and not buf) and picked:
             chosen = open_entry(picked)
             if chosen:
                 return chosen
-        elif k == "backspace":
-            buf = buf[:-1]
         elif k == "down":
             sel += 1
         elif k == "up":
@@ -534,8 +532,8 @@ def _browse(ui, folder, choosing=None):
                 if what == "right" and not choosing:
                     wants = "line" if on is not None and entries[shown[on]][0] not in ("..", THIS) else "empty"
                 aimed = on if what == "click" else None
-        elif len(k) == 1 and k.isprintable():
-            buf += k
+        else:
+            buf = ui.edit(k, buf)
         if ui.pending:                                  # typed on a file or a list that was open
             text = ui.pending.strip()
             if choosing or text.lower() in ("menu", "home", "exit", "quit"):

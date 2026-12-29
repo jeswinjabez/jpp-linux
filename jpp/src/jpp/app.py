@@ -896,8 +896,8 @@ class App(Ui):
                 self.buf = ""
                 if k == "^c":
                     self.say("Cleared. Type exit to leave j++.")
-            elif k == "backspace":
-                self.buf = self.buf[:-1]
+            elif k == "backspace" or k in ("left", "right") and self.buf:
+                self.buf = self.edit(k, self.buf)
             elif k in ("tab", "btab"):
                 scr.sel = (scr.sel + (1 if k == "tab" else -1)) % len(scr.items)
             elif k in ("up", "down", "left", "right"):
@@ -914,8 +914,8 @@ class App(Ui):
             elif k.isdigit() and not self.buf and k != "0":
                 self.acted_at = time.monotonic()
                 self.safely(lambda: self.handle_text(k))
-            elif len(k) == 1 and k.isprintable():
-                self.buf += k
+            else:
+                self.buf = self.edit(k, self.buf)
 
 
 HELP = asc("""How to use j++
@@ -930,7 +930,8 @@ Actions: type A and press Enter for everything j++ can do, in plain English, in 
   groups. Type a word there to find something, and pick a line to start.
 Numbers: press 1 to 9 to open a card. Inside an area, 9 is More. In a list, type the number and
   press Enter.
-Arrows: move between the cards. Enter opens one.
+Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
+  Only Backspace deletes.
 Mouse: one click chooses, a double click opens. The right button shows what you can do with the thing
   under it, like a site, a person or a service. Next to things, it shows the jobs of that screen. The
   last line, "More jobs", is the whole list of A. Esc closes the menu.
