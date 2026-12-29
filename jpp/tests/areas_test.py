@@ -83,6 +83,13 @@ def undo():
     return ui
 
 
+def until_works(cmd, seconds=30):
+    """A slow machine needs a moment."""
+    end = time.time() + seconds
+    while not works(cmd) and time.time() < end:
+        time.sleep(0.3)
+
+
 def eq(a, b, note=""):
     assert a == b, f"{note} {a!r} != {b!r}"
 
@@ -941,21 +948,22 @@ def remote_login_settings():
 
 @test("fail2ban-client")
 def break_in_protection():
-    sh("rm -f /etc/fail2ban/jail.d/jpp.local; systemctl restart fail2ban; sleep 1")
+    sh("rm -f /etc/fail2ban/jail.d/jpp.local; systemctl restart fail2ban")
+    until_works("fail2ban-client ping")
     do("ban.install", "4", "30", "?Never block")
-    time.sleep(1.5)
+    until_works("fail2ban-client ping")
     eq(sh("fail2ban-client get sshd maxretry; fail2ban-client get sshd bantime"), "4\n1800")
     sh("fail2ban-client set sshd banip 203.0.113.77")
     has(do("ban.list", "-").text, "203.0.113.77")
     do("unblock 203.0.113.77")
     assert "203.0.113.77" not in sh("fail2ban-client status sshd")
     do("ban.trust", "10.20.0.0/16")
-    time.sleep(1)
+    until_works("fail2ban-client ping")
     has(sh("fail2ban-client get sshd ignoreip"), "10.20.0.0/16")
     undo()
     do("ban.status")
     do("ban.rules", "6", "45")
-    time.sleep(1)
+    until_works("fail2ban-client ping")
     eq(sh("fail2ban-client get sshd maxretry"), "6")
 
 
@@ -1613,7 +1621,7 @@ def a_new_disk():
         return
     sh(f"umount /data1 /mnt/data1; sed -i '/j++/d' /etc/fstab; systemctl daemon-reload; wipefs -a {disk}1 {disk}; partprobe {disk}; rm -rf /data1 /mnt/data1", ok=False)
     has(do("show disks").text, os.path.basename(disk), "EMPTY")
-    do("add a new disk", disk, "/data1")
+    do("add a new disk", "?" + disk, "/data1")
     assert works("mountpoint /data1") and "/data1 ext4" in open("/etc/fstab").read()
     open("/data1/f", "w").write("x\n")
     sh("umount /data1; mount -a")
@@ -1836,7 +1844,7 @@ def free_certificates():
             sh(f"rm -rf /etc/nginx/sites-*/{n} /etc/nginx/jpp/{n}")
         sh(f"sed '/cert.example/d' /etc/hosts > /tmp/h; echo '{ip} www.cert.example' >> /tmp/h; cat /tmp/h > /etc/hosts")
         do("add a site", "nodns", "nodns.example", "/var/www/nodns")
-        has(do("free certificate", "nodns", fails=True).text, "no address yet")
+        has(do("free certificate", "nodns", "Yes", fails=True).text, "no address yet")
         do("add a site", "cert", "www.cert.example", "/var/www/cert")
         before = sh("cat /etc/nginx/sites-available/cert")
         # the name points to a computer without a web server: nothing changes, and the reason is in plain words
@@ -2009,7 +2017,7 @@ def more_about_people():
     assert not works("pgrep -u mona")
     sh("rm -f /tmp/k3*; ssh-keygen -q -t ed25519 -N '' -f /tmp/k3; install -d -m 700 -o mona -g mona /home/mona/.ssh; install -m 600 -o mona -g mona /tmp/k3.pub /home/mona/.ssh/authorized_keys")
     there = subprocess.Popen(["ssh", "-tt", "-i", "/tmp/k3", "-o", "StrictHostKeyChecking=no", "-o", "BatchMode=yes", "mona@127.0.0.1", "sleep 500"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(1.5)
+    until_works("pgrep -u mona -x sleep")
     if works("loginctl list-sessions --no-legend | grep -q mona"):
         do("log out mona")
         assert there.wait(10) != 0

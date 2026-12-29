@@ -16,7 +16,7 @@ import uuid
 from . import configs, doctor, files, system
 from . import people as folk
 from .actions import _pick_service, edit_settings
-from .steps import (ACTIONS, Put, Run, absolute, action, carry_out, guided, is_name, is_number, is_url, lines_of, look, matches, menu, need, q,
+from .steps import (ACTIONS, Put, Run, absolute, action, carry_out, guided, is_name, is_number, is_url, lines_of, look, matches, menu, need, new_folder, q,
                     read, table, there)
 from .theme import S
 
@@ -485,14 +485,6 @@ def disk_list(ui, target=None):
 
 def part(disk, n=1):
     return f"{disk}{'p' if disk[-1].isdigit() else ''}{n}"
-
-
-def new_folder(text):
-    if not re.fullmatch(r"/[\w./-]+", text):
-        return "Give a whole path without spaces, like /data."
-    if text.rstrip("/") in ("/usr", "/etc", "/var", "/bin", "/lib", "/boot", "/home", "/root", "/proc", "/sys", "/dev", "/run", "/tmp", "/opt", "/srv"):
-        return "The server itself uses that folder. Choose a new one, like /data."
-    return "That folder isn't empty. Choose a new one." if os.path.isdir(text) and os.access(text, os.R_OK) and os.listdir(text) else "Something is connected there already." if os.path.ismount(text) else None
 
 
 def in_use(b, flat):

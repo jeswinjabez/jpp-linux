@@ -53,16 +53,16 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-All 398 jobs were carried out or opened on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again.
+Everything was tested on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again. For 0.3.0, each of the 398 jobs was done this way. For 0.3.1, all areas were done again, because every job has a new form now.
 
 | Where | What |
 |---|---|
-| Debian 13 on ARM (arm64), virtual machine | A clean installation. j++ itself installed nginx, MariaDB, PostgreSQL, Redis, Docker, PHP and Podman from Debian's servers. Then all areas, with network address, disks, swap, restart and shut down |
-| Debian 13 on a PC (amd64), in a container | All areas, except what needs a whole machine |
+| Debian 13 on ARM (arm64), virtual machine | A clean installation. j++ itself installed nginx, MariaDB, PostgreSQL, Redis, Docker, PHP and Podman from Debian's servers. Then all areas, with a new disk, swap and the network address |
+| Debian 13 on a PC (amd64), in a container | All areas, except what needs a whole machine. A part of them also with mouse clicks |
 | Network address | Debian's `/etc/network/interfaces` (with dhclient and dhcpcd), NetworkManager and Netplan |
-| Company login | Active Directory with a Samba domain controller, and OpenLDAP |
+| Company login | OpenLDAP, and for 0.3.0 Active Directory with a Samba domain controller |
 | Certificates | With Let's Encrypt's own test server |
-| Screens | From 50 x 18 to large ones, with keys and mouse, and PuTTY for Linux |
+| Screens | From 50 x 18 to large ones, and PuTTY for Linux |
 
 Not tested, so please look at these first:
 

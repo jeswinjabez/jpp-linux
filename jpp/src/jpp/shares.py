@@ -3,7 +3,7 @@ import os
 import re
 
 from . import rights, system
-from .steps import (Put, Run, absolute, action, carry_out, guided, is_address, is_host, is_name, lines_of, look, need, people, q, read,
+from .steps import (Put, Run, absolute, action, carry_out, guided, is_address, is_host, is_name, lines_of, look, need, new_folder, people, q, read,
                     table)
 
 OURS = "/etc/samba/jpp-shares.conf"
@@ -220,8 +220,7 @@ def mount(ui, w, target=None, **said):
         share = w.ask("Share", "Folder there, like /srv/data:", check=lambda t: None if t.startswith("/") and " " not in t else "It starts with /")
     guess = re.sub(r"[^a-zA-Z0-9_-]", "-", os.path.basename(share)) or host
     folder = w.ask("Folder here", "It shows up here in the folder:", guess and f"/mnt/{guess}",
-                   check=lambda t: "Give a whole path without spaces, like /mnt/data." if not re.fullmatch(r"/[\w./-]+", t) else
-                   "That folder isn't empty. Choose a new one." if os.path.isdir(t) and os.access(t, os.R_OK) and os.listdir(t) else None)
+                   check=new_folder)
     folder = absolute(folder)
     if not need(ui, "cifs-utils" if kind == "cifs" else "nfs-common", "This lets Linux open shares of other computers.",
                 "mount.cifs" if kind == "cifs" else "mount.nfs"):

@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from jpp import databases, doctor, match, security, spec, system, websites
+from jpp import databases, doctor, match, security, spec, steps, system, websites
 
 SLOW = """/usr/sbin/mariadbd, Version: 11.8.6-MariaDB. started with:
 Time\t\t    Id Command\tArgument
@@ -37,6 +37,16 @@ redis-server.service: Main process exited, code=exited, status=1/FAILURE
 
 
 class Fixes(unittest.TestCase):
+    def test_where_a_disk_may_show_up(self):
+        with tempfile.TemporaryDirectory() as folder:
+            full = os.path.join(folder, "full")
+            os.mkdir(full)
+            with open(os.path.join(full, "file"), "w"):
+                pass
+            for path, good in ((folder + "/new", True), (full, False), (full + "/file", False), ("/dev/vdb", False), ("/data/../etc/x", False),
+                               ("/", False), ("data", False), ("/data-that-is-new", True), ("/home", False)):
+                self.assertEqual(steps.new_folder(path) is None, good, (path, steps.new_folder(path)))
+
     def test_a_command_is_not_the_name_of_a_command(self):
         for line, text in (("run a command every day", None), ("run /srv/tidy.sh every night", "/srv/tidy.sh"), ("run something every week", None)):
             self.assertEqual(match.names_in(line, "jobs.add")[1].get("text"), text, line)

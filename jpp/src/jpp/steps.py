@@ -101,6 +101,23 @@ def needs_admin(*paths, write=True):
     return False
 
 
+OWN = {"/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/proc", "/sys", "/dev", "/run"}         # and everything in them
+
+
+def new_folder(text):
+    """Can a disk or a shared folder show up here? It has to be a new folder, or an empty one."""
+    if not re.fullmatch(r"/[\w./-]+", text):
+        return "Give a whole path without spaces, like /data."
+    path = os.path.normpath(text)
+    if "/" + path.split("/")[1] in OWN or path in ("/", "/var", "/home", "/root", "/tmp", "/opt", "/srv", "/mnt", "/media"):
+        return "The server itself uses that folder. Choose a new one, like /data."
+    if os.path.lexists(path) and not os.path.isdir(path):
+        return f"{text} isn't a folder. Choose a new one, like /data."
+    if os.path.ismount(path):
+        return "Something is connected there already."
+    return "That folder isn't empty. Choose a new one." if os.path.isdir(path) and os.access(path, os.R_OK) and os.listdir(path) else None
+
+
 def free_path(text):
     return is_path(text) or (f"{text} is already there." if os.path.lexists(os.path.expanduser(text)) else None)
 
