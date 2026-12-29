@@ -81,6 +81,11 @@ class Item:
         self.num, self.title, self.body, self.kind, self.data = num, title, body, kind, data
         self.mark = mark
 
+    @property
+    def key(self):
+        """The key that opens it: the numbers of the keyboard from left to right, so 0 comes after 9."""
+        return "" if self.num is None else "1234567890-="[self.num - 1] if self.num <= 12 else str(self.num)
+
 
 class Screen:
     """What to show: numbered cards. Item 0 is always the status panel."""
@@ -586,8 +591,8 @@ class Ui:
         """The keys of a screen with cards: [(key, what it does)]."""
         n = len(self.stack[-1].items) - 1 if self.stack else 0
         home = len(self.stack) < 2
-        last = max([it.num or 0 for it in self.stack[-1].items]) if n > 1 else 0
-        keys = [(f"1-{last}" if last > 1 else "Enter", "open"), ("A", "actions")]
+        last = max(self.stack[-1].items, key=lambda it: it.num or 0).key if n > 1 else ""
+        keys = [(f"1-{last}" if last not in ("", "1") else "Enter", "open"), ("A", "actions")]
         keys += [("/", "search", "find"), ("U", "undo"), ("?", "help"), ("L", "Linux shell", "Linux")]
         return keys + ([] if home else [("Esc", "back")]) + [("Q", "exit")]
 
@@ -654,7 +659,7 @@ class Ui:
         """The pieces of one card: (left of the edge, lines, border colour, right of the edge)."""
         fill = "lift" if on else "panel"
         border = self.at(accent if on else "line", bold=on)
-        left = [(f" {it.num} ", self.at("dark", accent, True))] if it.num is not None else []
+        left = [(f" {it.key} ", self.at("dark", accent, True))] if it.num is not None else []
         room = cw - 3                                       # the space on the right may be used too
         name = self.at(accent if on else "white", fill, True)
         lines = [[(ln, name)] for ln in self.wrap(it.title, room)]

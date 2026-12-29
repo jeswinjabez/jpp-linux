@@ -1,4 +1,4 @@
-"""j++: the home screen, the eight areas, plain-English input and Linux passthrough."""
+"""j++: the home screen, the areas, plain-English input and Linux passthrough."""
 import curses
 import json
 import os
@@ -9,8 +9,8 @@ import subprocess
 import sys
 import time
 
-from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, menus, network, rights, roles, spec, system, theme, watch
-from . import (actions, containers, databases, directory, jobs, people, security, servers, shares, upkeep, websites)  # noqa: F401 (their jobs)
+from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, menus, missing, network, rights, roles, spec, system, theme, watch
+from . import (actions, containers, databases, directory, jobs, machines, netserver, people, router, security, servers, shares, systems, upkeep, vpn, websites)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .theme import S, asc
 from .things import Again, Thing
@@ -176,7 +176,7 @@ class App(Ui):
         return (count.card, count.tone) if count else (["\u2026"], "faint")
 
     def all_actions(self, here="", screen=""):
-        """A: everything j++ can do, in plain words, grouped by the eight areas. Picking one starts it.
+        """A: everything j++ can do, in plain words, grouped by area. Picking one starts it.
         here, screen: the area and screen to start at, usually the ones that are open."""
         scr = self.stack[-1]
         it = scr.items[scr.sel]
@@ -194,7 +194,7 @@ class App(Ui):
         i = self.choose("Actions",
                         [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows],
                         heads=heads, start=start or 0,
-                        status=[(f"{len(spec.JOBS)} jobs in 8 areas", "plain")], things=[Thing("job", o["action"]) for _, _, o in rows])
+                        status=[(f"{len(spec.JOBS)} jobs in {len(spec.AREAS)} areas", "plain")], things=[Thing("job", o["action"]) for _, _, o in rows])
         if i is not None:
             self.run_action(rows[i][2]["action"])
 
@@ -667,12 +667,12 @@ class App(Ui):
         scr = self.stack[-1]
         out = []
         if len(scr.crumbs) == 1:
-            out = ["This is the home screen. It shows how the server is doing, and eight areas.", ""]
-            out += [f"{a['num']}  {a['name']}: {a['items']}" for a in spec.AREAS]
+            out = ["This is the home screen. It shows how the server is doing, and the areas.", ""]
+            out += [f"{it.key}  {it.title}: {it.body}" for it in scr.items[1:]]
         else:
             out = ["This is " + " \u203a ".join(scr.crumbs[1:]) + ".", ""]
             for it in scr.items[1:]:
-                out.append(f"{it.num}  {it.title}" + (f": {it.body}" if it.body else ""))
+                out.append(f"{it.key}  {it.title}" + (f": {it.body}" if it.body else ""))
         out += ["", "Press the number, or move with the arrows and press Enter.",
                 "Mouse: a double click opens, and the right button shows what you can do.",
                 "Esc goes back one level.",
@@ -801,7 +801,7 @@ class App(Ui):
         if low.isdigit():
             scr = self.stack[-1]
             for i, it in enumerate(scr.items):
-                if it.num == int(low):
+                if low in (it.key, str(it.num)):
                     scr.sel = i
                     self.open_item(i)
                     return
@@ -824,6 +824,10 @@ class App(Ui):
 
     def handle_request(self, line):
         results, fixes = match.match(line)
+        away = missing.asked_for(line)
+        if away:
+            self.say(f"j++ can't do that yet: {away[0]}. In Linux it goes with {away[1]}. For the Linux shell, type L.", bad=True)
+            return
         note = ""
         if fixes:
             note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". "
@@ -838,6 +842,9 @@ class App(Ui):
             if note and not self.msg.startswith("I read"):
                 self.msg = note + self.msg
             return
+        odd = match.strange(line)
+        if odd and results[0][0] < 0.75:
+            note += f'I don\'t know what "{odd[0]}" is. '
         long = max(len(r[2]) for r in results)
         i = self.choose(f'"{line}"', [f"{label:<{long}}  {where}" for _, _, label, where in results],
                         status=[(note + "Which one did you mean? Pick a number.", "plain")])
@@ -911,7 +918,7 @@ class App(Ui):
                 self.msg = ""
             elif k == "f1" or k == "?" and not self.buf:
                 self.safely(self.help_for_screen)
-            elif k.isdigit() and not self.buf and k != "0":
+            elif not self.buf and k in [it.key for it in scr.items if it.num is not None]:
                 self.acted_at = time.monotonic()
                 self.safely(lambda: self.handle_text(k))
             else:
@@ -926,10 +933,10 @@ Say it: type what you need in plain English and press Enter, like "add a user ca
 Forms: a job shows all its questions together in one short form. Enter goes to the next one, Esc one
   back. Then you see all your answers and exactly what will happen. Esc there goes back to the form.
   Nothing changes before you say yes.
-Actions: type A and press Enter for everything j++ can do, in plain English, in eight
-  groups. Type a word there to find something, and pick a line to start.
-Numbers: press 1 to 9 to open a card. Inside an area, 9 is More. In a list, type the number and
-  press Enter.
+Actions: type A and press Enter for everything j++ can do, in plain English, area
+  by area. Type a word there to find something, and pick a line to start.
+Numbers: press the number on a card to open it, on the home screen 0 for the tenth. Inside an area,
+  9 is More. In a list, type the number and press Enter.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
   Only Backspace deletes.
 Mouse: one click chooses, a double click opens. The right button shows what you can do with the thing
@@ -986,7 +993,8 @@ def check():
 
 
 # What systemd, or an undo, starts without a screen.
-BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rights-save": rights.save, "--rights-restore": rights.restore}
+BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rights-save": rights.save, "--rights-restore": rights.restore,
+              "--dhcp-look": netserver.dhcp_look}
 
 
 def leave_shell():

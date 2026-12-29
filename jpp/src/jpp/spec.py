@@ -1,4 +1,4 @@
-"""The j++ map: eight areas, their screens, and every job j++ can do.
+"""The j++ map: the areas, their screens, and every job j++ can do.
 
 A job is job(action, name, short line, level, sentences...).
 Level: 0 runs straight away, 1 asks first, 2 can't be undone, so you type the name.
@@ -6,15 +6,9 @@ The sentences are the plain-English ways to ask for it. A word in {} is a name t
 like {person}; a word in () may be left out.
 """
 
-
-def job(action, label, desc="", level=0, *say):
-    return {"action": action, "label": label, "desc": desc, "level": level, "say": say}
-
-
-def sub(name, line, options, more=()):
-    """line: the jobs used most, on the card."""
-    return {"name": name, "items": line, "options": list(options), "more": list(more)}
-
+from .spec_base import job, sub
+from .spec_machines import MACHINES
+from .spec_services import SERVICES
 
 WEBSITES = {
     "num": 1, "name": "Websites",
@@ -950,7 +944,7 @@ UPKEEP = {
     ],
 }
 
-AREAS = [WEBSITES, DATABASES, FILES, USERS, CONTAINERS, NETWORKING, SECURITY, UPKEEP]
+AREAS = [WEBSITES, DATABASES, FILES, USERS, CONTAINERS, NETWORKING, SECURITY, UPKEEP, MACHINES, SERVICES]
 
 
 def every():

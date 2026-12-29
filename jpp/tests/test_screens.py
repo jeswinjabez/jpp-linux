@@ -1,5 +1,6 @@
 """Draws every screen at many window sizes, without a terminal."""
 import curses
+import re
 import unittest
 from unittest import mock
 
@@ -43,7 +44,7 @@ class Paper:
         return lambda *a, **k: None
 
 
-COUNTS = {n: live.Count("1 running", "nginx running \u00b7 1 site, 1 on", card=["1 site running"]) for n in range(1, 9)}
+COUNTS = {n: live.Count("1 running", "nginx running \u00b7 1 site, 1 on", card=["1 site running"]) for n in range(1, len(spec.AREAS) + 1)}
 GOOD = (True, [], 41, 12)
 BAD = (False, [{"kind": "service", "name": "nginx", "text": "nginx stopped"}], 97, 12)
 SIZES = [(24, 80), (18, 50), (18, 60), (20, 72), (24, 76), (30, 100), (36, 120), (45, 160), (60, 240), (24, 132)]
@@ -103,7 +104,7 @@ class Drawing(unittest.TestCase):
                     a.stack[-1].sel, a.stack[-1].scroll = sel, 0
                     a.draw()
                     if not a.stack[-1].scroll:
-                        seen.setdefault(a.scr.text(), sel)
+                        seen.setdefault(re.sub(r"\d\d:\d\d|up \d+ \w+ *|\d+% *", "", a.scr.text()), sel)         # the clock may go on meanwhile
                 with self.subTest(size=(rows, cols), screen=scr.crumbs):
                     self.assertEqual(len(seen), 1, "\n".join(seen))
                     text = "".join(seen)
@@ -116,9 +117,9 @@ class Drawing(unittest.TestCase):
         a.draw()
         text = a.scr.text()
         for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux", "exit", "1 running"] + \
-                [x["name"] for x in spec.AREAS]:
+                [w for x in spec.AREAS for w in x["name"].split()]:                     # a long name takes two lines
             self.assertIn(word, text)
-        self.assertEqual(text.count("\u256d"), 10)       # eight cards, the status panel and the input box
+        self.assertEqual(text.count("\u256d"), len(spec.AREAS) + 2)       # the cards, the status panel and the input box
         for area in spec.AREAS:                            # no scrolling needed, and Esc and L are on the key bar
             a.stack = [a.home(), a.area_screen(area)]
             a.draw()

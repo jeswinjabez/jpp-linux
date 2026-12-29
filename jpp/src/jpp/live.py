@@ -3,6 +3,7 @@
 They are worked out in the background, so the screen never waits for them.
 Nothing here needs admin rights, and nothing here changes the machine.
 """
+import glob
 import os
 import shutil
 import threading
@@ -104,10 +105,39 @@ def firewall_on():
     return any(system.is_active(n) == "active" for n in ("nftables", "firewalld"))
 
 
+def machines():
+    """Virtual machines and small Linux systems that run now. Linux keeps a folder for each of them."""
+    real = len([f for f in glob.glob("/run/libvirt/qemu/*.pid") if not f.endswith("/driver.pid")])
+    small = len(glob.glob("/sys/fs/cgroup/lxc.payload.*"))
+    if not (system.have("virsh") or system.have("lxc-ls")):
+        return Count("none yet", "No virtual machines yet")
+    long = f"{_plural(real, 'virtual machine')} running" + (f" \u00b7 {_plural(small, 'Linux system')} running" if small else "")
+    return Count(f"{real + small} running", long, card=[f"{real} running \u00b7 {small} small"] if small else [])
+
+
+def services():
+    """What this server does for the others: VPN, addresses, names..."""
+    try:
+        with open("/etc/dnsmasq.d/jpp.conf") as f:
+            text = f.read()
+    except OSError:
+        text = ""
+    done = {"VPN": any(system.is_enabled(u) == "enabled" for u in ("wg-quick@vpn0", "openvpn-server@vpn0")), "DHCP": "dhcp-range=" in text, "DNS": bool(text) and "port=0" not in text.splitlines(),
+            "router": system.is_enabled("jpp-router") == "enabled", "proxy": os.path.exists("/etc/squid/conf.d/jpp.conf"), "time": os.path.exists("/etc/chrony/conf.d/jpp.conf")}
+    units = {"VPN": ("wg-quick@vpn0", "openvpn-server@vpn0"), "DHCP": ("dnsmasq",), "DNS": ("dnsmasq",), "router": ("jpp-router",), "proxy": ("squid",), "time": ("chrony",)}
+    on = [n for n, there in done.items() if there]
+    off = [n for n in on if not any(system.is_active(u) == "active" for u in units[n])]
+    if not on:
+        return Count("none yet", "No network services yet")
+    if off:
+        return Count(f"{off[0]} is off", f"{', '.join(off)} should run, but doesn't", ok=False)
+    return Count(f"{len(on)} on", " \u00b7 ".join(on) + " on", card=[" \u00b7 ".join(on[:n]) + " on" for n in range(len(on), 0, -1)][:3])
+
+
 class Live:
     """Refreshes the counts in the background. Read them from .counts."""
 
-    AREAS = {1: websites, 2: databases, 3: files, 4: people, 5: containers, 6: network}
+    AREAS = {1: websites, 2: databases, 3: files, 4: people, 5: containers, 6: network, 9: machines, 10: services}
 
     def __init__(self):
         self.counts, self.version = {}, 0

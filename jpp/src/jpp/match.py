@@ -79,16 +79,24 @@ class Sentence:
     def __init__(self, action, text):
         self.action, self.text = action, text
         self.parts = []             # ("word", canon, may be left out) or ("slot", name)
+        self.joint = {}             # {part number of a name: the small words between it and the name before it, like "to"}
         m = re.search(r"\{text\}((?: \w+)*)", text)
         self.after = m.group(1).split() if m else []
         text = re.sub(r"\((\w+)\)", r"?\1", text)
+        small = []
         for raw in tidy(text.lower()).split():
+            if raw in STOP_WORDS:
+                small.append(raw)
+                continue
             if raw.startswith("{"):
+                if small and self.parts and self.parts[-1][0] == "slot":
+                    self.joint[len(self.parts)] = set(small)
                 self.parts.append(("slot", raw.strip("{}?")))
             else:
                 w = raw.lstrip("?")
                 if w not in STOP_WORDS:
                     self.parts.append(("word", canon(w), raw.startswith("?")))
+            small = []
         self.exact = {w for w in re.findall(r"[a-z']+", re.sub(r"\{\w+\}", " ", text.lower()))}
         self.literals = [p[1] for p in self.parts if p[0] == "word"]
         self.slots = [p[1] for p in self.parts if p[0] == "slot"]
@@ -96,6 +104,7 @@ class Sentence:
     def fits(self, tokens, known):
         """tokens: [(as typed, simple form)]. Returns the names found, or None."""
         def go(i, j, found):
+            start = i
             while i < len(tokens) and tokens[i][1] in STOP_WORDS and not (j < len(self.parts) and self.parts[j][0] == "slot"
                                                                        and self.parts[j][1] in WIDE):
                 i += 1
@@ -111,6 +120,8 @@ class Sentence:
                         return r
                 return go(i, j + 1, found) if part[2] else None
             name = part[1]
+            if j in self.joint and not any(t[0].lower() in STOP_WORDS for t in tokens[start:i]):
+                return None             # "make a flying carpet" doesn't add flying to the group carpet
             if name in WIDE:
                 for end in range(len(tokens), i, -1):
                     tail = self.after[:next((n for n, w in enumerate(self.after) if w not in STOP_WORDS), len(self.after))]
@@ -141,6 +152,7 @@ def canon(word):
 
 
 SENTENCES = [Sentence(_a, _p) for _a, _ps in spec.PHRASES.items() for _p in _ps]
+_NAMING = {_s.action for _s in SENTENCES if _s.slots}           # jobs that a name can be said for
 KNOWN = {w for _s in SENTENCES for w in _s.literals} | STOP_WORDS | set(_CANON.values())
 _VOCAB = sorted({w for w in set(_CANON) | {w for _ps in spec.PHRASES.values() for _p in _ps
                                           for w in re.findall(r"(?<!\{)\b[a-z]{3,}\b(?!\})", _p.lower())} if len(w) > 2})
@@ -235,6 +247,16 @@ def _weight(found):
     return sum(_RARE.get(w, 0) for w in found)
 
 
+# Words that say what to do, but not with what.
+VERBS = {canon(w) for w in ("add", "remove", "change", "show", "start", "stop", "restart", "install", "get", "use", "find", "check", "test", "open", "close", "look",
+                            "allow", "block", "give", "take", "put", "copy", "move", "make", "limit", "download", "turn", "send", "save", "go", "run")}
+
+
+def strange(text):
+    """Words in a request that j++ doesn't know at all, like "raid" in "make a raid". Names of things look the same."""
+    return [w for w in key_words(text)[0] if w not in KNOWN and not NAME_LIKE.search(w) and not any(v.startswith(w) for v in _VOCAB)]
+
+
 def _score(asked, literals):
     """How well the words that were typed fit a sentence, from 0 to 1. Rare words count more."""
     need, have = set(literals), {w for w in asked if w in KNOWN}
@@ -285,8 +307,11 @@ def match(text, limit=9):
         scored[action] = score
     qw, fixes = key_words(text)
     if qw:
+        odd, asked = strange(text), set(qw)
         for s in SENTENCES:
             sc = _score(qw, s.literals) * (0.9 if s.slots else 1)     # its names didn't fit, or it would have matched above
+            if odd and sc >= 0.75 and (s.action not in _NAMING or not (set(s.literals) & asked) - VERBS):
+                sc = 0.7                # it doesn't say anything about the word that matters most, so this job never starts by itself
             if s.literals and not s.slots and set(s.literals) == set(qw):
                 sc += 0.2
             if sc > 0.2 and sc > scored.get(s.action, 0):

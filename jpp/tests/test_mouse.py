@@ -55,6 +55,9 @@ def find(a, text):
 
 
 THINGS = {
+    "vm": Thing("vm", "web2", on=True, state="running"), "vmsnap": Thing("vmsnap", "first", vm="web2"), "iso": Thing("iso", "debian.iso", path="/var/lib/libvirt/images/debian.iso"), "lxc": Thing("lxc", "test1", on=True),
+    "vpndevice": Thing("vpndevice", "anita-phone"), "lease": Thing("lease", "02:00:00:00:77:02", ip="192.168.77.50", host="tablet", on=False), "dnsname": Thing("dnsname", "printer.home"),
+    "blockedsite": Thing("blockedsite", "example.com"), "share_net": Thing("share_net", "eth1"), "forward": Thing("forward", "8088/tcp", ip="10.0.0.9", port="80"), "proxysite": Thing("proxysite", "example.com"),
     "card": None, "job": Thing("job", "sites.add"),
     "site": Thing("site", "shop"), "web": Thing("web", "nginx"), "cert": Thing("cert", "shop.example.com"), "domain": Thing("domain", "shop.example.com", site="shop"), "visit": Thing("visit", "10.0.0.9", line="10.0.0.9 - - [x] y"),
     "dbserver": Thing("dbserver", "mariadb", title="MariaDB"), "database": Thing("database", "shopdb", server="mariadb"), "table": Thing("table", "orders", database="shopdb", server="mariadb"),

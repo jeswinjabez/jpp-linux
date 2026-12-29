@@ -93,7 +93,8 @@ class Lines(unittest.TestCase):
 
 class Menus(unittest.TestCase):
     def test_shape(self):
-        self.assertEqual(len(spec.AREAS), 8)
+        self.assertEqual([a["num"] for a in spec.AREAS], list(range(1, len(spec.AREAS) + 1)))
+        self.assertLessEqual(len(spec.AREAS), 12)               # so many fit on the home screen
         for a in spec.AREAS:
             self.assertLessEqual(len(a["subs"]), 8)
             for s in a["subs"]:

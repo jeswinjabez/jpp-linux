@@ -1,7 +1,7 @@
 """The menus of the right mouse button: what can be done with the thing under the mouse.
 
 Each kind of thing (things.py) has a function here that gives its jobs, the ones used most first, and
-only those that work for it right now. The jobs themselves live in the files of the eight areas. The
+only those that work for it right now. The jobs themselves live in the files of the areas. The
 last line of every menu is "More jobs...", which opens the same list as A.
 """
 import os
@@ -72,6 +72,8 @@ EMPTY = {
     6: ["net.ping", "sites.test", "net.lookup", "net.ports"],
     7: ["fw.open", "fw.block", ("Who logged in", "sec.last"), ("Run security checks", "check.all")],
     8: [("Health now", lambda ui: ui.show_health()), "updates.add", "updates.check", "backup.now", "logs.errors"],
+    9: ["vm.new", ("All virtual machines", "vm.list"), "lxc.new", ("All small Linux systems", "lxc.list"), "iso.get"],
+    10: ["vpn.add", ("VPN: who's connected", "vpn.status"), ("Who has which address", "dhcp.status"), "forward.add", "names.add"],
 }
 
 
@@ -623,3 +625,70 @@ def alert(ui, t):
     from .watch import key_of
     key = key_of({"kind": t.what, "name": t.name})
     return [Entry("Fix it", lambda ui: ui.open_fixes(system.health()[1])), Entry("What's wrong?", "services.wrong", t.name if t.what == "service" else None), Entry("Mark as seen", "alerts.seen", key), Entry("Mute it for an hour", "alerts.mute", key)]
+
+
+# ---------- 9 virtual machines ----------
+
+@menu("vm", 9, "Machines", opens="vm.details")
+def vm(ui, t):
+    on = t.state != "off" if t.state else t.on
+    return [Entry("Its text screen", "vm.console", t.name) if on else Entry("Start it", "vm.start", t.name), Entry("Its graphical screen", "vm.vnc", t.name) if on else None, Entry("Stop it", "vm.stop", t.name) if on else None,
+            Entry("Restart it", "vm.restart", t.name) if on else None, Entry("Details", "vm.details", t.name), Entry("Make a snapshot", "vmsnap.make", t.name), Entry("Memory and processors", "vm.size", t.name),
+            None if on else Entry("Copy it", "vm.copy", t.name), None if on else Entry("Rename it", "vm.rename", t.name), Entry("Delete it", "vm.remove", t.name)]
+
+
+@menu("vmsnap", 9, "Snapshots", opens="vmsnap.back")
+def vmsnap(ui, t):
+    said = {"vm": t.vm}
+    return [Entry("Go back to it", "vmsnap.back", t.name, said=said), Entry(f"Make a new one of {t.vm}", "vmsnap.make", t.vm), Entry("Delete it", "vmsnap.remove", t.name, said=said)]
+
+
+@menu("iso", 9, "Installation discs")
+def iso(ui, t):
+    return [Entry("Make a virtual machine", "vm.new"), Entry("Delete it", "iso.remove", t.path)]
+
+
+@menu("lxc", 9, "Linux systems", opens="lxc.details")
+def lxc(ui, t):
+    return [Entry("Go inside", "lxc.shell", t.name) if t.on else Entry("Start it", "lxc.start", t.name), Entry("Stop it", "lxc.stop", t.name) if t.on else None, Entry("Details", "lxc.details", t.name),
+            Entry("Start with the server on or off", "lxc.boot", t.name), Entry("Limit its memory", "lxc.limit", t.name), None if t.on else Entry("Copy it", "lxc.copy", t.name), Entry("Delete it", "lxc.remove", t.name)]
+
+
+# ---------- 10 local network ----------
+
+@menu("vpndevice", 10, "VPN", opens="vpn.show")
+def vpndevice(ui, t):
+    return [Entry("Show its settings", "vpn.show", t.name), Entry("Remove it", "vpn.drop", t.name), Entry("Add another device", "vpn.add")]
+
+
+@menu("lease", 10, "Addresses (DHCP)")
+def lease(ui, t):
+    return [Entry("Stop its fixed address", "dhcp.unfix", t.name) if t.on else Entry("Always give it this address", "dhcp.fixed", t.name, said={"ip": t.ip}), Entry("Test the connection", "net.ping", t.ip),
+            Entry("Block it in the firewall", "fw.block", t.ip), Entry("Add a name for it", "names.add", said={"ip": t.ip})]
+
+
+@menu("dnsname", 10, "Names (DNS)")
+def dnsname(ui, t):
+    return [Entry("Look it up", "net.lookup", t.name), Entry("Remove it", "names.drop", t.name), Entry("Add another name", "names.add")]
+
+
+@menu("blockedsite", 10, "Names (DNS)")
+def blockedsite(ui, t):
+    return [Entry("Allow it again", "names.unblock", t.name), Entry("Block another website", "names.block")]
+
+
+@menu("share_net", 10, "Internet sharing")
+def share_net(ui, t):
+    return [Entry("Stop sharing", "router.stop", t.name)]
+
+
+@menu("forward", 10, "Internet sharing")
+def forward(ui, t):
+    return [Entry("Test the other computer", "net.ping", t.ip), Entry("Stop sending it on", "forward.remove", t.name), Entry("Send another port on", "forward.add")]
+
+
+@menu("proxysite", 10, "Web proxy")
+def proxysite(ui, t):
+    from .netserver import proxy_blocked
+    off = any(t.name == b or t.name.endswith("." + b) for b in proxy_blocked(ui))
+    return [Entry("Allow it again", "proxy.unblock", next((b for b in proxy_blocked(ui) if t.name == b or t.name.endswith("." + b)), t.name)) if off else Entry("Block it", "proxy.block", t.name)]

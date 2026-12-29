@@ -332,5 +332,5 @@ def nfs(ui, w, target=None, **said):
     carry_out(ui, f"Share {path} with {where}?", [
         Put(NFS, text), Run("exportfs -ra", undo="exportfs -ra"), Run("systemctl enable --now nfs-server", undo="true")] +
         firewall_step(f"from {where} to any port 2049 proto tcp"),
-        f"{path} is shared. On the other server, type: connect to a share ({ip}, {path})",
+        f"{path} is shared. On the other server, type: connect to a share. This server is {ip} there, and the folder {path}",
         ["People keep their number: the same person needs the same user number on both servers."])
