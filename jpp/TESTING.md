@@ -54,17 +54,17 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again. There are 470 jobs now. For 0.4.0, all areas were done again, with a double click wherever something is picked. The jobs behind the lines of the right-click menus were done for real too, and every menu that could be found was opened and each of its lines started once.
+Everything was tested on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again. There are 470 jobs now. For 0.4.1, all areas were done again in a container, with a double click wherever something is picked, and every menu that could be found was opened and each of its lines started once. The lines of the table that name 0.4.0 or older were not done again, because nothing changed there.
 
 | Where | What |
 |---|---|
 | Debian 13 on a PC (amd64), in a container | All areas and all menus, except what needs a whole machine |
-| A clean Debian 13 with the finished package | All 27 repairs of "What's wrong?", and all areas once more |
-| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders. All areas were done here for 0.3.1 |
-| PuTTY for Linux | One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button |
+| A clean Debian 13 with the finished package | The jobs behind the right-click menus, done for real. All 27 repairs of "What's wrong?": for 0.4.0 |
+| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1 |
+| PuTTY for Linux | The arrows, Esc and typing. For 0.4.0 also one click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button |
 | Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
-| Company login | OpenLDAP. Active Directory with a Samba domain controller: only for 0.3.0 |
-| Certificates | With Let's Encrypt's own test server |
+| Company login | OpenLDAP: for 0.4.0. Active Directory with a Samba domain controller: only for 0.3.0 |
+| Certificates | With Let's Encrypt's own test server: for 0.4.0 |
 | Screens | From 50 x 18 to large ones |
 
 Not tested, so please look at these first:
