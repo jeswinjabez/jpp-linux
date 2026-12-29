@@ -1116,6 +1116,7 @@ def scheduled_jobs():
     eq(sh("systemctl is-active jpp-job-stamp.timer"), "active")
     for n in ("stamp", "oops"):
         do("jobs.remove", n)
+    assert "jpp-job-oops" not in sh("systemctl --failed --all --no-legend"), "a removed job still counts as failed"
     if not shutil.which("crontab"):                  # Debian 13 comes without cron
         gone("xaver")
         return

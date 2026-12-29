@@ -704,7 +704,8 @@ def remove(ui, w, target=None, **said):
     files = [f"{SETS}/{n}.json", f"{UNITS}/jpp-backup-{n}.timer", f"{UNITS}/jpp-backup-{n}.service"]
     old, refresh = f"{SETS}/stopped", "systemctl daemon-reload"
     carry_out(ui, f"Stop the backup {n}?", [Run(f"systemctl disable --now jpp-backup-{n}.timer", undo=f"systemctl daemon-reload; systemctl enable --now jpp-backup-{n}.timer"),
-                                            Run(f"mkdir -p {old} && mv {' '.join(files)} {old}/", undo="; ".join(f"mv {old}/{os.path.basename(f)} {f}" for f in files)), Run(refresh, undo=refresh)],
+                                            Run(f"mkdir -p {old} && mv {' '.join(files)} {old}/", undo="; ".join(f"mv {old}/{os.path.basename(f)} {f}" for f in files)), Run(refresh, undo=refresh),
+                                            Run(f"systemctl reset-failed jpp-backup-{n}.service", fine=True)],
               f"{n} isn't saved any more.", [f"What was saved until now stays in {s['to']}/{n}."])
 
 

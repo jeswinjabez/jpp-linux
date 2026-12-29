@@ -341,6 +341,18 @@ def show_unit(name, *props):
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
 
+def blocks(out):
+    """What "systemctl show" says about several units, one dict each."""
+    return [dict(ln.split("=", 1) for ln in b.splitlines() if "=" in ln) for b in out.strip("\n").split("\n\n")]
+
+
+def show_units(names, *props):
+    """show_unit for several units, with one question: a list in the same order."""
+    code, out = run(["systemctl", "show", *names] + [f"-p{p}" for p in props], plain=True) if names else (0, "")
+    found = blocks(out) if names else []
+    return found if len(found) == len(names) else [show_unit(n, *props) for n in names]
+
+
 def started_at(name):
     """When a running service started, in seconds since 1970, or None."""
     p = show_unit(name, "ActiveState", "ActiveEnterTimestampMonotonic")

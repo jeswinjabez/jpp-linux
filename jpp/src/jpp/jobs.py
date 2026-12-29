@@ -189,13 +189,11 @@ def timers(ui):
     code, out = system.run(["systemctl", "show", "--timestamp=unix", *units] + [f"-p{n}" for n in names], plain=True)
     if code != 0:
         code, out = system.run(["systemctl", "show", *units] + [f"-p{n}" for n in names], plain=True)
-    for block in out.split("\n\n"):
-        p = dict(ln.split("=", 1) for ln in block.splitlines() if "=" in ln)
-        unit = p.get("Id", "")
-        if not unit or not p.get("FragmentPath"):
-            continue
-        service = p.get("Unit") or unit[:-6] + ".service"
-        s = system.show_unit(service, "Result", "ActiveState", "User", "ExecMainStartTimestampMonotonic")
+    every_ = [p for p in system.blocks(out) if p.get("Id") and p.get("FragmentPath")]
+    services = [p.get("Unit") or p["Id"][:-6] + ".service" for p in every_]
+    asked = system.show_units(services, "Result", "ActiveState", "User", "ExecMainStartTimestampMonotonic")
+    for p, service, s in zip(every_, services, asked):
+        unit = p["Id"]
         ran = s.get("ExecMainStartTimestampMonotonic", "0") != "0" or p.get("LastTriggerUSec", "n/a") not in ("", "0", "n/a", "@0")
         good = None if not ran else s.get("ActiveState") != "failed" and s.get("Result", "success") == "success"
         ours = unit.startswith("jpp-job-")
@@ -418,7 +416,8 @@ def remove_job(ui, j):
     files = [f"{UNITS}/jpp-job-{j.name}.timer", f"{UNITS}/jpp-job-{j.name}.service", f"{HOME}/{j.name}.sh"]
     old = f"{HOME}/removed"
     carry_out(ui, f"Remove the job {j.name}?", [Run(f"systemctl disable --now jpp-job-{j.name}.timer", undo=f"systemctl daemon-reload; systemctl enable --now jpp-job-{j.name}.timer"),
-                                                Run(f"mkdir -p {old} && mv {' '.join(files)} {old}/", undo="; ".join(f"mv {old}/{os.path.basename(f)} {f}" for f in files)), RELOAD], f"The job {j.name} is removed.",
+                                                Run(f"mkdir -p {old} && mv {' '.join(files)} {old}/", undo="; ".join(f"mv {old}/{os.path.basename(f)} {f}" for f in files)), RELOAD,
+                                                Run(f"systemctl reset-failed jpp-job-{j.name}.service", fine=True)], f"The job {j.name} is removed.",
               [f"    {j.command.splitlines()[0] if j.command else ''}", "It doesn't run any more. The program itself stays."])
 
 

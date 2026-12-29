@@ -665,6 +665,7 @@ MEANINGS = [
     (r"Invalid command '([^']+)'", 'the word "{0}" means nothing to it (a typo, or a module that is off)'),
     (r"unknown variable '([^'=]+)", 'the option "{0}" doesn\'t exist (a typo?)'),
     (r"unrecognized configuration parameter \"([^\"]+)\"", 'the option "{0}" doesn\'t exist (a typo?)'),
+    (r"Unresolved Configuration[\s\S]*?>>> '(\S+)", 'the option "{0}" doesn\'t exist (a typo?)'),
     (r"Bad directive or wrong number of arguments", "the option doesn't exist, or it has the wrong number of values"),
     (r"Unknown (?:key|lvalue|section) (?:name )?'([^']+)'", 'the option "{0}" doesn\'t exist (a typo?)'),
     (r"Missing '='", "an = is missing"),
@@ -703,6 +704,11 @@ def _config_place(look, text):
             m2 = re.search(r"(/\S+\.conf)", look.unit.get("ExecStart", ""))
             return (m2.group(1) if m2 else "/etc/redis/redis.conf"), int(m.group(1)), \
                 after + (f" ({shown.group(1)})" if shown else "")
+        shown = re.findall(r"Unresolved Configuration[\s\S]*?>>> '(.*)'", text)        # Redis 8 and a word it doesn't know: only the line itself
+        for path in configs.files_of("redis-server") if shown else []:
+            for n, ln in enumerate((look.read(path) or "").splitlines(), 1):
+                if ln.split() == shown[-1].split():
+                    return path, n, f">>> '{shown[-1]}'"
     m = re.search(r"unknown (?:variable|option) '-*([\w-]+)", text)
     if m and look.service:
         for path in configs.files_of(look.service):
