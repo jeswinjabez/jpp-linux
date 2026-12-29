@@ -37,6 +37,11 @@ redis-server.service: Main process exited, code=exited, status=1/FAILURE
 
 
 class Fixes(unittest.TestCase):
+    def test_a_command_is_not_the_name_of_a_command(self):
+        for line, text in (("run a command every day", None), ("run /srv/tidy.sh every night", "/srv/tidy.sh"), ("run something every week", None)):
+            self.assertEqual(match.names_in(line, "jobs.add")[1].get("text"), text, line)
+        self.assertEqual(match.names_in("run uptime on all servers", "servers.run")[1].get("text"), "uptime")
+
     def test_remote_login_survives_a_reload_when_systemd_holds_the_port(self):
         with mock.patch.object(system, "ssh_service", lambda: "ssh"):
             for state, word in (("active", "try-restart ssh"), ("inactive", "try-reload-or-restart ssh")):

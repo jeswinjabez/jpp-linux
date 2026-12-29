@@ -25,7 +25,7 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## Things to try, area by area
 
-Type these as they are. j++ asks for the rest, and shows what will happen before you say yes. After each one, `undo` takes it back.
+Type these as they are. j++ shows a short form for the rest, then all your answers and what will happen, before you say yes. After each one, `undo` takes it back.
 
 - **Websites:** `install nginx`, `add a website`, `test a site`, `show a back soon page`, `delete a site`
 - **Databases:** `install a database`, `create a database`, `back up all databases`, `restore a database`
@@ -53,21 +53,20 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Every job in the eight areas was opened by a test program that answers its questions, and nearly all that change something were really carried out, checked with ordinary Linux commands, and undone again.
+All 398 jobs were carried out or opened on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again.
 
 | Where | What |
 |---|---|
-| Ubuntu 24.04, in a container | All areas for real: nginx, MariaDB, PostgreSQL, Redis, Docker, Samba, NFS, firewall, fail2ban, certificates (with Let's Encrypt's own test server), LDAP, mail, backups, 27 kinds of trouble that j++ repairs |
-| Ubuntu 24.04, virtual machine | What needs a whole machine: network address, new and bigger disks, swap, snapshots, connecting a Windows share, clock and language, all updates, restart and shut down |
-| Debian 13, in a container | The screens and every job without crashes, users, roles, files, services, scheduled jobs. **Not** the jobs that install software: the test machine couldn't reach Debian's servers |
-| Network address | Netplan, Debian's `/etc/network/interfaces` (with dhclient and dhcpcd) and NetworkManager |
+| Debian 13 on ARM (arm64), virtual machine | A clean installation. j++ itself installed nginx, MariaDB, PostgreSQL, Redis, Docker, PHP and Podman from Debian's servers. Then all areas, with network address, disks, swap, restart and shut down |
+| Debian 13 on a PC (amd64), in a container | All areas, except what needs a whole machine |
+| Network address | Debian's `/etc/network/interfaces` (with dhclient and dhcpcd), NetworkManager and Netplan |
 | Company login | Active Directory with a Samba domain controller, and OpenLDAP |
-| Screens | PuTTY for Linux at 80 x 24 and larger, with keys and mouse |
+| Certificates | With Let's Encrypt's own test server |
+| Screens | From 50 x 18 to large ones, with keys and mouse, and PuTTY for Linux |
 
 Not tested, so please look at these first:
 
-- Debian 13 with real packages: installing nginx, MariaDB, Docker, the firewall and so on from Debian's own servers
-- PuTTY on Windows, and an ARM (arm64) machine
+- PuTTY on Windows
 - The real Let's Encrypt with a real domain, and a Microsoft domain controller
 - Slack, Teams and mail providers for alerts: only a stand-in on the same machine
 

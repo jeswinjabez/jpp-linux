@@ -1023,7 +1023,7 @@ class Ui:
             scroll, top, view = self.frame(
                 self._crumbs(form.title), body, "", [("Fill in the form. Nothing changes before you say yes" if self.scr.getmaxyx()[1] >= 72 else "Nothing changes before you say yes", "plain")], scroll=scroll,
                 buttons=[("Enter", "Check it" if last else "Next question", "green"), ("Esc", back[0].upper() + back[1:], "yellow")],
-                right=[f"{done} of {len(form.fields)} filled in", ""], keys=keys + [("^C", "stop"), ("Esc", back, "back")],
+                right=[f"{done} of {len(form.fields) + len(form.later())} filled in", ""], keys=keys + [("^C", "stop"), ("Esc", back, "back")],
                 cursor=lambda: spot[0])
             k, y, what = self._mouse_key(self.getkey())
             if k in (None, "", "resize"):

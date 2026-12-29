@@ -135,9 +135,9 @@ def copy(ui, w, target=None, **said):
     name = w.ask("New name", "Name for the copy:", given=said.get("name"),
                  check=lambda t: is_name(t) or (f"There's already a site called {t}." if any(x[0] == t for x in system.nginx_sites())
                                                 else None))
-    domain = w.ask("Domain", "Domain of the copy:", name if "." in name else f"{name}.local", check=lambda t: is_domain(t.split()[0]))
+    domain = w.ask("Domain", "Domain of the copy:", name if "." in name else name and f"{name}.local", check=lambda t: is_domain(t.split()[0]))
     old = (system.site_values(s[2], "root") or ["/var/www/html"])[0]
-    root = w.ask("Folder", "Folder for its files:", f"/var/www/{name}", check=actions.is_plain_path)
+    root = w.ask("Folder", "Folder for its files:", name and f"/var/www/{name}", check=actions.is_plain_path)
     text = read(ui, s[2]) or ""
     text = re.sub(r"(server_name\s+)[^;]*;", rf"\g<1>{domain};", text).replace(old, root)
     text = text.replace(f"/{s[0]}.access.log", f"/{name}.access.log").replace(f"/{s[0]}.error.log", f"/{name}.error.log")

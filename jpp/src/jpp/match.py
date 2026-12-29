@@ -334,10 +334,15 @@ def _names(text):
     return [w for w in out if w]
 
 
+# "run a command every day" doesn't say which one yet.
+_NOTHING_YET = re.compile(r"(?:(?:a|an|some|my|the|this|one|another)\s+)?(?:commands?|scripts?|programs?|jobs?|tasks?|something|it)", re.I)
+
+
 def names_in(text, action_id):
     """The names a job needs, found in the sentence: ("anita", {"person": "anita", "group": "developers"})."""
     for _, action, said in understand(text):
         if action == action_id:
+            said = {k: v for k, v in said.items() if k != "text" or not _NOTHING_YET.fullmatch(v)}
             first = next(iter(said.values()), None)
             return first or _guess(text, action_id), said
     return _guess(text, action_id), {}

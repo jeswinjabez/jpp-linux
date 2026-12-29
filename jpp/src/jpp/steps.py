@@ -210,6 +210,8 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
             for c, root in back[::-1] + (again if back else []):
                 ui.capture(shell(c), root=root)
             why = step.explain(out) if isinstance(step, Run) and step.explain else None
+            if not why and re.search(r"dpkg frontend lock|Could not get lock /var/lib/(dpkg|apt)", out):
+                why = "Debian is installing something else right now, like its own updates. Wait a few minutes and try again."
             ui.fail(f"{title.rstrip('?')}: that didn't work" + (", so I put things back" if back else ""),
                     (f"{why}\n\n" if why else "") + out or "Linux gave no reason.", step.show)
             return False

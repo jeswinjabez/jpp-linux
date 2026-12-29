@@ -417,9 +417,9 @@ def sites_add(ui, w, target=None, **said):
     name = w.ask("Short name", "Short name for the site, like shop:", given=said.get("site") or target,
                  check=lambda t: is_name(t) or (f"There's already a site called {t}."
                                                 if os.path.exists(f"/etc/nginx/sites-available/{t}") else None))
-    domain = w.ask("Domain", "Domain people type (_ for any):", name if "." in name else f"{name}.local", given=said.get("domain"),
+    domain = w.ask("Domain", "Domain people type (_ for any):", name if "." in name else name and f"{name}.local", given=said.get("domain"),
                    check=lambda t: next((is_domain(d) for d in t.split() if d != "_" and is_domain(d)), None))
-    root = w.ask("Folder", "Folder for its files:", f"/var/www/{name}", check=is_plain_path)
+    root = w.ask("Folder", "Folder for its files:", name and f"/var/www/{name}", check=is_plain_path)
     page = f"<!doctype html><title>{name}</title><h1>{name} works</h1><p>Made with j++.</p>\n"
     path, link = f"/etc/nginx/sites-available/{name}", f"/etc/nginx/sites-enabled/{name}"
     plan = [Put(path, SITE_TEMPLATE.format(name=name, domain=domain, root=root)), Run(f"mkdir -p {q(root)}")]

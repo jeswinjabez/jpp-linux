@@ -56,7 +56,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.3.1 is a test version. Every option in the eight areas is there. Nearly all were carried out for real on Ubuntu 24.04 test machines, and a part of them on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.3.1 is a test version. Every option in the eight areas is there, and was tried on Debian 13, on a PC (amd64) and on ARM (arm64). `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 

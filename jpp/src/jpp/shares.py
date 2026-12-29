@@ -218,7 +218,8 @@ def mount(ui, w, target=None, **said):
         word = w.ask("Password", f"Password of {user} there:", secret=True) if user else ""
     else:
         share = w.ask("Share", "Folder there, like /srv/data:", check=lambda t: None if t.startswith("/") and " " not in t else "It starts with /")
-    folder = w.ask("Folder here", "It shows up here in the folder:", f"/mnt/{re.sub(r'[^a-zA-Z0-9_-]', '-', os.path.basename(share)) or host}",
+    guess = re.sub(r"[^a-zA-Z0-9_-]", "-", os.path.basename(share)) or host
+    folder = w.ask("Folder here", "It shows up here in the folder:", guess and f"/mnt/{guess}",
                    check=lambda t: "Give a whole path without spaces, like /mnt/data." if not re.fullmatch(r"/[\w./-]+", t) else
                    "That folder isn't empty. Choose a new one." if os.path.isdir(t) and os.access(t, os.R_OK) and os.listdir(t) else None)
     folder = absolute(folder)

@@ -737,7 +737,7 @@ def containers():
     sh("docker exec web1 sh -c 'echo first > /usr/share/nginx/html/index.html'")
     do("volumes.backup", "web1-data")
     sh("docker exec web1 sh -c 'echo second > /usr/share/nginx/html/index.html'")
-    do("volumes.restore", "web1-data", ".tar.gz")
+    do("volumes.restore", "web1-data", "?.tar.gz")
     time.sleep(1)
     eq(sh("curl -s http://127.0.0.1:8088"), "first")
     undo()

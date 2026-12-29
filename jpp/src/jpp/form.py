@@ -105,6 +105,7 @@ class Answer:
     def __init__(self, text="", value=None, done=False, given=False, why=""):
         self.text, self.value, self.done, self.given, self.why = text, value, done, given, why
         self.words = ""                             # of a choice, to find it again in a new list
+        self.alone = False                          # filled in by j++, because it was the only choice
 
 
 class Walk:
@@ -230,13 +231,15 @@ class Form:
             self.refusal = ui.said[0]
 
     def settle(self):
-        """Look again after an answer. Where there is one choice there is nothing to choose, so that is filled in."""
+        """Look again after an answer. Where there is one choice there is nothing to choose, so that is filled in.
+        Only for the next question: what can be chosen further on may still change with the answers before it."""
         for _ in range(20):
             self.look()
-            only = next((f for f in self.fields if len(f.pairs) == 1 and not self.answers[f.key].done and not self.answers[f.key].why), None)
-            if not only:
+            only = self.missing()
+            if not only or len(only.pairs) != 1 or self.answers[only.key].why:
                 return
             self.take(only, choice=0)
+            self.answers[only.key].alone = True
 
     def missing(self):
         return next((f for f in self.fields if not self.answers[f.key].done), None)
@@ -270,6 +273,9 @@ class Form:
             answer.value, answer.why, _ = self.fits(field, answer.text)
             answer.done = not answer.why
             return
+        if answer.alone and len(field.pairs) > 1:   # now there is something to choose
+            answer.done, answer.alone = False, False
+            return
         for how in (lambda v, t: v is answer.value, lambda v, t: v == answer.value, lambda v, t: t == answer.words):
             for value, words in field.pairs:
                 if how(value, words):
@@ -280,7 +286,7 @@ class Form:
     def take(self, field, text=None, choice=None):
         """Fill in one answer: a text, or the number of a choice. Returns why it can't be right, or ""."""
         answer = self.answers[field.key]
-        answer.given = False
+        answer.given = answer.alone = False
         if choice is not None:
             answer.value, answer.words = field.pairs[choice]
             answer.done, answer.why, answer.text = True, "", ""

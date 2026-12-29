@@ -187,6 +187,21 @@ class Forms(unittest.TestCase):
         self.assertIn("Folder", a.scr.frames[0])
         self.assertTrue(any("Are you sure?" in f and "Domain" in f and "Folder" in f for f in a.scr.frames))
 
+    def test_one_choice_is_only_taken_when_it_is_sure(self):
+        done = []
+
+        @guided("A database user", "Server", "Database")
+        def job(ui, w, target=None):
+            server = w.pick("Server", ["Maria", "Postgres"])
+            on = w.pick("Database", ([("shop", "shop")] if server == "Postgres" else []) + [("", "None yet")])
+            if ui.confirm("Add it?", ["It is added."], 1):
+                done.append((server, on))
+        a = run(job, ["2", ENTER, "1", ENTER, "y"])
+        self.assertEqual(done, [("Postgres", "shop")])
+        self.assertNotIn("None yet", a.scr.frames[0])
+        run(job, ["1", ENTER, ESC, ESC, "2", ENTER, "1", ENTER, "y"])         # first the other one, and then back
+        self.assertEqual(done[1:], [("Postgres", "shop")])
+
     def test_a_wrong_password_starts_again(self):
         done = []
 
