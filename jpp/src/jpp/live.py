@@ -24,8 +24,8 @@ class Count:
         self.tone = tone or ("red" if not ok else "faint" if short == "none yet" else "green")
 
 
-def _plural(n, word):
-    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+def _plural(n, word, many=None):
+    return f"{n} {word}" if n == 1 else f"{n} {many or word + 's'}"
 
 
 def websites():
@@ -139,10 +139,35 @@ def services():
     return Count(f"{len(on)} on", " \u00b7 ".join(on) + " on", card=[" \u00b7 ".join(on[:n]) + " on" for n in range(len(on), 0, -1)][:3])
 
 
+def mail():
+    if not os.path.exists("/etc/postfix/jpp-domains"):
+        return Count("none yet", "No mail server yet")
+    off = [u for u in ("postfix", "dovecot", "rspamd") if system.is_active(u) != "active"]
+    if off:
+        whole = len(off) == 3
+        return Count("off" if whole else f"{off[0]} is off", "The mail server is off" if whole else f"{' and '.join(off)} should run, but isn't on", ok=False)
+    boxes = _plural(len(_text("/etc/postfix/jpp-mailboxes").splitlines()), "mailbox", "mailboxes")
+    return Count(boxes, f"{boxes} \u00b7 mail server on")
+
+
+def monitoring():
+    from . import monitor
+    far = _text("/etc/rsyslog.d/30-jpp-receive.conf")
+    if not monitor.there():
+        return Count("Collects logs", "Collects the logs of other servers") if far else Count("none yet", "Nothing is measured over a long time yet")
+    if system.is_active("prometheus") != "active":
+        return Count("Prometheus off", "Prometheus, which keeps the numbers, is off", ok=False)
+    n = sum(len(monitor.targets(f)) for f in (monitor.SERVERS, monitor.WEB)) + _text(f"{monitor.TEXT}/jpp-snmp.prom").count("\njpp_device_up")
+    away = sorted({**monitor.values('up{job="servers"} == 0'), **monitor.values("probe_success == 0"), **monitor.values("jpp_device_up == 0", "device")})
+    if away:
+        return Count(f"{len(away)} away", f"{', '.join(away[:3])} {'doesn' if len(away) == 1 else 'don'}'t answer", ok=False)
+    return Count(f"{n} watched", f"{n} watched, all of them answer" + (" \u00b7 collects logs" if far else ""))
+
+
 class Live:
     """Refreshes the counts in the background. Read them from .counts."""
 
-    AREAS = {1: websites, 2: databases, 3: files, 4: people, 5: containers, 6: network, 9: machines, 10: services}
+    AREAS = {1: websites, 2: databases, 3: files, 4: people, 5: containers, 6: network, 9: machines, 10: services, 11: mail, 12: monitoring}
 
     def __init__(self):
         self.counts, self.version = {}, 0

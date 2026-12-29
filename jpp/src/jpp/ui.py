@@ -110,6 +110,7 @@ class Ui:
         self.back = 0                # how far the pointer stands from the end of what is typed
         self.msg, self.msg_bad, self.details = "", False, None
         self.pending = None          # text typed on a page or list, for the main loop
+        self.heard = []              # the last texts that j++ showed. What they say to type works in every window
         self.refused = None
         self.backdrop = None         # (title, rows, status, top right) drawn instead of the screen
         self.form = None             # the questions of the job that runs now
@@ -592,7 +593,7 @@ class Ui:
         n = len(self.stack[-1].items) - 1 if self.stack else 0
         home = len(self.stack) < 2
         last = max(self.stack[-1].items, key=lambda it: it.num or 0).key if n > 1 else ""
-        keys = [(f"1-{last}" if last not in ("", "1") else "Enter", "open"), ("A", "actions")]
+        keys = [(f"1{'…' if last in "0-=" else '-'}{last}" if last not in ("", "1") else "Enter", "open"), ("A", "actions")]
         keys += [("/", "search", "find"), ("U", "undo"), ("?", "help"), ("L", "Linux shell", "Linux")]
         return keys + ([] if home else [("Esc", "back")]) + [("Q", "exit")]
 
@@ -703,6 +704,8 @@ class Ui:
             return rows, focus[:2] if focus else None
         if not prompt and len(self.stack) == 1:              # only Home says what the box is for
             hint = f'Ask in plain English, or type any Linux command{S["dots"]}'
+        elif not prompt and self.window()[0]:                # and an area says where it searches
+            hint = f"Search in {self.window()[1] or self.window()[0]}{S['dots']}"
         scr.scroll, top, view = self.frame(
             scr.crumbs, body, scr.lead, scr.status, scr.sel == 0, prompt, self.buf if buf is None else buf, keys,
             scr.scroll, None, color, accent=scr.accent, cards=True, hint=hint)
@@ -716,6 +719,7 @@ class Ui:
     # ---------- messages ----------
     def say(self, text, bad=False):
         """A short message, shown inside the status box."""
+        self.heard = [*self.heard[-7:], text]
         self.msg, self.msg_bad, self.details = system.one(text), bad, None
         if self.stack:
             self.draw()
@@ -780,6 +784,7 @@ class Ui:
         things: what the lines are about, for the right mouse button (things.about). Those lines can be
         chosen with a click. One Thing: the whole page is about that."""
         top, buf, sel, wants, aimed = self.returning(title, 0), "", None, "", None
+        self.heard = [*self.heard[-7:], str(text)[:4000]]
         raws = clean_lines(text)
         things = getattr(text, "things", None) if things is None else things
         whole = things if isinstance(things, Thing) else None

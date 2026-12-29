@@ -976,5 +976,199 @@ def vpn_devices():
     sh("rm -f ~/vpn-mlaptop.conf")
 
 
+# ---------- the areas of 0.6.0 ----------
+
+@test("doveadm")
+def mail_server():
+    import areas_mail as mail
+    from areas_mail import WORD
+    mail.world()
+    if not works("systemctl is-active -q dovecot"):
+        do("set up a mail server", "firma.test", "", "anita@firma.test", WORD, WORD)
+    if "mben@firma.test" not in do("show mailboxes").text:
+        do("mailbox.add", "mben", WORD, WORD, "200M")
+    box = thing("mailbox.list", "mailbox", "mben@firma.test")
+    pick(box, "New password", WORD + "2", WORD + "2")
+    assert mail.may_log_in("mben@firma.test", WORD + "2")
+    pick(box, "How big it may get", "300M")
+    has(do("show mailboxes").text, "of 300M")
+    pick(box, "Away message", "I am at the sea")
+    do("stop the away message of mben@firma.test")
+    pick(box, "Another address for it", "msales@firma.test", "mben@firma.test")
+    has(pick(box, "Settings for its phone").text, "993")
+    has(mail.outside("carl@far.test", "msales@firma.test", "for sales"), "250 taken")
+    assert mail.soon(lambda: "for sales" in mail.subjects("mben@firma.test", word=WORD + "2"))
+    has(pick(box, "Its last mails").text, "carl@far.test")
+    pick(box, "Lock it")
+    box = thing("mailbox.list", "mailbox", "mben@firma.test")
+    lacks(box, "Lock it")
+    pick(box, "Unlock it")
+
+    name = thing("mailname.list", "mailname", "msales@firma.test")
+    pick(name, "Its last mails")
+    pick(name, "Change where it goes", "-")
+    pick(name, "Remove it")
+    has(mail.outside("carl@far.test", "msales@firma.test", "again"), "550")
+
+    one = thing("mailflow.log", "mail", "carl@far.test")
+    has(pick(one, "What happened to it").text, "carl@far.test")
+    pick(one, "Refused and returned mail")
+    pick(one, "Never treat it as spam")
+    pick(one, "Block this sender")
+    blocked = thing("spam.status", "mailsender", "carl@far.test")
+    pick(blocked, "Block another sender", "mean@far.test")
+    pick(blocked, "Take it off the list")
+    pick(thing("spam.status", "mailsender", "mean@far.test"), "Take it off the list")
+    pick(box, "Remove it", "?elete")
+    assert "mben@firma.test" not in do("show mailboxes").text
+
+
+@test("prometheus")
+def monitoring():
+    from areas_monitor import quick, soon
+    if not works("systemctl is-active -q prometheus && systemctl is-enabled -q prometheus"):
+        do("set up monitoring", "1 year")
+    quick()
+    until_works("curl -s http://127.0.0.1:9090/-/ready | grep -q Ready", 40)
+    mine = sh("hostname")
+    server = thing("monitored.list", "watched", mine)
+    lacks(server, "Stop watching it")
+    assert soon(f'node_load1{{name="{mine}"}}')
+    has(pick(server, "Show its graphs", "?The last day").text, "Memory")
+    pick(server, "How often it could be reached")
+    if works("systemctl is-active -q nginx"):
+        do("monitored.web", "http://127.0.0.1/")
+        assert soon("probe_success == 1")
+        site = thing("monitored.list", "watchedweb", "127.0.0.1")
+        has(pick(site, "How fast it answered", "?The last day").text, "Time until it answered")
+        pick(site, "How often it could be reached")
+        pick(site, "Stop watching it")
+        assert "127.0.0.1" not in read_text("/etc/prometheus/jpp/websites.json")
+    if works("command -v snmpd"):
+        import areas_monitor
+        areas_monitor.a_switch()
+        if "mlab" in do("show what is watched").text:
+            do("monitored.remove", "mlab")
+        do("watch a router or switch", "mlab", "127.0.0.1", "community", "Geheim-7")
+        device = thing("monitored.list", "watcheddevice", "mlab")
+        pick(device, "Its traffic", "?The last day", fails=True)
+        pick(device, "How often it could be reached")
+        pick(device, "Stop watching it")
+
+
+@test("apt:cups")
+def printers():
+    import areas_cluster as cluster
+    cluster.lab_printer()
+    if works("lpinfo --timeout 8 -v | grep -q LabPrinter"):
+        do("add a printer", "LabPrinter", "Moffice", "only this server")
+    else:
+        do("add a printer", "at an address", "127.0.0.1:8631", "2012", "Moffice", "only this server")
+    printer = thing("printer.list", "printer", "Moffice")
+    pick(printer, "Print a test page")
+    until_works("[ -z \"$(lpstat -o)\" ]", 90)
+    pick(printer, "Pause it")
+    printer = thing("printer.list", "printer", "Moffice")
+    lacks(printer, "Pause it")
+    sh("echo hello | lp -d Moffice")
+    has(pick(printer, "What's waiting").text, "Moffice")
+    job = thing("printer.queue", "printjob", None)
+    has(pick(job, "Why doesn't it print?").text, "stopped")
+    pick(job, "Delete it")
+    has(do("show the print queue").text, "Nothing waits")
+    pick(printer, "Let it go on")
+    pick(printer, "Paper and two sides", "A4", "?One side", "?as now")
+    pick(printer, "For the whole network, or not")
+    pick(printer, "Make it the usual printer")
+    pick(printer, "Why doesn't it print?")
+    pick(printer, "Remove it")
+    assert not works("lpstat -p Moffice")
+
+
+@test("apt:haproxy")
+def shared_visits():
+    sh("for n in 1 2 3; do mkdir -p /tmp/m$n; echo m$n > /tmp/m$n/index.html; systemctl stop mw$n; systemctl reset-failed mw$n; systemd-run -q --unit mw$n python3 -m http.server 910$n -d /tmp/m$n; done; sleep 1", ok=False)
+    if "mshop" in (read_text("/etc/haproxy/jpp.cfg") or ""):
+        do("stop sharing visits")
+    do("set up a load balancer", "mshop", "9180", "website", "127.0.0.1:9101 127.0.0.1:9102", "In turn")
+    one = thing("balance.status", "balanced", "127.0.0.1:9101")
+    pick(one, "Add another server", "127.0.0.1:9103")
+    pick(one, "Take it out for now")
+    one = thing("balance.status", "balanced", "127.0.0.1:9101")
+    lacks(one, "Take it out for now")
+    pick(one, "Put it back")
+    pick(one, "Remove it from the sharing")
+    assert "9101" not in read_text("/etc/haproxy/jpp.cfg")
+    until_works("curl -s http://127.0.0.1:9180/ | grep -q m3", 20)
+    do("stop sharing visits")
+    sh("systemctl stop mw1 mw2 mw3", ok=False)
+
+
+@test("apt:keepalived")
+def shared_address():
+    import areas_cluster as cluster
+    if not cluster.PEER:
+        return
+    cluster.peer()
+    shared = sh(f"ip -o route get {cluster.PEER} | sed 's/.*src \\([^ ]*\\).*/\\1/'").rsplit(".", 1)[0] + ".198"
+    do("set up failover", "?peer1", shared, "Only the server itself")
+    other = thing("standby.status", "standby", "peer1")
+    has(labels(other)[1], "Log in there")
+    pick(other, "Move the shared address")
+    pick(other, "What must work", "ssh")
+    pick(other, "Stop taking over")
+    assert not works(f"ip -o addr | grep -qF ' {shared}/'")
+
+
+@test("docker")
+def swarm():
+    sh("docker swarm leave --force", ok=False)
+    do("set up a swarm", "?" + sh("hostname -I").split()[0])
+    server = thing("swarm.status", "swarmnode", sh("docker node ls -q"))
+    pick(server, labels(server)[0])
+    assert "drain" in sh("docker node ls --format '{{.Availability}}'").lower()
+    server = thing("swarm.status", "swarmnode", sh("docker node ls -q"))
+    pick(server, labels(server)[0])
+    do("run an app in the swarm", "nginx:alpine", "mweb", "80", "9190", "", "1", "")
+    app = thing("swarm.apps", "swarmapp", "mweb")
+    pick(app, "Its log")
+    pick(app, "More or fewer copies", "2")
+    has(sh("docker service ls"), "2/2")
+    pick(app, "Restart it")
+    pick(app, "New version", "nginx:alpine")
+    pick(app, "Remove it")
+    do("leave the swarm")
+
+
+@test()
+def kubernetes():
+    if not works("systemctl is-active k3s"):
+        if not os.path.exists("/usr/local/bin/k3s") and not works("curl -fsS -m 10 -o /dev/null https://update.k3s.io/v1-release/channels/stable"):
+            print("   (k3s can't be downloaded here, so this is left out)")
+            return
+        do("install kubernetes", "?takes the ports 80")
+    kube = "k3s kubectl "
+    mine = sh(kube + "get nodes -o jsonpath='{.items[0].metadata.name}'")
+    server = thing("kube.status", "node", mine)
+    if len(sh(kube + "get nodes --no-headers").splitlines()) == 1:
+        has(pick(server, "Pause it", fails=True).text, "only server")
+    else:
+        pick(server, "Pause it")
+        server = thing("kube.status", "node", mine)
+        lacks(server, "Pause it")
+        pick(server, "Let apps run here again")
+    pick(server, "What's wrong in Kubernetes")
+    do("run an app in kubernetes", "nginx:alpine", "mweb", "80", "Only other apps", "", "1", "")
+    app = thing("kube.apps", "kubeapp", "mweb")
+    pick(app, "Its log")
+    pick(app, "More or fewer copies", "2")
+    pick(app, "Restart it")
+    pick(app, "New version", "nginx:latest")
+    pick(app, "Go back to the version before")
+    until_works(kube + "get deploy mweb -o jsonpath='{.spec.template.spec.containers[0].image}' | grep -q alpine")
+    pick(app, "Remove it")
+    assert not works(kube + "get deploy mweb")
+
+
 if __name__ == "__main__":
     at.main()

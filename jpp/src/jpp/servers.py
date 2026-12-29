@@ -48,6 +48,14 @@ def on(server, script, admin, timeout):
     return code, "\n".join(ln for ln in out.splitlines() if not ln.startswith("Warning: Permanently added"))
 
 
+def far(server, script):
+    """A shell line for a plan: it runs these lines with admin rights on another server. Also when the plan itself
+    runs as root, the login is the one of the person who uses j++."""
+    sudo = "" if server["user"] == "root" else "sudo -n "
+    line = shlex.join(ssh(server) + [f"{sudo}sh -c {q(script)}"])
+    return line if os.geteuid() == 0 else f"runuser -u {q(system.me())} -- {line}"
+
+
 def reason(server, code, out):
     """Why it failed, in plain words, or None when the command itself gave the reason."""
     name = server["name"]

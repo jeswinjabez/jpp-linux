@@ -3,7 +3,7 @@ from .spec_base import job, sub
 
 SERVICES = {
     "num": 10, "name": "Local network",
-    "items": "VPN \u00b7 Addresses (DHCP) \u00b7 Names (DNS) \u00b7 Internet sharing \u00b7 Web proxy \u00b7 Time",
+    "items": "VPN \u00b7 Addresses (DHCP) \u00b7 Names (DNS) \u00b7 Internet sharing \u00b7 Web proxy \u00b7 Time \u00b7 Printers \u00b7 Load balancing",
     "top": ["vpn.add", "vpn.status", "forward.add", "dhcp.status", "names.add"],
     "subs": [
         sub("VPN", "Set up \u00b7 Add a laptop or phone \u00b7 Who's connected", [
@@ -60,6 +60,35 @@ SERVICES = {
             job("clock.setup", "Give others the time", "This server becomes the time server", 1, "start a time server", "set up a time server", "set up an ntp server", "install a time server"),
             job("clock.who", "Who asks for the time", "", 0, "who uses the time server", "time server clients"),
             job("clock.off", "Stop giving the time", "", 1, "stop the time server", "turn off the time server", "remove the time server"),
+        ]),
+        sub("Printers", "Add \u00b7 Print \u00b7 What's waiting", [
+            job("printer.list", "All printers", "", 0, "show printers", "all printers", "which printers are there", "printer status"),
+            job("printer.add", "Add a printer", "In the network or at USB", 1, "add a printer", "set up a printer", "install a printer", "add printer at {ip}", "connect a printer", "install cups"),
+            job("printer.queue", "What's waiting", "", 0, "show print jobs", "what is waiting to be printed", "show the print queue", "printer queue"),
+            job("printer.print", "Print a file", "", 1, "print a file", "print {path}", "print file {path}"),
+            job("printer.test", "Print a test page", "", 1, "print a test page", "test the printer"),
+            job("printer.why", "Why doesn't it print?", "", 0, "why doesn't the printer print", "why doesn't it print", "the printer doesn't work"),
+            job("printer.toggle", "Pause it, or let it go on", "", 1, "pause the printer", "resume the printer", "stop the printer", "start the printer", "resume printer {name}", "pause printer {name}"),
+            job("printer.share", "For the whole network, or not", "", 1, "share a printer", "share the printer in the network", "stop sharing the printer"),
+        ], [
+            job("printer.cancel", "Delete a print job", "", 1, "cancel a print job", "delete a print job", "delete all print jobs", "clear the print queue"),
+            job("printer.options", "Paper and two sides", "", 1, "change the paper size of the printer", "print on both sides", "printer settings"),
+            job("printer.default", "The usual printer", "", 1, "change the default printer", "make a printer the default", "set the default printer"),
+            job("printer.remove", "Remove a printer", "", 1, "remove a printer", "delete a printer"),
+        ]),
+        sub("Load balancing", "Share visits \u00b7 A second server takes over", [
+            job("balance.status", "Who does the work", "", 0, "load balancer status", "show the load balancer", "show load balancing", "which servers share the visits"),
+            job("balance.add", "Share visits between servers", "One port, several servers", 1, "share visits between servers", "set up a load balancer", "set up load balancing", "install haproxy", "balance port {port}"),
+            job("balance.server", "Add a server that shares the work", "", 1, "add a server to the load balancer", "add {ip} to the load balancer"),
+            job("balance.pause", "Take a server out, or put it back", "To work on it", 1, "take a server out of the load balancer", "put a server back in the load balancer", "pause a server of the load balancer"),
+            job("standby.status", "Who has the shared address", "", 0, "who has the shared address", "takeover status", "failover status", "high availability status"),
+            job("standby.setup", "Let a second server take over", "When this one fails", 1, "let a second server take over", "set up failover", "set up high availability", "set up a shared address", "install keepalived", "make {server} take over"),
+            job("standby.move", "Move the shared address", "To the other server", 1, "move the shared address", "move the shared address to the other server", "switch to the other server"),
+        ], [
+            job("balance.unserver", "Remove a server from it", "", 1, "remove a server from the load balancer"),
+            job("balance.remove", "Stop sharing visits", "", 1, "stop sharing visits", "remove the load balancer", "stop the load balancer"),
+            job("standby.watch", "What must work", "", 1, "change what must work for the takeover", "when does the other server take over"),
+            job("standby.remove", "Stop taking over", "", 1, "stop the takeover", "remove the shared address", "remove failover", "remove keepalived"),
         ]),
     ],
     "more": [],

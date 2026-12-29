@@ -8,12 +8,6 @@ import re
 from . import system
 
 NOT_YET = [(re.compile(rf"\b(?:{pattern})\b", re.I), what, how) for pattern, what, how in [
-    (r"kubernetes|k3s|k8s|kubectl|(?:docker )?swarm", "Kubernetes or Docker Swarm, apps on many servers together", "k3s or docker swarm"),
-    (r"mail ?server|mail ?box(?:es)?|imap|pop3|dovecot|webmail", "a mail server with mailboxes", "postfix and dovecot"),
-    (r"grafana|prometheus|snmp|graphs?|charts?|monitor(?:ing)?(?= with| for| over)", "long-term monitoring with graphs", "prometheus and grafana"),
-    (r"(?:collect|gather|receive) (?:the )?logs?|syslog server|log server", "collecting the logs of other servers", "rsyslog"),
-    (r"printers?|printing|print (?:something|a|the|to)", "printers", "cups"),
-    (r"load ?balanc\w*|fail ?over|high availability|takes? over|keepalived|haproxy", "sharing the work between servers, or a second server that takes over", "haproxy and keepalived"),
     (r"wordpress|joomla|drupal|nextcloud|moodle|web ?shop|cms", "installing ready-made websites like WordPress", "the files from their own website"),
     (r"(?:from|with|by) git\w*|deploy\w*|git (?:deploy|push|server|repo\w*)", "putting a site online from Git", "git"),
     (r"wild ?card", "certificates for all names of a domain at once (wildcard)", "certbot with a DNS plugin"),

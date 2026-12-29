@@ -74,6 +74,8 @@ EMPTY = {
     8: [("Health now", lambda ui: ui.show_health()), "updates.add", "updates.check", "backup.now", "logs.errors"],
     9: ["vm.new", ("All virtual machines", "vm.list"), "lxc.new", ("All small Linux systems", "lxc.list"), "iso.get"],
     10: ["vpn.add", ("VPN: who's connected", "vpn.status"), ("Who has which address", "dhcp.status"), "forward.add", "names.add"],
+    11: ["mailbox.add", ("All mailboxes", "mailbox.list"), "mailname.add", "mailflow.search", ("Status of the mail server", "mailserver.status")],
+    12: ["graph.show", ("All servers", "graph.all"), "monitored.server", "monitored.web", ("How often reachable", "monitored.uptime"), "loghost.search"],
 }
 
 
@@ -692,3 +694,105 @@ def proxysite(ui, t):
     from .netserver import proxy_blocked
     off = any(t.name == b or t.name.endswith("." + b) for b in proxy_blocked(ui))
     return [Entry("Allow it again", "proxy.unblock", next((b for b in proxy_blocked(ui) if t.name == b or t.name.endswith("." + b)), t.name)) if off else Entry("Block it", "proxy.block", t.name)]
+
+
+# ---------- 11 mail server ----------
+
+@menu("mailbox", 11, "Mailboxes", opens="mailbox.size")
+def mailbox(ui, t):
+    return [Entry("New password", "mailbox.password", t.name), Entry("Away message", "mailbox.away", t.name), Entry("How big it may get", "mailbox.size", t.name), Entry("Another address for it", "mailname.add"),
+            Entry("Its last mails", "mailflow.search", t.name), Entry("Settings for its phone", "mailserver.program", t.name), Entry("Lock it" if t.on is not False else "Unlock it", "mailbox.lock", t.name), Entry("Remove it", "mailbox.remove", t.name)]
+
+
+@menu("mailname", 11, "More addresses")
+def mailname(ui, t):
+    rest = t.name.startswith("@")
+    return [Entry("Change where it goes", "mailname.rest", t.name[1:]) if rest else Entry("Change where it goes", "mailname.add", t.name), None if rest else Entry("Its last mails", "mailflow.search", t.name),
+            Entry("Remove it", "mailname.remove", t.name)]
+
+
+@menu("mailsender", 11, "Spam")
+def mailsender(ui, t):
+    return [Entry("Take it off the list", "spam.forget", t.name), Entry("Block another sender", "spam.block")]
+
+
+@menu("mail", 11, "In and out", opens="mailflow.search")
+def mail(ui, t):
+    real = "@" in t.name
+    return [Entry("What happened to it", "mailflow.search", t.name) if real else None, Entry("Block this sender", "spam.block", t.name) if real else None, Entry("Never treat it as spam", "spam.allow", t.name) if real else None,
+            Entry("Refused and returned mail", "mailflow.refused")]
+
+
+# ---------- 12 monitoring ----------
+
+@menu("watched", 12, "Servers and websites", opens="graph.show")
+def watched(ui, t):
+    from . import monitor, servers
+    here = t.name == monitor.here()
+    known = any(s["name"] == t.name for s in servers.load())
+    return [Entry("Show its graphs", "graph.show", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("Log in there", "servers.login", t.name) if known else None, Entry("Its logs", "loghost.show", t.name) if known else None,
+            None if here else Entry("Stop watching it", "monitored.remove", t.name)]
+
+
+@menu("watchedweb", 12, "Servers and websites", opens="monitored.speed")
+def watchedweb(ui, t):
+    return [Entry("How fast it answered", "monitored.speed", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("Test it now", "sites.test", t.name.split("/")[0]), Entry("Stop watching it", "monitored.remove", t.name)]
+
+
+@menu("watcheddevice", 12, "Routers and switches", opens="monitored.ports")
+def watcheddevice(ui, t):
+    return [Entry("Its traffic", "monitored.ports", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("Stop watching it", "monitored.remove", t.name)]
+
+
+@menu("farlog", 12, "Logs of other servers", opens="loghost.show")
+def farlog(ui, t):
+    return [Entry("Read its logs", "loghost.show", t.name), Entry("Search in all logs", "loghost.search"), Entry("Take no logs from it any more", "loghost.stop", t.name)]
+
+
+# ---------- 10 printers, load balancing, takeover ----------
+
+@menu("printer", 10, "Printers", opens="printer.why")
+def printer(ui, t):
+    return [Entry("Print a test page", "printer.test", t.name), Entry("What's waiting", "printer.queue"), Entry("Pause it" if t.on is not False else "Let it go on", "printer.toggle", t.name), Entry("Why doesn't it print?", "printer.why", t.name),
+            Entry("Paper and two sides", "printer.options", t.name), Entry("For the whole network, or not", "printer.share", t.name), Entry("Make it the usual printer", "printer.default", t.name), Entry("Remove it", "printer.remove", t.name)]
+
+
+@menu("printjob", 10, "Printers")
+def printjob(ui, t):
+    return [Entry("Delete it", "printer.cancel", t.name), Entry("Why doesn't it print?", "printer.why", t.printer) if t.printer else None]
+
+
+@menu("balanced", 10, "Load balancing")
+def balanced(ui, t):
+    here = {"group": t.group}
+    return [Entry("Take it out for now" if t.on is not False else "Put it back", "balance.pause", t.name, said=here), Entry("Add another server", "balance.server", t.group), Entry("Remove it from the sharing", "balance.unserver", t.name, said=here)]
+
+
+@menu("standby", 10, "Load balancing")
+def standby(ui, t):
+    from . import servers
+    known = any(s["name"] == t.name for s in servers.load())
+    return [Entry("Move the shared address", "standby.move"), Entry("Log in there", "servers.login", t.name) if known else None, Entry("What must work", "standby.watch"), Entry("Stop taking over", "standby.remove")]
+
+
+# ---------- 5 Kubernetes and swarm ----------
+
+@menu("node", 5, "Kubernetes", opens="kube.events")
+def node(ui, t):
+    return [Entry("Let apps run here again" if t.paused else "Pause it, its apps move away", "kube.pause", t.name), Entry("What's wrong in Kubernetes", "kube.events"), Entry("Add another server", "kube.invite"), Entry("Take it out", "kube.drop", t.name)]
+
+
+@menu("kubeapp", 5, "Kubernetes", opens="kube.logs")
+def kubeapp(ui, t):
+    return [Entry("Its log", "kube.logs", t.name), Entry("More or fewer copies", "kube.scale", t.name) if t.app != "DaemonSet" else None, Entry("New version", "kube.update", t.name), Entry("Restart it", "kube.restart", t.name, ask=True),
+            Entry("Go back to the version before", "kube.back", t.name), Entry("Go inside", "kube.shell", t.name), Entry("Remove it", "kube.remove", t.name)]
+
+
+@menu("swarmnode", 5, "Swarm")
+def swarmnode(ui, t):
+    return [Entry("Let apps run here again" if t.paused else "Pause it, its apps move away", "swarm.pause", t.name), Entry("Add another server", "swarm.invite"), Entry("Take it out", "swarm.drop", t.name)]
+
+
+@menu("swarmapp", 5, "Swarm", opens="swarm.logs")
+def swarmapp(ui, t):
+    return [Entry("Its log", "swarm.logs", t.name), Entry("More or fewer copies", "swarm.scale", t.name), Entry("New version", "swarm.update", t.name), Entry("Restart it", "swarm.restart", t.name, ask=True), Entry("Remove it", "swarm.remove", t.name)]

@@ -111,6 +111,8 @@ def look_around(rules, numbers):
         why = website(url)
         if why:
             bad[f"website {url}"] = (f"{url} {why}.", 1)
+    from . import monitor
+    bad.update(monitor.troubles(rules))
     if rules["restart"] and os.path.exists("/run/reboot-required"):
         bad["restart"] = ("The server must restart to finish an update.", 1)
     return bad
@@ -185,7 +187,7 @@ def background(argv):
 def fine(key):
     kind, _, name = key.partition(" ")
     return {"disk": f"The disk {name} has room again.", "memory": "The memory has room again.", "cpu": "The processor isn't busy any more.", "service": f"{name.removeprefix('jpp-job-')} works again.",
-            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "restart": "The server restarted."}.get(kind, f"{key}: fine again.")
+            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "watched": f"{name} answers again.", "farfull": f"The disk of {name} has room again.", "restart": "The server restarted."}.get(kind, f"{key}: fine again.")
 
 
 def minutes(seconds):

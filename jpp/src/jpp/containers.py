@@ -386,6 +386,18 @@ def install(ui, w, target=None, **said):
         ui.say(f"{kind.capitalize()} is installed. Next: start a new app")
 
 
+def docker_here(ui, why):
+    """Is Docker there and running? For jobs that need Docker itself; offers to install it."""
+    if not system.have("docker"):
+        there_ = [p for p in ("docker.io", "docker-cli", "docker-compose") if re.search(r"Candidate: (?!\(none\))", look(ui, "apt-cache", "policy", p)[1])]
+        if not need(ui, " ".join(there_ or ["docker.io"]), why, "docker"):
+            return False
+    if system.unit_exists("docker") and system.is_active("docker") != "active":
+        ui.say("Docker is installed but not running. Type: restart docker", bad=True)
+        return False
+    return True
+
+
 # ---------- start and stop ----------
 
 def _do(ui, w, given, verb, back, done, running, ask_first=False, lines=()):

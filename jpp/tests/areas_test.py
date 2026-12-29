@@ -2154,6 +2154,9 @@ def broken_software():
 
 
 import areas_machines  # noqa: E402,F401  (their tests come after these)
+import areas_mail  # noqa: E402,F401
+import areas_cluster  # noqa: E402,F401
+import areas_monitor  # noqa: E402,F401
 import areas_network  # noqa: E402,F401
 
 

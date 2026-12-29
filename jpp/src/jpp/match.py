@@ -58,10 +58,11 @@ SLOTS = {
     "ip": r"\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?|[0-9a-fA-F]*:[0-9a-fA-F:]+(?:/\d{1,3})?", "path": r"~?/\S*|~|\.{1,2}/\S*|[\w-]+\.\w{1,5}",
     "to": r"\S+", "domain": r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+", "url": r"https?://\S+|[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+\S*",
     "host": r"[A-Za-z0-9][A-Za-z0-9.:-]*", "package": r"[a-z0-9][a-z0-9+.-]+", "image": r"[a-z0-9][a-z0-9._/-]*(?::[\w.-]+)?",
-    "role": r"(?:admin|operator|viewer)", "n": r"\d+", "size": r"\d+\s*[kmgKMG][bB]?", "time": r"\d{1,2}(?::\d\d)?(?:am|pm)?", "date": r"\d{4}-\d\d-\d\d", "zone": r"[A-Za-z_]+/\S+",
+    "role": r"(?:admin|operator|viewer)", "n": r"\d+", "size": r"\d+\s*[kmgKMG][bB]?", "time": r"\d{1,2}(?::\d\d)?(?:am|pm)?", "date": r"\d{4}-\d\d-\d\d", "zone": r"[A-Za-z_]+/\S+", "email": r"[^@\s]+@[^@\s]+",
 }
 SERVICES = {"docker", "podman", "mysql", "mariadb", "postgresql", "redis", "ssh", "sshd", "nginx", "apache2", "cron", "ufw",
             "fail2ban", "samba", "backup", "networking"}
+APPS = {"grafana", "prometheus", "roundcube", "wordpress", "nextcloud", "gitlab", "gitea", "traefik", "portainer", "registry", "trivy", "adminer", "mongodb", "mongo", "webmail", "haproxy", "cups", "k3s", "keepalived", "dovecot", "postfix", "rspamd", "squid", "dnsmasq", "chrony"}      # so may an app be called
 WHEN = {"tonight", "tomorrow", "today", "yesterday", "later", "now", "soon", "monday", "sunday", "night", "day", "week", "hour"}
 WIDE = {"text"}                     # takes several words
 OPEN_SLOTS = {"name", "to", "text", "path", "package", "image", "host", "role", "server"}      # may be a word j++ also uses itself
@@ -135,7 +136,7 @@ class Sentence:
             typed, simple = tokens[i]
             if not re.fullmatch(SLOTS.get(name, _NAME), typed) or \
                     name not in OPEN_SLOTS and simple in known and not typed.isdigit() and name != "port" and \
-                    not (name == "service" and typed.lower() in SERVICES):
+                    not (name == "service" and typed.lower() in SERVICES | APPS or name in ("app", "site") and typed.lower() in SERVICES | APPS):
                 return None
             if name == "server" and typed.lower() not in my_servers():
                 return None
@@ -174,6 +175,9 @@ def typed_tokens(text):
             w, low = w[:-2], low[:-2]
         if w:
             out.append((w, canon(low)))
+    for i, (w, simple) in enumerate(out):
+        if simple in ("named", "called") and (i + 1 == len(out) or out[i + 1][1] in ("from", "in", "on", "to", "at", "of")):
+            out[i] = (w, w + "!")           # "restart named": here it is a name itself
     return out
 
 
@@ -216,7 +220,7 @@ def fix_typo(word):
 
 
 # "called anita", "named shop"
-NAMED = re.compile(r"\b(?:called|named)\s+(\S+)", re.I)
+NAMED = re.compile(r"\b(?:called|named)\s+(?!(?:from|in|on|to|at|of|for|and)\b)(\S+)", re.I)
 PATH = re.compile(r"(?<!\S)~?/\S*")
 NAME_LIKE = re.compile(r"\d|\w[.@]\w")
 
@@ -329,6 +333,123 @@ def match(text, limit=9):
             results.append((score, action, label, f"{area} \u203a {sub}"))
     results.sort(key=lambda r: -r[0])
     return results[:limit], fixes
+
+
+# ---------- places: a few names that work in every window ----------
+
+# Other words for an area or a section. The names on the cards work too. Nothing else jumps.
+ALSO = {
+    "Websites": "website web", "Databases": "database db sql mysql mariadb postgres postgresql", "Shared files": "files file folders", "Users": "user people persons accounts", "Containers": "container docker podman",
+    "Networking": "network", "Security": "safety", "Upkeep": "maintenance", "Virtual machines": "vm vms", "Local network": "lan", "Mail server": "mail email", "Monitoring": "graphs",
+    "HTTPS certificates": "https ssl tls certificate certificates", "IP address": "ip address", "Many servers": "servers", "Remote login": "ssh", "Break-in protection": "fail2ban", "Security updates": "",
+    "Disks and swap": "disk disks swap", "Updates and sources": "updates", "Scheduled jobs": "cron jobs timers", "Backups and snapshots": "backup backups", "Processes": "programs", "Kubernetes": "k8s", "Network shares": "shares samba nfs",
+    "Addresses (DHCP)": "dhcp", "Internet sharing": "router", "Web proxy": "proxy", "Printers": "printer cups", "Installation discs": "iso", "Linux systems": "lxc", "Login keys": "keys", "Company login": "ldap", "Domains": "domain",
+}
+OPENING = re.compile(r"^(?:open|goto|(?:go|jump|switch|move|take me|bring me)(?: over| back)? to)\s+(?:the |my )?", re.I)
+
+
+def _places():
+    out = {}
+    names = [(a["name"], f"go:{a['name']}") for a in spec.AREAS] + [(s["name"], f"go:{a['name']}/{s['name']}") for a in spec.AREAS for s in a["subs"]]
+    for name, where in names:                               # other words first: outside Databases, "backups" are those of the server
+        for w in ALSO.get(name, "").split():
+            out.setdefault(w, [where])
+    for name, where in names:
+        for w in {name.lower(), re.sub(r" \(.*", "", name.lower())}:
+            if where not in out.setdefault(w, []):
+                out[w].append(where)
+    return out
+
+
+PLACES = _places()
+
+
+def place(line, area=""):
+    """(a place that this line names, was it asked to open?): "open database", "go to vpn" or just "vpn". The section of the
+    area that is open comes first. (None, False) when it is about something else."""
+    text = " ".join(re.sub(r"[?!.,]", " ", line.lower()).split())
+    said = OPENING.sub("", text)
+    asked = said != text and not understand(line)           # "open trash" shows what is in it
+    said = re.sub(r" (?:area|section|page|screen|part|side)$", "", said)
+    found = PLACES.get(said) or PLACES.get(said.removesuffix("s")) or PLACES.get(said + "s") or []
+    if not found:
+        return None, False
+    return next((w for w in found if w.startswith(f"go:{area}/")), found[0]), asked
+
+
+# ---------- only the jobs of the window that is open ----------
+
+_WINDOWS = {}
+
+
+def hints(texts):
+    """The jobs that j++ itself told somebody to type, like "Next: test site shop"."""
+    said = [m.strip(' ."') for t in texts for m in re.findall(r"(?:\b[Tt]ype:|First:|Next:|then:|[Tt]ry:) ([a-z][^\"\n]*?)(?=\"|\n|\. |\.$|\)|, or: |$)", t)]
+    return {found[0][1] for found in (match(h)[0] for h in dict.fromkeys(said)) if found}
+
+
+def _window(area, screen):
+    """([(screen, job)] of this window, how much each word says there, words that go without saying)"""
+    if (area, screen) not in _WINDOWS:
+        inside = [(s, o) for a, s, o in spec.every() if a["name"] == area]
+        rows, clear = [r for r in inside if not screen or r[0] == screen], set()
+        for some in (inside, rows):
+            jobs = {o["action"] for _, o in some}
+            mine = [s for s in SENTENCES if s.action in jobs]
+            many = {w: len({s.action for s in mine if w in s.literals}) for w in {w for s in mine for w in s.literals}}
+            clear |= {w for w, n in many.items() if n > max(3, len(jobs) * 0.25)}
+        says = {w: math.log(1 + len(jobs) / (1 + n)) for w, n in many.items()}
+        clear |= {canon(w) for w in words(f"{area} {screen}") if w not in STOP_WORDS}
+        _WINDOWS[area, screen] = rows, says, clear - VERBS
+    return _WINDOWS[area, screen]
+
+
+def within(text, area, screen="", limit=9):
+    """Search only the jobs of one window: ([(score, action, label, where)] with the best first, is it clear which one is
+    meant?). In Databases, "add a user" is about a user of the database: the words of the window itself can be left out.
+    A single word gives every job there that has to do with it."""
+    rows, says, clear = _window(area, screen)
+    jobs = {}
+    for sub, o in rows:
+        jobs.setdefault(o["action"], (sub, o))
+    plain = " ".join(text.replace("\u2019", "'").lower().split()).rstrip(".!?\u2026")
+    label = next((a for a, _, _ in _LABELS.get(plain, []) if a in jobs), None)
+    asked, scored, clearly = set(key_words(text)[0]), {}, False
+    if label:                                                   # the name of a job, as it is in the lists
+        scored, clearly = {label: 2.5}, True
+    elif len(asked) == 1 and not NAME_LIKE.search(text):
+        word = next(iter(asked))
+        for a, (sub, o) in jobs.items():
+            title, said = [canon(w) for w in words(o["label"])], {w for p in o["say"] for w in words(re.sub(r"\{\w+\}", " ", p))}
+            hit = 3 if word in title else 2 if any(w.startswith(word) for w in title) else 1 if word in {canon(w) for w in said} or len(word) > 2 and any(w.startswith(word) for w in said) else 0
+            if hit:
+                scored[a] = hit / 10 + (0.4 if plain in o["say"] else 0)
+        clearly = len(scored) == 1
+        limit = len(scored)
+    else:
+        scored = {a: sc for sc, a, _ in understand(text) if a in jobs}
+        named_ = {w for w in asked if w in SERVICES | APPS or w not in KNOWN}   # "nginx" in "restart nginx" is a name
+        for s in SENTENCES:
+            need = set(s.literals)
+            same, more = need & asked, need - asked
+            if s.action not in jobs or not same:
+                continue
+            odd = named_ - need
+            if odd & (SERVICES | APPS) and s.action not in _NAMING:
+                continue                                        # "restart nginx" isn't about restarting the network
+            if asked - named_ <= need and more <= clear and (not odd or s.action in _NAMING and same - clear):
+                sc = 1.2 + 0.2 * len(same) / len(need)          # everything that was typed fits
+            else:
+                worth = sum(says.get(w, 0) for w in same)
+                sc = 0.55 * worth / (worth + sum(says.get(w, 0) for w in more - clear) or 1) + 0.45 * worth / (worth + sum(_RARE.get(w, 1.5) for w in asked - need) or 1)
+                sc *= 0.7 if odd else 1
+            scored[s.action] = max(scored.get(s.action, 0), sc)
+        best = sorted(scored.values(), reverse=True) + [0, 0]
+        clearly = best[0] >= 0.85 and best[0] - best[1] > 0.099
+        scored = {a: sc for a, sc in scored.items() if sc >= max(0.45, best[0] - 0.45)}
+    found = [(sc, a, jobs[a][1]["label"], f"{area} \u203a {jobs[a][0]}") for a, sc in scored.items()]
+    found.sort(key=lambda r: -r[0])
+    return found[:limit], clearly
 
 
 def sure(results):

@@ -8,6 +8,8 @@ like {person}; a word in () may be left out.
 
 from .spec_base import job, sub
 from .spec_machines import MACHINES
+from .spec_mail import MAIL
+from .spec_monitor import MONITOR
 from .spec_services import SERVICES
 
 WEBSITES = {
@@ -458,7 +460,7 @@ USERS = {
 
 CONTAINERS = {
     "num": 5, "name": "Containers",
-    "items": "Running apps \u00b7 Start and stop \u00b7 App logs \u00b7 Images \u00b7 App groups \u00b7 App data",
+    "items": "Running apps \u00b7 Start and stop \u00b7 App logs \u00b7 Images \u00b7 App groups \u00b7 App data \u00b7 Kubernetes \u00b7 Swarm",
     "top": ["apps.restart", "apps.logs", "apps.new", "apps.update", "apps.use"],
     "subs": [
         sub("Running apps", "All apps \u00b7 Start a new app \u00b7 Details", [
@@ -536,6 +538,46 @@ CONTAINERS = {
         ], [
             job("volumes.size", "Size of app data", "", 0, "size of volume {volume}", "how big is volume {volume}"),
             job("volumes.apps", "Apps that use app data", "", 0, "which apps use volume {volume}"),
+        ]),
+        sub("Kubernetes", "Install \u00b7 Apps \u00b7 Servers", [
+            job("kube.status", "Servers and state", "", 0, "kubernetes status", "show kubernetes", "show kubernetes servers", "k3s status", "kubernetes nodes"),
+            job("kube.apps", "Apps in Kubernetes", "", 0, "show apps in kubernetes", "kubernetes apps", "list deployments", "show pods"),
+            job("kube.run", "Run an app in Kubernetes", "Image \u00b7 Port \u00b7 Copies", 1, "run an app in kubernetes", "start an app in kubernetes", "run {image} in kubernetes", "deploy an app to kubernetes"),
+            job("kube.scale", "More or fewer copies", "", 1, "scale an app in kubernetes", "scale {name} in kubernetes", "more copies of an app in kubernetes"),
+            job("kube.logs", "Log of an app", "", 0, "log of an app in kubernetes", "logs of {name} in kubernetes", "kubernetes logs"),
+            job("kube.events", "What's wrong in Kubernetes", "", 0, "what is wrong in kubernetes", "kubernetes problems", "kubernetes events"),
+            job("kube.setup", "Install Kubernetes", "k3s, on this server", 1, "install kubernetes", "set up kubernetes", "install k3s", "set up a kubernetes cluster"),
+            job("kube.invite", "Add a server", "", 1, "add a server to kubernetes", "add {server} to kubernetes", "add a node to kubernetes"),
+        ], [
+            job("kube.apply", "Use a file (YAML)", "", 1, "apply a file in kubernetes", "use a yaml file in kubernetes", "apply {path} in kubernetes", "kubectl apply"),
+            job("kube.update", "New version of an app", "", 1, "update an app in kubernetes", "update {name} in kubernetes"),
+            job("kube.back", "Go back to the version before", "", 1, "go back to the version before in kubernetes", "roll back an app in kubernetes"),
+            job("kube.restart", "Restart an app in it", "", 1, "restart an app in kubernetes", "restart {name} in kubernetes"),
+            job("kube.shell", "Go inside an app in it", "", 0, "go inside an app in kubernetes", "open a shell in {name} in kubernetes"),
+            job("kube.remove", "Remove an app from it", "", 1, "remove an app from kubernetes", "delete {name} from kubernetes", "delete an app in kubernetes"),
+            job("kube.pause", "Pause a server, or go on", "Its apps move away", 1, "pause a server of kubernetes", "drain a kubernetes node", "drain a server of kubernetes"),
+            job("kube.drop", "Take a server out", "", 2, "take a server out of kubernetes", "remove a server from kubernetes", "remove a node from kubernetes"),
+            job("kube.join", "Work for another Kubernetes", "With its address and token", 1, "join kubernetes", "join a kubernetes cluster", "work for another kubernetes"),
+            job("kube.uninstall", "Remove Kubernetes", "", 2, "remove kubernetes", "uninstall kubernetes", "uninstall k3s"),
+        ]),
+        sub("Swarm", "Docker on several servers as one", [
+            job("swarm.status", "Servers and state of the swarm", "", 0, "swarm status", "show the swarm", "docker swarm status", "show the servers of the swarm"),
+            job("swarm.apps", "Apps in the swarm", "", 0, "show apps in the swarm", "swarm apps", "docker services"),
+            job("swarm.run", "Run an app in the swarm", "Image \u00b7 Port \u00b7 Copies", 1, "run an app in the swarm", "start an app in the swarm", "run {image} in the swarm"),
+            job("swarm.scale", "How many copies of an app", "", 1, "scale an app in the swarm", "scale {name} in the swarm", "more copies of an app in the swarm"),
+            job("swarm.logs", "Log of an app in the swarm", "", 0, "log of an app in the swarm", "logs of {name} in the swarm"),
+            job("swarm.update", "New version of an app in the swarm", "", 1, "update an app in the swarm", "update {name} in the swarm"),
+            job("swarm.setup", "Set up a swarm", "Starts with this server", 1, "set up a swarm", "install docker swarm", "start a swarm", "create a swarm"),
+            job("swarm.invite", "Add a server to the swarm", "", 1, "add a server to the swarm", "add {server} to the swarm"),
+        ], [
+            job("swarm.restart", "Restart an app in the swarm", "", 1, "restart an app in the swarm", "restart {name} in the swarm"),
+            job("swarm.stack", "Run a compose file in it", "", 1, "run a compose file in the swarm", "run {path} in the swarm", "deploy a stack"),
+            job("swarm.unstack", "Remove a compose file from it", "", 1, "remove a compose file from the swarm", "remove a stack"),
+            job("swarm.remove", "Remove an app from the swarm", "", 1, "remove an app from the swarm", "delete {name} from the swarm"),
+            job("swarm.pause", "Pause a server of the swarm", "Its apps move away", 1, "pause a server of the swarm", "drain a server of the swarm"),
+            job("swarm.drop", "Take a server out of the swarm", "", 1, "take a server out of the swarm", "remove a server from the swarm"),
+            job("swarm.join", "Join a swarm", "With its address and token", 1, "join a swarm", "join the swarm of another server"),
+            job("swarm.leave", "Leave the swarm", "", 2, "leave the swarm", "end the swarm", "remove the swarm"),
         ]),
     ],
     "more": [],
@@ -908,8 +950,7 @@ UPKEEP = {
         sub("Alerts", "Set up \u00b7 Now \u00b7 The last day", [
             job("alerts.current", "Alerts now", "", 0, "show alerts", "alerts", "current alerts"),
             job("alerts.setup", "Warn me when something is wrong", "By mail or in a chat", 1, "email me when the disk is full", "mail me when a service stops", "send me a mail when something is wrong", "tell me when something is wrong", "email me when a service stops", "set up alerts", "warn me",
-                "send me alerts", "alert me when the disk is full", "turn on monitoring", "alert me when a service stops",
-                "set up monitoring"),
+                "send me alerts", "alert me when the disk is full", "turn on monitoring", "alert me when a service stops"),
             job("alerts.rules", "What to watch", "Limits, websites, services", 0, "alert rules", "change alert limits",
                 "watch website {url}", "watch {url}", "what is watched"),
             job("alerts.test", "Send a test alert", "", 0, "test alert", "send a test alert"),
@@ -944,7 +985,7 @@ UPKEEP = {
     ],
 }
 
-AREAS = [WEBSITES, DATABASES, FILES, USERS, CONTAINERS, NETWORKING, SECURITY, UPKEEP, MACHINES, SERVICES]
+AREAS = [WEBSITES, DATABASES, FILES, USERS, CONTAINERS, NETWORKING, SECURITY, UPKEEP, MACHINES, SERVICES, MAIL, MONITOR]
 
 
 def every():

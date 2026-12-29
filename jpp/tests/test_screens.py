@@ -104,7 +104,7 @@ class Drawing(unittest.TestCase):
                     a.stack[-1].sel, a.stack[-1].scroll = sel, 0
                     a.draw()
                     if not a.stack[-1].scroll:
-                        seen.setdefault(re.sub(r"\d\d:\d\d|up \d+ \w+ *|\d+% *", "", a.scr.text()), sel)         # the clock may go on meanwhile
+                        seen.setdefault(re.sub(r"\d\d:\d\d|up \d+ \w+ *|(CPU|Memory|Disk) \S+ *\d+% *", "", a.scr.text()), sel)         # the clock may go on meanwhile
                 with self.subTest(size=(rows, cols), screen=scr.crumbs):
                     self.assertEqual(len(seen), 1, "\n".join(seen))
                     text = "".join(seen)

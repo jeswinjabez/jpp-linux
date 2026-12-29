@@ -1,14 +1,14 @@
-# Testing j++ 0.5.0 in a Debian virtual machine
+# Testing j++ 0.6.0 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.5.0_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.6.0_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.5.0_all.deb
+       sudo apt install ./jpp_0.6.0_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -17,6 +17,7 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## The first look
 
+- Open Networking, then IP address, and type `address`: only the options of that section come. `wordpress` isn't there, and a sentence says so. `open databases` or `vpn` takes you there at once. On the home screen, everything is searched.
 - One click on a box chooses it, a double click opens it. Only Esc, or typing `back`, goes one level up. The arrows never leave a screen. In what you typed, Left and Right move the pointer, and only Backspace deletes. `exit` leaves j++.
 - `A` and Enter: the actions, which is everything j++ can do. Type a word to find something, Enter starts it.
 - `?` explains the screen you are on, also in the file list.
@@ -32,12 +33,14 @@ Type these as they are. j++ shows a short form for the rest, then all your answe
 - **Databases:** `install a database`, `create a database`, `back up all databases`, `restore a database`
 - **Shared files:** `/tmp` (opens the folder), then Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+R (rename), Del (trash). `folder size`, `share a folder`, `who can open /srv`
 - **Users:** `add a user called anita`, `create a group`, `give anita the role operator`, `add a login key`
-- **Containers:** `install docker`, `start a new app`, `show my apps`, `logs of an app`
+- **Containers:** `install docker`, `start a new app`, `show my apps`, `logs of an app`. For several servers: `install kubernetes` or `set up a swarm`, then `run an app in kubernetes`
 - **Networking:** `show network cards`, `set a fixed ip address` (if you don't say "keep it" within 3 minutes, the old address comes back), `add a server`, `run uptime on all servers`
 - **Security:** `turn on the firewall`, `open port 443`, `protect against break-ins`, `who changed what`, `check my security`
 - **Upkeep:** `make a backup every night`, `run a command every day`, `take a snapshot`, `warn me when the disk is full`, `install updates every night`, `recent errors`
 - **Virtual machines:** `can this server run virtual machines`, `new virtual machine web2`, `new linux system test1` (small and quick), `take a snapshot of a virtual machine`
-- **Local network:** `set up a vpn`, `add a phone to the vpn` (shows a code to scan), `share the internet`, `forward port 8080 to 192.168.1.20`, `block a website`
+- **Local network:** `set up a vpn`, `add a phone to the vpn` (shows a code to scan), `share the internet`, `forward port 8080 to 192.168.1.20`, `block a website`, `add a printer`, `share visits between servers`, `let a second server take over` (needs a second server)
+- **Mail server:** `set up a mail server` (needs a domain of your own), `add a mailbox`, `mail dns settings` (what to enter at the domain, and is it right), `show sent and received mail`
+- **Monitoring:** `set up monitoring`, `show graphs`, `monitor website example.com`, `watch another server`, `collect the logs of all servers here`
 
 Careful with `give out addresses`: in a network at home, your router does that already, and two at once cause trouble. j++ looks for the other one and warns.
 
@@ -60,15 +63,17 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 546 jobs now. For 0.5.0, all areas were done again in a container, and every one of the 546 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there.
+Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 646 jobs now. For 0.6.0, the new jobs were done for real, and every one of the 646 jobs was opened, left with Esc, and opened once more with other answers, without a crash. All older areas were done again for 0.5.0. The lines of the table that name an older version were not done again, because nothing changed there.
 
 | Where | What |
 |---|---|
 | Debian 13 on a PC (amd64), in a container | The eight older areas and all menus, except what needs a whole machine |
 | Containers and whole virtual machines (amd64) | **Virtual machines:** make, start, stop, resize, snapshots, copies, screen, disks, networks, from a disc and from a disk image, with a small test system (CirrOS). Linux systems (LXC) with Debian |
 | Whole virtual machines (amd64) | **Local network:** addresses, names, blocked websites, internet sharing, ports sent on, web proxy and time, each with a second computer that uses them. VPN: WireGuard and OpenVPN with a second computer, the code for phones, and joining the VPN of somebody else. Shared folders for Linux (NFS) |
+| Containers (amd64), two of them as two servers | **Mail server:** sending and receiving with a second mail server, mailboxes, spam, mail in the browser, and what the domain needs, with a domain that exists only there. **Monitoring:** graphs with 40 days of numbers, websites, a second server, a switch (played by a program), Grafana, logs of a second server. **Sharing visits**, **a second server that takes over**, and **Docker Swarm** with two servers |
+| A whole virtual machine (amd64) | **Kubernetes** on one server. **Printers** with a program that plays a modern network printer |
 | A clean Debian 13 with the finished package | The first start and one job of each new area. The jobs behind the right-click menus of the older areas and all 27 repairs of "What's wrong?": for 0.4.0 |
-| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1. The two new areas: not on ARM |
+| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1. The areas of 0.5.0 and 0.6.0: not on ARM |
 | PuTTY for Linux | The new screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
 | Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
 | Company login | OpenLDAP: for 0.4.0. Active Directory with a Samba domain controller: only for 0.3.0 |
@@ -79,6 +84,9 @@ Not tested, so please look at these first:
 
 - PuTTY on Windows
 - Virtual machines: "Debian 13, ready to use" and "Download a disc", and LXC with Ubuntu, Alpine, Fedora or Rocky. The test machines couldn't reach the websites these come from
+- Kubernetes: the download of k3s, because the test machines couldn't reach its website. The program itself came from its official Docker image. Also a second server in Kubernetes
+- A mail server on the real internet, with a real domain and a certificate from Let's Encrypt
+- A real printer on paper, a USB printer, and a real router or switch
 - A real phone in the VPN, and a server behind a router at home
 - The real Let's Encrypt with a real domain, and a Microsoft domain controller
 - Slack, Teams and mail providers for alerts: only a stand-in on the same machine
@@ -87,7 +95,7 @@ Not tested, so please look at these first:
 
     cd tests && python3 -m unittest                                       quick, changes nothing
     sudo JPP_BREAK_THIS_MACHINE=yes python3 areas_test.py                  does the jobs of every area for real
-                                                                          (areas_machines.py and areas_network.py belong to it)
+                                                                          (the other areas_*.py belong to it)
     sudo JPP_BREAK_THIS_MACHINE=yes python3 menus_test.py                  does the jobs of the right-click menus for real
     sudo JPP_BREAK_THIS_MACHINE=yes python3 machine_test.py                breaks things and lets j++ repair them
 
@@ -95,6 +103,7 @@ The last three are only for a machine you throw away afterwards. Tests for progr
 
 - `JPP_DISK=/dev/vdb`: an empty disk. `JPP_ADDRESS=ADDRESS/24,ADDRESS/24,GATEWAY`: two free addresses. `JPP_RESTART=yes`: may install all updates. These work only on a whole (virtual) machine.
 - `/root/cirros.img`: a small disk image for the tests of virtual machines. CirrOS is good for that.
+- `JPP_PEER=ADDRESS`: a second server that you can throw away too. Root of this one must be able to log in there with a key.
 - `JPP_AD=Administrator:PASSWORD`: a machine that can find the domain `firm.test`.
 - `/opt/pebble/pebble` and `/opt/pebble/pebble-challtestsrv`: Let's Encrypt's test server, for free certificates.
 - `python3 robot.py look` opens every job and never says yes. `python3 robot.py esc` presses Esc everywhere. `python3 robot.py menus` opens the right-click menu of everything it can find and starts each line, also without ever saying yes. In all three, every command that changes something is stopped.

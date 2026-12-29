@@ -1005,6 +1005,9 @@ MAILER = "jpp-mail"
 @action("mail.setup")
 @guided("Let this server send mail", "Mail server", "Port", "Login name", "Sender")
 def mail_setup(ui, w, target=None, **said):
+    if os.path.exists("/etc/postfix/jpp-domains"):
+        ui.say("This server has its own mail server, so it can send mail already. To send it through a provider, type: send mail through a provider")
+        return
     host = w.ask("Mail server", "Outgoing mail server, like smtp.example.com:", check=is_domain)
     port = w.ask("Port", "Its port:", "587", check=is_port)
     user = w.ask("Login name", "Login name there:", optional=True)

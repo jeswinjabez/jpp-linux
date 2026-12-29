@@ -14,7 +14,7 @@ NAMES = dict(person="anita", group="developers", site="shop", domain="shop.examp
              image="redis:7", port="8443", ip="10.0.0.9", path="/srv/x", to="/srv/y", host="web9", server="web1", service="redis-server",
              package="htop", name="report", n="15", size="100M", time="14:30", date="2027-01-31", zone="Europe/Berlin",
              url="https://a.example.com", text="uptime -p", job="nightly", volume="pgdata", role="viewer", dir="x", table="orders", vm="web2",
-             lxc="test1", device="anita-phone")
+             lxc="test1", device="anita-phone", email="anita@example.com")
 # Programs on an ordinary server: the first word of these lines is also a Linux command.
 PROGRAMS = set("""at apt batch bash cat chmod chown clear cp cron crontab curl cut date df dig docker echo expiry file find free git grep groups
 head history host hostname id install ip join journalctl kill last less link locale locate login logs ls lsblk lock mail make man mkdir more mount mv mysql
