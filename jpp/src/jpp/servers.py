@@ -62,12 +62,18 @@ def reason(server, code, out):
     return "it took too long" if code == 124 else None
 
 
-def pick(ui, w, given=None, name="Which servers", one=False):
-    """Choose servers: all, a group, or one."""
+def known(ui):
+    """The list, or a hint when it is empty."""
     rows = load()
     if not rows:
         ui.say("There are no servers in the list yet. Type: add a server")
         raise Stop
+    return rows
+
+
+def pick(ui, w, given=None, name="Which servers", one=False):
+    """Choose servers: all, a group, or one."""
+    rows = known(ui)
     single = list(zip([s["name"] for s in rows], lines_of([(s["name"], s["host"], " ".join(s["groups"])) for s in rows])))
     given = next((s["name"] for s in rows if given in (s["name"], s["host"])), given)
     if one:
@@ -286,6 +292,7 @@ class Everywhere(guard.Facts):
 @action("servers.run")
 @guided("Run a command on many", "The command", "Which servers", "As admin")
 def run(ui, w, target=None, **said):
+    known(ui)
     line = w.ask("The command", "Which command?", given=said.get("text"))
     chosen = pick(ui, w, said.get("server"))
     look_only = guard.read_only(line)
@@ -361,6 +368,7 @@ def schedule(ui, w, target=None, **said):
 @action("servers.copy")
 @guided("Copy a file to many", "Which file", "Which servers", "To which folder")
 def copy(ui, w, target=None, **said):
+    known(ui)
     path = w.path("Which file", "Copy which file or folder?", given=said.get("path") or target)
     chosen = [s for s in pick(ui, w, said.get("server")) if s["host"]]
     folder = w.ask("To which folder", "Folder there (it must exist):", "/tmp", check=lambda t: None if re.fullmatch(r"[~/][\w./~-]*", t) else "Give a whole path, like /srv/data")
@@ -392,6 +400,7 @@ def copy(ui, w, target=None, **said):
 @action("servers.service")
 @guided("Restart a service on many", "Which service", "Which servers")
 def service(ui, w, target=None, **said):
+    known(ui)
     name = w.ask("Which service", "Restart which service?", given=said.get("service"), check=is_name)
     chosen = pick(ui, w, said.get("server"))
     everywhere(ui, f"Restart {name}", chosen, f"systemctl restart {name} && sleep 1 && echo {name} is $(systemctl is-active {name})", True, 120, f"systemctl restart {name}")

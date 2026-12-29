@@ -237,14 +237,18 @@ def waiting(n):
     return f"{n} update{'s are' if n != 1 else ' is'}"
 
 
+# Some packages ask something of their own, in Debian's words.
+BLUE = "If a blue screen from Debian asks something you don't know: Tab goes to <Ok>, and Enter takes the usual answer.\n"
+
+
 def updates_install(ui, target=None):
     code, up = system.run(["apt", "list", "--upgradable"], plain=True, timeout=60)
     n = len([l for l in up.splitlines() if "/" in l and "[" in l])
     if not ui.confirm("Install all updates?", [f"{waiting(n)} waiting (from the last check).",
                                               "This runs: sudo apt update && sudo apt upgrade",
-                                              "apt shows the list and asks once more."], 1):
+                                              "apt shows the list and asks once more. Services that use something new restart for a moment."], 1):
         return
-    if ui.interactive("apt-get update && apt-get upgrade", root=True) == 0:
+    if ui.interactive("export NEEDRESTART_MODE=a; apt-get update && apt-get upgrade", root=True, note=BLUE) == 0:
         history.add("Installed updates", "sudo apt update && sudo apt upgrade", root=True)
 
 
@@ -263,7 +267,7 @@ def updates_add(ui, target=None):
     if system.installed(name):
         ui.say(f"{name} is already installed.")
         return
-    code = ui.interactive(f"apt install {q(name)}", root=True)
+    code = ui.interactive(f"export NEEDRESTART_MODE=a; apt install {q(name)}", root=True, note=BLUE)
     if code == 0 and system.installed(name):
         history.add(f"Installed {name}", f"sudo apt install {name}",
                     undo=[f"apt-get remove -y {q(name)}"], undo_what=f"Remove {name}", root=True)

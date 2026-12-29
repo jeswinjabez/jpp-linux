@@ -120,7 +120,7 @@ class App(Ui):
         self.refused = None             # why the last command wasn't even tried
         self.typed = ""                 # the sentence that started a job, or "" for one from a list
         self.last_key = time.monotonic()
-        self._role, self._sudo = None, None
+        self._role, self._sudo, self.no_admin = None, None, False
         self.stack = [self.home()]
         os.environ["JPP_RUNNING"] = "1"
         self.setup_curses()
@@ -341,6 +341,10 @@ class App(Ui):
             self._role = roles.mine()
         return self._role
 
+    def reason(self, line):
+        """What the admin password is for: the question that was answered with yes, or else the command."""
+        return f"for: {self.purpose}" if self.purpose[:1].isupper() else f"to run: {line[:60]}{'...' * (len(line) > 60)}"
+
     def ensure_root(self, why="", cmd=None):
         if os.geteuid() == 0:
             return True
@@ -358,6 +362,7 @@ class App(Ui):
             ok = subprocess.run(["sudo", "-v"]).returncode == 0
             self.come_back()
             if not ok:
+                self.no_admin = True
                 self.say("No admin rights, so nothing was run.", bad=True)
                 return False
         if limited and cmd and subprocess.run(["sudo", "-n", "-l", "--"] + cmd, capture_output=True,
@@ -423,7 +428,7 @@ class App(Ui):
                          and subprocess.run(["sudo", "-n", "-l", "--"] + cmd, capture_output=True,
                                             stdin=subprocess.DEVNULL).returncode != 0):
                 pass            # looking around without admin rights: show what Linux lets them see
-            elif not self.ensure_root(shlex.join(cmd)[:60], cmd):
+            elif look and self.no_admin or not self.ensure_root("to look at something only admins may see" if look else self.reason(shlex.join(cmd)), cmd):
                 self.refused = self.msg or "Admin rights weren't given, so nothing was run."
                 return 1, self.refused
             else:
@@ -445,7 +450,7 @@ class App(Ui):
             return 1
         shown, full = cmd, ["sh", "-c", cmd]
         if root and os.geteuid() != 0 and not (guard.read_only(cmd) and not self.can_admin()):
-            if not self.ensure_root(cmd[:60], full):
+            if not self.ensure_root(self.reason(cmd), full):
                 return 1
             shown, full = "sudo " + cmd, ["sudo"] + full
         self.leave()
@@ -524,11 +529,14 @@ class App(Ui):
         """Do something and keep j++ open if it breaks."""
         self.warned = None
         self.changed = False
+        self.purpose = ""
+        self.no_admin = False           # the password wasn't given in this job: don't ask again just to look
         try:
             fn()
         except KeyboardInterrupt:
             self.say("Stopped.")
         except (Stop, Back):
+            self.form = self.walk = None
             self.say("Stopped. Nothing was changed.")
         except Exception as e:
             self.say(f"Something went wrong in j++: {e.__class__.__name__}: {e}", bad=True)
@@ -692,7 +700,7 @@ class App(Ui):
             self.open_item(0)
         elif low in ("undo", "u"):
             self.run_action("history.undo")
-        elif low == "search" or low.startswith("search ") and not re.match(r"search (the )?(\w+ )?logs?\b", low):
+        elif low == "search" or low.startswith("search ") and not re.match(r"search (the )?(\w+ )?logs?\b", low) and not match.understand(line) and not match.named(line):
             self.search(line[7:].strip() or None)
         elif low in ("exit", "quit", "q"):
             raise SystemExit(0)
@@ -743,6 +751,13 @@ class App(Ui):
         low = line.lower()
         if low != "details":
             self.msg, self.msg_bad, self.details = "", False, None
+        scr = self.stack[-1]
+        if len(self.stack) > 1:         # the name of something on this very screen, like "Restart" or "Status"
+            here = [i for i, it in enumerate(scr.items) if it.title.lower() == low]
+            if here:
+                scr.sel = here[0]
+                self.open_item(here[0])
+                return
         if self.handle_word(low, line):
             return
         if low.isdigit():
@@ -864,6 +879,7 @@ class App(Ui):
             elif k == "f1" or k == "?" and not self.buf:
                 self.safely(self.help_for_screen)
             elif k.isdigit() and not self.buf and k != "0":
+                self.acted_at = time.monotonic()
                 self.safely(lambda: self.handle_text(k))
             elif len(k) == 1 and k.isprintable():
                 self.buf += k
@@ -874,11 +890,13 @@ HELP = asc("""How to use j++
 Say it: type what you need in plain English and press Enter, like "add a user called anita" or
   "why is the disk full". Small typos are fixed. If more than one thing fits, you get a list.
   If you write "not" or "don't", j++ runs nothing.
-Steps: a job shows all its steps, and asks one thing at a time. Esc goes one step back. At the end
-  you see exactly what will happen. Nothing changes before you say yes.
+Forms: a job shows all its questions together in one short form. Enter goes to the next one, Esc one
+  back. Then you see all your answers and exactly what will happen. Esc there goes back to the form.
+  Nothing changes before you say yes.
 Actions: type A and press Enter for everything j++ can do, in plain English, in eight
   groups. Type a word there to find something, and pick a line to start.
-Numbers: press 1 to 9 to open a card. Inside an area, 9 is More.
+Numbers: press 1 to 9 to open a card. Inside an area, 9 is More. In a list, type the number and
+  press Enter.
 Arrows: move between the cards. Enter opens one. A mouse click opens it too.
 Back: Esc goes up one level, and so do Backspace and the left arrow in the first column.
 Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, like "/logs".
@@ -886,6 +904,7 @@ Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, li
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
   Commands that delete data (rm -r, find -delete, mkfs...) ask you to type yes.
 Linux shell: type L and press Enter. Type exit, j++ or Ctrl+D to come back.
+Names: the name of a job, exactly as it is in the lists, starts that job.
 Words: back, home, help, undo, search, actions, details, exit.
 
 Something is broken? Say it: "nginx won't start", "no internet", "what's wrong", or paste an

@@ -14,6 +14,7 @@ import textwrap
 import time
 
 from . import system, theme
+from .form import Back
 from .theme import ACCENTS, S, asc
 
 
@@ -59,6 +60,15 @@ CODES.update({"O" + chr(ord("p") + n): str(n) for n in range(10)})          # th
 CLICKS = {"Esc": "esc", "Enter": "enter", "?": "?", "Q": "Q", "L": "L", "A": "A", "U": "U", "/": "/", "Tab": "tab",
           "PgUp PgDn": "pgdn", "^C": "^c", "^X": "^x", "^V": "^v", "^R": "^r", "^N": "^n", "Del": "delete"}
 
+MOVES = ("up", "down", "pgup", "pgdn", "home", "end")
+FORM_HELP = ("This form has all the questions of the job together. Nothing changes before you say yes.\n\n"
+             "Enter: keeps the answer and goes to the next question. After the last one you see everything once more.\n"
+             "Esc: goes one question back. On the first question it leaves the form.\n"
+             "A list: use the arrows, or type the number or a part of the name, and press Enter.\n"
+             "Grey text: the usual answer. Enter takes it, Tab lets you change it.\n"
+             "Passwords: only dots show. Leave a new password empty and j++ makes a strong one.\n"
+             "Mouse: click on a question or on an answer. Ctrl+C: stops.")
+
 SMALLEST = (18, 50)      # rows, columns
 WIDEST = 132             # boxes don't get wider than this together
 
@@ -93,6 +103,11 @@ class Ui:
         self.pending = None          # text typed on a page or list, for the main loop
         self.refused = None
         self.backdrop = None         # (title, rows, status, top right) drawn instead of the screen
+        self.form = None             # the questions of the job that runs now
+        self.walk = None             # what it asks them with
+        self.purpose = ""            # what somebody just said yes to
+        self.went_back = False       # the last question was left with Esc, not with a no
+        self.acted_at = 0            # when a number did something at once
         self.regions, self.hot, self.left = {}, [], 1
         self.jobs = {}               # {text of a pill under the cards: the job it starts}
         self.lines = []              # which line of a list each row on the screen is
@@ -143,6 +158,15 @@ class Ui:
 
     def getkey(self):
         """A key as text: "a", "up", "enter", "esc", "^c"... None when a second passed without one."""
+        k = self._key()
+        if k is None:
+            return None
+        at, self.acted_at = self.acted_at, 0
+        if k == "enter" and time.monotonic() - at < 1.5:
+            return ""                # the number before it did the job already, so this Enter isn't for the new screen
+        return k
+
+    def _key(self):
         try:
             k = self.scr.get_wch()
         except curses.error:
@@ -436,11 +460,12 @@ class Ui:
 
     def frame(self, crumbs, body, lead="", status="health", selected=False, prompt="", buf="", keys=None,
               scroll=0, focus=None, color=None, right=None, hidden=False, accent="mauve", cards=False,
-              buttons=None, hint=""):
+              buttons=None, hint="", cursor=None):
         """Draw a whole screen. Returns (scroll, row where the body starts, body rows that fit).
 
         body: rows, or a function (width, height) that gives rows. cards: a screen with cards, where the
-        input box comes right under them. buttons: [(key, text, colour)] instead of the input box."""
+        input box comes right under them. buttons: [(key, text, colour)] instead of the input box.
+        cursor: a function that says where in the body somebody types, as (row, column)."""
         self.scr.erase()
         H, W = self.scr.getmaxyx()
         self.hot = []
@@ -513,8 +538,11 @@ class Ui:
             self.hot.append((H - 1, col, col + len(text), ("key", stands_for)))
             col += len(text)
         self.draw_row(H - 1, self.caps(keys or self.keybar(), w), x)
+        typing = cursor and cursor()
+        if typing:
+            at = (top + typing[0] - scroll, x + typing[1])
         try:
-            curses.curs_set(0 if hidden or buttons else 1)
+            curses.curs_set(0 if hidden or buttons and not typing else 1)
             self.scr.move(*at)
         except curses.error:
             pass
@@ -747,7 +775,7 @@ class Ui:
                  "The input box works here too. Type \"back\", plain English like \"restart nginx\", or any Linux command, "
                  "and press Enter."),
         "list": ("This screen is a list to pick from.\n\nArrows and Enter: pick a line. A mouse click picks it too.\n"
-                 "Type a number: picks that line.\nType part of a name: shows only the lines that fit.\n"
+                 "Type its number and press Enter: picks that line.\nType part of a name: shows only the lines that fit.\n"
                  "Esc, Left or Backspace: go back without picking.\n"
                  "The input box works here too: plain English or a Linux command that fits no line runs when you press "
                  "Enter."),
@@ -865,15 +893,14 @@ class Ui:
                           self.at("faint"))]]
 
     def choose(self, title, items, hint="", status="health", heads=None, start=0):
-        """Numbered list. Type a number or part of a name. Returns an index or None."""
+        """Numbered list. Type a number or part of a name, then Enter. Returns an index or None."""
         buf, sel, scroll = "", start, max(0, start - 2)
         plain = [clean(t).lower() for t in items]
         while True:
             typed = buf.lower().strip()
-            if typed and not typed.isdigit():
-                shown = [i for i, t in enumerate(plain) if all(w in t for w in typed.split())]
-            else:
-                shown = list(range(len(items)))
+            shown, meant = fitting(plain, typed)
+            if meant is not None:
+                sel = shown.index(meant)
             sel = max(0, min(sel, len(shown) - 1))
             rows = self.pick_rows(shown, items, sel, heads=heads)
             at = self.lines.index(sel) if sel in self.lines else 0
@@ -896,33 +923,21 @@ class Ui:
                 if self.pending:
                     return None
             elif k == "enter":
-                same = [i for i, t in enumerate(plain) if t.split("  ")[0].strip() == typed]
-                if typed.isdigit():
-                    if 0 < int(typed) <= len(items):
-                        return int(typed) - 1
+                same = [i for i, t in enumerate(plain) if typed and t.split("  ")[0].strip() == typed]
+                if same or meant is not None:
+                    return (same or [meant])[0]
+                if typed.isdigit() and not shown:
                     self.say(f"There's no {typed} in this list.", bad=True)
                     buf = ""
                 elif typed == "back":
                     return None
-                elif same:
-                    return same[0]
                 elif typed and (typed in WORDS or buf.strip() in LETTERS or not shown):
                     self.pending = buf
                     return None
                 elif shown:
                     return shown[sel]
-            elif k == "down":
-                sel += 1
-            elif k == "up":
-                sel = max(0, sel - 1)
-            elif k == "pgdn":
-                sel += view
-            elif k == "pgup":
-                sel = max(0, sel - view)
-            elif k == "home":
-                sel = 0
-            elif k == "end":
-                sel = len(shown)
+            elif k in MOVES:
+                sel = self.moved(k, sel, len(shown), view)
             elif k in ("tab", "btab") and heads and shown:
                 here = shown[sel]
                 stops = [j for j, i in enumerate(shown) if j == 0 or
@@ -942,8 +957,217 @@ class Ui:
                     return shown[self.lines[n]]
             elif len(k) == 1 and k.isprintable():
                 buf += k
-                if buf.isdigit() and len(items) < 10 and len(buf) == 1 and 1 <= int(buf) <= len(items):
-                    return int(buf) - 1
+            if k in MOVES and typed.isdigit():
+                buf = ""                     # the arrows take over from the number
+
+    def moved(self, k, sel, count, view):
+        """The chosen line after an arrow or a page key."""
+        return max(0, min(count - 1, {"down": sel + 1, "up": sel - 1, "pgdn": sel + view, "pgup": sel - view,
+                                      "home": 0, "end": count - 1}[k]))
+
+    # ---------- a form: all questions of a job together ----------
+    def fill_in(self, form, came_back=False):
+        """Ask everything a job needs on one screen. True when it is filled in, False to stop."""
+        key, sel, scroll, buf = form.fields[-1].key, None, 0, None
+        self.msg, self.details = "", None
+
+        def move(step):
+            nonlocal key, sel, buf
+            n = min(max(0, at + step), len(form.fields) - 1)
+            key, sel, buf = form.fields[n].key, None, None
+
+        def go_on():
+            """To the next question that isn't answered. True when there is none."""
+            nonlocal key, sel, buf
+            form.settle()
+            now = next((n for n, f in enumerate(form.fields) if f.key == key), 0)
+            left = [f for f in form.fields[now + 1:] + form.fields[:now + 1] if not form.answers[f.key].done]
+            if not left:
+                if not form.refusal:
+                    return True
+                self.say_here(form.refusal, True)
+                return False
+            key, sel, buf = left[0].key, None, None
+            return False
+        if not came_back and go_on():
+            return True
+        while True:
+            at = next((n for n, f in enumerate(form.fields) if f.key == key), 0)
+            field = form.fields[at]
+            key, answer = field.key, form.answers[field.key]
+            pick = field.kind == "pick"
+            if buf is None:
+                buf = answer.text
+                if answer.why:
+                    self.say_here(answer.why, True)
+            plain = [clean(t).lower() for _, t in field.pairs]
+            shown, meant = fitting(plain, buf) if pick else ([], None)
+            if sel is None:
+                sel = next((j for j, i in enumerate(shown) if answer.done and field.pairs[i][0] == answer.value), 0)
+            if meant is not None:
+                sel = shown.index(meant)
+            sel = max(0, min(sel, len(shown) - 1))
+            spot, lines = [None], []
+
+            def body(w, view):
+                rows, focus = self.form_rows(form, field, buf, shown, sel, w, view, spot, lines)
+                return rows, focus
+            last = not any(not form.answers[f.key].done for f in form.fields if f is not field) and not form.later()
+            keys = [("Enter", "check it" if last else "next question", "next")]
+            if pick:
+                keys = [("\u2191\u2193", "choose")] + keys
+            elif field.default and not buf:
+                keys.append(("Tab", "change it"))
+            back = "one question back" if at else "back"
+            done = sum(form.answers[f.key].done for f in form.fields)
+            scroll, top, view = self.frame(
+                self._crumbs(form.title), body, "", [("Fill in the form. Nothing changes before you say yes" if self.scr.getmaxyx()[1] >= 72 else "Nothing changes before you say yes", "plain")], scroll=scroll,
+                buttons=[("Enter", "Check it" if last else "Next question", "green"), ("Esc", back[0].upper() + back[1:], "yellow")],
+                right=[f"{done} of {len(form.fields)} filled in", ""], keys=keys + [("^C", "stop"), ("Esc", back, "back")],
+                cursor=lambda: spot[0])
+            k, y, what = self._mouse_key(self.getkey())
+            if k in (None, "", "resize"):
+                continue
+            if k == "^c":
+                return False
+            if k == "mouse":
+                n = y - top + scroll
+                hit = lines[n] if top <= y < top + view and 0 <= n < len(lines) else None
+                if what in ("up", "down"):
+                    if pick:
+                        sel = self.moved(what, sel, len(shown), 3)
+                elif what and hit and hit[0] == "field" and hit[1] != at:
+                    key, sel, buf = form.fields[hit[1]].key, None, None
+                elif what and hit and hit[0] == "option":
+                    self.msg = ""
+                    form.take(field, choice=hit[1])
+                    if go_on():
+                        return True
+                continue
+            if k == "esc" and pick and buf:
+                buf, sel = "", None
+            elif k in ("esc", "btab") or self.goes_back(k, buf) or k == "up" and (not pick or sel == 0):
+                self.msg = ""
+                if at:
+                    move(-1)
+                elif k in ("esc", "left", "backspace"):
+                    return False
+            elif k == "tab" and not pick and not buf and field.default:
+                buf = field.default
+            elif k in ("enter", "tab") or k == "down" and not pick:
+                self.msg = ""
+                if pick:
+                    if not shown:
+                        self.say_here(f"Nothing in this list fits {buf.strip()}. Type something else, or use the arrows.", True)
+                        buf = ""
+                        continue
+                    form.take(field, choice=shown[sel])
+                else:
+                    if field.kind == "path" and not buf.strip() and not field.default:
+                        from . import files
+                        found = files.pick(self, field.folder)
+                        if self.pending:
+                            return False
+                        if not found:
+                            continue
+                        buf = found
+                    if form.take(field, buf):
+                        self.say_here(answer.why, True)
+                        if field.kind == "secret":  # nobody can see what is wrong in it, so it starts again
+                            buf = answer.text = ""
+                        continue
+                if go_on():
+                    return True
+            elif k in MOVES and pick:
+                sel = self.moved(k, sel, len(shown), 8)
+                buf = "" if buf.strip().isdigit() else buf
+            elif k in ("backspace", "left", "^u"):
+                buf = "" if k == "^u" else buf[:-1]
+                self.keep(form, field, buf)
+            elif k == "?" and not buf and field.kind != "secret":
+                self.page("Help for this form", FORM_HELP)
+                if self.pending:
+                    return False
+            elif len(k) == 1 and k.isprintable():
+                buf += k
+                self.keep(form, field, buf)
+
+    def keep(self, form, field, buf):
+        """What is typed stays in the form, also when somebody first looks at another question."""
+        if field.kind != "pick":
+            answer = form.answers[field.key]
+            answer.text, answer.done, answer.given, answer.why = buf, False, False, ""
+
+    def say_here(self, text, bad=False):
+        """A message for the next time the screen is drawn."""
+        self.msg, self.msg_bad, self.details = system.one(text), bad, None
+
+    def form_rows(self, form, field, buf, shown, sel, w, view, spot, lines):
+        """The form as rows. Only the question that is asked now is open. lines: what each row is, for the mouse."""
+        later = form.later()
+        wide = min(max([len(clean(f.name)) for f in form.fields] + [len(clean(n)) for n in later] + [8]), 28)
+        inner, col = w - 4, wide + 6
+        room = inner - col
+        rows, focus = [], (0, 0)
+        lines.append(None)                                          # the edge of the box
+
+        def text(words, tone="text", fill="panel", bold=False):
+            return words, self.at(tone, fill, bold)
+        for n, f in enumerate(form.fields):
+            answer, name = form.answers[f.key], shorten(clean(f.name), wide)
+            on = f is field
+            mark, tone = (S["sel"], "mauve") if on else (S["ok"], "green") if answer.done else (" ", "faint")
+            row = [text(f"{mark:<2}", tone, bold=True), text(f"{name:<{wide}}  ", "text" if on or answer.done else "soft", bold=on)]
+            if not on:
+                value = clean(form.shown(f))
+                if value:
+                    row.append(text(shorten(value, room)))
+                elif answer.text:
+                    row.append(text(shorten(asc("\u2022") * 8 if f.kind == "secret" else clean(answer.text), room), "yellow"))
+                elif f.default:
+                    row.append(text(shorten(clean(f.default), room), "faint"))
+                rows.append(row)
+                lines.append(("field", n))
+                continue
+            typed = asc("\u2022") * len(buf) if f.kind == "secret" else clean(buf)
+            typed = typed if len(typed) < room else S["dots"] + typed[-(room - 1 - len(S["dots"])):]
+            empty = "" if typed else "Type a number or part of a name" if f.kind == "pick" else clean(f.default)
+            spot[0] = (len(rows) + 1, 2 + wide + 4 + len(typed))
+            row += [text(typed, "text", "lift", True), text(shorten(empty, room - 1), "faint", "lift")]
+            row.append(text(" " * (room - sum(len(t) for t, _ in row[2:])), "text", "lift"))
+            focus = (len(rows), len(rows) + 1)
+            rows.append(row)
+            lines.append(("field", n))
+            if f.kind == "path":
+                note = f"{f.question} Enter without an answer shows a list."
+            else:
+                note = f.hint if f.kind == "pick" else f.question + (" You may leave this empty." if f.optional and not f.blank else "")
+            for ln in self.wrap(note, inner - 4)[:3] if note else []:
+                rows.append([text("    "), text(ln, "blue")])
+                lines.append(("field", n))
+            if f.kind == "pick":
+                most = max(3, view - 2 - len(form.fields) - len(later) - (len(rows) - n - 1))
+                first, digits = max(0, min(sel - most // 2, len(shown) - most)), max(2, len(str(len(f.pairs))))
+                for j, i in enumerate(shown[first:first + most], first):
+                    fill, here = ("lift", True) if j == sel else ("panel", False)
+                    line = shorten(clean(f.pairs[i][1]), inner - 8 - digits)
+                    head, gap, rest = line.partition("  ")
+                    rows.append([text("    "), text(f"{S['sel'] if here else ' '} ", "mauve", fill, True), text(f"{i + 1:>{digits}}  ", "faint", fill),
+                                 text(head, "text", fill, here), text(gap + rest, "soft", fill),
+                                 text(" " * (inner - 8 - digits - len(line)), "text", fill)])
+                    lines.append(("option", i))
+                more = len(shown) - min(most, len(shown))
+                if more or not shown:
+                    rows[-1 if not shown else len(rows):] = [rows[-1]] * (not shown) + [
+                        [text(" " * (8 + digits)), text(shorten(f"{more} more: use the arrows, or type part of the name" if more else "Nothing in this list fits", inner - 8 - digits), "faint")]]
+                    lines.append(None)
+            focus = (focus[0], len(rows))
+        for name in later:
+            rows.append([text("  "), text(shorten(clean(name), wide), "faint"), text(shorten("  (after the ones above)", room), "faint")])
+            lines.append(None)
+        lines.append(None)
+        border = self.at("mauve", bold=True)
+        return self.box(w, [(f" {shorten(clean(form.title), w - 8)} ", border)], rows, border), focus
 
     def ask(self, question, default="", secret=False, empty=False):
         """One typed answer. None means Esc; with empty=True just Enter gives an empty text."""
@@ -962,9 +1186,6 @@ class Ui:
                 self.draw()
                 return None
             if k == "enter":
-                if typed.lower() in ("back", "exit", "quit") and not secret:
-                    self.pending = None if typed.lower() == "back" else typed
-                    return None
                 if typed == "?" and not secret:
                     self.say("Type the answer and press Enter. Esc goes one step back. Nothing changes before you say yes.")
                     buf = ""
@@ -983,17 +1204,44 @@ class Ui:
             elif len(k) == 1 and k.isprintable():
                 buf += k
 
+    def ready(self):
+        """From here on a job does something. While j++ only looks for its questions, this ends the search."""
+
+    def acted(self):
+        """The job did something, so its form can't be changed any more."""
+        if self.form:
+            self.form.acted = True
+
     def confirm(self, title, lines, level, name=None, yes="Go ahead", no="Stop"):
-        """level 1: one key. level 2: red box, type the name (or 'yes')."""
+        """The last question before a change, with everything from the form. Esc goes back to the form."""
+        form = self.form if self.form and not self.form.acted else None
+        self.went_back = False
+        self.purpose = clean(title).rstrip("?")     # said again when the admin password is needed for it
+        if self.sure(title, lines, level, name, yes, no, form.summary() if form else ()):
+            self.acted()
+            return True
+        if form and self.went_back:
+            raise Back
+        return False
+
+    def sure(self, title, lines, level, name=None, yes="Go ahead", no="Stop", told=()):
+        """level 1: one key. level 2: red box, type the name (or 'yes'). told: [(question, answer)] to show first."""
         name = name or "yes"
         title, lines = system.one(title), [ln if ln.startswith((" ", "+", "-")) else system.one(ln) for ln in lines]
         buf, scroll = "", 0
         red = level >= 2
         tone = "red" if red else "yellow"
         mark = f"{S['ddag']} Can't be undone: " if red else ""
+        since, wide = time.monotonic(), max([len(clean(n)) for n, _ in told] + [0])
+        returns = bool(told) and self.form is not None
         while True:
             w = self.scr.getmaxyx()[1] - 2
             body = []
+            for n, answer in told:
+                for i, ln in enumerate(self.wrap(answer, w - 6 - wide)):
+                    body.append([("" if i else f"{clean(n)}", self.at("soft", "panel")), (" " * (wide + 2 - (0 if i else len(clean(n)))), self.at("text", "panel")),
+                                 (ln, self.at("text", "panel", True))])
+            body += [[]] if told else []
             text = re.sub(r"\n[ \t]*\n(?:[ \t]*\n)+", "\n\n", "\n".join(lines)).strip("\n")        # never two empty lines
             for text in text.split("\n"):
                 for ln in self.wrap_code(text, w - 4):
@@ -1006,8 +1254,11 @@ class Ui:
                 self._crumbs("Are you sure?"), rows, buf=buf, scroll=scroll, color=tone, accent=tone,
                 prompt=f"Type {name} and Enter to go ahead" if red else "",
                 buttons=None if red else [("Y", yes, "green"), ("N", no, "red")],
-                keys=[("Enter", yes[0].lower() + yes[1:]), ("\u2191\u2193", "scroll"), ("Esc", no[0].lower() + no[1:])])
+                keys=[("Enter", yes[0].lower() + yes[1:]), ("\u2191\u2193", "scroll"), ("Esc", "change it" if returns else no[0].lower() + no[1:])])
             k, _, what = self._mouse_key(self.getkey())
+            if k == "enter" and time.monotonic() - since < 0.6:
+                since = time.monotonic()     # it was meant for the screen before, or Enter is being held down
+                continue
             if k in (None, "", "resize"):
                 continue
             if k == "mouse":
@@ -1017,6 +1268,7 @@ class Ui:
             elif k in ("up", "pgup"):
                 scroll = max(0, scroll - (1 if k == "up" else view))
             elif k in ("esc", "^c") or self.goes_back(k, buf) or (not red and k in ("n", "N")):
+                self.went_back = k not in ("^c", "n", "N")
                 self.say("Stopped. Nothing was changed.")
                 return False
             elif not red:
@@ -1075,6 +1327,24 @@ class Ui:
         elif key == "up":
             sel = sel - cols if sel > cols else 0
         scr.sel = sel
+
+
+def fitting(plain, typed):
+    """The lines of a list that fit what was typed, and the one that is meant when a number was typed.
+    A number may also come after a word: "user", and then the 12 that stands before a line."""
+    typed = typed.lower().strip().lstrip("/").strip()
+    everything = list(range(len(plain)))
+    if not typed:
+        return everything, None
+    if typed.isdigit() and 0 < int(typed) <= len(plain):
+        return everything, int(typed) - 1
+    shown = [i for i in everything if all(w in plain[i] for w in typed.split())]
+    m = re.fullmatch(r"(.*?)\s*(\d+)", typed) if not shown else None
+    if m:
+        before = [i for i in everything if all(w in plain[i] for w in m.group(1).split())]
+        if int(m.group(2)) - 1 in before:
+            return before, int(m.group(2)) - 1
+    return shown, None
 
 
 def clean_lines(text):

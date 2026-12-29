@@ -257,6 +257,18 @@ for _a, _s, _o in spec.every():
     _WHERE.setdefault(_o["action"], (_o["label"], _a["name"], _s))
 
 
+_LABELS = {}
+for _a, _s, _o in spec.every():
+    _same = _LABELS.setdefault(_o["label"].lower().rstrip("?"), [])
+    if _o["action"] not in [_r[0] for _r in _same]:
+        _same.append((_o["action"], _o["label"], f"{_a['name']} \u203a {_s}"))
+
+
+def named(text):
+    """Jobs whose name in the lists is exactly this text: [(1.0, action, name, where)]."""
+    return [(1.0, *row) for row in _LABELS.get(" ".join(text.replace("\u2019", "'").lower().split()).rstrip(".!?\u2026"), [])]
+
+
 def find_label(action_id):
     """(name of the job, area, screen)"""
     return _WHERE.get(action_id, (action_id, "", ""))
@@ -264,6 +276,10 @@ def find_label(action_id):
 
 def match(text, limit=9):
     """Return (results, fixes). results is a list of (score, action_id, label, where)."""
+    if named(text):                 # the name of a job as it is in the lists: that one, and nothing that looks like it
+        same = named(text)
+        meant = next((a for _, a, _ in understand(text) if a in [r[1] for r in same]), None) if len(same) > 1 else None
+        return [r for r in same if r[1] == meant] or same, []
     scored, fixes = {}, []
     for score, action, _ in understand(text):
         scored[action] = score
@@ -467,6 +483,8 @@ def is_linux(line):
 def route(line):
     """What a typed line is: "trouble" (something doesn't work), "linux" (a command), "not" (it says don't) or "job"."""
     exact = understand(line)
+    if " " in line.strip() and named(line) or re.fullmatch(r"sudo [a-z ]+", line) and exact and not shutil.which(line.split()[1]):
+        return "job"                    # "Mail that is waiting", "sudo rules"
     if is_trouble(line) and not exact:
         return "trouble"
     if is_linux(line):

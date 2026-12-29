@@ -45,9 +45,14 @@ def one(text):
 
 def no_answer(e):
     """Why something on the network didn't answer, in plain words."""
+    import http.client
     import socket
     import ssl
     e = getattr(e, "reason", e)
+    if isinstance(e, socket.gaierror) and e.errno == socket.EAI_AGAIN:
+        return "the DNS servers don't answer, so names can't be looked up. Type: test dns"
+    if isinstance(e, http.client.HTTPException):
+        return "something answers there, but it isn't a web server"
     if isinstance(e, socket.gaierror):
         return "the name isn't known. Is it typed right?"
     if isinstance(e, ConnectionRefusedError):
@@ -225,21 +230,20 @@ def nginx_sites():
     return rows
 
 
+def nginx_lines(text, key):
+    """Where an nginx file says "key values;": matches of (what is before it, key, values). Several can be on
+    one line, like: server { listen 80; server_name example.com; }"""
+    found = re.finditer(rf"(?m)(^[ \t]*|(?<=[;{{}}])[ \t]*)({key})\s+([^;{{}}]*);", text)
+    return [m for m in found if "#" not in text[text.rfind("\n", 0, m.start(2)) + 1:m.start(2)]]       # not in a comment
+
+
 def site_values(path, key):
     """Read values like server_name or root out of an nginx site file."""
-    vals = []
     try:
         with open(path) as f:
-            for line in f:
-                s = line.strip()
-                if s.startswith("#"):
-                    continue
-                if s.startswith(key + " ") or s.startswith(key + "\t"):
-                    v = s[len(key):].strip().rstrip(";").split()
-                    vals.extend(v)
+            return [v for m in nginx_lines(f.read(), key) for v in m.group(3).split()]
     except OSError:
-        pass
-    return vals
+        return []
 
 
 # ---------- people, remote login ----------

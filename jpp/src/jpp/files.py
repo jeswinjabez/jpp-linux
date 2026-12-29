@@ -586,6 +586,7 @@ def trash(ui, w, target=None, **said):
         return
     name, folder = os.path.basename(path), os.path.dirname(path)
     root = needs_root("move", path, folder)
+    ui.ready()
     os.makedirs(TRASH, mode=0o700, exist_ok=True)
     if os.lstat(path).st_dev != os.stat(TRASH).st_dev and os.path.isdir(path):
         ok, out = look(ui, "du", "-sxb", path, root=root, timeout=60)
@@ -872,7 +873,7 @@ def edit(ui, path):
 @guided("Read or edit a file", "Which file", "What")
 def edit_(ui, w, target=None, **said):
     path = w.path("Which file", "Which file?", "file", given=said.get("path") or target, check=lambda t: None)
-    if not os.path.lexists(path):
+    if path and not os.path.lexists(path):
         if w.yes("What", f"{os.path.basename(path)} isn't there yet: make it", "Stop"):
             edit(ui, path)
         return

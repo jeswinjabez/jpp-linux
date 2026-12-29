@@ -214,7 +214,7 @@ def create(ui, w, target=None, **said):
     names = [r[0] for r in databases(ui, db)]
     name = w.ask("Name", "Name of the new database:", given=said.get("database") or target,
                  check=lambda t: is_database(t) or (f"{t} is already there." if t in names else None))
-    extra = w.pick("Who will use it", [("new", f"A new user, also called {name[:32]}"), ("none", "Nobody yet, only admins")])
+    extra = w.pick("Who will use it", [("new", "A new user with the same name"), ("none", "Nobody yet, only admins")])
     plan = [sql(db, f"CREATE DATABASE {db.ident(name)}" + (" CHARACTER SET utf8mb4;" if db.kind == "mysql" else ";"),
                 undo=f"DROP DATABASE {db.ident(name)};")]
     word = None
@@ -360,6 +360,8 @@ def status(ui, target=None):
         if active and s != "redis-server":
             db = Postgres(s) if s == "postgresql" else MySql(s)
             version = ask(ui, db, "SELECT version();")[0][0].removeprefix("PostgreSQL ").split("-")[0].split(" ")[0]
+        elif s == "redis-server":
+            version = (re.findall(r"v=([\d.]+)", system.run(["redis-server", "--version"])[1]) or ["-"])[0]
         else:
             version = "-"
         mem = p.get("MemoryCurrent", "")
@@ -688,9 +690,9 @@ def restore(ui, w, target=None, **said):
 
 def put_back(ui, w, db, path, old):
     """Load a dump into a database, after saving what is in it now."""
+    name = w.ask("Into which database", "Put it into which database?", old, check=is_database)
     if other_kind(ui, db, path):
         return
-    name = w.ask("Into which database", "Put it into which database?", old, check=is_database)
     exists = name in [r[0] for r in databases(ui, db)]
     safe = f"{BACKUPS}/{name}-before-restore-{time.strftime('%Y%m%d-%H%M%S')}.sql.gz"
     plan = dump_steps(db, name, safe) if exists else [sql(db, f"CREATE DATABASE {db.ident(name)};", undo=f"DROP DATABASE {db.ident(name)};")]
@@ -754,9 +756,7 @@ def slow(ui, target=None):
             return
         path = os.path.join(v.get("datadir", "/var/lib/mysql"), v.get("slow_query_log_file", ""))
         ok, out = look(ui, "tail", "-n", "300", path, root=True)
-        rows = re.findall(r"# Query_time: ([\d.]+).*?\n((?:(?!# ).*\n?)+)", out)
-        rows = sorted(((float(t), " ".join(x for x in s.split("\n") if not re.match(r"(use |SET timestamp)", x)).strip()) for t, s in rows), reverse=True)
-        text = table([(f"{t:.1f} s", s[:300]) for t, s in rows[:40]], ["Took", "Question"])
+        text = table([(f"{t:.1f} s", s[:300]) for t, s in slow_ones(out)[:40]], ["Took", "Question"])
     else:
         files = sorted(glob.glob("/var/log/postgresql/*.log"))
         ok, out = look(ui, "grep", "-h", "duration:", *files[-3:], root=True) if files else (False, "")
@@ -766,6 +766,14 @@ def slow(ui, target=None):
             return
         text = table([(f"{t / 1000:.1f} s", s[:300]) for t, s in rows[:40]], ["Took", "Question"])
     ui.page("Slow queries, slowest first", text or "No slow queries so far.")
+
+
+def slow_ones(log):
+    """[(seconds, question)] in the slow query log of MariaDB or MySQL, slowest first. Newer versions
+    write more lines that start with # between the time and the question."""
+    rows = re.findall(r"(?m)^# Query_time: ([\d.]+).*\n(?:#.*\n)*((?:(?!# ).*\n?)+)", log)
+    rows = [(float(t), " ".join(x for x in s.split("\n") if not re.match(r"(use |SET timestamp)", x)).strip()) for t, s in rows]
+    return sorted((r for r in rows if r[1]), reverse=True)
 
 
 @action("db.slowlog")

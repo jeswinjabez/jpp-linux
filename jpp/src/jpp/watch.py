@@ -1,6 +1,7 @@
 """Alerts: every five minutes systemd starts "j++ --watch". It looks at the server, writes down how
 busy it was, and sends one message when something goes wrong and one when it is fine again."""
 import glob
+import http.client
 import json
 import os
 import re
@@ -57,6 +58,8 @@ def website(url):
             why = f"answers with error {e.code}"
         except ssl.SSLError as e:
             why = f"has a problem with its certificate ({getattr(e, 'reason', e)})"
+        except http.client.HTTPException:
+            why = "doesn't answer like a website"
         except (OSError, ValueError) as e:
             why = "doesn't answer" if not isinstance(getattr(e, "reason", None), ssl.SSLError) else "has a problem with its certificate"
         if attempt == 0:
@@ -243,7 +246,7 @@ def send(s, title, text):
             urllib.request.urlopen(urllib.request.Request(s["url"], data, dict(headers, **{"User-Agent": "jpp-watch"})), timeout=20).close()
         except urllib.error.HTTPError as e:
             problems.append(f"chat: it answered with error {e.code}")
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, http.client.HTTPException) as e:
             problems.append(f"chat: {system.no_answer(e)}")
     return not problems, "; ".join(problems)
 
@@ -308,7 +311,7 @@ def setup(ui, w, target=None, **said):
     data = {"rules": dict(old.get("rules", RULES))}
     if how != "chat":
         if not system.have("sendmail"):
-            if not ui.confirm("Set up mail first?", ["This server can't send mail yet. It needs an account at your mail provider, or your company's mail server."], 1):
+            if not ui.sure("Set up mail first?", ["This server can't send mail yet. It needs an account at your mail provider, or your company's mail server."], 1):
                 return
             ACTIONS["mail.setup"](ui)
             if not system.have("sendmail"):

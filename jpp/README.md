@@ -8,7 +8,7 @@ Say what you need in plain English ("add a user called anita", "back up the data
 
 ## What it can do
 
-Everything is in eight areas. Type `A` and Enter for the whole list in plain English: pick a line, and j++ asks for one thing at a time.
+Everything is in eight areas. Type `A` and Enter for the whole list in plain English: pick a line, and j++ shows everything that job needs to know in one short form.
 
 | Area | For example |
 |---|---|
@@ -24,7 +24,7 @@ Everything is in eight areas. Type `A` and Enter for the whole list in plain Eng
 ## Features
 
 - **Made for PuTTY:** everything is text, in 256 soft colours, and fits PuTTY's standard 80 x 24 window. One click opens a card. The number pad, Home and End work. Without UTF-8 or colours j++ falls back to plain characters.
-- **Guided steps:** every job shows its steps, suggests an answer where it can, and goes one step back with Esc. At the end you see what will run, and which files change.
+- **One form per job:** a job shows all its questions together, suggests an answer where it can, and keeps what you typed when you go back with Esc. Passwords are always hidden. Then you see all your answers once more, what will run, and which files change, before you say yes.
 - **All or nothing:** when a step fails, j++ puts back what the earlier steps did.
 - **Undo:** `undo` takes back the last change, and Security › History the ones before. If something can't be undone, j++ says so first and you type its name to go ahead.
 - **Plain English:** synonyms ("stop", "pause", "turn off"), typos and partial words all work. When a sentence fits several things, j++ shows a short numbered choice.
@@ -39,10 +39,10 @@ Everything is in eight areas. Type `A` and Enter for the whole list in plain Eng
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.3.0_all.deb` from the Releases page, then:
+Download `jpp_0.3.1_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.3.0_all.deb
+sudo apt install ./jpp_0.3.1_all.deb
 j++
 ```
 
@@ -56,7 +56,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.3.0 is a test version. Every option in the eight areas is there. Nearly all were carried out for real on Ubuntu 24.04 test machines, and a part of them on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.3.1 is a test version. Every option in the eight areas is there. Nearly all were carried out for real on Ubuntu 24.04 test machines, and a part of them on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 
@@ -81,7 +81,8 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/theme.py`: colours, characters, and finding out which terminal this is
 - `src/jpp/spec.py`: the eight areas, their options and plain-English phrases
 - `src/jpp/match.py`: plain-English matching
-- `src/jpp/steps.py`: guided steps, and carrying out a plan with undo
+- `src/jpp/form.py`: finding all questions of a job, for its form
+- `src/jpp/steps.py`: checks for answers, and carrying out a plan with undo
 - `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`: the jobs of the eight areas
 - `src/jpp/actions.py`: the jobs that were there first (services, sites, software)
 - `src/jpp/doctor.py`: What's wrong?

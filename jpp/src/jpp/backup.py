@@ -384,7 +384,7 @@ def may_log_in(ui, host, user, port):
     try_ = f"{ssh_to(port, 10)} {q(spot)}"
     if ui.capture(["sh", "-c", f"{try_} true"], root=True, look=True)[0] != 0:
         cmd = f"[ -f {key} ] || ssh-keygen -q -t ed25519 -N '' -f {key}; ssh-copy-id -i {key}.pub -p {port} {q(spot)}"
-        if not ui.confirm(f"Let this server log in to {host}?", ["Backups run at night, so they need a login key instead of a password.", f"The password of {user} there is asked one last time.", "", f"This runs: {cmd}"], 1):
+        if not ui.sure(f"Let this server log in to {host}?", ["Backups run at night, so they need a login key instead of a password.", f"The password of {user} there is asked one last time.", "", f"This runs: {cmd}"], 1):
             return False
         ui.interactive(cmd, root=True, wait=False)
         code, out = ui.capture(["sh", "-c", f"{try_} true"], root=True, look=True)

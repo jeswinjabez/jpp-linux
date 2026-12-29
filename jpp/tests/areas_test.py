@@ -125,7 +125,8 @@ def shadow(name):
 
 @test()
 def add_a_person():
-    ui = do("add user berta", "Berta Test", "Make a strong", "choose their own", "No, a normal")
+    ui = do("add user berta", "Berta Test", "No extra group", "", "choose their own")
+    has(ui.text, "Login name: berta", "Full name: Berta Test", "Group: No extra group", "Password: j++ makes a strong one")
     eq(pwd.getpwnam("berta").pw_gecos, "Berta Test")
     eq(shadow("berta")[2], "0")
     word = re.search(r"\w{6}-\w{6}-\w{6}", ui.pages[-1][1] if ui.pages else ui.text)
@@ -137,7 +138,7 @@ def add_a_person():
 
 @test()
 def add_an_admin_with_own_password():
-    ui = do("users.add", "carl", "", "I type it myself", "Long-Enough-1", "Long-Enough-1", "Yes, an admin")
+    ui = do("users.add", "carl", "", "sudo", "Long-Enough-1", "Long-Enough-1")
     assert "Long-Enough-1" not in json.dumps(history.load())
     has(sh("id carl"), "sudo")
     del ui
@@ -245,7 +246,7 @@ def one_admin_command():
 def passwords():
     person("mia")
     old = shadow("mia")[1]
-    do("reset password of mia", "I type it myself", "New-Word-88", "New-Word-88", "They keep")
+    do("reset password of mia", "New-Word-88", "New-Word-88", "They keep")
     assert shadow("mia")[1] != old
     undo()
     eq(shadow("mia")[1], old)
@@ -299,7 +300,7 @@ def login_keys():
     eq(sh("stat -c '%U %a' /home/olaf/.ssh /home/olaf/.ssh/authorized_keys"), "olaf 700\nolaf 600")
     assert works("ssh -i /tmp/k1 -o BatchMode=yes -o StrictHostKeyChecking=no olaf@127.0.0.1 true"), "the key doesn't work"
     has(do("show keys of olaf").text, "olaf@laptop")
-    do("remove key of olaf", "olaf@laptop")
+    do("remove key of olaf", "?olaf@laptop")
     assert not works("ssh -i /tmp/k1 -o BatchMode=yes olaf@127.0.0.1 true")
     undo()
     assert works("ssh -i /tmp/k1 -o BatchMode=yes olaf@127.0.0.1 true")
@@ -454,14 +455,14 @@ def share_a_folder():
     gone("tina")
     person("tina")
     sh(f"echo hi > {d}/f")
-    ui = do(f"share folder {d}", "team", "Only the people", "tina", "", "Read and change", "I type it myself", "Share-Word-9", "Share-Word-9")
+    ui = do(f"share folder {d}", "team", "Only the people", "tina", "", "Read and change", "Share-Word-9", "Share-Word-9")
     ls = "smbclient //127.0.0.1/team -U 'tina%{}' -c '{}'"
     has(sh(ls.format("Share-Word-9", "ls"), ok=False), " f ")
     assert not works(ls.format("wrong", "ls"))
     sh("echo up > /tmp/up.txt; cd /tmp && " + ls.format("Share-Word-9", "put up.txt"))
     assert os.path.exists(f"{d}/up.txt")
     has(do("shares.list", "-").text if "choose" in ui.text and False else do("shares.list").text, "team")
-    do("shares.password", "tina", "I type it myself", "Other-Word-9", "Other-Word-9")
+    do("shares.password", "tina", "Other-Word-9", "Other-Word-9")
     assert works(ls.format("Other-Word-9", "ls")) and not works(ls.format("Share-Word-9", "ls"))
     do("stop sharing team")
     assert not works(ls.format("Other-Word-9", "ls"))
@@ -493,7 +494,7 @@ def one_engine(name):
         else:
             for line in (f"DROP DATABASE IF EXISTS {d};", "DROP ROLE IF EXISTS reader1;", "DROP ROLE IF EXISTS shop1;"):
                 sql(name, line)
-    ui = do("create database shop1", *pick, "A new user", "I type it myself", "Data-Word-9", "Data-Word-9")
+    ui = do("create database shop1", *pick, "A new user", "Data-Word-9", "Data-Word-9")
     has(sql(name, "CREATE TABLE t (id int, w varchar(20)); INSERT INTO t VALUES (1,'eins'),(2,'zwei'); SELECT count(*) FROM t;", "shop1", "shop1", "Data-Word-9"), "2")
     has(do("show my databases").text, "shop1")
     has(do("show tables in shop1", *pick).text, "t ")
@@ -529,12 +530,12 @@ def one_engine(name):
     sql(name, "DROP TABLE child; DROP VIEW look; DROP TABLE later;", "shop1")
     # the user still works after the restore, and more users
     has(sql(name, "SELECT 4000+242;", "shop1", "shop1", "Data-Word-9"), "4242")
-    do("add database user reader1", *pick, "I type it myself", "Read-Word-9", "Read-Word-9", "shop1", "Only read")
+    do("add database user reader1", *pick, "Read-Word-9", "Read-Word-9", "shop1", "Only read")
     eq(sql(name, "SELECT count(*) FROM t;", "shop1", "reader1", "Read-Word-9"), "1")
     has(sql(name, "DELETE FROM t;", "shop1", "reader1", "Read-Word-9").lower(), "denied")
     do("give reader1 access to database shop1", *pick, "Everything")
     assert "denied" not in sql(name, "INSERT INTO t VALUES (3,'drei');", "shop1", "reader1", "Read-Word-9").lower()
-    do("reset database password of reader1", *pick, "I type it myself", "Fresh-Word-9", "Fresh-Word-9")
+    do("reset database password of reader1", *pick, "Fresh-Word-9", "Fresh-Word-9")
     has(sql(name, "SELECT 4000+242;", "shop1", "reader1", "Fresh-Word-9"), "4242")
     assert "4242" not in sql(name, "SELECT 4000+242;", "shop1", "reader1", "Read-Word-9").splitlines()
     undo()
@@ -562,7 +563,7 @@ def one_engine(name):
     do("db.check", *pick)
     do("db.optimize", *pick)
     if name == "MariaDB":
-        do("add database user reader2", *pick, "I type it myself", "Read-Word-8", "Read-Word-8", "shop1", "Only read")
+        do("add database user reader2", *pick, "Read-Word-8", "Read-Word-8", "shop1", "Only read")
         do("delete database user reader2", *pick)
         assert "4242" not in sql(name, "SELECT 4000+242;", "shop1", "reader2", "Read-Word-8")
         undo()
@@ -621,7 +622,7 @@ def a_website():
     undo()
     has(get("extra.test")[1], "shop works")
     # a password, and a page for while you work
-    do("sites.protect", "shop", "kim", "I type it myself", "Site-Word-9", "Site-Word-9")
+    do("sites.protect", "shop", "kim", "Site-Word-9", "Site-Word-9")
     eq(get("shop.test")[0], "401")
     eq(get("shop.test", extra="-u kim:Site-Word-9")[0], "200")
     undo()
@@ -1212,7 +1213,7 @@ def database_backups():
         sql(name, "DELETE FROM t;", "shop7")
         i = [os.path.basename(f).split("-")[0] for f in sorted(files)].index(kind)
         at = [n for n, f in enumerate(sorted(glob.glob(os.path.dirname(files[0]) + "/*.sql.gz"))) if f.endswith("-shop7.sql.gz")][i]
-        do("backup.restore", "?databases ", 0, at, "?shop7")
+        do("backup.restore", "?databases ", at, "?shop7")
         has(sql(name, "SELECT id FROM t;", "shop7"), "7")
     no_backup("databases")
 
@@ -1236,7 +1237,7 @@ def a_backup_on_another_server():
     # the old server is gone: everything comes back from the other one
     no_backup("papers2")
     sh(f"rm -rf {d} /etc/jpp/servers.json")
-    do("get backups from 127.0.0.1", "yann", "22", "backups", "?papers2", "Yes, show", 0, "Everything", "Back in", "?Keep")
+    do("get backups from 127.0.0.1", "yann", "22", "backups", "?papers2", "Yes, show", "Everything", "Back in", "?Keep")
     eq(sh(f"cat {d}/f; stat -c '%U:%G %a' {d}/f"), "hi\ndaemon:games 640")
     no_backup("papers2")
     gone("yann")
@@ -1326,9 +1327,16 @@ def mail():
         ui = do("set up mail", "smtp.test.example", "2587", "anita@example.com", "geheim99")
         assert "geheim99" not in ui.text.replace("-> 'geheim99'", ""), ui.text
         assert "geheim99" not in json.dumps(history.load())
-        eq(sh("stat -c '%a %U %G' /etc/msmtprc"), "640 root msmtp")
-        do("send a test mail", "boss@example.com")
+        eq(sh("stat -c '%a %U %G' /etc/jpp/mail-password /etc/jpp/msmtprc /etc/msmtprc"), "640 root msmtp\n640 root msmtp\n644 root root")
+        assert "geheim99" not in read_text("/etc/msmtprc") + read_text("/etc/jpp/msmtprc")
+        has(do("send a test mail", "boss@example.com").text, "is on its way. Look")
         has(server.mails[-1], "From: anita@example.com", "To: boss@example.com", "Mail works")
+        # websites and people can send too, and none of them can read the password
+        for who in ("www-data", "nobody"):
+            server.mails.clear()
+            sh(f"printf 'To: boss@example.com\\nSubject: hello from {who}\\n\\nhi\\n' | runuser -u {who} -- /usr/sbin/sendmail -t")
+            has(server.mails[-1], f"hello from {who}")
+            assert not works(f"runuser -u {who} -- cat /etc/jpp/mail-password")
         # an alert by mail, sent by the watcher itself
         sh("systemctl disable --now jpp-watch.timer; rm -rf /etc/jpp/watch.json*", ok=False)
         server.mails.clear()
@@ -1341,7 +1349,7 @@ def mail():
         server.login = ["anita@example.com", "changed"]
         has(do("send a test mail", "boss@example.com", fails=True).text, "didn't go out")
         undo()
-        assert not os.path.exists("/etc/msmtprc")
+        assert not os.path.exists("/etc/msmtprc") and not os.path.exists("/etc/jpp/mail-password") and not works("systemctl is-active jpp-mail")
     finally:
         server.sock.close()
         sh("rm -f /usr/local/share/ca-certificates/jpp-test.crt; update-ca-certificates --fresh")
@@ -1445,7 +1453,7 @@ def connect_a_share():
     gone("tina")
     person("tina")
     sh(f"echo hi > {d}/f; umount /mnt/office; sed -i '/j++/d' /etc/fstab; rmdir /mnt/office", ok=False)
-    do(f"share folder {d}", "office", "Only the people", "tina", "", "Read and change", "I type it myself", "Share-Word-9", "Share-Word-9")
+    do(f"share folder {d}", "office", "Only the people", "tina", "", "Read and change", "Share-Word-9", "Share-Word-9")
     before = sh("cat /etc/fstab")
     ui = do("shares.mount", "Windows", "127.0.0.1", "office", "tina", "wrong", fails=True)
     has(ui.text, "password is wrong")

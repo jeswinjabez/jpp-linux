@@ -271,7 +271,7 @@ def units(name, when, person, what):
 def add(ui, w, target=None, **said):
     words = getattr(ui, "typed", "").lower()
     command = w.ask("Command", "Which command or script? Like /srv/scripts/cleanup.sh:", given=said.get("text"))
-    guess = re.sub(r"[^a-zA-Z0-9_-]", "-", os.path.splitext(os.path.basename(command.split()[0]))[0]).strip("-") or "job"
+    guess = re.sub(r"[^a-zA-Z0-9_-]", "-", os.path.splitext(os.path.basename((command.split() or [""])[0]))[0]).strip("-") or "job"
     name = w.ask("Name", "Name for the job:", guess if not os.path.exists(f"{UNITS}/jpp-job-{guess}.timer") else "",
                  check=lambda t: is_name(t) or (f"There's already a job called {t}." if os.path.exists(f"{UNITS}/jpp-job-{t}.timer") else None))
     when = ask_when(w, "hour" if "every hour" in words else "week" if "every week" in words else "day" if re.search(r"every (night|day)", words) else None)

@@ -4,6 +4,7 @@ A change of the address could cut you off, so it goes back by itself: the server
 minutes for a "keep it" from somebody who really got in with the new address.
 """
 import collections
+import functools
 import glob
 import ipaddress
 import json
@@ -227,6 +228,12 @@ def one_address(text):
     return None
 
 
+@functools.lru_cache(maxsize=50)
+def answers(address, minute):
+    """Does a machine with this address answer? Asked only once in a minute."""
+    return system.run(["ping", "-c", "1", "-W", "1", address])[0] == 0
+
+
 @action("net.fixed")
 @guided("Fixed or automatic address", "Which card", "Fixed or automatic", "Address", "Gateway", "DNS servers")
 def fixed(ui, w, target=None, **said):
@@ -253,7 +260,7 @@ def fixed(ui, w, target=None, **said):
                 return "That isn't an address. Like: 192.168.1.20/24"
             if net.version == 4 and net.ip in (net.network.network_address, net.network.broadcast_address) and net.network.prefixlen < 31:
                 return "That address stands for the whole network. Choose another one."
-            if str(net.ip) != current.split("/")[0] and system.run(["ping", "-c", "1", "-W", "1", str(net.ip)])[0] == 0:
+            if str(net.ip) != current.split("/")[0] and answers(str(net.ip), int(time.time()) // 60):
                 return f"Another machine uses {net.ip} already."
             return None
         address = w.ask("Address", "Which address? With its size, like 192.168.1.20/24:", current, given=given, check=check)
@@ -452,7 +459,10 @@ def lookup(ui, w, target=None, **said):
     try:
         found = sorted({a[4][0] for a in socket.getaddrinfo(name, None)}, key=lambda a: ":" in a)
         ui.say(f"{name} is {', '.join(found)}.")
-    except OSError:
+    except OSError as e:
+        if e.errno == socket.EAI_AGAIN:
+            ui.say(f"The DNS servers don't answer, so I can't look up {name}. Type: test dns", bad=True)
+            return
         ui.say(f"Nobody knows {name}. Is it spelled right? To see if DNS works, type: test dns", bad=True)
 
 
@@ -595,8 +605,8 @@ def test_port(ui, w, target=None, **said):
     try:
         socket.create_connection((host, int(n)), timeout=5).close()
         ui.say(f"Port {n} on {host} is open. It answered in {round(1000 * (time.monotonic() - start))} ms.")
-    except socket.gaierror:
-        ui.say(f"Nobody knows the name {host}.", bad=True)
+    except socket.gaierror as e:
+        ui.say(f"I can't look up {host}: {system.no_answer(e)}", bad=True)
     except ConnectionRefusedError:
         ui.say(f"{host} answers, but nothing listens on port {n} there.", bad=True)
     except (TimeoutError, socket.timeout):

@@ -109,14 +109,14 @@ def add(ui, w, target=None, **said):
                           check=lambda t: next((f"There's no {n} here." for n in t.split() if n not in names), None))
             chosen += [n for n in extra.split() if n != first]
     may = w.pick("What may they do", [("change", "Read and change"), ("read", "Only read")])
-    if not need(ui, "samba acl", "Samba is the program that shares folders with Windows, Mac and Linux.", "smbd"):
-        return
     word, data, made = None, [], False
     without = [n for n in chosen if n not in with_password(ui)]
     if without:
-        word, made = w.password(f"Password for {' and '.join(without)}")
+        word, made = w.password(who=" and ".join(without))
         data = [Run(["smbpasswd", "-s", "-a", n], data=f"{word}\n{word}\n", undo=f"smbpasswd -x {n}", show=f"smbpasswd -a {n}   (with the password)")
                 for n in without]
+    if not need(ui, "samba acl", "Samba is the program that shares folders with Windows, Mac and Linux.", "smbd"):
+        return
     text = (read(ui, OURS) or "# Shared folders made with j++.\n").rstrip("\n")
     text += f"\n\n[{name}]\n   path = {path}\n   read only = {'no' if may == 'change' else 'yes'}\n"
     text += f"   valid users = {' '.join(chosen)}\n" if chosen else "   guest ok = yes\n"

@@ -2,6 +2,7 @@
 worked in the first versions are in actions.py; jobs, backups and alerts have files of their own."""
 import collections
 import glob
+import http.client
 import json
 import os
 import re
@@ -92,7 +93,8 @@ def for_unit(command):
 def make(ui, w, target=None, **said):
     line = w.ask("Program", "Which program, with its options? Like /srv/app/start.sh:", given=said.get("text"), check=is_program)
     command = full_command(line)
-    real = next((x for x in shlex.split(line) if "/" in x and os.path.isfile(os.path.expanduser(x))), shlex.split(line)[0])
+    parts = shlex.split(line) or [""]
+    real = next((x for x in parts if "/" in x and os.path.isfile(os.path.expanduser(x))), parts[0])
     guess = re.sub(r"[^A-Za-z0-9_-]", "-", os.path.splitext(os.path.basename(real))[0]).strip("-") or "app"
     name = w.ask("Name", "Name for the service:", guess if not system.unit_exists(guess) else "", check=lambda t: is_name(t) or (f"There's already a service called {t}." if system.unit_exists(t) else None))
     who = w.pick("Runs as", [p[0] for p in folk.people()] + ["www-data", "root"], hint="Better not root, unless it needs admin rights")
@@ -840,7 +842,8 @@ def fetch(url):
 def add_source(ui, w, target=None, **said):
     line_ = r"deb\s+(\[.*?\]\s+)?(https?://\S+)\s+(\S+)\s*(.*)"
     line = w.ask("The source", "Its line, like: deb https://example.com/debian trixie main", check=lambda t: None if re.fullmatch(line_, t) else "It starts with deb, then the address, the version and the parts.")
-    _, url, suite, parts = re.fullmatch(line_, line).groups()
+    m = re.fullmatch(line_, line)
+    _, url, suite, parts = m.groups() if m else [""] * 4
     if not parts and not suite.endswith("/"):
         parts = "main"
     host = re.sub(r"^(www|download|apt|deb|repo|packages)\.", "", re.sub(r"https?://([^/:]+).*", r"\1", url))
@@ -852,7 +855,7 @@ def add_source(ui, w, target=None, **said):
         ui.say("Getting the key...")
         try:
             data = fetch(key)
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, http.client.HTTPException) as e:
             ui.say(f"I couldn't get the key: {system.no_answer(e)}", bad=True)
             return
         if b"BEGIN PGP PUBLIC KEY" in data:

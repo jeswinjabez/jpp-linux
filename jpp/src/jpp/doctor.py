@@ -87,6 +87,7 @@ class Finding:
 
 class Look:
     """Read-only access to the machine while looking for the cause."""
+    said = ()                   # what the service wrote since its last start
 
     def __init__(self, service=None, root=False):
         self.service, self.root = service, root
@@ -146,7 +147,8 @@ class Look:
                 code, out = self.run("tail", "-n", "60", path, root=True)
                 if code == 0:
                     lines += [ln for ln in out.splitlines() if _recent(ln, since)]
-        return [ln for ln in lines if not harmless(ln)]
+        self.said = [ln for ln in lines if not harmless(ln)]
+        return self.said
 
 
 def _recent(line, since):
@@ -447,6 +449,11 @@ def _r_exec(look, m, line):
                 return Finding("exec", f"{path} was saved on Windows, and its line ends confuse Linux.", seen=line,
                                fixes=[Fix("Fix the line ends", again(look),
                                           files={path: (look.read(path) or "").replace("\r\n", "\n")})])
+        if any("step EXEC" in ln and "Permission denied" in ln for ln in look.said):
+            if look.user != "root":
+                return _permission_fix(look, path, look.user, line)
+            return Finding("exec", f"{path} is on a disk or in a folder where programs may not be started (noexec), or a protection rule blocks it. "
+                           "A place like /usr/local/bin or /opt is better.", seen=line)
         return Finding("exec", f"Linux can't run {path}. It may be made for another kind of processor.", seen=line)
     return Finding("exec", f"The program {path} doesn't exist, so {look.service or 'the service'} has nothing to "
                    f"start.", seen=line, fixes=[_reinstall(look, look.unit.get("FragmentPath"))])
@@ -748,7 +755,11 @@ def bad_config(look, output):
     fixes.append(Fix(f"Open {short} at line {number}", do=edit, desc="Fix it yourself; checked before it is saved"))
     if re.match(r"/etc/nginx/sites-(available|enabled)/", path):
         fixes.append(_site_off(look, short))
-    return Finding("config", cause, seen=output.strip(), fixes=fixes, show=show_lines(text, number))
+    said = output.strip().splitlines()
+    if len(said) > 12:                      # a whole log: only the part that tells it
+        at = max((n for n, ln in enumerate(said) if ln.strip() == message.strip() or re.search(rf"\bline {number}\b", ln)), default=len(said) - 1)
+        said = said[max(0, at - 1):at + 3]
+    return Finding("config", cause, seen="\n".join(said), fixes=fixes, show=show_lines(text, number))
 
 
 # ---------- checks: the machine itself ----------
@@ -1050,7 +1061,7 @@ def _tidy(findings):
     order = list(PROBLEMS)
     strong = [f for f in findings if f.key not in WEAK]
     if any(f.key in ("exec", "user", "workdir", "cert") for f in strong):      # these say it better
-        strong = [f for f in strong if f.key != "missing"]
+        strong = [f for f in strong if f.key != "missing" and not (f.key == "permission" and "step EXEC" in f.seen)]
     found, seen = [], set()
     for f in sorted(strong or findings, key=lambda f: order.index(f.key)):
         if (f.key, f.cause) not in seen:
@@ -1088,8 +1099,8 @@ def check_service(name, root):
     if not found:
         found = from_text(look, lines)
         text = "\n".join(lines)
-        if ok is None and state != "active" and not found:
-            found = [f for f in [bad_config(look, text)] if f]
+        if ok is None and state != "active" and all(f.key in WEAK for f in found):
+            found = [f for f in [bad_config(look, text)] if f] or found
     if not found and state == "inactive":
         found = [Finding("stopped", f"{name} is switched off. Nothing seems broken.",
                          fixes=[Fix(f"Start {name}", again(look), [f"systemctl stop {q(name)}"], f"Stop {name}")])]

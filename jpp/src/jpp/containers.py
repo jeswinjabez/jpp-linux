@@ -122,7 +122,7 @@ def new(ui, w, target=None, **said):
     if not info:
         if not ui.may_change(f"download {image}"):
             return
-        ui.interactive(f"{e} pull {q(image)}", root=root_for(e), wait=False)
+        ui.interactive(f"{e} pull {q(image)}", root=root_for(e), wait=False)       # it tells which port and folders it needs
         info = inspect(ui, image, "image")
         if not info:
             ui.say(f"{image} couldn't be downloaded. Is the name right, and is there internet?", bad=True)
@@ -143,8 +143,7 @@ def new(ui, w, target=None, **said):
         options.append(f"-p {where}{outside}:{inner}")
     volumes = sorted((info.get("Config") or {}).get("Volumes") or {})
     hint = f" The app keeps its data in {volumes[0]}." if volumes else ""
-    ui.msg = hint.strip()
-    folders = w.ask("Folders", "Folders to keep, like /srv/data:/data:", " ".join(f"{name}-data{n or ''}:{v}" for n, v in enumerate(volumes)), optional=True,
+    folders = w.ask("Folders", "Folders to keep, like /srv/data:/data." + hint, " ".join(f"{name}-data{n or ''}:{v}" for n, v in enumerate(volumes)), optional=True,
                     check=lambda t: next((f"{x}: first the folder here, then : and the folder in the app." for x in t.split() if not re.fullmatch(r"[\w./-]+:/[\w./-]+(:ro)?", x)), None))
     options += [f"-v {q(x)}" for x in folders.split()]
     env = w.ask("Settings", "Settings, like TZ=Asia/Kolkata PASSWORD=secret:", optional=True,
@@ -610,7 +609,7 @@ def group(ui, w, given=None):
     if file:
         w.pick("Which group", [file], given=file)
         return os.path.basename(os.path.dirname(file)), file
-    name = w.pick("Which group", list(zip([r[0] for r in rows], lines_of(rows))) + [("", "Another compose file")], given=given)
+    name = w.pick("Which group", list(zip([r[0] for r in rows], lines_of(rows))) + [("", "Another compose file")], given=given) if rows else ""
     if name:
         return name, next(f for n, _, f in rows if n == name)
     file = w.path("Compose file", "Path of the compose file?", "file")

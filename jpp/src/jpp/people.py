@@ -152,27 +152,38 @@ def show(ui, target=None):
             "There are no people here yet. Type: add a person")
 
 
+def group_choices():
+    """[(group, text)] that a new person can go into. "" is none, sudo makes an admin."""
+    rows = [("", "No extra group   (a normal person)"), ("sudo", "sudo   (an admin, who may change everything on this server)")]
+    own = {p[0] for p in people()}                                  # everybody has a group with their own name
+    for g in sorted(grp.getgrall()):
+        if g.gr_name != "sudo" and (g.gr_name in SYSTEM_GROUPS or 1000 <= g.gr_gid < 60000 and g.gr_name not in own):
+            inside = [m for m in g.gr_mem if m]
+            note = MEANS.get(g.gr_name) or (", ".join(inside[:4]) + (" and more" if len(inside) > 4 else "") if inside else "nobody is in it yet")
+            rows.append((g.gr_name, f"{g.gr_name}   ({note})"))
+    return rows
+
+
 @action("users.add")
-@guided("Add a person", "Login name", "Full name", "Password", "Admin")
+@guided("Add a person", "Login name", "Full name", "Group", "Password")
 def add(ui, w, target=None, **said):
     taken = {u.pw_name for u in pwd.getpwall()}
-    name = w.ask("Login name", "Login name, in small letters:", given=(said.get("person") or target or "").lower() or None,
+    name = w.ask("Login name", "In small letters, like anita.", given=(said.get("person") or target or "").lower() or None,
                  check=lambda t: is_person(t) or (f"There's already somebody called {t}." if t in taken else None))
-    full = w.ask("Full name", "Full name:", optional=True, check=lambda t: "Leave out : and , please." if re.search(r"[:,\n]", t) else None)
+    full = w.ask("Full name", "Like Anita Rao.", optional=True, check=lambda t: "Leave out : and , please." if re.search(r"[:,\n]", t) else None)
+    group = w.pick("Group", group_choices(), given=said.get("group"))
     word, made = w.password()
     change = w.yes("At the first login", "They choose their own password at the first login", "They keep this password") if made else False
-    admin = w.pick("Admin", [(False, "No, a normal person"), (True, "Yes, an admin who may change everything on this server")])
     home = f"/home/{name}"
     plan = [Run(f"useradd -m -s /bin/bash -c {q(full)} {name}",
                 undo=f"userdel {name}; if [ -d {home} ]; then mv {home} {home}.removed-$(date +%Y%m%d-%H%M%S); fi"),
             Run(["chpasswd"], data=f"{name}:{word}\n", show="chpasswd   (with the password)")]
-    if admin:
-        plan.append(Run(f"usermod -aG sudo {name}"))
+    if group:
+        plan.append(Run(f"usermod -aG {group} {name}"))
     if change:
         plan.append(Run(f"chage -d 0 {name}"))
-    if carry_out(ui, f"Add {name}?", plan, f"{name} can log in now.",
-                 [f"{full or name} gets a home folder in {home}" + (" and may change everything on this server." if admin else ".")],
-                 undo_what=f"Remove {name} again"):
+    may = {"": "", "sudo": " and may change everything on this server"}.get(group, f" and is in the group {group}")
+    if carry_out(ui, f"Add {name}?", plan, f"{name} can log in now.", [f"{full or name} gets a home folder in {home}{may}."], undo_what=f"Remove {name} again"):
         port = max(system.ssh_ports())
         ip = (system.run(["hostname", "-I"])[1].split() or ["ADDRESS"])[0]
         ui.page(f"{name} can log in now", table([("Server", ip), ("Port", port), ("Login name", name), ("Password", word if made else "the one you typed")])

@@ -68,8 +68,9 @@ def restore(args):
     return 0
 
 
-def changing(path, *cmds, root=None):
+def changing(ui, path, *cmds, root=None):
     """The steps for a change of rights: save them first, so all of it can be put back."""
+    ui.ready()
     root = needs_owner(path) if root is None else root
     old = os.path.join(history.backup_dir(), "rights")
     steps = [Run(f"{SELF} --rights-save {q(path)} {q(old)}", undo=f"{SELF} --rights-restore {q(old)}", root=root, timeout=None,
@@ -105,7 +106,7 @@ def closed_above(ui, path, who):
     """Folders above path that who can't go through."""
     found, folder = [], os.path.dirname(path)
     parents = []
-    while folder != "/":
+    while folder not in ("/", ""):
         parents.append(folder)
         folder = os.path.dirname(folder)
     for p in reversed(parents):
@@ -159,8 +160,7 @@ def who_steps(ui, w, given, title="Who"):
             return w.pick(title, [(hit, hit[1])], given=hit)
         if _exists(given):
             return w.pick(title, [(("u", given), given)], given=("u", given))
-        ui.say(f"There's no person or group called {given}.", bad=True)
-    return w.pick(title, options, empty="There are no other people here yet. Type: add a person")
+    return w.pick(title, options, given=given, empty="There are no other people here yet. Type: add a person")
 
 
 @action("perm.give")
@@ -181,7 +181,7 @@ def give(ui, w, target=None, **said):
     above = []
     if kind == "u":
         above = closed_above(ui, path, name)
-    steps = changing(path, *cmds)
+    steps = changing(ui, path, *cmds)
     lines = [f"{name} can {'read' if what == 'read' else 'read and change'} {path}" + (" and everything in it." if folder else ".")]
     for p in above:
         steps.append(Run(f"setfacl -m {kind}:{q(name)}:x -- {q(p)}", undo=f"setfacl -x {kind}:{q(name)} -- {q(p)}", root=needs_owner(p)))
@@ -214,7 +214,7 @@ def take(ui, w, target=None, **said):
     if not cmds:
         cmds.append(f"chmod -R o-rwx -- {q(path)}")
         lines = ["Everybody except the owner and the group loses access, because that is how they got in."]
-    if carry_out(ui, f"Take {path} away from {name}?", changing(path, *cmds), f"{name} lost the access to {path}.", lines) and kind == "u":
+    if carry_out(ui, f"Take {path} away from {name}?", changing(ui, path, *cmds), f"{name} lost the access to {path}.", lines) and kind == "u":
         left = access(ui, path, [name]).get(name, (False, False))
         if left[0]:
             ui.say(f"{name} can still read {path}, because everybody can. To close it: make {path} private", bad=True)
@@ -230,7 +230,7 @@ def owner(ui, w, target=None, **said):
     if fixed(absolute(path)):
         ui.say(f"{path} belongs to the system. Another owner would break the server.", bad=True)
         return
-    carry_out(ui, f"Make {name} the owner?", changing(path, f"chown -R {name}:{q(group)} -- {q(path)}", root=os.geteuid() != 0),
+    carry_out(ui, f"Make {name} the owner?", changing(ui, path, f"chown -R {name}:{q(group)} -- {q(path)}", root=os.geteuid() != 0),
               f"{path} belongs to {name} now.", [f"{path} and everything in it gets {name} as its owner, and {group} as its group."])
 
 
@@ -245,7 +245,7 @@ def _simple(ui, w, target, said, title, change, done, line):
     if fixed(path):
         ui.say(f"{path} belongs to the system. Other rights could break the server.", bad=True)
         return
-    carry_out(ui, title.format(path), changing(path, change.format(q(path))), done.format(path), [line])
+    carry_out(ui, title.format(path), changing(ui, path, change.format(q(path))), done.format(path), [line])
 
 
 @action("perm.private")
@@ -271,7 +271,7 @@ def run(ui, w, target=None, **said):
     lines = [f"You can start it with: {path}"]
     if ok and not head.startswith(("#!", "\x7fEL")):
         lines.append("Its first line doesn't say what should run it. For a shell script, that line must be: #!/bin/bash")
-    carry_out(ui, f"Let {os.path.basename(path)} run?", changing(path, f"chmod +x -- {q(path)}"), f"{path} can run now.", lines)
+    carry_out(ui, f"Let {os.path.basename(path)} run?", changing(ui, path, f"chmod +x -- {q(path)}"), f"{path} can run now.", lines)
 
 
 @action("perm.web")
@@ -291,7 +291,7 @@ def web(ui, w, target=None, **said):
         return
     mode = "u+rwX,g+rwX,o-rwx" if write else "u+rwX,g+rX,g-w,o-rwx"
     if not carry_out(ui, f"Fix the rights of {path}?", changing(
-            path, f"chgrp -R www-data -- {q(path)}", f"chmod -R {mode} -- {q(path)}", f"find {q(path)} -type d -exec chmod g+s {{}} +",
+            ui, path, f"chgrp -R www-data -- {q(path)}", f"chmod -R {mode} -- {q(path)}", f"find {q(path)} -type d -exec chmod g+s {{}} +",
             root=os.geteuid() != 0), f"The web server can {'read and change' if write else 'read'} {path}.",
             [f"The owner stays the same. The web server gets {'reading and changing' if write else 'reading'} rights, others get nothing."]):
         return

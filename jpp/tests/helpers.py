@@ -56,9 +56,31 @@ class QuietApp(App):
     def choose(self, title, items, hint="", status="health", heads=None, start=0):
         return self.answers.pop(0) if self.answers else None
 
-    def confirm(self, title, lines, level, name=None, yes="", no=""):
-        self.confirmed.append((title, lines, level))
+    def sure(self, title, lines, level, name=None, yes="", no="", told=()):
+        self.confirmed.append((title, [f"{q}: {a}" for q, a in told] + lines, level))
         return bool(self.yes) and self.may_change(title)
+
+    def fill_in(self, form, came_back=False):
+        """The questions of a form, one by one."""
+        form.settle()
+        for _ in range(80):
+            f = form.missing()
+            if not f:
+                return True
+            if form.answers[f.key].why:
+                self.say(form.answers[f.key].why, bad=True)
+            if f.kind == "pick":
+                i = self.choose(form.title, [t for _, t in f.pairs], hint=f.hint)
+                if i is None:
+                    return False
+                form.take(f, choice=i)
+            else:
+                text = self.ask(f.question, f.default, secret=f.kind == "secret", empty=f.optional)
+                if text is None:
+                    return False
+                form.take(f, text)
+            form.settle()
+        raise AssertionError(f"asks for ever: {form.title}, {f.name}")
 
     def press_enter(self, text):
         pass

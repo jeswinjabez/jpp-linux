@@ -1,19 +1,19 @@
-"""Guided jobs: the questions of a job, one after the other, and then one careful run.
+"""The careful run of a job, after its questions (form.py) are answered.
 
-Every job in j++ works the same way. A Walk asks what it needs to know, step by step, and
-Esc goes one step back. carry_out() shows exactly what will run, asks, runs it, puts
-everything back when a step fails, and remembers how to undo it.
+Every job in j++ works the same way. One form asks what it needs to know. carry_out() shows
+the answers and exactly what will run, asks, runs it, puts everything back when a step fails,
+and remembers how to undo it.
 """
 import difflib
 import functools
 import inspect
 import os
 import re
-import secrets
 import shlex
 import sys
 
 from . import doctor, history, system
+from .form import Back, Stop, guided, strong_password  # noqa: F401  (the jobs get them from here)
 from .theme import S
 
 q = shlex.quote
@@ -35,196 +35,6 @@ def action(name):
         ACTIONS[name] = run
         return run
     return keep
-
-
-# ---------- the questions ----------
-
-class Stop(Exception):
-    """The person doesn't want to go on. Nothing was changed."""
-
-
-class Back(Exception):
-    """One step back."""
-
-
-class Walk:
-    """The steps of one job. The answers so far stay on the screen while the next one is asked."""
-
-    def __init__(self, ui, title, names, memo):
-        self.ui, self.title, self.names, self.memo = ui, title, list(names), memo
-        self.at, self.replayed, self.shown = 0, 0, []
-
-    def _next(self, name):
-        self.at += 1
-        n = self.at - 1
-        if name in self.names[n:]:
-            del self.names[n:self.names.index(name, n)]         # steps that aren't needed this time
-        else:
-            self.names.insert(n, name)
-
-    def _keep(self, answer, shown=None, asked=True):
-        self.shown.append(str(answer if shown is None else shown))
-        if asked:
-            self.memo.append(answer)
-            self.replayed = len(self.memo)
-        return answer
-
-    def _again(self):
-        """The answer given before, when we came back from a later step. Returns (found, answer)."""
-        if self.replayed < len(self.memo):
-            self.replayed += 1
-            return True, self.memo[self.replayed - 1]
-        return False, None
-
-    def rows(self):
-        ui, out = self.ui, []
-        wide = max([len(n) for n in self.names] + [8])
-        for n, name in enumerate(self.names + ["Check it and go ahead"]):
-            done, now = n < len(self.shown), n == self.at - 1
-            tone = "green" if done else "mauve" if now else "faint"
-            mark = S["ok"] if done else S["sel"] if now else " "
-            row = [(f" {mark:<2}", ui.at(tone, bold=True)), (f"{n + 1}  ", ui.at("faint")),
-                   (f"{name:<{wide}}  ", ui.at("text" if now or done else "faint", bold=now))]
-            if done:
-                row.append((self.shown[n][:60], ui.at("soft")))
-            out.append(row)
-        return [[]] + out
-
-    def where(self):
-        return f"Step {self.at} of {len(self.names) + 1}"
-
-    def ask(self, name, question, default="", check=None, given=None, secret=False, optional=False):
-        """A typed answer. check(text) gives a reason in plain words when it can't be right."""
-        self._next(name)
-        if given and not (check and check(given)):
-            return self._keep(given, asked=False)
-        found, old = self._again()
-        if found:
-            return self._keep(old, "*" * 8 if secret else old or "-", asked=False)
-        if given:
-            self.ui.say(check(given), bad=True)
-        ui = self.ui
-        for _ in range(20):
-            ui.backdrop = (ui._crumbs(self.title), self.rows(), [(f"{self.where()}: {name}", "plain")], [""])
-            try:
-                text = ui.ask(question, default,
-                              secret=secret, empty=optional)
-            finally:
-                ui.backdrop = None
-            if text is None:
-                raise Stop if ui.pending else Back
-            why = check(text) if check and (text or not optional) else None
-            if not why:
-                ui.msg = ""
-                return self._keep(text, "*" * 8 if secret else text or "-")
-            ui.say(why, bad=True)
-        raise Stop
-
-    def pick(self, name, options, given=None, hint="", empty="There's nothing to pick from."):
-        """A choice. options: texts, or (value, text) pairs. Returns the value."""
-        self._next(name)
-        pairs = [o if isinstance(o, tuple) else (o, o) for o in options]
-        if given is not None:
-            for value, text in pairs:
-                if str(value).lower() == str(given).lower() or text.lower() == str(given).lower():
-                    return self._keep(value, text.split("   ")[0].strip(), asked=False)
-        if not pairs:
-            self.ui.say(empty)
-            raise Stop
-        found, old = self._again()
-        if found:
-            text = next((t for v, t in pairs if v == old), str(old))
-            return self._keep(old, text.split("   ")[0].strip(), asked=False)
-        note = [(f"{self.where()}: {name}", "plain")]
-        if given is not None:
-            note.append((f"There's no {given} here. Pick one from the list.", "bad"))
-        i = self.ui.choose(self.title, [t for _, t in pairs], hint=hint, status=note)
-        if i is None:
-            if self.ui.pending:                 # something else was typed: do that instead
-                raise Stop
-            raise Back
-        return self._keep(pairs[i][0], pairs[i][1].split("   ")[0].strip())
-
-    def path(self, name, question, kind="any", given=None, check=None):
-        """A file or folder: typed, or picked from the folder list. kind: any, file or folder."""
-        def wrong(text):
-            real = absolute(text)
-            why = check(real) if check else there(real)
-            if not why and kind == "folder" and not check and os.path.isfile(real):
-                why = f"{text} is a file. Give a folder."
-            if not why and kind == "file" and os.path.isdir(real):
-                why = f"{text} is a folder. Give a file."
-            return why
-        self._next(name)
-        if given and not wrong(given):
-            return self._keep(absolute(given), asked=False)
-        found, old = self._again()
-        if found:
-            return self._keep(old, asked=False)
-        ui = self.ui
-        if given:
-            ui.say(wrong(given), bad=True)
-        while True:
-            ui.backdrop = (ui._crumbs(self.title), self.rows(), [(f"{self.where()}: {name}", "plain")], [""])
-            try:
-                text = ui.ask(question + " (Enter: pick it from a list)", empty=True)
-            finally:
-                ui.backdrop = None
-            if text is None:
-                raise Stop if ui.pending else Back
-            if not text:
-                from . import files
-                text = files.pick(ui, kind)
-                if ui.pending:
-                    raise Stop
-                if not text:
-                    continue
-            why = wrong(text)
-            if not why:
-                ui.msg = ""
-                return self._keep(absolute(text))
-            ui.say(why, bad=True)
-
-    def yes(self, name, question_yes, question_no="No"):
-        return self.pick(name, [(True, question_yes), (False, question_no)])
-
-    def password(self, name="Password", least=8):
-        """A new password: made up by j++ or typed. Returns (password, was it made up)."""
-        how = self.pick(name, [("make", "Make a strong one for me   (shown once at the end)"), ("type", "I type it myself")])
-        if how == "make":
-            found = getattr(self.ui, "made_up", None) or strong_password()
-            self.ui.made_up = found
-            return found, True
-        first = self.ask("Type it", "The new password:", secret=True,
-                         check=lambda t: None if len(t) >= least else f"Use at least {least} characters.")
-        self.ask("Type it again", "The same password again:", secret=True,
-                 check=lambda t: None if t == first else "That isn't the same. Type it again.")
-        return first, False
-
-
-def guided(title, *names):
-    """A job with steps: the function gets a Walk after ui. Esc on a step goes back to the one before it."""
-    def wrap(fn):
-        @functools.wraps(fn)
-        def run(ui, target=None, **said):
-            memo = []
-            ui.made_up = None
-            while True:
-                try:
-                    return fn(ui, Walk(ui, title, names, memo), target, **said)
-                except Back:
-                    if not memo:
-                        ui.say("Stopped. Nothing was changed.")
-                        return None
-                    memo.pop()
-                except Stop:
-                    return None
-        run.__signature__ = inspect.Signature([
-            inspect.Parameter("ui", inspect.Parameter.POSITIONAL_OR_KEYWORD),
-            inspect.Parameter("target", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=None),
-            inspect.Parameter("said", inspect.Parameter.VAR_KEYWORD)])
-        return run
-    return wrap
 
 
 # ---------- can this answer be right? Each gives a reason in plain words, or None ----------
@@ -293,11 +103,6 @@ def needs_admin(*paths, write=True):
 
 def free_path(text):
     return is_path(text) or (f"{text} is already there." if os.path.lexists(os.path.expanduser(text)) else None)
-
-
-def strong_password(size=18):
-    letters = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # without l, 1, O and 0
-    return "-".join("".join(secrets.choice(letters) for _ in range(size // 3)) for _ in range(3))
 
 
 # ---------- the run ----------
@@ -375,6 +180,7 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
 
     When a step fails, the ones before it are taken back and the reason is shown. A step whose
     undo is the same command, like a reload, runs again after everything else is put back."""
+    ui.ready()
     plan = [Run(p) if isinstance(p, (str, list)) else p for p in plan if p]
     for n, step in enumerate(plan):
         if isinstance(step, Run) and ui.blocked(step.argv, [p.shell for p in plan[:n] if isinstance(p, Run)]):
@@ -387,6 +193,7 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
             return False
     elif not ui.may_change(title):
         return False
+    ui.acted()
     back, again = [], []
     for n, step in enumerate(plan):
         if not quiet:
@@ -422,15 +229,19 @@ def need(ui, package, why, program=None):
     """Make sure a program is there; offer to install it when it isn't."""
     packages = package.split()
     program = program or packages[0]
+    if all(system.installed(p) for p in packages):
+        return True
     if system.have(program) or (program == packages[0] and system.installed(program)):
         packages = [p for p in packages[1:] if not system.installed(p)]           # the program is there, but maybe not its helpers
         if not packages:
             return True
         package = " ".join(packages)
         why = f"{program} is here already, but this job also needs {'this' if len(packages) == 1 else 'these'}."
-    if not ui.confirm(f"Install {packages[0]}?", [why, "", f"This runs: sudo apt-get install {package}"], 1):
+    ui.ready()
+    if not ui.sure(f"Install {packages[0]}?", [why, "", f"This runs: sudo apt-get install {package}"], 1):
         return False
-    ui.interactive(f"apt-get update -q; apt-get install -y {package}", root=True, wait=False)
+    # j++ asks what it needs itself, so Debian's own questions (blue screens) take their usual answer.
+    ui.interactive(f"apt-get update -q; DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y {package}", root=True, wait=False)
     if system.have(program) and (packages[0] == program or system.installed(packages[-1])) or system.installed(packages[0]):
         history.add(f"Installed {package}", f"sudo apt-get install {package}",
                     undo=[f"apt-get remove -y {package}"], undo_what=f"Remove {package}", root=True)
@@ -463,6 +274,7 @@ def menu(ui, title, choices, status="health"):
     """A short list of things to do with something. choices: (text, function without arguments)."""
     i = ui.choose(title, [t for t, _ in choices], status=status)
     if i is not None:
+        ui.acted()                  # what was picked asks its own questions
         choices[i][1]()
 
 

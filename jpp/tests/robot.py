@@ -87,11 +87,11 @@ class Robot(QuietApp):
         self.log.append(f"choose {title!r} {[t[:60] for t in items[:12]]} -> {a}")
         return a
 
-    def confirm(self, title, lines, level, name=None, yes="", no=""):
+    def sure(self, title, lines, level, name=None, yes="", no="", told=()):
         for ln in lines:
             assert isinstance(ln, str), (title, ln)
-        self.log.append(f"confirm {title!r} level {level}\n      " + "\n      ".join(lines))
-        return super().confirm(title, lines, level, name)
+        self.log.append(f"confirm {title!r} level {level}\n      " + "\n      ".join([f"{q}: {a}" for q, a in told] + lines))
+        return super().sure(title, lines, level, name, told=told)
 
     def page(self, title, text, command=None, status="health"):
         assert isinstance(text, str), title

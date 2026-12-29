@@ -273,6 +273,8 @@ def ssh_again(verb):
     """Restart or reload remote login. systemd refuses a service that starts 5 times in 10 seconds, and then
     nobody can log in any more. So its count is set back first."""
     unit = system.ssh_service()
+    if "reload" in verb and system.is_active("ssh.socket") == "active":     # systemd holds the port: after a reload sshd can't find it any more, and stops
+        verb = "try-restart"
     cmd = f"systemctl {verb} {unit}"
     return f"systemctl reset-failed {unit}.service ssh.socket 2>/dev/null; {cmd}", cmd
 
@@ -747,7 +749,7 @@ def sec_install(ui, target=None):
         return
     if not ui.confirm(f"Install {system.many(len(sec), 'security update')}?", [", ".join(sec)[:1500], "", "Services that use them restart for a moment. Other updates wait.", "", "This runs: sudo apt-get install --only-upgrade ..."], 1):
         return
-    if ui.interactive("apt-get install -y --only-upgrade -o Dpkg::Options::=--force-confold " + " ".join(q(p) for p in sec), root=True) == 0:
+    if ui.interactive("DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y --only-upgrade -o Dpkg::Options::=--force-confold " + " ".join(q(p) for p in sec), root=True) == 0:
         history.add(f"Installed {system.many(len(sec), 'security update')}", "sudo apt-get install --only-upgrade " + " ".join(sec), root=True)
         ui.say("The security updates are installed." + (" The server must restart once. Type: reboot" if needs_restart(ui)[0] else ""))
     else:

@@ -1,14 +1,14 @@
-# Testing j++ 0.3.0 in a Debian virtual machine
+# Testing j++ 0.3.1 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.3.0_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.3.1_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.3.0_all.deb
+       sudo apt install ./jpp_0.3.1_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.

@@ -125,7 +125,7 @@ WEBSITES = {
             job("sitelogs.days", "Visits per day", "", 0, "visits per day", "how many visits"),
         ], [
             job("sitelogs.save", "Save a copy of the logs", "To send or download", 0, "save site logs", "download site logs"),
-            job("sitelogs.clean", "Delete old logs", "", 2, "delete old site logs", "clean up site logs"),
+            job("sitelogs.clean", "Delete old site logs", "", 2, "delete old site logs", "clean up site logs"),
         ]),
     ],
     "more": [
@@ -587,7 +587,7 @@ SECURITY = {
             job("fw.close", "Close a port", "Never your SSH port", 1, "close a port", "close port {port}", "block port {port}"),
             job("fw.block", "Block an address", "", 1, "block an address", "block {ip}", "block ip {ip}", "ban {ip}"),
             job("fw.allow", "Always allow an address", "", 1, "allow an address", "allow {ip}", "allow ip {ip}", "trust {ip}", "always allow {ip}", "let {ip} in"),
-            job("fw.delete", "Delete a rule", "", 1, "delete a firewall rule", "remove firewall rule", "unblock an address",
+            job("fw.delete", "Delete a rule", "", 1, "delete a firewall rule", "remove firewall rule",
                 "unblock {ip}"),
             job("fw.toggle", "Turn the firewall on or off", "Remote login stays open", 1, "turn on the firewall",
                 "turn off the firewall", "enable firewall", "disable firewall", "firewall on or off"),

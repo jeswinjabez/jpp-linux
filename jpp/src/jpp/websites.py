@@ -44,8 +44,12 @@ def included(ui, s):
     line = f"include {OWN}/{s[0]}/*.conf;"
     if line in text:
         return text
-    if re.search(r"^\s*server_name\s[^;]*;", text, re.M):
-        return re.sub(r"^(\s*)(server_name\s[^;]*;)", rf"\1\2\n\1{line}", text, flags=re.M)
+    names = system.nginx_lines(text, "server_name")
+    for m in reversed(names):
+        alone = text[text.rfind("\n", 0, m.start(2)) + 1:m.start(2)]          # what is before it on its line
+        text = text[:m.end()] + (f"\n{alone}{line}" if not alone.strip() else f" {line}") + text[m.end():]
+    if names:
+        return text
     return re.sub(r"^(\s*server\s*\{)", rf"\1\n    {line}", text, flags=re.M)
 
 
@@ -521,6 +525,7 @@ def free_certificate(ui, w, target=None, **said):
     if not names:
         ui.say(f"{s[0]} has no domain yet, and a certificate is for a domain. Type: add domain to {s[0]}", bad=True)
         return
+    always = w.pick("Always https", [(True, "Yes, visitors always get https"), (False, "No, http keeps working too")])
     code, plugins = system.run(["certbot", "plugins"]) if system.have("certbot") and not system.have("snap") else (1, "")
     if not re.search(r"^\* nginx", plugins, re.M) and not need(ui, CERTBOT, "certbot gets free certificates from Let's Encrypt, and renews them by itself.", "certbot"):
         return
@@ -530,13 +535,15 @@ def free_certificate(ui, w, target=None, **said):
         try:
             if not {a[4][0] for a in socket.getaddrinfo(n, None)} & mine:
                 elsewhere.append(n)
-        except socket.gaierror:
+        except socket.gaierror as e:
+            if e.errno == socket.EAI_AGAIN:
+                ui.say("The DNS servers don't answer, so I can't see where the names point. Type: test dns", bad=True)
+                return
             unknown.append(n)
     names = [n for n in names if n not in unknown]
     if not names:
         ui.say(f"{' and '.join(unknown)} {'has' if len(unknown) == 1 else 'have'} no address yet, so there can't be a certificate. Set it where you bought the domain (an A record).", bad=True)
         return
-    always = w.pick("Always https", [(True, "Yes, visitors always get https"), (False, "No, http keeps working too")])
     lines = [f"Let's Encrypt gives a free certificate for {' and '.join(names)}. It lasts 90 days and renews by itself.",
              "It checks the names over port 80, so that has to be open to the internet. You agree to its rules: letsencrypt.org/repository"]
     lines += [f"Left out, because there is no address in DNS yet: {' '.join(unknown)}"] * bool(unknown)
@@ -657,10 +664,9 @@ def domains(ui, target=None):
 
 def server_names(text, change):
     """Change the list of names in every server_name line."""
-    def new(m):
-        names = change(m.group(2).split())
-        return f"{m.group(1)}{' '.join(names) or '_'};"
-    return re.sub(r"^(\s*server_name\s+)([^;]*);", new, text, flags=re.M)
+    for m in reversed(system.nginx_lines(text, "server_name")):
+        text = text[:m.start(3)] + (" ".join(change(m.group(3).split())) or "_") + text[m.end(3):]
+    return text
 
 
 @action("domains.add")
@@ -692,8 +698,9 @@ def domain_check(ui, w, target=None, **said):
     name = w.ask("Domain", "Which domain?", given=said.get("domain") or target, check=is_domain)
     try:
         theirs = sorted({a[4][0] for a in socket.getaddrinfo(name, None)})
-    except socket.gaierror:
-        ui.say(f"{name} has no address yet. Set it where you bought the domain (an A record).", bad=True)
+    except socket.gaierror as e:
+        ui.say(f"I can't look up {name}: {system.no_answer(e)}" if e.errno == socket.EAI_AGAIN else
+               f"{name} has no address yet. Set it where you bought the domain (an A record).", bad=True)
         return
     mine = system.run(["hostname", "-I"])[1].split()
     outside = public_address()
@@ -779,8 +786,14 @@ def records(ui, w, target=None, **said):
     for kind, means in (("A", "Address"), ("AAAA", "Address (IPv6)"), ("CNAME", "Other name for"), ("MX", "Mail goes to"),
                         ("NS", "Looked after by"), ("TXT", "Text"), ("CAA", "Who may make certificates")):
         ok, out = look(ui, "dig", "+short", "+time=3", "+tries=1", name, kind)
+        if not ok:
+            ui.say(f"The DNS servers don't answer, so I can't look up {name}. Type: test dns", bad=True)
+            return
         rows += [(means if n == 0 else "", ln) for n, ln in enumerate(out.splitlines()) if ln and not ln.startswith(";")]
-    ui.page(f"DNS records of {name}", table(rows) or "No records found.")
+    if not rows and "status: NXDOMAIN" in look(ui, "dig", "+time=3", "+tries=1", name)[1]:
+        ui.say(f"There's no domain {name}. Is it spelled right?", bad=True)
+        return
+    ui.page(f"DNS records of {name}", table(rows) or f"{name} is known, but it has no records.")
 
 
 # ---------- the logs of sites ----------
@@ -881,7 +894,10 @@ def clean_logs(ui, target=None):
 
 # ---------- mail and PHP ----------
 
-MSMTP = "/etc/msmtprc"
+MSMTP = "/etc/msmtprc"                  # for everybody: hand it to the small mail service of this server
+ACCOUNT = "/etc/jpp/msmtprc"            # only for that service: the account at the mail provider
+SECRET = "/etc/jpp/mail-password"
+MAILER = "jpp-mail"
 
 
 @action("mail.setup")
@@ -894,16 +910,32 @@ def mail_setup(ui, w, target=None, **said):
     sender = w.ask("Sender", "Mails come from:", user if "@" in user else "", check=is_email)
     if not need(ui, "msmtp-mta", "msmtp hands the mail of this server to your mail provider.", "msmtp"):
         return
-    if '"' in word or "\n" in word:
-        ui.say('A password with " in it doesn\'t work here.', bad=True)
-        return
-    login = f'auth on\nuser {user}\npassword "{word}"\n' if user else "auth off\n"
-    text = (f"# Written by j++. All mail of this server goes through here.\ndefaults\ntls on\ntls_starttls {'off' if port == '465' else 'on'}\n"
-            f"syslog on\n\naccount default\nhost {host}\nport {port}\nfrom {sender}\n{login}")
-    if carry_out(ui, f"Send mail through {host}?", [Put(MSMTP, text, "640", secret=True), Run(f"chgrp msmtp {MSMTP}", fine=True)],
-                 "Mail is set up. Next: send a test mail",
-                 [f"All mail of this server goes to {host}, port {port}, as {sender}.",
-                  f"The password is kept in {MSMTP}, which only admins can read."]):
+    login = f'auth on\nuser {user}\npasswordeval "cat {SECRET}"\n' if user else "auth off\n"
+    account = (f"# Written by j++. The account at the mail provider, only for {MAILER}.service.\ndefaults\ntls on\ntls_starttls {'off' if port == '465' else 'on'}\n"
+               f"syslog on\n\naccount default\nhost {host}\nport {port}\nfrom {sender}\n{login}")
+    # Everybody may send, but nobody may read the password. So a small service on this server has it, and programs hand their mail to that.
+    door = next((m.group(1) for m in [re.search(r"--port=(\d+)", read(ui, f"/etc/systemd/system/{MAILER}.service") or "")] if m), None) or \
+        ("2525" if look(ui, "ss", "-Hltn", "sport = :25")[1].strip() else "25")
+    everybody = (f"# Written by j++. All mail of this server goes to {MAILER}.service, and from there to {host}.\ndefaults\ntls off\nauth off\n\n"
+                 f"account default\nhost 127.0.0.1\nport {door}\nfrom {sender}\n")
+    unit = (f"# Made with j++.\n[Unit]\nDescription=Hands the mail of this server to {host} (made with j++)\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\n"
+            f"ExecStart=/usr/bin/msmtpd --interface=127.0.0.1 --port={door} --command='/usr/bin/msmtp -C {ACCOUNT} --'\nDynamicUser=yes\nSupplementaryGroups=msmtp\n"
+            "AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\nNoNewPrivileges=yes\nProtectHome=yes\nRestart=on-failure\nRestartSec=5\n\n"
+            "[Install]\nWantedBy=multi-user.target\n")
+    refresh, again = "systemctl daemon-reload", f"systemctl restart {MAILER}"
+    guard, shut = "/etc/apparmor.d/local/usr.bin.msmtp", "/etc/apparmor.d/disable/usr.bin.msmtp"      # AppArmor may allow msmtp only its usual file
+    closed = os.path.exists(guard) and not os.path.lexists(shut) and ACCOUNT not in (read(ui, guard) or "")
+    reload_ = "apparmor_parser -r /etc/apparmor.d/usr.bin.msmtp"
+    old = system.unit_exists(MAILER)
+    plan = [Run("install -d -m 755 /etc/jpp"), Put(ACCOUNT, account, "640"), Run(f"chgrp msmtp {ACCOUNT}"),
+            *([Put(SECRET, word + "\n", "640", secret=True), Run(f"chgrp msmtp {SECRET}")] if user else []), Put(MSMTP, everybody, "644"),
+            *([Put(guard, (read(ui, guard) or "") + f"{ACCOUNT} r,\n"), Run(reload_, undo=reload_, fine=True)] if closed else []),
+            Put(f"/etc/systemd/system/{MAILER}.service", unit, "644"), Run(refresh, undo=refresh),
+            Run(f"systemctl enable -q {MAILER} && {again}", undo=again if old else f"systemctl disable --now {MAILER}"),
+            Run(f"for i in 1 2 3 4 5 6 7 8 9 10; do ss -Hltn 'sport = :{door}' | grep -q . && exit 0; sleep 0.3; done; systemctl status --no-pager {MAILER}; exit 1", show=f"(wait until {MAILER} is ready)")]
+    if carry_out(ui, f"Send mail through {host}?", plan, "Mail is set up. Next: send a test mail",
+                 [f"All mail of this server goes to {host}, port {port}, as {sender}. Websites and people here can send too.",
+                  *[f"The password is kept in {SECRET}, which only admins can read."] * bool(user)]):
         ui.sender = sender
 
 
@@ -919,6 +951,8 @@ def send_mail(to, subject, text):
         mail["From"] = sender.group(1)
     mail.set_content(text)
     code, out = system.run(["/usr/sbin/sendmail", "-t"], timeout=40, input_text=mail.as_string())
+    if code != 0 and os.path.exists(ACCOUNT):               # past the small service: that works without it, or tells the reason
+        code, out = system.run(["msmtp", "-C", ACCOUNT, "-t"], timeout=40, input_text=mail.as_string())
     return code == 0, out.strip()
 
 
@@ -939,7 +973,15 @@ def mail_test(ui, w, target=None, **said):
         return
     text = f"Subject: Test from {socket.gethostname()}\nTo: {to}\n\nThis is a test mail from j++. Mail works.\n"
     ui.say("Sending...")
-    code, out = ui.capture(["/usr/sbin/sendmail", "-t"], root=True, input_text=text, timeout=60)
+    # Not as an admin, because websites and people must be able to send too.
+    code, out = ui.capture(["runuser", "-u", "nobody", "--", "/usr/sbin/sendmail", "-t"], root=True, input_text=text, timeout=60)
+    if code != 0 and not ui.refused:
+        code, why = ui.capture(["msmtp", "-C", ACCOUNT, "-t"] if system.unit_exists(MAILER) else ["/usr/sbin/sendmail", "-t"], root=True, input_text=text, timeout=60)
+        if code == 0:
+            ui.say(f"The mail to {to} is on its way, but only admins can send now, not websites and people. " +
+                   (f"Type: what's wrong with {MAILER}" if system.unit_exists(MAILER) else "To repair that, type: set up mail"), bad=True)
+            return
+        out = why
     if code == 0:
         history.add(f"Sent a test mail to {to}", "sendmail -t", root=True)
         ui.say(f"The mail to {to} is on its way. Look in your inbox, and in spam.")
