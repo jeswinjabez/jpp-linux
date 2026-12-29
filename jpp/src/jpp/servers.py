@@ -12,6 +12,7 @@ import time
 
 from . import guard, history, system
 from .steps import Put, Stop, action, carry_out, guided, is_host, is_name, is_person, is_port, lines_of, q, strong_password, table
+from .things import Thing
 
 FILE = "/etc/jpp/servers.json"
 RUNS = os.path.join(history.DIR, "runs")
@@ -128,10 +129,10 @@ def outcome(ui, title, results):
         why = None if code == 0 else reason(s, code, out)
         text = [ln for ln in out.splitlines() if ln.strip()]
         rows.append((s["name"], "good" if code == 0 else "problem", why or (text[-1].strip()[:140] if text else "done" if code == 0 else f"code {code}")))
-    texts = lines_of(rows)
+    texts, on_ = lines_of(rows), [Thing("server", s["name"], host=s["host"]) if s["host"] else None for s, _, _ in results]
     bad = sum(1 for r in rows if r[1] == "problem")
     while True:
-        i = ui.choose(title, texts, hint="Pick a server to read everything it said",
+        i = ui.choose(title, texts, hint="Pick a server to read everything it said", things=on_,
                       status=[(f"{len(rows) - bad} of {len(rows)} worked", "bad" if bad else "ok")])
         if i is None:
             return
@@ -146,7 +147,7 @@ def outcome(ui, title, results):
 def show(ui, target=None):
     rows = load()
     ui.page("My servers", table([(s["name"], s["host"], s["user"], str(s["port"]), " ".join(s["groups"])) for s in rows],
-                                ["Name", "Address", "Login name", "Port", "Groups"]) or "There are no servers in the list yet. Type: add a server")
+                                ["Name", "Address", "Login name", "Port", "Groups"], of=[Thing("server", s["name"], host=s["host"]) for s in rows]) or "There are no servers in the list yet. Type: add a server")
 
 
 @action("servers.add")
@@ -281,8 +282,27 @@ def check(ui, target=None, **said):
     heads = ["Server", "", "Disk", "Memory", "Running", ""]
     if not any(r[2] for r in rows):                 # none of them answered
         rows, heads = [(r[0], r[1], r[-1]) for r in rows], ["Server", "", ""]
-    ui.page(f"Check of {one_}" if one_ else "All servers", table(rows, heads) + ("\n\nTo install updates everywhere, type: update all servers" if any(r[1] == "waiting" for r in rows) else ""),
+    ui.page(f"Check of {one_}" if one_ else "All servers", table(rows, heads, of=lambda r: Thing("server", r[0], host=next((s["host"] for s in chosen if s["name"] == r[0]), "")) if r[0] != HERE["name"] else None) + ("\n\nTo install updates everywhere, type: update all servers" if any(r[1] == "waiting" for r in rows) else ""),
             status=[(f"{len(rows) - bad} of {len(rows)} are fine", "bad" if bad else "ok")])
+
+
+@action("servers.waiting")
+@guided("Updates waiting on a server", "Which server")
+def waiting(ui, w, target=None, **said):
+    s = pick(ui, w, said.get("server") or said.get("host") or target, "Which server", one=True)
+    ui.say(f"Asking {s['name']}...")
+    code, out = on(s, "LC_ALL=C apt list --upgradable 2>/dev/null; [ -e /run/reboot-required ] && echo RESTART; true", False, 60)
+    if code != 0:
+        ui.say(f"I couldn't ask {s['name']}: {reason(s, code, out) or out.strip()[:200]}", bad=True)
+        return
+    rows = [(m.group(1), m.group(5) or "-", m.group(3), "security" if "-security" in m.group(2) else "") for m in
+            (re.match(r"([^/\s]+)/(\S+)\s+(\S+)\s+(\S+)(?:\s+\[.*?:\s*(\S+?)\])?", ln) for ln in out.splitlines()) if m]
+    note = "\n\nIt needs a restart too." if "RESTART" in out else ""
+    if rows:
+        ui.page(f"Updates waiting on {s['name']}", table(rows, ["Package", "Now", "New", ""]) + note + f"\n\nTo install them, type: update all servers", things=Thing("server", s["name"], host=s["host"]),
+                status=[(system.many(len(rows), "update"), "warn")])
+    else:
+        ui.say(f"{s['name']} has no updates waiting." + (" But it needs a restart." if note else ""))
 
 
 class Everywhere(guard.Facts):

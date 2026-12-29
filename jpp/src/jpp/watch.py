@@ -15,6 +15,7 @@ import urllib.request
 from . import history, system
 from .steps import ACTIONS, SELF, Put, Run, Stop, action, carry_out, guided, is_email, is_number, is_url, lines_of, look, table
 from .theme import S
+from .things import Thing
 
 FILE = "/etc/jpp/watch.json"                    # an address in it can be a secret, so only admins may read it
 DIR = "/var/lib/jpp/watch"
@@ -485,6 +486,83 @@ def day(ui, target=None):
     events = [r for r in lines(PAST) if r["time"] > time.time() - 86400]
     out += ["## What happened"] + ([time.strftime("%H:%M  ", time.localtime(r["time"])) + r["text"] for r in events] or ["No alerts in the last 24 hours."])
     ui.page("The last 24 hours", "\n".join(out))
+
+
+# ---------- what is wrong right now, and was seen already ----------
+
+SEEN = os.path.join(history.DIR, "seen.json")
+
+
+def key_of(problem):
+    return f"{problem['kind']}:{problem['name']}"
+
+
+def seen():
+    """{problem: 0 for as long as it lasts, or the time until it is quiet}"""
+    try:
+        with open(SEEN) as f:
+            return {str(k): float(v) for k, v in json.load(f).items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+def keep_seen(rows):
+    os.makedirs(history.DIR, mode=0o700, exist_ok=True)
+    with open(SEEN + ".new", "w") as f:
+        json.dump(rows, f)
+    os.replace(SEEN + ".new", SEEN)
+
+
+def loud(problems):
+    """The problems that nobody has seen yet. When a seen one is over, it counts again the next time."""
+    known, now = seen(), time.time()
+    if not known:
+        return problems
+    keys = {key_of(p) for p in problems}
+    left = {k: v for k, v in known.items() if (k in keys if not v else v > now)}
+    if left != known:
+        try:
+            keep_seen(left)
+        except OSError:
+            pass
+    return [p for p in problems if key_of(p) not in left]
+
+
+def a_problem(ui, title, target=None):
+    problems = loud(system.health()[1])
+    if target:
+        problems = [p for p in problems if target in (key_of(p), p["name"])] or problems
+    if not problems:
+        ui.say("Nothing is wrong right now that you haven't seen.")
+        return None
+    i = 0 if len(problems) == 1 else ui.choose(title, [p["text"] for p in problems], things=[Thing("alert", p["name"], text=p["text"], what=p["kind"], title=p["text"]) for p in problems])
+    return None if i is None else problems[i]
+
+
+@action("alerts.seen")
+def mark_seen(ui, target=None, **said):
+    p = a_problem(ui, "Which one did you see?", target)
+    if p:
+        keep_seen({**seen(), key_of(p): 0})
+        ui.changed = True
+        ui.say(f"Seen: {p['text']}. The status box isn't red for it any more. When it is over and happens again, it is red again.")
+
+
+@action("alerts.mute")
+def mute(ui, target=None, **said):
+    p = a_problem(ui, "Which one should be quiet for an hour?", target)
+    if not p:
+        return
+    end, sends = time.time() + 3600, os.path.exists(f"{UNITS}/jpp-watch.timer")
+    lines_ = [f"Until {time.strftime('%H:%M', time.localtime(end))}, the status box isn't red for this: {p['text']}."] + (["No alert is sent by mail or chat for an hour, also not for other problems."] if sends else [])
+    if sends:
+        done = carry_out(ui, "Mute it for an hour?", [Run(f"mkdir -p {DIR} && echo {int(end)} > {PAUSE}", undo=f"rm -f {PAUSE}")], "It is quiet for an hour.", lines_)
+    else:
+        done = ui.confirm("Mute it for an hour?", lines_, 1)
+    if done:
+        keep_seen({**seen(), key_of(p): end})
+        ui.changed = True
+        ui.say(f"Quiet until {time.strftime('%H:%M', time.localtime(end))}: {p['text']}. The problem itself is still there.")
 
 
 @action("alerts.pause")

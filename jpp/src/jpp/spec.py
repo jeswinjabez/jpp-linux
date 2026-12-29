@@ -48,6 +48,8 @@ WEBSITES = {
             job("sites.proxy", "Send a site to an app", "Like an app on port 3000", 1, "send a site to an app", "reverse proxy",
                 "send {domain} to port {port}", "proxy {domain} to port {port}", "point site to app"),
             job("sites.php", "Let a site use PHP", "", 1, "let a site use php", "turn on php for site {site}", "enable php"),
+            job("domains.site", "Which site uses a domain", "", 0, "which site uses {domain}",
+                "which site has {domain}"),
         ]),
         sub("Web server", "Restart \u00b7 Status \u00b7 Check settings \u00b7 Error log", [
             job("web.status", "Status", "Running or not", 0, "web server status", "is nginx running", "nginx status"),
@@ -93,6 +95,10 @@ WEBSITES = {
             job("https.alert", "Warn before a certificate expires", "", 0, "certificate alerts", "expiry alerts",
                 "warn me before my certificate expires"),
             job("https.revoke", "Revoke a certificate", "", 2, "revoke a certificate"),
+            job("https.one", "When does a certificate expire", "One certificate, with its names", 0,
+                "when does the certificate {domain} expire"),
+            job("https.renewone", "Renew one certificate", "", 1, "renew certificate {domain}"),
+            job("https.sites", "Sites that use a certificate", "", 0, "which sites use certificate {domain}"),
         ]),
         sub("Domains", "Add \u00b7 Check DNS \u00b7 Send elsewhere", [
             job("domains.list", "Domains on this server", "", 0, "show domains", "domains on this server", "list domains"),
@@ -123,6 +129,10 @@ WEBSITES = {
         ], [
             job("sitelogs.save", "Save a copy of the logs", "To send or download", 0, "save site logs", "download site logs"),
             job("sitelogs.clean", "Delete old site logs", "", 2, "delete old site logs", "clean up site logs"),
+            job("sitelogs.today", "Errors of a site today", "", 0, "errors of site {site} today",
+                "site errors today"),
+            job("sitelogs.visitor", "What one visitor did", "By address", 0, "what did visitor {ip} do",
+                "visits from {ip}"),
         ]),
     ],
     "more": [
@@ -130,6 +140,8 @@ WEBSITES = {
             "mail settings"),
         job("mail.test", "Send a test mail", "", 0, "send a test mail", "test mail"),
         job("mail.queue", "Mail that is waiting", "", 0, "mail queue", "show waiting mail"),
+        job("mail.retry", "Try waiting mail again", "", 0, "send waiting mail again", "retry waiting mail"),
+        job("mail.clear", "Delete all waiting mail", "", 2, "delete waiting mail", "clear the mail queue"),
         job("php.versions", "PHP versions", "", 0, "php versions", "which php version"),
         job("php.install", "Install PHP", "", 1, "install php"),
     ],
@@ -167,6 +179,20 @@ DATABASES = {
             job("db.logs", "Database log", "", 0, "database logs", "database errors"),
             job("db.drop", "Delete a database", "A backup is made first", 2, "delete a database", "delete database {database}",
                 "drop database {database}"),
+            job("dbtable.first", "First rows of a table", "", 0, "first rows of a table",
+                "first rows of table {table}"),
+            job("dbtable.size", "Rows and size of a table", "", 0, "rows in a table", "size of table {table}",
+                "how many rows has table {table}"),
+            job("dbtable.check", "Check and repair one table", "", 0, "repair a table", "check table {table}",
+                "repair table {table}"),
+            job("dbtable.export", "Export one table", "", 0, "export a table", "export table {table}"),
+            job("dbtable.empty", "Empty a table", "All its rows go", 2, "empty a table", "empty table {table}"),
+            job("dbtable.drop", "Delete a table", "", 2, "delete a table", "drop table {table}",
+                "delete table {table}"),
+            job("redis.status", "Redis: status and memory", "", 0, "redis status", "how much memory does redis use"),
+            job("redis.clients", "Redis: who is connected", "", 0, "redis clients", "who is connected to redis"),
+            job("redis.save", "Redis: save to disk now", "", 0, "save redis to disk"),
+            job("redis.flush", "Redis: delete everything in it", "", 2, "empty redis", "flush redis"),
         ]),
         sub("Access", "Add a user \u00b7 Give access \u00b7 New password", [
             job("dbuser.list", "All database users", "And what they may use", 0, "show database users", "who can use the databases",
@@ -185,6 +211,11 @@ DATABASES = {
             job("db.connected", "Who is connected now", "", 0, "who is connected to the database", "database connections"),
             job("db.remote", "Allow other servers to connect", "On or off", 1, "remote database access",
                 "allow remote database access", "let other servers use the database"),
+        ], [
+            job("dbuser.show", "What a database user can reach", "", 0, "what can database user {dbuser} reach",
+                "rights of database user {dbuser}"),
+            job("dbuser.lock", "Lock or unlock a database user", "Their data stays", 1, "lock a database user",
+                "lock database user {dbuser}", "unlock database user {dbuser}"),
         ]),
         sub("Backups", "Back up now \u00b7 Every night \u00b7 Restore", [
             job("db.backup", "Back up one database now", "", 0, "back up a database", "back up database {database}",
@@ -194,6 +225,10 @@ DATABASES = {
                 "back up databases every night", "automatic database backup"),
             job("db.backups", "All database backups", "", 0, "show database backups", "list database backups"),
             job("db.restore", "Restore a database", "", 2, "restore {database} database", "restore a database", "restore database {database}"),
+        ], [
+            job("dbbackup.check", "Check a database backup", "Can it be read back?", 0, "check a database backup",
+                "is my database backup ok"),
+            job("dbbackup.remove", "Delete a database backup", "", 2, "delete a database backup"),
         ]),
         sub("Speed", "What's running \u00b7 Slow queries \u00b7 Biggest tables", [
             job("db.busy", "How busy is it", "Connections, queries, memory", 0, "how busy is the database", "database load"),
@@ -290,6 +325,9 @@ FILES = {
                 "connect network drive", "mount a share", "connect to a nas"),
             job("shares.unmount", "Disconnect a share", "", 1, "disconnect a share", "disconnect network drive"),
             job("shares.nfs", "Share with Linux servers", "NFS", 1, "nfs share", "share {path} with nfs", "set up nfs"),
+        ], [
+            job("shares.change", "Change who can use a share", "", 1, "change who can use a share",
+                "change share {name}"),
         ]),
         sub("Compress", "Zip \u00b7 Extract \u00b7 Look inside", [
             job("zip.make", "Zip a folder or file", "For Windows and Mac", 0, "zip a folder", "zip {path}", "zip folder {path}",
@@ -298,6 +336,9 @@ FILES = {
             job("zip.extract", "Extract", "zip, tar.gz and others", 0, "extract a file", "unzip a file", "unzip {path}",
                 "extract {path}", "unpack {path}"),
             job("zip.look", "Look inside", "Without extracting", 0, "look inside a zip", "what is in {path}", "show contents of {path}"),
+        ], [
+            job("zip.into", "Extract to another folder", "", 0, "extract to another folder",
+                "extract {path} in another folder"),
         ]),
     ],
     "more": [],
@@ -345,6 +386,10 @@ USERS = {
             job("groups.show", "Who is in a group", "", 0, "who is in group {group}", "who is in a group", "show group {group}",
                 "members of {group}"),
             job("groups.remove", "Remove a group", "The people stay", 1, "remove a group", "delete group {group}"),
+        ], [
+            job("groups.folders", "Folders a group can reach", "", 0, "folders of group {group}",
+                "which folders can group {group} reach"),
+            job("groups.rename", "Rename a group", "", 1, "rename a group", "rename group {group}"),
         ]),
         sub("Admin rights", "Who are admins \u00b7 Give \u00b7 Take away", [
             job("admin.list", "Who are admins", "", 0, "show admins", "who are the admins", "who is admin", "who can use sudo"),
@@ -356,6 +401,9 @@ USERS = {
                 "let {person} run one command as admin", "let {person} restart {service}"),
             job("admin.rules", "All admin rules", "From the sudo files", 0, "show admin rules", "sudo rules", "show sudoers"),
             job("admin.log", "What admins did", "", 0, "what did admins do", "sudo log", "admin log"),
+        ], [
+            job("admin.can", "What a person may do as admin", "", 0, "what may {person} do",
+                "what can {person} do as admin"),
         ]),
         sub("Passwords", "Reset \u00b7 Rules \u00b7 Too old", [
             job("pass.reset", "Reset a password", "", 1, "reset a password", "reset {person} password",
@@ -380,6 +428,11 @@ USERS = {
             job("keys.make", "Make my own key", "To log in to other servers", 0, "make a login key", "create ssh key", "make a key"),
             job("ssh.password", "Password login on or off", "Only keys, or passwords too", 1, "turn off ssh passwords", "turn off password login",
                 "turn on password login", "password login", "only allow login keys"),
+        ], [
+            job("keys.whose", "Who a login key is for", "And when it was used last", 0, "whose key is it",
+                "when was the key of {person} used"),
+            job("keys.finger", "Fingerprint of a login key", "", 0, "fingerprint of a login key",
+                "key fingerprint of {person}"),
         ]),
         sub("Company login", "Join a domain \u00b7 Who may log in \u00b7 Test", [
             job("ldap.status", "Is it connected?", "", 0, "company login status", "is this server joined to the domain",
@@ -402,6 +455,8 @@ USERS = {
                 "give group {group} role {role}", "give role {role} to {person}", "give role {role} to group {group}"),
             job("roles.take", "Take a role away", "", 1, "take a role away", "remove role of {person}"),
             job("roles.about", "What each role may do", "", 0, "what may each role do", "about roles"),
+        ], [
+            job("roles.who", "Who has a role", "", 0, "who has role {role}"),
         ]),
     ],
     "more": [],
@@ -427,6 +482,8 @@ CONTAINERS = {
             job("apps.remove", "Remove an app", "Its image and data stay", 1, "remove an app", "delete app {app}",
                 "remove container {app}"),
             job("apps.install", "Install Docker or Podman", "", 1, "install docker", "install podman", "install containers"),
+        ], [
+            job("apps.ports", "Ports of an app", "", 0, "ports of app {app}", "which ports does app {app} use"),
         ]),
         sub("Start and stop", "Restart \u00b7 Stop \u00b7 Start \u00b7 With the server", [
             job("apps.restart", "Restart an app", "", 0, "restart an app", "restart app {app}", "restart {app} app",
@@ -457,6 +514,10 @@ CONTAINERS = {
             job("images.build", "Make an image from a folder", "With a Dockerfile", 1, "build an image", "build image from {path}"),
             job("images.save", "Save an image to a file", "For a server without internet", 0, "save an image", "export an image"),
             job("images.load", "Load an image from a file", "", 0, "load an image", "import an image"),
+        ], [
+            job("images.apps", "Apps that use an image", "", 0, "which apps use image {image}",
+                "apps of image {image}"),
+            job("images.size", "Size of an image", "", 0, "size of image {image}", "how big is image {image}"),
         ]),
         sub("App groups", "All \u00b7 Start \u00b7 Stop \u00b7 Update", [
             job("compose.list", "All app groups", "From compose files", 0, "show app groups", "docker compose projects",
@@ -466,6 +527,9 @@ CONTAINERS = {
             job("compose.update", "Update a group", "New images, then restart", 1, "update an app group", "docker compose pull"),
             job("compose.logs", "Logs of a group", "", 0, "app group logs", "docker compose logs"),
             job("compose.edit", "Edit a compose file", "Checked before saving", 1, "edit a compose file"),
+        ], [
+            job("compose.restart", "Restart a group", "All its apps", 1, "restart an app group",
+                "restart compose group {name}"),
         ]),
         sub("App data", "All \u00b7 Back up \u00b7 Networks", [
             job("volumes.list", "All app data", "Volumes and their size", 0, "show app data", "show volumes", "docker volumes"),
@@ -475,6 +539,9 @@ CONTAINERS = {
             job("appnet.list", "App networks", "Which apps can talk", 0, "app networks", "docker networks"),
             job("appnet.add", "Make an app network", "", 1, "create an app network", "create docker network {name}"),
             job("apps.space", "Room used by apps", "", 0, "how much space do apps use", "docker disk use"),
+        ], [
+            job("volumes.size", "Size of app data", "", 0, "size of volume {volume}", "how big is volume {volume}"),
+            job("volumes.apps", "Apps that use app data", "", 0, "which apps use volume {volume}"),
         ]),
     ],
     "more": [],
@@ -497,6 +564,12 @@ NETWORKING = {
             job("net.card", "Turn a card on or off", "", 1, "turn off network card", "turn on network card",
                 "restart network card"),
             job("net.restart", "Restart the network", "", 1, "restart the network", "restart networking"),
+        ], [
+            job("net.cardip", "Addresses of one card", "", 0, "addresses of a network card"),
+            job("net.cardspeed", "Speed and errors of a card", "", 0, "speed of the network card",
+                "network card errors", "is the network cable ok"),
+            job("net.owner", "Who owns an address", "Asks the registry of all addresses", 0, "who owns {ip}",
+                "whois {ip}", "who is {ip}"),
         ]),
         sub("Server name", "Current \u00b7 Change \u00b7 Known names", [
             job("net.hostname", "Current name", "", 0, "server name", "what is the server name", "hostname"),
@@ -514,6 +587,10 @@ NETWORKING = {
             job("net.setdns", "Change the DNS servers", "", 1, "change dns servers", "use dns server {ip}", "set dns to {ip}"),
             job("net.testdns", "Test the DNS servers", "Do they answer, how fast", 0, "test dns", "is dns working"),
             job("net.flushdns", "Forget old answers", "", 0, "clear dns cache", "flush dns"),
+        ], [
+            job("net.lookupat", "Look up with one DNS server", "", 0, "look up {host} with dns server {ip}",
+                "ask dns server {ip}"),
+            job("net.dropdns", "Stop using a DNS server", "", 1, "remove a dns server", "remove dns server {ip}"),
         ]),
         sub("Ports", "Which app uses it \u00b7 Open ports \u00b7 Test one", [
             job("net.ports", "Open ports", "And which app listens", 0, "show open ports", "show ports", "which ports are open",
@@ -526,6 +603,9 @@ NETWORKING = {
                 "stop app on port {port}"),
             job("net.connected", "Who is connected now", "By address", 0, "who is connected", "show connections",
                 "network connections"),
+        ], [
+            job("net.porthere", "Test a port of this server", "", 0, "does port {port} answer",
+                "test port {port} here", "test my port {port}"),
         ]),
         sub("Test a connection", "Ping \u00b7 Route \u00b7 Speed", [
             job("net.ping", "Ping", "Does it answer?", 0, "ping", "ping {host}", "check connection", "check connection to {host}",
@@ -560,6 +640,8 @@ NETWORKING = {
             job("servers.groups", "Put servers in groups", "Like web or test", 0, "server groups", "group servers"),
             job("servers.past", "Earlier runs", "What happened on each server", 0, "earlier server runs", "server run history"),
             job("servers.remove", "Remove a server from the list", "", 1, "remove a server", "remove server {host}"),
+            job("servers.waiting", "Updates waiting on one", "", 0, "updates waiting on {server}",
+                "which updates does server {server} need"),
         ]),
     ],
     "more": [],
@@ -583,6 +665,12 @@ SECURITY = {
             job("fw.toggle", "Turn the firewall on or off", "Remote login stays open", 1, "turn on the firewall",
                 "turn off the firewall", "enable firewall", "disable firewall", "firewall on or off"),
             job("fw.log", "What was blocked", "", 0, "what did the firewall block", "firewall log", "blocked connections"),
+        ], [
+            job("fw.words", "What a rule does", "In plain words", 0, "what does a firewall rule do",
+                "explain a firewall rule"),
+            job("fw.pause", "Turn a rule on or off", "It stays in the list", 1, "turn off a firewall rule",
+                "turn on a firewall rule", "pause a firewall rule"),
+            job("fw.edit", "Change a rule", "", 1, "change a firewall rule", "edit a firewall rule"),
         ]),
         sub("Remote login", "Status \u00b7 Password login \u00b7 Who may log in", [
             job("sec.ssh", "Status", "And what is allowed", 0, "ssh status", "remote login status", "is ssh safe", "ssh settings"),
@@ -605,6 +693,9 @@ SECURITY = {
                 "last login of {person}"),
             job("sec.attackers", "Who tries to break in", "By address", 0, "who tried to break in", "break in attempts",
                 "attacks"),
+        ], [
+            job("sec.address", "Logins from an address", "Good ones and failed ones", 0, "logins from {ip}",
+                "who logged in from {ip}", "login attempts of {ip}"),
         ]),
         sub("Break-in protection", "Status \u00b7 Blocked \u00b7 Unblock", [
             job("ban.status", "Status", "", 0, "break-in protection status", "fail2ban status", "is fail2ban running"),
@@ -614,6 +705,9 @@ SECURITY = {
             job("ban.free", "Unblock an address", "", 0, "unban an address", "unban {ip}", "let {ip} in again"),
             job("ban.rules", "How strict", "Tries and how long", 1, "how strict is break-in protection", "fail2ban settings"),
             job("ban.trust", "Never block an address", "Like your office", 1, "never block an address", "never block {ip}"),
+        ], [
+            job("ban.why", "Why an address is blocked", "", 0, "why is {ip} blocked"),
+            job("ban.longer", "Block an address for longer", "", 1, "block {ip} for longer", "ban {ip} longer"),
         ]),
         sub("Security updates", "Install now \u00b7 Automatic \u00b7 Waiting", [
             job("updates.secwait", "Security updates waiting", "", 0, "are there security updates", "security updates waiting",
@@ -624,6 +718,11 @@ SECURITY = {
                 "update by itself"),
             job("updates.history", "What was installed when", "", 0, "update history", "what was installed", "recently installed updates"),
             job("updates.reboot", "Is a restart needed?", "", 0, "is a restart needed", "do i need to reboot"),
+        ], [
+            job("updates.what", "What an update changes", "And which holes it closes", 0,
+                "what does update {package} change", "what changes in {package}", "changelog of {package}"),
+            job("updates.one", "Install one update", "", 1, "update only {package}", "update package {package}",
+                "install only update {package}"),
         ]),
         sub("History", "What was done \u00b7 By whom \u00b7 Undo", [
             job("history.show", "What I did in j++", "With the real commands", 0, "show history", "history", "what did i do"),
@@ -660,7 +759,7 @@ UPKEEP = {
     "subs": [
         sub("Services", "Restart \u00b7 What's wrong? \u00b7 Logs \u00b7 All", [
             job("services.all", "All services", "Pick one for its actions", 0, "show services", "list services", "all services",
-                "show service {service}", "status of {service}", "is {service} running"),
+                "show service {service}"),
             job("services.restart", "Restart", "", 0, "restart a service", "restart {service}", "restart service {service}"),
             job("services.stop", "Stop", "Asks first", 1, "stop a service", "stop {service}", "stop service {service}", "turn off {service}"),
             job("services.start", "Start", "", 0, "start a service", "start {service}", "start service {service}", "turn on {service}"),
@@ -678,6 +777,12 @@ UPKEEP = {
             job("services.settings", "See or edit a service", "With undo", 1, "edit a service", "edit service {service}"),
             job("services.slowboot", "What makes starting slow", "", 0, "why is starting slow", "slow boot", "boot time"),
             job("services.unmake", "Remove a service you made", "", 1, "remove a service", "remove service {service}"),
+            job("services.status", "Status of a service", "Since when, memory, last lines", 0, "status of {service}",
+                "status of service {service}", "is {service} running", "{service} status"),
+            job("services.check", "Test the settings of a service", "Nothing changes", 0,
+                "test settings of {service}", "check settings of {service}", "check config of {service}"),
+            job("services.clear", "Clear the failed mark", "", 0, "clear the failed mark",
+                "clear failed mark of {service}"),
         ]),
         sub("Processes", "Top by memory \u00b7 Top by CPU \u00b7 Close one", [
             job("proc.cpu", "Top by CPU", "", 0, "what is using the most cpu", "top cpu", "show processes by cpu", "cpu"),
@@ -694,6 +799,7 @@ UPKEEP = {
             job("proc.files", "Files a program has open", "", 0, "open files of a program", "which program uses {path}",
                 "who uses file {path}"),
             job("proc.tree", "Which program started which", "", 0, "process tree"),
+            job("proc.about", "Details of a program", "", 0, "details of program {name}", "details of a program"),
         ]),
         sub("Disks and swap", "Free space \u00b7 Biggest folders \u00b7 Add a disk", [
             job("disks.free", "Free space per disk", "", 0, "how much space is left", "is there enough free space", "disk space", "free space", "show disk", "how much disk space is free",
@@ -713,6 +819,12 @@ UPKEEP = {
             job("disks.setswap", "Add or resize swap", "", 1, "increase swap", "more swap", "add swap", "resize swap", "change swap size"),
             job("disks.busy", "How busy the disks are", "", 0, "how busy is the disk", "disk speed", "disk activity"),
             job("disks.inodes", "Room for more files", "Too many small files", 0, "too many files", "inodes"),
+            job("disks.fsck", "Check a disk for errors", "And repair them", 1, "check a disk for errors",
+                "repair a disk", "check file system"),
+            job("disks.format", "Erase a disk or partition", "", 2, "erase a disk", "erase a partition",
+                "make a usb disk empty"),
+            job("disks.swaptoggle", "Turn swap on or off", "Until the next restart", 1, "turn off swap",
+                "turn on swap"),
         ]),
         sub("Updates and sources", "Install all \u00b7 Waiting \u00b7 Add software", [
             job("updates.check", "Updates waiting", "Looks for new ones first", 0, "check updates", "show updates", "updates waiting",
@@ -731,12 +843,18 @@ UPKEEP = {
             job("updates.clean", "Clean up old packages", "", 1, "clean up packages", "clean up old packages", "autoremove"),
         ], [
             job("updates.addsource", "Add a software source", "", 1, "add a software source", "add a repository"),
-            job("updates.dropsource", "Turn a source off", "", 1, "remove a software source", "turn off a software source"),
+            job("updates.dropsource", "Turn a source on or off", "", 1, "turn off a software source", "turn on a software source"),
             job("updates.hold", "Keep one version", "No updates for one package", 1, "hold a package", "keep version of {package}",
                 "do not update {package}"),
             job("updates.about", "About a package", "", 0, "about package {package}", "package details", "version of {package}"),
             job("updates.owner", "Which package a file is from", "", 0, "which package is {path} from", "which package has {path}", "package of a file"),
             job("updates.repair", "Repair broken packages", "", 1, "repair packages", "fix broken packages"),
+            job("updates.testsource", "Test a software source", "", 0, "test a software source",
+                "does the software source work"),
+            job("updates.removesource", "Remove a software source", "", 1, "remove a software source", "delete a software source"),
+            job("updates.files", "Files of a package", "", 0, "files of package {package}",
+                "what did package {package} install"),
+            job("updates.service", "Service of a package", "", 0, "service of package {package}"),
         ]),
         sub("Scheduled jobs", "Add \u00b7 Run now \u00b7 Last result", [
             job("jobs.list", "All jobs", "With the next and last run", 0, "show jobs", "show scheduled jobs", "scheduled jobs", "cron jobs", "timers",
@@ -769,6 +887,13 @@ UPKEEP = {
                 "get backups from {host}", "restore from another server"),
             job("backup.remove", "Stop a backup", "Old files stay", 1, "remove a backup", "stop a backup"),
             job("backup.old", "Delete old backups", "", 2, "delete old backups", "clean up backups"),
+            job("backup.copies", "Kept copies of a backup", "And all snapshots", 0, "show kept copies",
+                "all snapshots", "which copies are kept"),
+            job("backup.size", "Size and date of a backup", "", 0, "size of a backup", "how big is my backup"),
+            job("backup.export", "Copy a backup elsewhere", "To another disk", 1, "copy a backup to another disk",
+                "copy backup to a usb disk"),
+            job("backup.unfile", "Restore a file made by hand", "", 1, "restore a backup made by hand"),
+            job("backup.delete", "Delete one backup", "", 2, "delete one backup", "delete a snapshot"),
         ]),
         sub("Logs", "Errors today \u00b7 Search \u00b7 Live \u00b7 Report", [
             job("logs.errors", "Recent errors", "Without the harmless ones", 0, "recent errors", "show errors from today", "errors today",
@@ -784,6 +909,7 @@ UPKEEP = {
         ], [
             job("logs.size", "Room used by logs", "And how long they stay", 1, "delete old logs", "log size", "how big are the logs", "clean up logs",
                 "how long are logs kept"),
+            job("logs.around", "Logs around one line", "A minute before and after", 0, "log lines around a moment"),
         ]),
         sub("Alerts", "Set up \u00b7 Now \u00b7 The last day", [
             job("alerts.current", "Alerts now", "", 0, "show alerts", "alerts", "current alerts"),
@@ -799,12 +925,18 @@ UPKEEP = {
             job("alerts.pause", "Pause alerts", "While you work on it", 0, "pause alerts", "stop alerts for {n} hours",
                 "turn alerts on again"),
             job("services.wrong", "What's wrong?", "Finds common problems and offers a fix"),
+        ], [
+            job("alerts.seen", "Mark as seen", "The box isn't red for it any more", 0, "mark as seen",
+                "mark alert as seen", "i saw the alert"),
+            job("alerts.mute", "Mute for an hour", "", 1, "mute alert", "mute for an hour", "mute the alert"),
         ]),
     ],
     "more": [
         job("sys.time", "Date and time", "", 0, "check time", "date and time", "what time is it", "time zone"),
         job("sys.zone", "Change the time zone", "", 1, "change time zone", "set time zone to {zone}"),
         job("sys.sync", "Set the clock by itself", "On or off", 1, "sync the clock", "clock is wrong", "time sync"),
+        job("sys.syncnow", "Set the clock right now", "", 0, "set the clock now", "sync the clock now"),
+        job("sys.timeservers", "Time servers used", "", 0, "time servers", "which time servers are used"),
         job("sys.reboot", "Restart the server", "Now or later", 1, "reboot", "reboot tonight", "reboot at {time}", "restart the computer", "restart server", "reboot server", "reboot the server",
             "restart the server at {time}"),
         job("sys.poweroff", "Shut down the server", "", 1, "shut down server", "turn off server", "power off"),

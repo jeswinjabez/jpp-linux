@@ -11,16 +11,17 @@ import shlex
 
 from . import configs, doctor, history, lookonly, report, system
 from .steps import ACTIONS, Put, Run, action, carry_out, guided, is_domain, is_name, matches, need, shell, table
+from .things import Thing
 
 q = shlex.quote
 
 
 # ---------- helpers ----------
 
-def _show(ui, title, cmd, root=False, empty="Nothing to show."):
+def _show(ui, title, cmd, root=False, empty="Nothing to show.", things=None):
     code, out = ui.capture(cmd, root=root)
     text = out.strip() or empty
-    ui.page(title, text, command=" ".join(cmd))
+    ui.page(title, text, command=" ".join(cmd), things=things)
     return code
 
 
@@ -54,7 +55,7 @@ def _pick_service(ui, title, target=None, only=None):
         ui.say("I found no services to pick from.")
         return None
     items = [f"{n:<28} {DOING.get(a, a):<9} {d}" for n, a, d in rows]
-    i = ui.choose(title, items, hint="Type a number or part of a name.")
+    i = ui.choose(title, items, hint="Type a number or part of a name.", things=[Thing("service", n, state=a) for n, a, _ in rows])
     return None if i is None else rows[i][0]
 
 
@@ -86,7 +87,7 @@ def services_all(ui, target=None):
     boot = system.is_enabled(name)
     acts = ["Restart", "Stop \u2020", "Start", "Start at boot on or off",
             "Service logs", "What's wrong?"]
-    i = ui.choose(f"{name}: {DOING.get(state, state)}, {'starts' if boot == 'enabled' else 'does not start'} with the server", acts)
+    i = ui.choose(f"{name}: {DOING.get(state, state)}, {'starts' if boot == 'enabled' else 'does not start'} with the server", acts, things=Thing("service", name, state=state))
     fn = [services_restart, services_stop, services_start, services_boot,
           ACTIONS["services.logs"], services_wrong]
     if i is not None:
@@ -137,7 +138,7 @@ def services_failed(ui, target=None):
     if not names:
         ui.say("No services have failed.")
         return
-    i = ui.choose("Failed services", names, hint="Pick one to find out what's wrong")
+    i = ui.choose("Failed services", names, hint="Pick one to find out what's wrong", things=[Thing("service", n, state="failed") for n in names])
     if i is not None:
         services_wrong(ui, names[i])
 
@@ -164,7 +165,7 @@ def _pick_process(ui, title, target=None):
     if not rows:
         ui.say(f"No running program matches {target}.")
         return None
-    i = ui.choose(title, [r.strip()[:150] for r in rows])
+    i = ui.choose(title, [r.strip()[:150] for r in rows], things=[Thing("process", r.split()[0], title=f"{os.path.basename(r.split()[4])} (number {r.split()[0]})", program=os.path.basename(r.split()[4])) for r in rows])
     return None if i is None else rows[i].split()[0]
 
 
@@ -228,7 +229,7 @@ def updates_check(ui, target=None):
     rows = re.findall(r"(?m)^([^/\s]+)/(\S+) (\S+) .*from: ([^\]]+)\]", up)
     text = "Everything is up to date."
     if rows:
-        text = table([(n, old, new, "security" if "security" in where else "") for n, where, new, old in rows], ["Package", "Now", "New", ""]) + \
+        text = table([(n, old, new, "security" if "security" in where else "") for n, where, new, old in rows], ["Package", "Now", "New", ""], of=lambda r: Thing("update", r[0], security=bool(r[3]))) + \
             "\n\nTo install them, type: install all updates"
     ui.page("Updates waiting", note + text, status=[(f"{waiting(len(rows))} waiting", "warn")] if rows else "health")
 
@@ -294,7 +295,8 @@ def updates_remove(ui, target=None):
 def updates_find(ui, target=None):
     word = target or ui.ask("Find software by name or word:")
     if word:
-        _show(ui, f"Software matching {word}", ["apt-cache", "search", word], empty=f"Nothing in Debian's software is called {word}, or has it in its description.")
+        _show(ui, f"Software matching {word}", ["apt-cache", "search", word], empty=f"Nothing in Debian's software is called {word}, or has it in its description.",
+              things=lambda ln: Thing("package", ln.split(" - ")[0].strip()) if " - " in ln else None)
 
 
 def updates_clean(ui, target=None):
@@ -316,15 +318,20 @@ def logs_search(ui, target=None):
     word = target or ui.ask("Search the logs for:")
     if word:
         _show(ui, f"Log lines with {word}, newest first", ["journalctl", "-q", "--no-pager", "-r", "-n", "300", "-g", re.escape(word)], root=True,
-              empty=f"No log line has {word} in it.")
+              empty=f"No log line has {word} in it.", things=upkeep_line)
+
+
+def upkeep_line(text):
+    from .upkeep import log_line
+    return log_line(text)
 
 
 def logs_boot(ui, target=None):
-    _show(ui, "Logs since the last start", ["journalctl", "-b", "-n", "400", "--no-pager"], root=True)
+    _show(ui, "Logs since the last start", ["journalctl", "-b", "-n", "400", "--no-pager"], root=True, things=upkeep_line)
 
 
 def logs_kernel(ui, target=None):
-    _show(ui, "Kernel and hardware messages", ["journalctl", "-k", "-n", "300", "--no-pager"], root=True)
+    _show(ui, "Kernel and hardware messages", ["journalctl", "-k", "-n", "300", "--no-pager"], root=True, things=upkeep_line)
 
 
 def alerts_current(ui, target=None):
@@ -372,7 +379,7 @@ def _pick_site(ui, title, target=None):
         ui.say("There are no sites yet. Try: add a site")
         return None
     i = ui.choose(title, [f"{n:<24} {'on ' if on else 'off'}  {' '.join(system.site_values(p, 'server_name'))}"
-                          for n, on, p in sites])
+                          for n, on, p in sites], things=[Thing("site", n) for n, _, _ in sites])
     return None if i is None else sites[i]
 
 
@@ -386,7 +393,7 @@ def sites_all(ui, target=None):
             ("Edit its settings", "sites.settings"), ("Logs", "sites.logs"), ("Test it", "sites.test"),
             ("Free HTTPS certificate", "sites.https"), ("Ask for a password", "sites.protect"),
             ("Show a \"back soon\" page", "sites.pause"), ("Remove it", "sites.remove")]
-    i = ui.choose(f"{s[0]}: {'on' if s[1] else 'off'}", [a for a, _ in acts])
+    i = ui.choose(f"{s[0]}: {'on' if s[1] else 'off'}", [a for a, _ in acts], things=Thing("site", s[0]))
     if i is not None:
         ACTIONS[acts[i][1]](ui, s[0])
 
@@ -524,6 +531,7 @@ def sites_settings(ui, target=None):
 
 
 def sites_logs(ui, target=None):
+    from . import websites
     s = _pick_site(ui, "Logs for which site?", target)
     if not s:
         return
@@ -533,7 +541,7 @@ def sites_logs(ui, target=None):
     for path in logs:
         code, out = ui.capture(["tail", "-n", "40", path], root=True)
         parts.append(f"# {path}\n{out.strip() or 'Empty.'}")
-    ui.page(f"Logs for {s[0]}", "\n\n".join(parts))
+    ui.page(f"Logs for {s[0]}", "\n\n".join(parts), things=websites.log_line)
 
 
 def web_restart(ui, target=None):

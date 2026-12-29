@@ -9,10 +9,11 @@ import subprocess
 import sys
 import time
 
-from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, network, rights, roles, spec, system, theme, watch
+from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, menus, network, rights, roles, spec, system, theme, watch
 from . import (actions, containers, databases, directory, jobs, people, security, servers, shares, upkeep, websites)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .theme import S, asc
+from .things import Again, Thing
 from .ui import LETTERS, Item, Screen, Ui
 
 SETTINGS = os.path.expanduser("~/.config/jpp/settings.json")
@@ -118,6 +119,10 @@ class App(Ui):
         self.changed = False
         self.refused = None             # why the last command wasn't even tried
         self.typed = ""                 # the sentence that started a job, or "" for one from a list
+        self.running = None             # the job that runs now
+        self.must_ask = False           # this job comes from a menu that says it asks first
+        self.renewed = False            # a list was made again, because a job from its menu changed something
+        self.aimed = None               # the card of the last click, for a double click
         self.last_key = time.monotonic()
         self._role, self._sudo, self.no_admin = None, None, False
         self.stack = [self.home()]
@@ -136,8 +141,10 @@ class App(Ui):
         ok, problems, disk, mem = self.health()
         if ok:
             return "Everything looks good", "ok"
-        more = f" (+{len(problems) - 1} more)" if len(problems) > 1 else ""
-        return problems[0]["text"] + more, "bad"
+        loud = watch.loud(problems)
+        first = loud or problems
+        more = f" (+{len(first) - 1} more)" if len(first) > 1 else ""
+        return ("" if loud else "Seen: ") + first[0]["text"] + more, "bad" if loud else "warn"
 
     def meters(self):
         _, _, disk, mem = self.health()
@@ -190,12 +197,14 @@ class App(Ui):
             return None, "Enter shows how to fix it." if not self.health()[0] else "Enter shows the details."
         return None, ""
 
-    def all_actions(self):
-        """A: everything j++ can do, in plain words, grouped by the eight areas. Picking one starts it."""
+    def all_actions(self, here="", screen=""):
+        """A: everything j++ can do, in plain words, grouped by the eight areas. Picking one starts it.
+        here, screen: the area and screen to start at, usually the ones that are open."""
         scr = self.stack[-1]
         it = scr.items[scr.sel]
-        here = scr.crumbs[1] if len(scr.crumbs) > 1 else it.title if it.kind == "area" else ""
-        screen = scr.crumbs[2] if len(scr.crumbs) > 2 else it.title if it.kind == "sub" else ""
+        if not here:
+            here = scr.crumbs[1] if len(scr.crumbs) > 1 else it.title if it.kind == "area" else ""
+            screen = scr.crumbs[2] if len(scr.crumbs) > 2 else it.title if it.kind == "sub" else ""
         rows, heads, start = [], {}, None
         for area, name, o in spec.every():
             if not rows or rows[-1][0] is not area:
@@ -207,7 +216,7 @@ class App(Ui):
         i = self.choose("Everything j++ can do",
                         [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows],
                         hint="Type a word to find a job, then Enter", heads=heads, start=start or 0,
-                        status=[(f"{len(spec.JOBS)} jobs in 8 areas", "plain")])
+                        status=[(f"{len(spec.JOBS)} jobs in 8 areas", "plain")], things=[Thing("job", o["action"]) for _, _, o in rows])
         if i is not None:
             self.run_action(rows[i][2]["action"])
 
@@ -501,6 +510,48 @@ class App(Ui):
     def run_option(self, o):
         self.run_action(o["action"])
 
+    # ---------- the menu of the right mouse button ----------
+    def context(self, thing, title="", at=0):
+        """What can be done with this thing, or on this screen when there is nothing under the mouse.
+        title, at: the list or page it is on and the line there, to go on where it was. No title: it
+        looks again by itself."""
+        if thing:
+            name, entries = menus.head(thing), menus.jobs_for(self, thing)
+            num, screen = menus.PLACE.get(thing.name, (0, "")) if thing.kind == "job" else menus.AREA[thing.kind]
+            if not num:
+                _, _, num, screen = menus.screen_jobs(self)
+        else:
+            name, entries, num, screen = menus.screen_jobs(self)
+        if not self.stack[1:] and not self.running and thing and thing.kind == "card" and thing.item.kind == "area":
+            num, screen = thing.item.num, ""
+        i = self.popup(*self.pointer, name, [(e.label, mark_for(e.mark)) for e in entries] + [(f"More jobs{S['dots']}", "")])
+        if i is None:
+            return
+        area = spec.AREAS[num - 1]["name"] if num else ""
+        self.meanwhile(lambda: entries[i].start(self, thing) if i < len(entries) else self.all_actions(area, screen), title, at)
+
+    def open_thing(self, thing, title="", at=0):
+        does = menus.OPENS.get(thing.kind)
+        if not does:
+            self.context(thing, title, at)
+        else:
+            self.meanwhile(lambda: does(self, thing) if callable(does) else self.run_action(does, thing.name), title, at)
+
+    def meanwhile(self, fn, title="", at=0):
+        """Do another job while a list or page is open. When it changed something, the list is made again."""
+        before = self.form, self.walk, self.purpose, self.typed, self.warned, self.changed, self.renewed, self.running
+        self.form = self.walk = None
+        self.msg, self.details, self.typed = "", None, ""
+        self.safely(fn)
+        now = self.changed
+        self.form, self.walk, self.purpose, self.typed, self.warned, self.changed, self.renewed, self.running = before
+        if now and title and self.running and not self.changed and not (self.form and self.form.acted) and not self.pending:
+            self.after = title, at, self.msg, self.msg_bad, self.details
+            self.refill = self.form and (self.form.title, self.form.answers)
+            self.renewed = True
+            raise Again                 # nothing was changed on the way to this list, so it can be made again
+        self.changed = self.changed or now
+
     def run_action(self, action_id, target=None, said=None):
         """Start a job. said: what the typed sentence told already, or None when it came from a list."""
         if said is None:
@@ -511,16 +562,23 @@ class App(Ui):
             area, sub, _ = match.SCREENS[action_id]
             self.stack = [self.stack[0], self.area_screen(area)] + ([self.sub_screen(area, sub)] if sub else [])
         else:
+            before, self.running = self.running, action_id
             self.safely(lambda: ACTIONS[action_id](self, target, **(said or {})))
+            self.running = before
 
     def safely(self, fn):
         """Do something and keep j++ open if it breaks."""
         self.warned = None
-        self.changed = False
+        self.changed = self.renewed = False
         self.purpose = ""
         self.no_admin = False           # the password wasn't given in this job: don't ask again just to look
         try:
-            fn()
+            while True:
+                try:
+                    fn()
+                    break
+                except Again:
+                    self.form = self.walk = None
         except KeyboardInterrupt:
             self.say("Stopped.")
         except (Stop, Back):
@@ -528,9 +586,24 @@ class App(Ui):
             self.say("Stopped. Nothing was changed.")
         except Exception as e:
             self.say(f"Something went wrong in j++: {e.__class__.__name__}: {e}", bad=True)
+        if self.after and self.renewed:     # the list is empty now, or it wasn't made again
+            _, _, self.msg, self.msg_bad, self.details = self.after
+            self.after = None
+        self.changed = self.changed or self.renewed
         if self.changed:
             self.health_cache = None
             self.live.refresh()
+
+    def card_thing(self, idx):
+        """What a card or the status panel is about, for the right mouse button."""
+        if idx is None:
+            return None
+        if idx == 0:
+            problems = self.health()[1]
+            first = (watch.loud(problems) or problems or [None])[0]
+            return Thing("alert", first["name"], text=first["text"], what=first["kind"], title=first["text"]) if first else None
+        it = self.stack[-1].items[idx]
+        return Thing("card", it.title, item=it, at=idx)
 
     def go_back(self):
         if len(self.stack) > 1:
@@ -805,15 +878,20 @@ class App(Ui):
                 continue
             self.last_key = time.monotonic()
             scr = self.stack[-1]
+            picked, self.picked = self.picked, None
             if k == "mouse":
                 y, x, what = self.pressed()
                 if isinstance(what, tuple):
-                    kind, value = what
-                    if kind == "run":
-                        self.buf = ""
-                        self.run_action(value)
+                    if what[0] == "job":                    # a pill under the cards
+                        self.buf, self.picked = "", what[1]
+                        if what[2] == "double":
+                            self.picked = None
+                            self.run_action(what[1])
+                        elif what[2] == "right":
+                            self.draw()
+                            self.safely(lambda: self.context(Thing("job", what[1])))
                         continue
-                    k = value or ""
+                    k = what[1] or ""
                     if k in LETTERS and k != "?":
                         self.safely(lambda: self.handle_text(k if k != "/" else "search"))
                         continue
@@ -822,13 +900,21 @@ class App(Ui):
                         self.move(what)
                     elif what:
                         idx = self.click(y, x)
-                        if idx is not None:
-                            scr.sel = idx
+                        if what == "double" and self.aimed is not None:
+                            idx = self.aimed                # the card of the first click, also when the cards moved a bit
                             self.safely(lambda: self.open_item(idx))
+                        elif idx is not None:
+                            scr.sel = idx
+                        self.aimed = idx if what == "click" else None
+                        if what == "right":
+                            self.draw()
+                            self.safely(lambda: self.context(self.card_thing(idx)))
                     continue
             if k == "enter":
                 if self.buf.strip():
                     self.safely(lambda: self.handle_text(self.buf))
+                elif picked:
+                    self.run_action(picked)
                 else:
                     self.safely(lambda: self.open_item(scr.sel))
             elif k == "esc" or self.goes_back(k, self.buf) and (k == "backspace" or self.leftmost()) and len(self.stack) > 1:

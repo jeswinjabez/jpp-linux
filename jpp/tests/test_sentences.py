@@ -13,7 +13,7 @@ from jpp.steps import ACTIONS
 NAMES = dict(person="anita", group="developers", site="shop", domain="shop.example.com", database="shopdb", dbuser="anitadb", app="grafana",
              image="redis:7", port="8443", ip="10.0.0.9", path="/srv/x", to="/srv/y", host="web9", server="web1", service="redis-server",
              package="htop", name="report", n="15", size="100M", time="14:30", date="2027-01-31", zone="Europe/Berlin",
-             url="https://a.example.com", text="uptime -p", job="nightly", volume="pgdata", role="viewer", dir="x")
+             url="https://a.example.com", text="uptime -p", job="nightly", volume="pgdata", role="viewer", dir="x", table="orders")
 # Programs on an ordinary server: the first word of these lines is also a Linux command.
 PROGRAMS = set("""at apt batch bash cat chmod chown clear cp cron crontab curl cut date df dig docker echo expiry file find free git grep groups
 head history host hostname id install ip join journalctl kill last less link locale locate login logs ls lsblk lock mail make man mkdir more mount mv mysql
@@ -43,7 +43,7 @@ how much disk space do i have|disks.free
 which folder is the biggest|disks.biggest
 restart apache|services.restart
 start docker|services.start
-is mysql running|services.all
+is mysql running|services.status
 show me the last logins|sec.last
 who tried to log in|sec.failed
 backup the shop database|db.backup

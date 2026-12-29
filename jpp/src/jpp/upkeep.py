@@ -19,6 +19,7 @@ from .actions import _pick_service, edit_settings
 from .steps import (ACTIONS, Put, Run, absolute, action, carry_out, guided, is_name, is_number, is_url, lines_of, look, matches, menu, need, new_folder, q,
                     read, table, there)
 from .theme import S
+from .things import Thing
 
 RELOAD = Run("systemctl daemon-reload", undo="systemctl daemon-reload")
 
@@ -29,14 +30,104 @@ def clean_log(text):
     return "\n".join(re.sub(rf"^(\w{{3}} [ \d]\d \d\d:\d\d:\d\d) {host}\S* ", r"\1  ", ln) for ln in text.splitlines() if not doctor.harmless(ln))
 
 
+LOG_LINE = re.compile(r"(\w{3} [ \d]\d \d\d:\d\d:\d\d) +(?:\S+ )?([\w@.:/-]+?)(?:\[\d+\])?: (.*)")
+
+
+def log_line(text):
+    """What a line of the system log is about."""
+    m = LOG_LINE.match(text.strip())
+    return Thing("logline", text.strip(), title=f"{m.group(2)}, {m.group(1)}", when=m.group(1), who=m.group(2), said=m.group(3)) if m else None
+
+
+def service_thing(name, state=None):
+    return Thing("service", name, state=state)
+
+
 # ---------- services ----------
+
+@action("services.status")
+def service_status(ui, target=None, **said):
+    name = _pick_service(ui, "Status of which service?", said.get("service") or target)
+    if not name:
+        return
+    p = system.show_unit(name, "ActiveState", "SubState", "Result", "Description", "MainPID", "MemoryCurrent", "TasksCurrent", "NRestarts", "ActiveEnterTimestamp", "InactiveEnterTimestamp", "UnitFileState", "ExecMainStatus", "LoadState")
+    if p.get("LoadState") == "not-found":
+        ui.say(f"There's no service called {name} here.", bad=True)
+        return
+    from .actions import DOING
+    state, sub_ = p.get("ActiveState", "?"), p.get("SubState", "")
+    on = state in ("active", "reloading")
+    word = "FAILED" if state == "failed" else "done, it only runs once" if on and sub_ == "exited" else DOING.get(state, state)
+    since = " ".join((p.get("ActiveEnterTimestamp" if on else "InactiveEnterTimestamp") or "-").split()[1:3])
+    memory = p.get("MemoryCurrent", "")
+    rows = [("State", word), ("Since", since or "-"), ("What it is", p.get("Description", "-")),
+            ("Starts with the server", {"enabled": "yes", "disabled": "no", "masked": "no, it is blocked", "static": "when another service needs it"}.get(p.get("UnitFileState", ""), p.get("UnitFileState") or "no"))]
+    if on and p.get("MainPID", "0") != "0":
+        rows += [("Program number", p["MainPID"]), ("Memory", system.gigabytes(int(memory)) if memory.isdigit() and int(memory) < 1 << 60 else "-"), ("Threads", p.get("TasksCurrent", "-") if p.get("TasksCurrent", "").isdigit() and len(p["TasksCurrent"]) < 9 else "-")]
+    if p.get("NRestarts", "0") not in ("0", ""):
+        rows.append(("Crashed and came back", f"{p['NRestarts']} times"))
+    if state == "failed":
+        rows.append(("Why", {"exit-code": f"it ended with an error (code {p.get('ExecMainStatus', '?')})", "signal": "it crashed", "timeout": "it took too long", "oom-kill": "the memory was full", "start-limit-hit": "it crashed too often"}.get(p.get("Result", ""), p.get("Result", "?"))))
+    ok, out = look(ui, "journalctl", "-q", "--no-pager", "-n", "15", "-u", name, root=True)
+    ui.page(f"Status of {name}", table(rows) + "\n\n## The last lines of its log\n" + (clean_log(out).strip() or "Nothing.") + (f"\n\nFor the cause and a fix, type: what's wrong with {name}" if state == "failed" else ""),
+            things=service_thing(name, state), status=[(f"{name} is {word.split(',')[0]}" if state != "failed" else f"{name} has failed", "ok" if on else "bad" if state == "failed" else "warn")])
+
+
+@action("services.clear")
+def service_clear(ui, target=None, **said):
+    """Forget that a service failed."""
+    names = system.failed_services()
+    name = said.get("service") or target
+    if not name:
+        if not names:
+            ui.say("No services have failed.")
+            return
+        i = 0 if len(names) == 1 else ui.choose("Clear the failed mark of which service?", names, things=[service_thing(n, "failed") for n in names])
+        if i is None:
+            return
+        name = names[i]
+    if name not in names:
+        ui.say(f"{name} has no failed mark.")
+        return
+    carry_out(ui, f"Clear the failed mark of {name}", [Run(f"systemctl reset-failed {q(name)}")], f"The failed mark of {name} is gone. It isn't started by this.", ask=False)
+
+
+def can_check(name):
+    """Does this service have a way to test its settings?"""
+    return bool(configs.KNOWN.get(configs.known_name(name), (0, None))[1])
+
+
+@action("services.check")
+def service_check(ui, target=None, **said):
+    name = said.get("service") or target
+    if not name:
+        names = [n for n, _, _ in system.list_services() if can_check(n)]
+        if not names:
+            ui.say("No service here has settings that can be tested.")
+            return
+        i = 0 if len(names) == 1 else ui.choose("Test the settings of which service?", names, things=[service_thing(n) for n in names])
+        if i is None:
+            return
+        name = names[i]
+    else:
+        name = _pick_service(ui, "", name)
+        if not name:
+            return
+    ok, out = configs.check(name, lambda cmd: ui.capture(cmd, root=True, look=True))
+    if ok is None:
+        ui.say(f"{name} has no way to test its settings. To see if it runs, type: status of {name}")
+    elif ok:
+        ui.say(f"The settings of {name} have no mistakes.")
+    else:
+        ui.fail(f"The settings of {name} have a mistake", out)
+
 
 @action("services.logs")
 def service_logs(ui, target=None, **said):
     name = _pick_service(ui, "Logs of which service?", said.get("service") or target)
     if name:
         ok, out = look(ui, "journalctl", "-q", "--no-pager", "-n", "500", "-u", name, root=True)
-        ui.page(f"Log of {name} (newest last)", clean_log(out).strip() or f"{name} wrote nothing to the log.")
+        ui.page(f"Log of {name} (newest last)", clean_log(out).strip() or f"{name} wrote nothing to the log.", things=log_line)
 
 
 @action("services.reload")
@@ -158,7 +249,7 @@ def service_settings(ui, target=None, **said):
                 (f"Memory limit: {'none' if limit == 'infinity' else system.gigabytes(int(limit))}" + (f" (uses {system.gigabytes(int(use))} now)" if use.isdigit() and int(use) < 1 << 60 else ""), memory)]
     if p.get("FragmentPath", "").startswith("/etc/systemd/system/"):
         choices.append((f"Edit {p['FragmentPath']}", lambda: unit_edit(ui, p["FragmentPath"], name)))
-    menu(ui, f"The service {name}", choices)
+    menu(ui, f"The service {name}", choices, about=service_thing(name))
 
 
 def unit_edit(ui, path, name):
@@ -191,7 +282,7 @@ def unmake(ui, target=None, **said):
             ui.say("There's no service that was made by hand here.")
             return
         names = sorted(own, key=lambda n: not own[n])
-        i = ui.choose("Remove which service?", lines_of([(n, "made with j++" if own[n] else "made by hand", system.is_active(n)) for n in names]))
+        i = ui.choose("Remove which service?", lines_of([(n, "made with j++" if own[n] else "made by hand", system.is_active(n)) for n in names]), things=[service_thing(n) for n in names])
         if i is None:
             return
         name = names[i]
@@ -249,7 +340,7 @@ def programs(ui, title, rows, note=""):
         return
     shown = rows[:200]
     i = ui.choose(title, lines_of([(name, f"{cpu:.0f}%", system.gigabytes(mem), who, unit or "-", command[:60]) for cpu, mem, _, who, name, command, unit in shown]), hint=note or "Name, CPU, memory, person, service. Pick one for more",
-                  status="health")
+                  status="health", things=[Thing("process", str(pid), title=f"{name} (number {pid})", program=name, unit=unit) for _, _, pid, _, name, _, unit in shown])
     if i is None:
         return
     cpu, mem, pid, who, name, command, unit = shown[i]
@@ -257,7 +348,7 @@ def programs(ui, title, rows, note=""):
     if unit:
         acts += [(f"Restart its service, {unit}", lambda: ACTIONS["services.restart"](ui, unit)), (f"Stop its service, {unit}", lambda: ACTIONS["services.stop"](ui, unit))]
     acts += [("Close it", lambda: close(ui, pid, name, "TERM")), ("Force close", lambda: close(ui, pid, name, "KILL"))]
-    menu(ui, f"{name} (number {pid})", acts)
+    menu(ui, f"{name} (number {pid})", acts, about=Thing("process", str(pid), title=f"{name} (number {pid})", program=name, unit=unit))
 
 
 def details(ui, pid, name):
@@ -319,6 +410,13 @@ def nice(ui, w, target=None, **said):
               ["It goes on working, but other programs go first. It counts until the program ends."])
 
 
+@action("proc.about")
+@guided("Details of a program", "Which program")
+def about_program(ui, w, target=None, **said):
+    pid = program(ui, w, said.get("name") or target)
+    details(ui, pid, system.run(["ps", "-o", "comm=", "-p", pid])[1].strip() or "?")
+
+
 @action("proc.files")
 @guided("Files a program has open", "Which program")
 def open_files(ui, w, target=None, **said):
@@ -336,7 +434,7 @@ def open_files(ui, w, target=None, **said):
             code, text = system.run(["ps", "-o", "user=,comm=", "-p", pid])
             if code == 0:
                 rows.append((*text.split(None, 1), pid, file))
-        ui.page(f"Who uses {path}?", table([(b.strip(), a, n, f) for a, b, n, f in rows], ["Program", "Person", "Number", "File"]) or "No program uses it right now.")
+        ui.page(f"Who uses {path}?", table([(b.strip(), a, n, f) for a, b, n, f in rows], ["Program", "Person", "Number", "File"], of=lambda r: Thing("process", r[2], title=f"{r[0]} (number {r[2]})", program=r[0])) or "No program uses it right now.")
         return
     pid = program(ui, w, said.get("name") or target)
     ok, out = look(ui, "sh", "-c", f"readlink /proc/{pid}/fd/* | sort -u", root=True)
@@ -379,7 +477,9 @@ def bar(percent, size=20):
 def free(ui, target=None):
     rows = filesystems()
     full = [r for r in rows if r[5] >= 90]
+    flat = {b["mountpoint"]: b for b in blocks() if b.get("mountpoint")}
     i = ui.choose("Free space", lines_of([(r[6], bar(r[5]), f"{r[5]}% full", f"{system.gigabytes(r[4])} free of {system.gigabytes(r[2])}") for r in rows]), hint="Pick one to see its biggest folders",
+                  things=[Thing("disk", r[6], title=f"The disk {r[6]}", dev=flat.get(r[6], {}).get("name"), folder=r[6], fs=r[1]) for r in rows],
                   status=[(f"{full[0][6]} is almost full" if full else "There is enough room", "bad" if full else "ok")])
     if i is not None:
         ACTIONS["disks.biggest"](ui, rows[i][6])
@@ -476,11 +576,19 @@ def used_for(b):
     return "not connected" if b["fstype"] else "-"
 
 
+def disk_thing(b):
+    folder = b.get("mountpoint") or ""
+    if folder == "[SWAP]" or b["fstype"] == "swap":
+        return Thing("swap", b["name"], on=folder == "[SWAP]")
+    return Thing("disk", b["name"], title=os.path.basename(b["name"]) + (f" ({folder})" if folder else ""), dev=b["name"], folder=folder or None, fs=b["fstype"], whole=b["type"] == "disk", kids=bool(b["kids"]))
+
+
 @action("disks.list")
 def disk_list(ui, target=None):
+    flat = [b for b in blocks() if b["size"]]
     rows = [("  " * b["depth"] + os.path.basename(b["name"]), system.gigabytes(b["size"]), {"disk": "disk", "part": "partition", "lvm": "volume", "crypt": "encrypted"}.get(b["type"], b["type"]), b["fstype"] or "",
-             used_for(b), (b.get("model") or b.get("label") or "").strip()) for b in blocks() if b["size"]]
-    ui.page("Disks and partitions", table(rows, ["Name", "Size", "Kind", "Filled with", "Used for", ""]))
+             used_for(b), (b.get("model") or b.get("label") or "").strip()) for b in flat]
+    ui.page("Disks and partitions", table(rows, ["Name", "Size", "Kind", "Filled with", "Used for", ""], of=[disk_thing(b) for b in flat]) or "I can't see the disks of this server. In a container that is normal.")
 
 
 def part(disk, n=1):
@@ -553,6 +661,80 @@ def disk_mount(ui, w, target=None, **said):
     else:
         plan.append(Run(f"mount -t {kind} -o {options.replace(',nofail', '')} {dev} {q(folder)}", undo=f"umount {q(folder)}"))
     carry_out(ui, f"Connect {os.path.basename(dev)}?", plan, f"The disk is in {folder}.")
+
+
+def not_used(ui, b, what):
+    """Say why a disk can't be checked or erased now, or return False."""
+    folder, flat = b.get("mountpoint") or "", blocks()
+    if folder in SYSTEM_DIRS or any((k.get("mountpoint") or "") in SYSTEM_DIRS for k in flat if k["disk"] == b["name"] and k is not b):
+        ui.say(f"The server itself runs from {os.path.basename(b['name'])}, so it can't be {what} now.", bad=True)
+    elif b["fstype"] in USED_FOR and b["fstype"] != "BitLocker":
+        ui.say(f"{os.path.basename(b['name'])} is {USED_FOR[b['fstype']]}, so it can't be {what} here.", bad=True)
+    elif any(k.get("mountpoint") or k["fstype"] in USED_FOR for k in flat if k["disk"] == b["name"] and k["name"] != b["name"]) and b["type"] == "disk":
+        ui.say(f"A part of {os.path.basename(b['name'])} is in use. First disconnect it: disconnect a disk", bad=True)
+    else:
+        return False
+    return True
+
+
+CHECKS = {"ext4": "e2fsck -f -p", "ext3": "e2fsck -f -p", "ext2": "e2fsck -f -p", "xfs": "xfs_repair", "vfat": "fsck.vfat -a", "exfat": "fsck.exfat -y", "btrfs": "btrfs check --readonly"}
+
+
+@action("disks.fsck")
+@guided("Check a disk for errors", "Which one")
+def check_disk(ui, w, target=None, **said):
+    """Check and repair the file system. It must be disconnected for that, so j++ does so and connects it again."""
+    flat = [b for b in blocks() if b["fstype"] in CHECKS]
+    dev = w.pick("Which one", list(zip([b["name"] for b in flat], lines_of([(os.path.basename(b["name"]), system.gigabytes(b["size"]), b["fstype"], used_for(b)) for b in flat]))), given=target, empty="I found no disk that can be checked.")
+    b = next(x for x in flat if x["name"] == dev)
+    folder = b.get("mountpoint") or ""
+    if folder == "/":
+        ok, out = look(ui, "sh", "-c", f"dumpe2fs -h {dev} 2>/dev/null | grep -E '^(Filesystem state|Last checked|Mount count|FS Error count)'" if b["fstype"].startswith("ext") else "true", root=True)
+        p = dict(re.split(r":\s+", ln, maxsplit=1) for ln in out.splitlines() if ": " in ln)
+        clean_ = p.get("Filesystem state", "clean") == "clean" and "FS Error count" not in p
+        ui.page("Check of the main disk", table([("Disk", dev), ("Linux says", "no errors" if clean_ else "THERE ARE ERRORS"), ("Last full check", p.get("Last checked", "at the last start"))]) +
+                "\n\nThe server runs from this disk, so a full check only works while it starts. It checks a little at every start by itself." +
+                ("" if clean_ else "\nTo force a full check at the next start: put fsck.mode=force behind the linux line in the start menu (press e there), or ask an expert. Make a backup first."),
+                status=[("No errors" if clean_ else "The disk has errors", "ok" if clean_ else "bad")])
+        return
+    if not_used(ui, b, "checked"):
+        return
+    tool = CHECKS[b["fstype"]].split()[0]
+    if not shutil.which(tool, path="/usr/sbin:/sbin:/usr/bin:/bin") and not need(ui, {"xfs_repair": "xfsprogs", "fsck.vfat": "dosfstools", "fsck.exfat": "exfatprogs", "btrfs": "btrfs-progs"}.get(tool, "e2fsprogs"), "This checks the disk.", tool):
+        return
+    cmd = f"{CHECKS[b['fstype']]} {dev}; code=$?; [ $code -lt 4 ]" if "fsck" in tool else f"{CHECKS[b['fstype']]} {dev}"
+    plan = ([Run(f"umount {q(folder)}", undo=f"mount {dev} {q(folder)}")] if folder else []) + [Run(cmd, show=f"{CHECKS[b['fstype']]} {dev}", timeout=None)] + ([Run(f"mount {dev} {q(folder)}")] if folder else [])
+    lines = [f"{folder} is gone while it is checked. Programs that use it must be closed first."] if folder else ["It isn't connected now, so nobody notices."]
+    if carry_out(ui, f"Check {os.path.basename(dev)} for errors?", plan, f"{os.path.basename(dev)} is checked. It has no errors now.", lines + ["Small errors are repaired. A big disk can take long."], undoable=False):
+        out = "\n".join(ln for ln in ui.last_output.splitlines() if ln.strip())
+        if re.search(r"FIXED|CORRECTED|REPAIRED|MODIFIED|fixed|repaired", out):
+            ui.page("Check of the disk", out + "\n\nThere were errors, and they are repaired.")
+
+
+@action("disks.format")
+@guided("Erase a disk", "Which one", "Filled with")
+def format_disk(ui, w, target=None, **said):
+    """Make a partition or disk empty again."""
+    flat = blocks()
+    free_ = [b for b in flat if b["size"] > 1e7 and b["type"] in ("disk", "part", "loop", "lvm") and str(b.get("ro")) not in ("1", "True") and not in_use(b, flat)]
+    if target and target not in [b["name"] for b in free_]:
+        b = next((x for x in flat if x["name"] == target), None)
+        if b and not not_used(ui, b, "erased"):
+            ui.say(f"{os.path.basename(target)} is in use{' in ' + b['mountpoint'] if b.get('mountpoint') else ''}. First disconnect it, then erase it.", bad=True)
+        return
+    dev = w.pick("Which one", list(zip([b["name"] for b in free_], lines_of([(b["name"], system.gigabytes(b["size"]), b["fstype"] or "empty", (b.get("label") or b.get("model") or "").strip()) for b in free_]))), given=target,
+                 empty="There's no disk that is free to be erased. The ones in use aren't offered.")
+    kind = w.pick("Filled with", [("ext4", "For this server   (ext4)"), ("exfat", "Also for Windows and Mac   (exFAT)"), ("vfat", "For very old machines   (FAT32)")])
+    b = next(x for x in flat if x["name"] == dev)
+    tool = {"ext4": "mkfs.ext4", "exfat": "mkfs.exfat", "vfat": "mkfs.vfat"}[kind]
+    if kind != "ext4" and not shutil.which(tool, path="/usr/sbin:/sbin:/usr/bin:/bin") and not need(ui, {"exfat": "exfatprogs", "vfat": "dosfstools"}[kind], "This makes disks for Windows and Mac.", tool):
+        return
+    fstab, gone = read(ui, "/etc/fstab") or "", {x["uuid"] for x in flat if x.get("uuid") and (x["name"] == dev or x["disk"] == dev)}
+    left = "".join(ln for ln in fstab.splitlines(True) if ln.startswith("#") or not any(u in ln for u in gone))
+    cmd = {"ext4": f"mkfs.ext4 -q -F {dev}", "exfat": f"mkfs.exfat {dev}", "vfat": f"mkfs.vfat -F 32 {'-I ' if b['type'] == 'disk' else ''}{dev}"}[kind]
+    if carry_out(ui, f"Erase {dev}?", [Run(f"wipefs -a -q {dev}"), Run(cmd, timeout=3600), Run("udevadm settle", fine=True)] + ([Put("/etc/fstab", left), RELOAD] if left != fstab else []), f"{os.path.basename(dev)} is empty now.",
+                 [f"Everything on {dev} ({system.gigabytes(b['size'])}{', ' + b['label'] if b.get('label') else ''}) is erased for good."] + (["Its parts are gone too."] if b["kids"] else []), level=2, name=os.path.basename(dev)):
+        ui.say(f"{os.path.basename(dev)} is empty now. To use it, type: connect a disk")
 
 
 @action("disks.grow")
@@ -645,7 +827,7 @@ def health(ui, target=None):
         else:
             text, state = "a virtual disk", "not known"
         rows.append((name, system.gigabytes(b["size"]), state, text, (b.get("model") or "").strip()))
-    out = table(rows, ["Disk", "Size", "", "", "Model"])
+    out = table(rows, ["Disk", "Size", "", "", "Model"], of=lambda r: Thing("disk", "/dev/" + os.path.basename(r[0]), title=r[0], dev="/dev/" + os.path.basename(r[0]), whole=True))
     if virtual:
         out += "\n\nThis is a virtual machine. The health of the real disks can only be seen where it runs."
     out += "\n\n## Errors of the last 30 days\n" + ("\n".join(errors[-40:]) or "None. Linux could read and write everything.")
@@ -671,9 +853,31 @@ def swap(ui, target=None):
         except (OSError, ValueError):
             pass
     users.sort(reverse=True)
-    text = table([(n, "a file" if k == "file" else "a partition", system.gigabytes(s), f"{system.gigabytes(u)} used") for n, k, s, u in rows], ["Swap", "", "Size", ""]) if rows else "There is no swap."
+    text = table([(n, "a file" if k == "file" else "a partition", system.gigabytes(s), f"{system.gigabytes(u)} used") for n, k, s, u in rows], ["Swap", "", "Size", ""], of=lambda r: Thing("swap", r[0], on=True)) if rows else "There is no swap in use."
     ui.page("Swap", text + "\n\nSwap is disk space that helps out when memory is full. It is slow, so a lot of use means: this server needs more memory.\nTo change it, type: increase swap" +
             ("\n\n## Who uses it\n" + table([(b, system.gigabytes(a)) for a, b in users[:20]]) if users else ""))
+
+
+@action("disks.swaptoggle")
+@guided("Swap on or off", "Which one")
+def swap_toggle(ui, w, target=None, **said):
+    """Until the next restart, or on again. For good is "Add or resize swap"."""
+    on = {r[0]: r for r in swaps()}
+    known = [ln.split()[0] for ln in (read(ui, "/etc/fstab") or "").splitlines() if ln.split()[2:3] == ["swap"] and not ln.startswith("#")]
+    known = [next((b["name"] for b in blocks() if b.get("uuid") and k == f"UUID={b['uuid']}"), k) for k in known]
+    known += [b["name"] for b in blocks() if b["fstype"] == "swap"]
+    names = list(dict.fromkeys(list(on) + [k for k in known if os.path.exists(k)]))
+    name = w.pick("Which one", list(zip(names, lines_of([(n, f"on, {system.gigabytes(on[n][3])} of {system.gigabytes(on[n][2])} used" if n in on else "off") for n in names]))), given=target, empty="There is no swap. To make some, type: add swap")
+    if name in on:
+        with open("/proc/meminfo") as f:
+            free_ = int(re.search(r"MemAvailable:\s+(\d+)", f.read()).group(1)) * 1024
+        if on[name][3] > free_ * 0.9:
+            ui.say(f"{system.gigabytes(on[name][3])} is in this swap, and only {system.gigabytes(free_)} of memory is free. Turning it off would crash programs.", bad=True)
+            return
+        carry_out(ui, f"Turn the swap {name} off?", [Run(f"swapoff {q(name)}", undo=f"swapon {q(name)}", timeout=1800)], f"The swap {name} is off until the next restart.",
+                  [f"What is in it goes back to memory: {system.gigabytes(on[name][3])}.", "To remove it for good, type: resize swap, and give 0."])
+    else:
+        carry_out(ui, f"Turn the swap {name} on", [Run(f"swapon {q(name)}", undo=f"swapoff {q(name)}")], f"The swap {name} is on.", ask=False)
 
 
 @action("disks.setswap")
@@ -793,7 +997,7 @@ def installed(ui, target=None, **said):
     chosen = [p for p in out.split() if p in have]
     names = chosen + sorted(set(have) - set(chosen))
     rows = lines_of([(p, have[p][0][:24], system.gigabytes(int(have[p][1] or 0) * 1024), have[p][2][:70]) for p in names])
-    i = ui.choose("What's installed", rows, heads={0: f"Chosen by somebody ({len(chosen)})", len(chosen): f"Came along with others ({len(names) - len(chosen)})"}, hint="Type a word to find something",
+    i = ui.choose("What's installed", rows, heads={0: f"Chosen by somebody ({len(chosen)})", len(chosen): f"Came along with others ({len(names) - len(chosen)})"}, hint="Type a word to find something", things=[Thing("package", p) for p in names],
                   status=[(system.many(len(names), "package"), "ok")])
     if i is not None:
         p = names[i]
@@ -821,7 +1025,91 @@ def sources(ui):
 @action("updates.sources")
 def source_list(ui, target=None):
     rows = [("on" if on else "off", a, s, c, os.path.basename(f)) for f, _, on, a, s, c, _ in sources(ui)]
-    ui.page("Software sources", table(rows, ["", "Address", "Version", "Parts", "File"]) + "\n\nSoftware and updates come from here.")
+    ui.page("Software sources", table(rows, ["", "Address", "Version", "Parts", "File"], of=[Thing("source", str(n), title=f"{r[1]} {r[2]}", on=r[0] == "on") for n, r in enumerate(rows)]) + "\n\nSoftware and updates come from here.")
+
+
+def a_source(ui, w, given=None):
+    rows = sources(ui)
+    i = w.pick("Which one", list(zip([str(n) for n in range(len(rows))], lines_of([("on" if r[2] else "off", r[3], r[4], r[5]) for r in rows]))), given=given, empty="There are no software sources.")
+    return int(i), rows[int(i)]
+
+
+@action("updates.testsource")
+@guided("Test a software source", "Which one")
+def test_source(ui, w, target=None, **said):
+    i, (_, _, on, url, suite, _, _) = a_source(ui, w, target)
+    first = f"{url.rstrip('/')}/{suite.rstrip('/')}" if suite.endswith("/") else f"{url.rstrip('/')}/dists/{suite.split()[0]}" if suite else url.rstrip("/")
+    ui.say(f"Asking {url}...")
+    start, why = time.monotonic(), ""
+    for name in ("InRelease", "Release"):
+        try:
+            data = fetch(f"{first}/{name}").decode(errors="replace")
+            break
+        except (OSError, ValueError, http.client.HTTPException) as e:
+            why, data = system.no_answer(e), ""
+    took = round(1000 * (time.monotonic() - start))
+    if not data:
+        ui.say(f"{url} {suite} doesn't work: {why}", bad=True)
+        return
+    p = dict(re.findall(r"(?m)^(Origin|Label|Suite|Codename|Date|Valid-Until|Version): (.*)$", data))
+    ui.page("Test of a software source", table([("Address", url), ("It answers", f"yes, in {took} ms"), ("From", p.get("Origin") or p.get("Label", "-")), ("Version", " ".join(x for x in (p.get("Codename") or p.get("Suite"), p.get("Version")) if x) or "-"),
+                                                 ("Last changed", p.get("Date", "-")), ("Turned on here", "yes" if on else "no")]), things=Thing("source", str(i), title=f"{url} {suite}", on=on), status=[("The source works", "ok")])
+
+
+@action("updates.removesource")
+@guided("Remove a software source", "Which one")
+def remove_source(ui, w, target=None, **said):
+    _, (path, n, on, url, suite, _, deb822) = a_source(ui, w, target)
+    if re.search(r"(deb|security)\.debian\.org|ubuntu\.com", url) and sum(1 for r in sources(ui) if r[2] and re.search(r"debian\.org|ubuntu\.com", r[3])) <= 1 and on:
+        ui.say("That is the system's only own source. Without it there are no updates, so I leave it.", bad=True)
+        return
+    text = read(ui, path) or ""
+    if deb822:
+        parts = re.split(r"\n\s*\n", text.strip("\n"))
+        left = "\n\n".join(p for i, p in enumerate(re.split(r"\n\s*\n", text)) if i != n).strip("\n")
+        left = left + "\n" if parts else ""
+    else:
+        lines = text.splitlines(True)
+        del lines[n]
+        left = "".join(lines)
+    nothing = not re.sub(r"(?m)^\s*#.*$", "", left).strip() and path.startswith("/etc/apt/sources.list.d/")
+    kept = f"/var/lib/jpp/sources/{os.path.basename(path)}"
+    plan = [Run(f"mkdir -p {os.path.dirname(kept)} && mv {q(path)} {q(kept)}", undo=f"mv {q(kept)} {q(path)}")] if nothing else [Put(path, left)]
+    carry_out(ui, f"Remove the source {url} {suite}?", plan + [Run("apt-get update -q", fine=True, timeout=300)], f"{url} {suite} is removed.", ["What was installed from it stays, but gets no updates.", "To only pause it, turn it off instead."])
+
+
+@action("updates.files")
+@guided("Files of a package", "Which package")
+def package_files(ui, w, target=None, **said):
+    name = package(ui, w, said.get("package") or target, ready=all_installed())
+    code, out = system.run(["dpkg-query", "-L", name], plain=True)
+    every = [f for f in out.splitlines() if f.startswith("/") and not os.path.isdir(f)]
+    groups = [("Programs", [f for f in every if re.match(r"(/usr)?/(s?bin|games)/", f)]), ("Settings", [f for f in every if f.startswith("/etc/")])]
+    rest = [f for f in every if not any(f in g for _, g in groups)]
+    text = "\n\n".join(f"## {t}\n" + "\n".join(g) for t, g in groups + [("Everything else", rest)] if g)
+    ui.page(f"Files of {name}", text or f"{name} has no files of its own.", things=lambda ln: files.file_thing(ln.strip(), False) if ln.startswith("/") else None, status=[(system.many(len(every), "file"), "plain")])
+
+
+def services_of(name):
+    """The services that a package brings."""
+    code, out = system.run(["dpkg-query", "-L", name], plain=True)
+    return sorted({os.path.basename(f)[:-8] for f in out.splitlines() if re.search(r"/systemd/system/[^/]+\.service$", f) and "@." not in f})
+
+
+@action("updates.service")
+@guided("Service of a package", "Which package")
+def package_service(ui, w, target=None, **said):
+    name = package(ui, w, said.get("package") or target, ready=all_installed())
+    names = [n for n in services_of(name) if system.unit_exists(n)]
+    if not names:
+        ui.say(f"{name} has no service of its own.")
+    elif len(names) == 1:
+        ACTIONS["services.status"](ui, names[0])
+    else:
+        rows = [(n, system.is_active(n), system.is_enabled(n)) for n in names]
+        i = ui.choose(f"Services of {name}", lines_of(rows), hint="Pick one for its status", things=[service_thing(n, a) for n, a, _ in rows])
+        if i is not None:
+            ACTIONS["services.status"](ui, names[i])
 
 
 def fetch(url):
@@ -969,7 +1257,8 @@ def errors(ui, target=None):
     if not rows:
         ui.say("No errors" + (" yesterday." if "yesterday" in words else " today." if "today" in words else " in the last 24 hours."))
         return
-    i = ui.choose("Recent errors (newest first)", lines_of([(a, b, c, d[:200]) for a, b, c, d in rows]), hint="Pick one to find the cause", status=[(f"{system.many(len(rows), 'different error')}", "warn")])
+    i = ui.choose("Recent errors (newest first)", lines_of([(a, b, c, d[:200]) for a, b, c, d in rows]), hint="Pick one to find the cause", status=[(f"{system.many(len(rows), 'different error')}", "warn")],
+                  things=[Thing("logline", f"{a} {b}: {d}", title=f"{b}, {a}" if a else b or "This line", when=a + ":00" if a else None, who=b, said=d) for a, b, c, d in rows])
     if i is not None:
         line = rows[i][3]
         doctor.whats_wrong(ui, rows[i][1] if system.unit_exists(rows[i][1]) else None, line)
@@ -998,7 +1287,28 @@ def around(ui, w, target=None, **said):
     def stamp(s):
         return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(s))
     ok, out = look(ui, "journalctl", "-q", "--no-pager", f"--since={stamp(t - 60 * span)}", f"--until={stamp(t + 60 * span)}", "-n", "5000", root=True, timeout=60)
-    ui.page(f"Around {time.strftime('%d %b %H:%M', time.localtime(t))}", clean_log(out).strip() or "Nothing was written to the log then.")
+    ui.page(f"Around {time.strftime('%d %b %H:%M', time.localtime(t))}", clean_log(out).strip() or "Nothing was written to the log then.", things=log_line)
+
+
+@action("logs.around")
+def around_line(ui, target=None, **said):
+    """The log one minute before and after a moment, like Dec 29 14:30:05."""
+    when = target or ui.ask("Around which moment? Like Dec 29 14:30:05:")
+    if not when:
+        return
+    now = time.localtime()
+    try:
+        t = time.mktime(time.strptime(f"{now.tm_year} {' '.join(when.split())}", "%Y %b %d %H:%M:%S")[:8] + (-1,))
+    except (ValueError, OverflowError):
+        ui.say("Write it like Dec 29 14:30:05.", bad=True)
+        return
+    if t > time.time() + 3600:                  # from last year
+        t = time.mktime((now.tm_year - 1,) + time.localtime(t)[1:8] + (-1,))
+
+    def stamp(s):
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(s))
+    ok, out = look(ui, "journalctl", "-q", "--no-pager", f"--since={stamp(t - 60)}", f"--until={stamp(t + 61)}", "-n", "2000", root=True, timeout=60)
+    ui.page(f"Around {when}", clean_log(out).strip() or "Nothing was written to the log then.", things=log_line)
 
 
 @action("logs.size")
@@ -1079,6 +1389,42 @@ def sync(ui, target=None):
     if p.get("CanNTP") == "no" and not need(ui, "systemd-timesyncd", "This keeps the clock right, with the time from the internet.", "/usr/lib/systemd/systemd-timesyncd"):
         return
     carry_out(ui, "Set the clock by itself?", [Run("timedatectl set-ntp true", undo="timedatectl set-ntp false")], "The clock is kept right by itself now.", ["The server asks the internet for the time, a few times a day."])
+
+
+@action("sys.syncnow")
+def sync_now(ui, target=None):
+    unit = next((u for u in ("systemd-timesyncd", "chrony", "chronyd", "ntpsec", "ntp") if system.is_active(u) == "active"), None)
+    if not unit:
+        ui.say("Nothing keeps the clock right here. Type: sync the clock", bad=True)
+        return
+    cmd = "chronyc makestep" if unit.startswith("chrony") else f"systemctl restart {unit}"
+    before = time.time() - time.monotonic()
+    if not carry_out(ui, "Set the clock right now", [Run(cmd)], "The clock is asked to be right.", ask=False):
+        return
+    for _ in range(16):
+        ui.say("Asking the time servers...")
+        time.sleep(0.5)
+        if unit != "systemd-timesyncd" or "NTPSynchronized=yes" in system.run(["timedatectl", "show"])[1]:
+            moved = time.time() - time.monotonic() - before
+            ui.say(f"The clock is right: {time.strftime('%H:%M:%S')}." + (f" It was {abs(moved):.1f} seconds {'behind' if moved > 0 else 'ahead'}." if abs(moved) > 0.5 else " It was right already."))
+            return
+    ui.say("The time servers don't answer. Is the internet reachable? Type: check my network", bad=True)
+
+
+@action("sys.timeservers")
+def time_servers(ui, target=None):
+    if system.is_active("chrony") == "active" or system.is_active("chronyd") == "active":
+        ok, out = look(ui, "chronyc", "-n", "sources")
+        ui.page("Time servers used", out.strip() or "None.", things=Thing("service", "chrony"))
+        return
+    p = dict(ln.split("=", 1) for ln in system.run(["timedatectl", "show-timesync"])[1].splitlines() if "=" in ln)
+    if not p:
+        ui.say("Nothing keeps the clock right here. Type: sync the clock", bad=True)
+        return
+    used = p.get("ServerName") or "none yet"
+    rows = [("In use now", used + (f" ({p['ServerAddress']})" if p.get("ServerAddress") and p["ServerAddress"] != used else "")), ("Chosen here", p.get("SystemNTPServers") or "-"), ("From the network", p.get("LinkNTPServers") or "-"),
+            ("When nothing else is set", p.get("FallbackNTPServers") or "-")]
+    ui.page("Time servers used", table(rows) + "\n\nThe server compares its clock with these, a few times a day. Other ones go into /etc/systemd/timesyncd.conf.", things=Thing("service", "systemd-timesyncd", state=system.is_active("systemd-timesyncd")))
 
 
 def planned():

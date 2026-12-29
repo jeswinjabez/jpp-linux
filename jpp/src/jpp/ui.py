@@ -16,6 +16,7 @@ import time
 from . import system, theme
 from .form import Back
 from .theme import ACCENTS, S, asc
+from .things import Thing, about
 
 
 def clean(text):
@@ -67,7 +68,8 @@ FORM_HELP = ("This form has all the questions of the job together. Nothing chang
              "A list: use the arrows, or type the number or a part of the name, and press Enter.\n"
              "Grey text: the usual answer. Enter takes it, Tab lets you change it.\n"
              "Passwords: only dots show. Leave a new password empty and j++ makes a strong one.\n"
-             "Mouse: click on a question or on an answer. Ctrl+C: stops.")
+             "Mouse: click on a question to go there. In a list, one click chooses and a double click takes it.\n"
+             "Ctrl+C: stops.")
 
 SMALLEST = (18, 50)      # rows, columns
 WIDEST = 132             # boxes don't get wider than this together
@@ -114,6 +116,11 @@ class Ui:
         self.stack = []
         self.mouse = True
         self.clicked = (0, 0, None)
+        self.last_click, self.replay = (0, 0, 0), False
+        self.pointer = (0, 0)        # where the mouse was with the last click
+        self.picked = None           # a pill under the cards that was clicked: the job it starts
+        self.refill = None           # (title, answers) of the form that a list came from, when it is made again
+        self.after = None            # what to show again when a list is made anew, after a job from its menu
         self.colours = theme.Colours()
         self.simple = False          # only the 8 standard colours
         self.repeating = False       # Backspace is held down
@@ -146,11 +153,10 @@ class Ui:
     def set_mouse(self, on):
         try:
             if on:
-                curses.mousemask(curses.BUTTON1_CLICKED | curses.BUTTON1_DOUBLE_CLICKED |
-                                 curses.BUTTON1_PRESSED | curses.BUTTON1_RELEASED |
+                curses.mousemask(curses.BUTTON1_PRESSED | curses.BUTTON3_PRESSED | curses.BUTTON_CTRL |
                                  getattr(curses, "BUTTON4_PRESSED", 0) |
                                  getattr(curses, "BUTTON5_PRESSED", 0))
-                curses.mouseinterval(250)
+                curses.mouseinterval(0)          # j++ sees a double click itself, so one click shows at once
             else:
                 curses.mousemask(0)
         except curses.error:
@@ -158,6 +164,9 @@ class Ui:
 
     def getkey(self):
         """A key as text: "a", "up", "enter", "esc", "^c"... None when a second passed without one."""
+        if self.replay:
+            self.replay = False
+            return "mouse"           # a click that closed a menu, and still counts for what is under it
         k = self._key()
         if k is None:
             return None
@@ -226,19 +235,22 @@ class Ui:
             self.scr.timeout(1000)
 
     def _mouse(self, button, x, y, down):
-        what = {64: "up", 65: "down"}.get(button) or ("click" if button == 0 and down else None)
+        what = {64: "up", 65: "down"}.get(button) or ({0: "click", 2: "right", 16: "right"}.get(button) if down else None)
         if not what:
             return ""
-        now = time.monotonic()
-        last = getattr(self, "last_click", (0, 0, 0))
-        if what == "click" and last[1:] == (y, x) and now - last[0] < 0.5:
-            what = "double"
-        self.last_click = (now, y, x)
-        self.clicked = (y - 1, x - 1, what)
+        self.clicked = (y - 1, x - 1, self.twice(what, y - 1, x - 1))
         return "mouse"
 
+    def twice(self, what, y, x):
+        """Two clicks at the same place, shortly after each other, are a double click. A third one starts again."""
+        now = time.monotonic()
+        then, row, col = self.last_click
+        again = what == "click" and row == y and abs(col - x) < 2 and now - then < 0.6
+        self.last_click = (now, y, x) if what == "click" and not again else (0, 0, 0)
+        return "double" if again else what
+
     def getclick(self):
-        """(row, column, what) for a mouse event. what: click, double, up, down or None."""
+        """(row, column, what) for a mouse event. what: click, double, right, up, down or None."""
         if self.clicked[2]:
             found, self.clicked = self.clicked, (0, 0, None)
             return found
@@ -250,10 +262,10 @@ class Ui:
             return y, x, "up"
         if b & getattr(curses, "BUTTON5_PRESSED", 0):
             return y, x, "down"
-        if b & curses.BUTTON1_DOUBLE_CLICKED:
-            return y, x, "double"
-        if b & (curses.BUTTON1_CLICKED | curses.BUTTON1_PRESSED):
-            return y, x, "click"
+        if b & curses.BUTTON3_PRESSED or b & curses.BUTTON1_PRESSED and b & curses.BUTTON_CTRL:
+            return y, x, "right"         # Ctrl and a click: for a mouse with one button
+        if b & curses.BUTTON1_PRESSED:
+            return y, x, self.twice("click", y, x)
         return y, x, None
 
     # ---------- pieces ----------
@@ -281,9 +293,8 @@ class Ui:
         rows.append([(S["bl"] + S["h"] * (w - 2) + S["br"], border)])
         return rows
 
-    def chips(self, texts, width, most=2, attr=None):
+    def chips(self, texts, width, most=2):
         """Texts as small pills, on as many lines as needed (at most `most`)."""
-        attr = attr or self.at("soft", "chip")
         rows, row, used = [], [], 0
         for text in texts:
             pill = f" {clean(text)} "
@@ -294,6 +305,7 @@ class Ui:
                 row, used = [], 0
                 if len(rows) == most:
                     return rows
+            attr = self.at("dark", "mauve", True) if self.picked and self.jobs.get(pill) == self.picked else self.at("soft", "chip")
             if len(pill) <= width:
                 row += ([(" ", 0)] if used else []) + [(pill, attr)]
                 used += len(pill) + (1 if used else 0)
@@ -505,7 +517,7 @@ class Ui:
                 col = x
                 for text, _ in body[scroll + n] if cards else []:
                     if text in self.jobs:
-                        self.hot.append((top + n, col, col + len(text), ("run", self.jobs[text])))
+                        self.hot.append((top + n, col, col + len(text), ("job", self.jobs[text])))
                     col += len(text)
         if len(body) > view:                                 # where you are in a long list
             size = max(1, view * view // len(body))
@@ -538,12 +550,13 @@ class Ui:
 
     def pressed(self):
         """What a mouse click means: (row, column, what). A click on a key at the bottom or on a button
-        is given back as that key, in what."""
+        is given back as that key, in what: ("key", key). On a pill: ("job", job, "click", "double" or "right")."""
         y, x, what = self.getclick()
-        if what in ("click", "double"):
+        self.pointer = (y, x)
+        if what in ("click", "double", "right"):
             for row, x0, x1, does in self.hot:
-                if row == y and x0 <= x < x1:
-                    return y, x, does
+                if row == y and x0 <= x < x1 and (does[0] == "job" or what != "right"):
+                    return y, x, does + (what,) if does[0] == "job" else does
         return y, x, what
 
     def input_box(self, y, x, w, prompt, buf, color, buttons, hint):
@@ -755,9 +768,12 @@ class Ui:
     KEY_HELP = {
         "page": ("This screen shows text.\n\nArrows, PgUp and PgDn: scroll. Home and End: go to the start or the end.\n"
                  "Esc, Left or Backspace: go back.\n"
+                 "Mouse: a line about something, like a person or a service, can be chosen with a click. A double click "
+                 "opens it, and the right button shows what you can do with it.\n"
                  "The input box works here too. Type \"back\", plain English like \"restart nginx\", or any Linux command, "
                  "and press Enter."),
-        "list": ("This screen is a list to pick from.\n\nArrows and Enter: pick a line. A mouse click picks it too.\n"
+        "list": ("This screen is a list to pick from.\n\nArrows and Enter: pick a line.\nMouse: one click chooses a line, a double click picks it, "
+                 "and the right button shows what you can do with it.\n"
                  "Type its number and press Enter: picks that line.\nType part of a name: shows only the lines that fit.\n"
                  "Esc, Left or Backspace: go back without picking.\n"
                  "The input box works here too: plain English or a Linux command that fits no line runs when you press "
@@ -767,25 +783,46 @@ class Ui:
     def help_here(self, kind):
         self.page("Help for this screen", self.KEY_HELP[kind] + "\n\nFor the whole guide, type help and press Enter.")
 
-    def page(self, title, text, command=None, status="health"):
-        """Text to read. Typing works here too: Enter sends it to the main screen."""
-        top, buf = 0, ""
+    def page(self, title, text, command=None, status="health", things=None):
+        """Text to read. Typing works here too: Enter sends it to the main screen.
+
+        things: what the lines are about, for the right mouse button (things.about). Those lines can be
+        chosen with a click. One Thing: the whole page is about that."""
+        top, buf, sel, wants, aimed = self.returning(title, 0), "", None, "", None
+        raws = clean_lines(text)
+        things = getattr(text, "things", None) if things is None else things
+        whole = things if isinstance(things, Thing) else None
+
+        def thing(n):
+            return whole if n is None else about(things, n, raws[n])
         while True:
             W = self.scr.getmaxyx()[1]
-            lines = []
-            for raw in clean_lines(text):
+            lines, whose = [], []
+            for n, raw in enumerate(raws):
                 lines += [raw] if len(raw) <= W - 3 else \
                     textwrap.wrap(raw, W - 3, subsequent_indent="  ", replace_whitespace=False,
                                   drop_whitespace=False) or [""]
+                whose += [n] * (len(lines) - len(whose))
             keys = [("\u2191\u2193", "scroll"), ("PgUp PgDn", "page"), ("?", "help"),
                     ("Esc", f"back {S['dot']} {len(lines)} line" + ("s" if len(lines) != 1 else ""))]
-            top, _, view = self.frame(self._crumbs(title), [self.text_row(ln) for ln in lines],
-                                      f"$ {command}" if command else "", status, buf=buf, keys=keys, scroll=top,
-                                      hint=f"Type what you need next{S['dots']} or back")
-            k, _, what = self._mouse_key(self.getkey())
+            if sel is not None:
+                keys = [("Enter", "open")] + keys[1:]
+            top, first, view = self.frame(self._crumbs(title), [self.text_row(ln) if whose[j] != sel else self.chosen_row(ln, W - 2)
+                                                                for j, ln in enumerate(lines)],
+                                          f"$ {command}" if command else "", status, buf=buf, keys=keys, scroll=top,
+                                          hint=f"Type what you need next{S['dots']} or back")
+            if wants:
+                on, how, wants = sel if wants != "empty" else None, wants, ""
+                (self.open_thing if how == "open" else self.context)(thing(on), title, top)
+                if self.pending:
+                    break
+                continue
+            k, y, what = self._mouse_key(self.getkey())
             if k in (None, "", "resize"):
                 continue
-            if k == "enter":
+            if k == "enter" and sel is not None and not buf.strip():
+                wants = "open"
+            elif k == "enter":
                 if buf.strip() and buf.strip().lower() != "back":
                     self.pending = buf
                 break
@@ -812,10 +849,120 @@ class Ui:
                 buf = buf[:-1]
             elif k == "mouse":
                 top = max(0, top - 3) if what == "up" else top + 3 if what == "down" else top
+                j = y - first + top
+                on = whose[j] if first <= y < first + view and 0 <= j < len(whose) else None
+                on = on if on is not None and not whole and thing(on) else None
+                if what in ("click", "right"):
+                    sel = on
+                if what == "right":
+                    wants = "line" if on is not None else "empty"
+                elif what == "double" and aimed is not None:
+                    sel, wants = aimed, "open"
+                aimed = on if what == "click" else None
             elif len(k) == 1 and k.isprintable():
                 buf += k
             if self.pending:
                 break
+
+    def chosen_row(self, line, width):
+        return [(line[:width].ljust(width), self.at("text", "lift", True))]
+
+    # ---------- the menu of the right mouse button ----------
+    def context(self, thing, title="", at=0):
+        """Show what can be done with a thing, or with nothing in particular. App knows what that is."""
+
+    def open_thing(self, thing, title="", at=0):
+        """A double click on something in a page."""
+
+    def returning(self, title, usual):
+        """After a job from the menu, the list it was started from is made again. Go on where it was."""
+        if not self.after:
+            return usual
+        (was, at, self.msg, self.msg_bad, self.details), self.after = self.after, None
+        return at if was == title else usual
+
+    def copy_out(self, text):
+        """Let somebody take a text along to another program. The terminal is asked to put it on the clipboard. Not
+        every terminal does so, or tells, so the text also stands alone on the screen, to drag over with the mouse."""
+        import base64
+        self.set_mouse(False)
+        try:
+            self.scr.erase()
+            H, W = self.scr.getmaxyx()
+            self.put(0, 0, shorten("To copy it: drag over the text below with the left mouse button.", W - 1), self.at("mauve", bold=True))
+            self.put(1, 0, shorten("PuTTY copies it when you let go. In other windows: Ctrl+Shift+C.", W - 1), self.at("soft"))
+            lines = [text[n:n + W - 1] for n in range(0, len(text), W - 1)][:max(1, H - 6)] or [""]     # without a frame, so nothing else gets copied
+            for n, ln in enumerate(lines):
+                self.put(3 + n, 0, clean(ln))
+            self.put(min(H - 1, 4 + len(lines)), 0, shorten("Any key goes back.", W - 1), self.at("faint"))
+            self.scr.refresh()
+            if not os.environ.get("TERM", "").startswith("linux") and len(text) < 50000:
+                try:
+                    os.write(sys.__stdout__.fileno(), b"\x1b]52;c;" + base64.b64encode(text.encode()) + b"\x07")
+                except (OSError, ValueError):
+                    pass
+            while True:
+                k = self.getkey()
+                if k and k not in ("resize", "mouse"):
+                    return
+        finally:
+            self.set_mouse(self.mouse)
+
+    def popup(self, y, x, title, lines):
+        """A small menu at the mouse, over what is on the screen. lines: [(text, mark)]. Returns a number or None."""
+        H, W = self.scr.getmaxyx()
+        wide = min(W - 4, max([len(clean(t)) + 2 * bool(m) for t, m in lines] + [len(clean(title)) + 2]) + 4)
+        view = min(len(lines), H - 3)
+        top, left = max(0, min(y, H - view - 3)), max(1, min(x + 1, W - wide - 2))
+        sel, first = 0, 0
+        border = self.at("mauve", "panel", True)
+        while True:
+            first = max(min(first, sel), sel - view + 1)
+            rows = [[(S["tl"] + S["h"], border), (f" {shorten(clean(title), wide - 6)} ", self.at("text", "panel", True))]]
+            rows[0].append((S["h"] * (wide - 1 - sum(len(t) for t, _ in rows[0])) + S["tr"], border))
+            for n in range(first, first + view):
+                text, mark = clean(lines[n][0]), lines[n][1].strip()
+                on = n == sel
+                fill = "lift" if on else "panel"
+                text = shorten(text, wide - 4 - 2 * bool(mark))
+                rows.append([(S["v"], border), ((S["sel"] if on else " ")[:1], self.at("mauve", fill, True)),
+                             (text, self.at("soft" if n == len(lines) - 1 and not on else "text", fill, on)),
+                             (f" {mark}" if mark else "", self.at("red" if mark == S["ddag"] else "yellow", fill, True)),
+                             (" " * (wide - 3 - len(text) - 2 * bool(mark)), self.at("text", fill)), (S["v"], border)])
+            rows.append([(S["bl"] + S["h"] * (wide - 2) + S["br"], border)])
+            for n, row in enumerate(rows):
+                self.draw_row(top + n, row, left)
+            self.put(H - 1, 0, " " * W)
+            self.draw_row(H - 1, self.caps([("\u2191\u2193", "move"), ("Enter", "start"), ("Esc", "close the menu", "close")], W - 2), self.left)
+            try:
+                curses.curs_set(0)
+            except curses.error:
+                pass
+            self.scr.refresh()
+            k = self.getkey()
+            if k in ("esc", "^c", "left", "backspace", "resize"):
+                return None
+            if k == "mouse":
+                my, mx, what = self.getclick()
+                n = my - top - 1 + first
+                inside = left < mx < left + wide - 1 and 0 < my - top <= view
+                if what in ("up", "down"):
+                    sel = max(0, min(len(lines) - 1, sel + (1 if what == "down" else -1)))
+                elif what in ("click", "double") and inside:
+                    return n
+                elif what == "right" and inside:
+                    sel = n
+                elif what and not (top <= my <= top + view + 1 and left <= mx < left + wide):
+                    if what == "right":
+                        self.clicked, self.replay = (my, mx, what), True       # a menu for something else
+                    return None
+            elif k == "enter":
+                return sel
+            elif k in MOVES:
+                sel = {"up": (sel - 1) % len(lines), "down": (sel + 1) % len(lines), "home": 0, "pgup": 0}.get(k, len(lines) - 1)
+            elif k and len(k) == 1:                         # the first letter of a line
+                fits = [n for n, (t, _) in enumerate(lines) if t.lower().startswith(k.lower())]
+                sel = next((n for n in fits if n > sel), fits[0] if fits else sel)
 
     def text_row(self, line):
         """A line of a page, with a little colour where it helps reading."""
@@ -875,9 +1022,11 @@ class Ui:
         return rows or [[("Nothing in this list fits. Enter runs what you typed, Backspace changes it.",
                           self.at("faint"))]]
 
-    def choose(self, title, items, hint="", status="health", heads=None, start=0):
-        """Numbered list. Type a number or part of a name, then Enter. Returns an index or None."""
-        buf, sel, scroll = "", start, max(0, start - 2)
+    def choose(self, title, items, hint="", status="health", heads=None, start=0, things=None):
+        """Numbered list. Type a number or part of a name, then Enter. Returns an index or None.
+        things: what the lines are about, for the right mouse button (things.about)."""
+        start = min(self.returning(title, start), max(0, len(items) - 1))
+        buf, sel, scroll, wants, aimed = "", start, max(0, start - 2), "", None
         plain = [clean(t).lower() for t in items]
         while True:
             typed = buf.lower().strip()
@@ -894,6 +1043,12 @@ class Ui:
                 self._crumbs(title), rows, "", status, buf=buf,
                 hint=hint or "Type a number or part of a name, then Enter", scroll=scroll, focus=(above, at),
                 keys=keys + [("?", "help"), ("Esc", "back")])
+            if wants:                        # the right button, with the line under it chosen by now
+                wants, on = "", shown[sel] if wants == "line" and shown else None
+                self.context(about(things, on), title, sel if on is None else on)
+                if self.pending:
+                    return None
+                continue
             k, y, what = self._mouse_key(self.getkey())
             if k in (None, "", "resize"):
                 continue
@@ -932,12 +1087,19 @@ class Ui:
                 buf = buf[:-1]
             elif k == "mouse":
                 n = y - top + scroll
+                on = self.lines[n] if top <= y < top + view and 0 <= n < len(self.lines) else None
                 if what == "up":
                     sel = max(0, sel - 3)
                 elif what == "down":
                     sel += 3
-                elif what and top <= y < top + view and 0 <= n < len(self.lines) and self.lines[n] is not None:
-                    return shown[self.lines[n]]
+                elif what == "double" and aimed is not None and aimed < len(shown):
+                    return shown[aimed]      # the line of the first click, also when the list moved a bit
+                elif what and on is not None:
+                    sel = on
+                    buf = "" if typed.isdigit() else buf
+                aimed = on if what == "click" else None
+                if what == "right":
+                    wants = "line" if on is not None else "empty"
             elif len(k) == 1 and k.isprintable():
                 buf += k
             if k in MOVES and typed.isdigit():
@@ -951,7 +1113,7 @@ class Ui:
     # ---------- a form: all questions of a job together ----------
     def fill_in(self, form, came_back=False):
         """Ask everything a job needs on one screen. True when it is filled in, False to stop."""
-        key, sel, scroll, buf = form.fields[-1].key, None, 0, None
+        key, sel, scroll, buf, aimed = form.fields[-1].key, None, 0, None, None
         self.msg, self.details = "", None
 
         def move(step):
@@ -1019,11 +1181,14 @@ class Ui:
                 if what in ("up", "down"):
                     if pick:
                         sel = self.moved(what, sel, len(shown), 3)
-                elif what and hit and hit[0] == "field" and hit[1] != at:
+                elif what in ("click", "double") and hit and hit[0] == "field" and hit[1] != at:
                     key, sel, buf = form.fields[hit[1]].key, None, None
-                elif what and hit and hit[0] == "option":
+                elif what == "click" and hit and hit[0] == "option":
+                    sel = shown.index(hit[1]) if hit[1] in shown else sel
+                    buf, aimed = "" if buf.strip().isdigit() else buf, (key, hit[1])
+                elif what == "double" and pick and aimed and aimed[0] == key:
                     self.msg = ""
-                    form.take(field, choice=hit[1])
+                    form.take(field, choice=aimed[1])
                     if go_on():
                         return True
                 continue
@@ -1131,6 +1296,10 @@ class Ui:
             if f.kind == "pick":
                 most = max(3, view - 2 - len(form.fields) - len(later) - (len(rows) - n - 1))
                 first, digits = max(0, min(sel - most // 2, len(shown) - most)), max(2, len(str(len(f.pairs))))
+                what, was = (f.key, len(shown), most), getattr(self, "form_top", (None, 0))
+                if was[0] == what and was[1] <= sel < was[1] + most:         # the list only moves when it has to
+                    first = was[1]
+                self.form_top = (what, first)
                 for j, i in enumerate(shown[first:first + most], first):
                     fill, here = ("lift", True) if j == sel else ("panel", False)
                     line = shorten(clean(f.pairs[i][1]), inner - 8 - digits)

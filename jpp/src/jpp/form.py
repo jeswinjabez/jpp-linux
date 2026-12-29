@@ -390,7 +390,11 @@ def guided(title, *names):
             walk = ui.walk
             if walk and not walk.form.acted:        # a job inside another job: its questions belong to the same form
                 return fn(ui, walk, target, **said)
-            return Form(ui, title, names, lambda ui, walk: fn(ui, walk, target, **said)).run()
+            form = Form(ui, title, names, lambda ui, walk: fn(ui, walk, target, **said))
+            if ui.refill and ui.refill[0] == title:     # its list is made again, so it doesn't ask again
+                form.answers = ui.refill[1]
+            ui.refill = None
+            return form.run()
         run.__signature__ = inspect.Signature([
             inspect.Parameter("ui", inspect.Parameter.POSITIONAL_OR_KEYWORD),
             inspect.Parameter("target", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=None),

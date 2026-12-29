@@ -47,13 +47,13 @@ class QuietApp(App):
         super().say(text, bad)
         self.said.append(text)
 
-    def page(self, title, text, command=None, status="health"):
+    def page(self, title, text, command=None, status="health", things=None):
         self.pages.append((title, text))
 
     def ask(self, question, default="", secret=False, empty=False):
         return self.answers.pop(0) if self.answers else default or None
 
-    def choose(self, title, items, hint="", status="health", heads=None, start=0):
+    def choose(self, title, items, hint="", status="health", heads=None, start=0, things=None):
         return self.answers.pop(0) if self.answers else None
 
     def sure(self, title, lines, level, name=None, yes="", no="", told=()):

@@ -17,6 +17,7 @@ import urllib.request
 
 from . import doctor, history, system
 from .steps import Put, Run, action, carry_out, guided, is_host, is_port, lines_of, look, need, q, read, table
+from .things import Thing
 
 STATE = "/var/lib/jpp/network"
 PENDING = f"{STATE}/pending.json"
@@ -89,7 +90,7 @@ def show_ip(ui, target=None):
                 rows.append((a["local"], f"/{a['prefixlen']}", c["ifname"], "automatic" if a.get("dynamic") else "fixed",
                              "only for this server's containers" if re.match(r"docker|br-|podman|cni", c["ifname"]) else
                              "in your own network" if ip.is_private else "on the internet"))
-    ui.page("Addresses of this server", table(rows, ["Address", "Size", "Card", "", "Reachable"]) or "This server has no address. Type: check my network")
+    ui.page("Addresses of this server", table(rows, ["Address", "Size", "Card", "", "Reachable"], of=lambda r: Thing("address", r[0], mine=True, card=r[2])) or "This server has no address. Type: check my network")
 
 
 @action("net.links")
@@ -98,7 +99,49 @@ def links(ui, target=None):
     for c in cards(ui, True):
         state, text = card_state(c)
         rows.append((c["ifname"], state, text, " ".join(a["local"] for a in c.get("addr_info", []) if a.get("scope") == "global" and a["family"] == "inet"), c.get("address", "")))
-    ui.page("Network cards", table(rows, ["Card", "", "What it is doing", "Address", "Hardware address"]))
+    ui.page("Network cards", table(rows, ["Card", "", "What it is doing", "Address", "Hardware address"], of=lambda r: Thing("netcard", r[0], on=r[1] != "off")))
+
+
+def the_card(ui, w, given=None):
+    """Any card that can be chosen, also the ones for containers."""
+    rows = [c for c in cards(ui, True) if c["ifname"] != "lo"]
+    name = w.pick("Which card", list(zip([c["ifname"] for c in rows], lines_of([(c["ifname"], *card_state(c)) for c in rows]))), given=given, empty="I found no network card.")
+    return next(c for c in rows if c["ifname"] == name)
+
+
+@action("net.cardip")
+@guided("Addresses of a card", "Which card")
+def card_addresses(ui, w, target=None, **said):
+    c = the_card(ui, w, said.get("card") or target)
+    rows = [(a["local"], f"/{a['prefixlen']}", "automatic" if a.get("dynamic") else "fixed", "only on this cable" if a.get("scope") == "link" else "") for a in c.get("addr_info", [])]
+    if rows:
+        ui.page(f"Addresses of {c['ifname']}", table(rows, ["Address", "Size", "", ""], of=lambda r: Thing("address", r[0], mine=True, card=c["ifname"])) + f"\n\nHardware address: {c.get('address', '-')}")
+    else:
+        ui.say(f"{c['ifname']} has no address. It is {card_state(c)[1]}.")
+
+
+def in_sys(card, name):
+    try:
+        with open(f"/sys/class/net/{card}/{name}") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+@action("net.cardspeed")
+@guided("Speed and errors of a card", "Which card")
+def card_speed(ui, w, target=None, **said):
+    c = the_card(ui, w, said.get("card") or target)
+    name, n = c["ifname"], {k: int(in_sys(c["ifname"], f"statistics/{k}") or 0) for k in ("rx_packets", "tx_packets", "rx_errors", "tx_errors", "rx_dropped", "tx_dropped", "collisions")}
+    speed_, duplex = in_sys(name, "speed"), in_sys(name, "duplex")
+    known_ = speed_.isdigit() and int(speed_) > 0
+    wrong, all_ = n["rx_errors"] + n["tx_errors"] + n["collisions"], n["rx_packets"] + n["tx_packets"]
+    bad = wrong > 100 and wrong * 1000 > all_
+    rows = [("State", card_state(c)[1]), ("Speed", f"{speed_} Mbit per second" if known_ else "not known (normal for a virtual card)"),
+            ("Both ways at once", {"full": "yes", "half": "no, which is slow. The cable or the switch is old or broken"}.get(duplex, "not known")),
+            ("Packets in / out", f"{n['rx_packets']} / {n['tx_packets']}"), ("Errors in / out", f"{n['rx_errors']} / {n['tx_errors']}"), ("Dropped in / out", f"{n['rx_dropped']} / {n['tx_dropped']}")]
+    ui.page(f"Speed and errors of {name}", table(rows) + ("\n\nMany packets arrive broken. Try another cable, or another port on the switch." if bad else "\n\nA few dropped packets are normal.") +
+            f"\nCounted since the last start, {system.uptime()} ago.", things=Thing("netcard", name, on=card_state(c)[0] != "off"), status=[("Too many errors" if bad else "The card works well" if card_state(c)[0] == "works" else card_state(c)[1], "bad" if bad else "ok")])
 
 
 @action("net.routes")
@@ -242,7 +285,7 @@ def fixed(ui, w, target=None, **said):
         ui.say("I don't know what looks after the network here, so I'd rather not touch it.", bad=True)
         return
     given = said.get("ip")
-    name = pick_card(ui, w, given=main_card(ui)[0] if len(cards(ui)) == 1 or given else None)
+    name = pick_card(ui, w, given=said["card"] if said.get("card") in [c["ifname"] for c in cards(ui)] else main_card(ui)[0] if len(cards(ui)) == 1 or given else None)
     now = next(([a for a in c.get("addr_info", []) if a["family"] == "inet" and a.get("scope") == "global"] for c in cards(ui) if c["ifname"] == name), [])
     current = f"{now[0]['local']}/{now[0]['prefixlen']}" if now else ""
     words = getattr(ui, "typed", "").lower()
@@ -439,8 +482,9 @@ def hosts_remove(ui, w, target=None, **said):
 @action("net.dns")
 def dns(ui, target=None):
     rows = [(d, "this server itself" if d.startswith("127.") else "") for d in dns_servers(ui)]
+    dns_line = [Thing("dnsserver", d) for d, _ in rows]
     search = re.findall(r"(?m)^\s*(?:search|domain)\s+(.*)$", read(ui, "/etc/resolv.conf") or "")
-    ui.page("DNS servers in use", (table(rows) or "None! Names can't be looked up. Type: change dns servers") + (f"\n\nShort names are also tried in: {search[-1]}" if search else ""))
+    ui.page("DNS servers in use", (table(rows, of=dns_line) or "None! Names can't be looked up. Type: change dns servers") + (f"\n\nShort names are also tried in: {search[-1]}" if search else ""))
 
 
 @action("net.lookup")
@@ -468,20 +512,72 @@ def lookup(ui, w, target=None, **said):
 
 def query(server, name="debian.org", timeout=2.5):
     """Ask one DNS server directly. Returns milliseconds, or None."""
+    ms, found = ask_one(server, name, timeout)
+    return ms if found else None
+
+
+def answer_addresses(packet):
+    """The IPv4 addresses in an answer of a DNS server."""
+    def skip(at):
+        while packet[at]:
+            if packet[at] & 192:
+                return at + 2
+            at += packet[at] + 1
+        return at + 1
+    try:
+        questions, answers_ = struct.unpack(">HH", packet[4:8])
+        at, found = 12, []
+        for _ in range(questions):
+            at = skip(at) + 4
+        for _ in range(answers_):
+            at = skip(at)
+            kind, _, _, size = struct.unpack(">HHIH", packet[at:at + 10])
+            at += 10
+            if kind == 1 and size == 4:
+                found.append(".".join(map(str, packet[at:at + 4])))
+            at += size
+        return found
+    except (IndexError, struct.error):
+        return []
+
+
+def ask_one(server, name, timeout=2.5):
+    """Ask one DNS server directly: (milliseconds or None when it is silent, [addresses])."""
     packet = struct.pack(">HHHHHH", 4242, 0x0100, 1, 0, 0, 0) + b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0" + struct.pack(">HH", 1, 1)
     start = time.monotonic()
     try:
         with socket.socket(socket.AF_INET6 if ":" in server else socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(timeout)
             s.sendto(packet, (server, 53))
-            answer = s.recv(600)
-        return round(1000 * (time.monotonic() - start)) if len(answer) > 7 and answer[3] & 15 == 0 and struct.unpack(">H", answer[6:8])[0] else None
-    except OSError:
-        return None
+            answer = s.recv(1500)
+        ms = round(1000 * (time.monotonic() - start))
+        return ms, answer_addresses(answer) if len(answer) > 7 and answer[3] & 15 == 0 else []
+    except (OSError, UnicodeError):
+        return None, []
+
+
+@action("net.lookupat")
+@guided("Look up a name with one DNS server", "Name", "DNS server")
+def lookup_at(ui, w, target=None, **said):
+    name = w.ask("Name", "Which name?", "debian.org", given=said.get("host"), check=is_host)
+    server = w.ask("DNS server", "Ask which DNS server? Like 1.1.1.1:", given=said.get("ip") or target, check=one_address)
+    ms, found = ask_one(server, name)
+    if ms is None:
+        ui.say(f"{server} gives no answer.", bad=True)
+    elif found:
+        ui.say(f"{server} says: {name} is {', '.join(found)}. It answered in {ms} ms.")
+    else:
+        ui.say(f"{server} answers, but it doesn't know {name}.", bad=True)
 
 
 @action("net.testdns")
-def test_dns(ui, target=None):
+def test_dns(ui, target=None, **said):
+    """target: one server, or all of them."""
+    one = said.get("ip") or target
+    if one:
+        ms, found = ask_one(one, "debian.org")
+        ui.say(f"{one} works. It answered in {ms} ms." if found else f"{one} answers, but it doesn't look up names for this server." if ms is not None else f"{one} gives no answer.", bad=not found)
+        return
     ui.say("Asking the DNS servers...")
     rows = []
     for d in dns_servers(ui):
@@ -491,7 +587,7 @@ def test_dns(ui, target=None):
         if d not in [r[0] for r in rows]:
             ms = query(d)
             rows.append((d, "good" if ms is not None else "problem", (f"answers in {ms} ms" if ms is not None else "gives no answer") + f"   ({who}, only to compare)"))
-    ui.page("Test of the DNS servers", table(rows, ["Server", "", ""]))
+    ui.page("Test of the DNS servers", table(rows, ["Server", "", ""], of=lambda r: Thing("dnsserver", r[0]) if "only to compare" not in r[2] else None))
 
 
 @action("net.setdns")
@@ -504,6 +600,22 @@ def set_dns(ui, w, target=None, **said):
     if len(silent) == len(servers):
         ui.say(f"{' and '.join(silent)} {'give' if len(silent) > 1 else 'gives'} no answer, so I didn't change anything.", bad=True)
         return
+    use_dns(ui, servers, f"Use {' and '.join(servers)}?", f"This server asks {' and '.join(servers)} now.")
+
+
+@action("net.dropdns")
+@guided("Stop using a DNS server", "Which server")
+def drop_dns(ui, w, target=None, **said):
+    now = [d for d in dns_servers(ui) if not d.startswith("127.")]
+    one = w.pick("Which server", now, given=said.get("ip") or target, empty="This server has no DNS server that can be removed.")
+    left = [d for d in now if d != one]
+    if not any(query(d) is not None for d in left):
+        ui.say(f"{one} is the only one that answers, so names couldn't be looked up any more. First add another one: change dns servers", bad=True)
+        return
+    use_dns(ui, left, f"Don't use {one} any more?", f"This server asks only {' and '.join(left)} now.")
+
+
+def use_dns(ui, servers, title, done):
     kind = manager(ui)
     if system.is_active("systemd-resolved") == "active":
         plan = [Put("/etc/systemd/resolved.conf.d/jpp.conf", f"# Written by j++.\n[Resolve]\nDNS={' '.join(servers)}\nDomains=~.\n"),
@@ -525,7 +637,7 @@ def set_dns(ui, w, target=None, **said):
             if text is not None:                        # so an automatic address doesn't bring the old ones back
                 plan.append(Put(path, re.sub(old, "", text).rstrip("\n") + "\n" + line + "\n"))
     plan.append(Run("for n in 1 2 3; do getent hosts debian.org >/dev/null && exit 0; sleep 1; done; echo 'Names could not be looked up with these servers.'; exit 1"))
-    carry_out(ui, f"Use {' and '.join(servers)}?", plan, f"This server asks {' and '.join(servers)} now.", ["If looking up a name fails with them, j++ puts the old ones back."])
+    carry_out(ui, title, plan, done, ["If looking up a name fails with them, j++ puts the old ones back."])
 
 
 @action("net.flushdns")
@@ -568,7 +680,7 @@ def ports(ui, target=None):
     rows = [(str(p), kind, prog, "others too" if out else "only this server", KNOWN.get(p, "")) for p, kind, prog, _, out in listening(ui)]
     from .live import firewall_on
     note = {True: "The firewall is on, so only what it lets in is really reachable. Type: show the firewall", False: "The firewall is off, so others can reach these ports."}.get(firewall_on(), "")
-    ui.page("Open ports", table(rows, ["Port", "", "Program", "Who can reach it", "Usually"]) + (f"\n\n{note}" if note else ""))
+    ui.page("Open ports", table(rows, ["Port", "", "Program", "Who can reach it", "Usually"], of=lambda r: Thing("port", r[0], title=f"Port {r[0]} ({r[2]})", kind_=r[1], program=r[2])) + (f"\n\n{note}" if note else ""))
 
 
 def unit_of(pid):
@@ -592,7 +704,65 @@ def port(ui, w, target=None, **said):
     code, args = system.run(["ps", "-o", "user=,lstart=,args=", "-p", str(pid)])
     unit = unit_of(pid)
     ui.page(f"Port {n}", table([("Program", prog), ("Service", unit or "-"), ("Started with", args.strip()[args.strip().find(" "):].strip()[25:] if code == 0 else "-"), ("Runs as", args.split()[0] if code == 0 and args.split() else "-"),
-                                ("Who can reach it", "others too" if out else "only this server"), ("Number", str(pid))]) + f"\n\nTo stop it, type: free port {n}")
+                                ("Who can reach it", "others too" if out else "only this server"), ("Number", str(pid))]) + f"\n\nTo stop it, type: free port {n}", things=Thing("port", str(n), title=f"Port {n} ({prog})", kind_=kind, program=prog))
+
+
+@action("net.porthere")
+@guided("Test a port of this server", "Port")
+def port_here(ui, w, target=None, **said):
+    n = int(w.ask("Port", "Which port?", given=said.get("port") or target, check=is_port))
+    found = [r for r in listening(ui) if r[0] == n]
+    if found and all(r[1] == "udp" for r in found):
+        ui.say(f"{found[0][2]} listens on port {n}. It uses UDP, which can't be tested by connecting.")
+        return
+    ok, out = look(ui, "ss", "-Hltn", f"sport = :{n}")
+    places = [ln.split()[3].rpartition(":")[0].strip("[]").split("%")[0] for ln in out.splitlines() if len(ln.split()) > 3] if ok else []
+    host = next((p for p in places if p not in ("*", "0.0.0.0", "::", "")), "127.0.0.1") if places and not {"*", "0.0.0.0", "::"} & set(places) else "127.0.0.1"
+    start = time.monotonic()
+    try:
+        socket.create_connection((host, n), timeout=5).close()
+    except OSError:
+        ui.say(f"Port {n} doesn't answer on this server." + ("" if found else " Nothing listens on it."), bad=True)
+        return
+    from .live import firewall_on
+    ui.say(f"Port {n} answers here, in {round(1000 * (time.monotonic() - start))} ms." +
+           (" Only this server can use it." if found and not any(r[4] for r in found) else " The firewall can still keep others out: show the firewall" if firewall_on() else " Others can reach it too."))
+
+
+PRIVATE = "It is in a private network, so only whoever looks after that network knows whose it is."
+
+
+@action("net.owner")
+@guided("Who owns an address", "Address")
+def address_owner(ui, w, target=None, **said):
+    ip = w.ask("Address", "Which address?", given=said.get("ip") or target, check=one_address)
+    try:
+        name = socket.gethostbyaddr(ip)[0]
+    except OSError:
+        name = ""
+    a = ipaddress.ip_address(ip)
+    if not a.is_global:
+        near = next((r.get("lladdr", "") for r in ip_json(ui, "neigh", "show", ip)), "")
+        ui.page(f"Who owns {ip}", table([("Name", name or "none"), ("Hardware address", near or "-")]) + "\n\n" + ("That is this server itself." if a.is_loopback else PRIVATE), things=Thing("address", ip))
+        return
+    ui.say("Asking the internet registry...")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"https://rdap.org/ip/{ip}", headers={"Accept": "application/rdap+json", "User-Agent": "Mozilla/5.0"}), timeout=10) as r:
+            d = json.loads(r.read(400000))
+    except (OSError, ValueError) as e:
+        ui.say(f"{ip} is {name}. " * bool(name) + f"The registry of all addresses gave no answer: {system.no_answer(e) if isinstance(e, OSError) else 'it said something I do not understand'}.", bad=True)
+        return
+    people = {}
+    for one in d.get("entities") or []:
+        card_ = {i[0]: i[3] for i in (one.get("vcardArray") or [0, []])[1] if len(i) > 3 and isinstance(i[3], str)}
+        for role in one.get("roles") or []:
+            people.setdefault(role, card_)
+        for more in one.get("entities") or []:
+            if "abuse" in (more.get("roles") or []):
+                people.setdefault("abuse", {i[0]: i[3] for i in (more.get("vcardArray") or [0, []])[1] if len(i) > 3 and isinstance(i[3], str)})
+    rows = [("Name", name or "none"), ("Network", d.get("name", "-")), ("Owner", (people.get("registrant") or {}).get("fn") or next((c["fn"] for c in people.values() if c.get("fn")), "-")),
+            ("Country", d.get("country", "-")), ("Addresses", f"{d.get('startAddress', '?')} to {d.get('endAddress', '?')}"), ("Report misuse to", (people.get("abuse") or {}).get("email", "-"))]
+    ui.page(f"Who owns {ip}", table(rows) + "\n\nThis is the company that the address belongs to, mostly an internet provider. The person behind it isn't known.", things=Thing("address", ip))
 
 
 @action("net.testport")
@@ -649,7 +819,7 @@ def connected(ui, target=None):
             if not there.startswith("127.") and there != "::1":
                 count[(there, here.rsplit(":", 1)[1], m.group(1) if m else "?")] += 1
     rows = [(a, prog, port_ if int(port_) < 32768 else "(started here)", str(n)) for (a, port_, prog), n in count.most_common(200)]
-    ui.page("Connected now", table(rows, ["Address", "With", "Port", "Times"]) or "Nobody is connected.")
+    ui.page("Connected now", table(rows, ["Address", "With", "Port", "Times"], of=lambda r: Thing("address", r[0])) or "Nobody is connected.")
 
 
 # ---------- tests ----------
@@ -705,14 +875,15 @@ def traffic():
 
 
 @action("net.use")
-def use(ui, target=None):
+def use(ui, target=None, **said):
+    """target: one card, or all of them."""
     ui.say("Measuring for 2 seconds...")
     a = traffic()
     time.sleep(2)
     b = traffic()
     rows = [(n, system.gigabytes(b[n][0]), system.gigabytes(b[n][1]), f"{(b[n][0] - a.get(n, b[n])[0]) * 4 / 1e6:.1f} Mbit/s", f"{(b[n][1] - a.get(n, b[n])[1]) * 4 / 1e6:.1f} Mbit/s")
-            for n in b if n != "lo" and not n.startswith("veth")]
-    ui.page("Network traffic", table(rows, ["Card", "Came in", "Went out", "In now", "Out now"]) + f"\n\nCounted since the last start, {system.uptime()} ago.")
+            for n in b if (n == target if target else n != "lo" and not n.startswith("veth"))]
+    ui.page(f"Traffic of {target}" if target else "Network traffic", table(rows, ["Card", "Came in", "Went out", "In now", "Out now"], of=lambda r: Thing("netcard", r[0])) + f"\n\nCounted since the last start, {system.uptime()} ago.")
 
 
 @action("net.all")

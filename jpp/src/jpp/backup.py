@@ -17,6 +17,7 @@ from . import history, system
 from .jobs import ask_when
 from .steps import (ACTIONS, SELF, Put, Run, absolute, action, carry_out, guided, is_host, is_name, is_number, is_person, is_port, lines_of, look,
                     menu, need, q, table, there)
+from .things import Thing
 
 SETS = "/etc/jpp/backups"
 TO = "/var/backups/jpp"
@@ -272,6 +273,109 @@ def times(ui, s):
     return sorted(rows, key=lambda r: -r[1])
 
 
+def day(seconds):
+    return time.strftime("%a %d %b %Y %H:%M", time.localtime(seconds))
+
+
+def how_many(rows):
+    return "1 copy" if len(rows) == 1 else f"{len(rows)} copies"
+
+
+def copy_thing(name, t):
+    """One of the saved copies of a backup, or one snapshot. t is a line of times()."""
+    return Thing("copy", t[0], title=("Snapshot of " if name == "snapshots" else f"{name}, ") + time.strftime("%d %b %H:%M", time.localtime(t[1])), of=name, when=t[1], size=t[2], label=t[3])
+
+
+def file_thing(path, size=0, when=0):
+    """A backup that is one file, made by hand."""
+    if path.startswith(f"{TO}/databases/"):
+        from .databases import backup_thing
+        return backup_thing(path)
+    return Thing("saved", path, title=os.path.basename(path), size=size, when=when)
+
+
+@action("backup.copies")
+@guided("What is kept", "Which backup")
+def copies(ui, w, target=None, **said):
+    rows = [(s["name"], s["words"], times(ui, s)) for s in sets() + [SNAPSHOTS]]
+    rows = [r for r in rows if r[2]]
+    name = w.pick("Which backup", list(zip([r[0] for r in rows], lines_of([(n, a, how_many(t)) for n, a, t in rows]))), given=target or (rows[0][0] if len(rows) == 1 else None),
+                  empty="Nothing is saved yet. Type: set up a backup, or: take a snapshot")
+    found = next(r[2] for r in rows if r[0] == name)
+    ui.page("Snapshots" if name == "snapshots" else f"Kept copies of {name}"[:60], table([(day(t[1]), system.gigabytes(t[2]), t[3]) for t in found], ["When", "Size", "For"], of=[copy_thing(name, t) for t in found]) +
+            "\n\nEach one is complete. Files that didn't change are shared, so together they take less room than it looks.", status=[(how_many(found), "ok")])
+
+
+def kept(ui, w, target=None):
+    """One saved copy: (its folder or file, what it is called). Choose it, or take the one that was given."""
+    rows = [(t[0], (s["name"], day(t[1]), system.gigabytes(t[2]), t[3])) for s in sets() + [SNAPSHOTS] for t in times(ui, s)]
+    ok, out = look(ui, "find", f"{TO}/once", "-maxdepth", "1", "-type", "f", "-printf", "%T@ %s %p\n", root=True)
+    rows += [(p, (os.path.basename(p), day(float(t)), system.gigabytes(int(n)), "made by hand")) for t, n, p in sorted((ln.split(" ", 2) for ln in out.splitlines() if re.match(r"[\d.]+ \d+ /", ln)), reverse=True)]
+    path = w.pick("Which one", list(zip([p for p, _ in rows], lines_of([r for _, r in rows]))), given=target, empty="Nothing is saved yet.")
+    row = next(r for p, r in rows if p == path)
+    return path, f"{row[0]}, {row[1]}" if row[3] != "made by hand" else row[0]
+
+
+@action("backup.size")
+@guided("Size and date of a backup", "Which one")
+def size_and_date(ui, w, target=None, **said):
+    path, name = kept(ui, w, target)
+    ui.say("Counting...")
+    ok, out = look(ui, "sh", "-c", f"stat -c %Y {q(path)}; find {q(path)} -type f -printf x | wc -c; du -sB1 {q(path)} | cut -f1; find {q(path)} -type f -links 1 -printf '%s\n' | awk '{{n+=$1}} END{{printf \"%d\", n}}'", root=True, timeout=600)
+    n = [int(x) for x in out.split() if x.isdigit()]
+    if len(n) < 4:
+        ui.fail("I couldn't look at it", out)
+        return
+    file = os.path.isfile(path) or path.endswith(".gz")
+    ui.page("Size and date", table([("What", name), ("Made on", day(n[0])), ("Size", system.gigabytes(n[2]))] + ([] if file else [("Files", str(n[1])), ("Only in this one", system.gigabytes(n[3]) + "   (comes free when it is deleted)")]) + [("Where", path)]),
+            things=Thing("saved", path, title=name) if file else Thing("copy", path, title=name, of=os.path.basename(os.path.dirname(path))))
+
+
+@action("backup.export")
+@guided("Copy a backup elsewhere", "Which one", "Into which folder")
+def export(ui, w, target=None, **said):
+    path, name = kept(ui, w, target)
+    others = _other_disks()
+    folder = absolute(w.path("Into which folder", f"Into which folder? Best on another disk{', like ' + others[0][0] if others else ''}:", "folder"))
+    file = path.endswith(".gz")
+    to = os.path.join(folder, os.path.basename(path) if file else f"{os.path.basename(os.path.dirname(path))}-{os.path.basename(path)}.tar.gz")
+    if os.path.exists(to):
+        ui.say(f"{to} is there already.", bad=True)
+        return
+    same = os.path.exists(TO) and os.stat(folder).st_dev == os.stat(TO).st_dev
+    cmd = f"cp -a {q(path)} {q(to)}" if file else f"umask 077; tar --acls --xattrs -czf {q(to)} -C {q(os.path.dirname(path))} {q(os.path.basename(path))}"
+    carry_out(ui, f"Copy it to {folder}?", [Run(cmd, undo=f"rm -f {q(to)}", timeout=None)], f"A copy of {name} is in {to}.", ["That folder is on the same disk. When the disk breaks, both are gone."] if same else [])
+
+
+@action("backup.delete")
+@guided("Delete one backup", "Which one")
+def delete_one(ui, w, target=None, **said):
+    path, name = kept(ui, w, target)
+    home = os.path.dirname(path)
+    if not path.startswith("/") or path.count("/") < 3 or not (STAMP.fullmatch(os.path.basename(path)) or home == f"{TO}/once"):
+        ui.say("That doesn't look like a backup that j++ made, so I leave it.", bad=True)
+        return
+    ok, out = look(ui, "find", home, "-mindepth", "1", "-maxdepth", "1", root=True)
+    newest = home != f"{TO}/once" and out.split() and path == max(out.split())
+    carry_out(ui, "Delete this backup?", [Run(f"rm -rf -- {q(path)}", timeout=None)], f"{name} is deleted.", [f"{name}: {path}"] + (["Careful: this is the newest one."] if newest else ["The other ones stay complete."]) + ["This can't be undone."],
+              level=2, name=os.path.basename(path))
+
+
+@action("backup.unfile")
+@guided("Restore a backup made by hand", "Which file", "Into which folder")
+def unfile(ui, w, target=None, **said):
+    ok, out = look(ui, "find", f"{TO}/once", "-maxdepth", "1", "-type", "f", "-name", "*.tar.gz", root=True)
+    path = w.pick("Which file", [(f, os.path.basename(f)) for f in sorted(out.split(), reverse=True)], given=target, empty="There are no backups that were made by hand.")
+    ok, names = look(ui, "sh", "-c", f"tar -tzf {q(path)} | head -1", root=True)
+    first = names.strip().split("/")[0]
+    folder = absolute(w.path("Into which folder", f"Put {first} into which folder?", "folder"))
+    to = os.path.join(folder, first)
+    if not first or os.path.exists(to):
+        ui.say(f"{to} is there already. Rename it first, or choose another folder." if first else "There's nothing in that file.", bad=True)
+        return
+    carry_out(ui, f"Put {first} back in {folder}?", [Run(f"tar --acls --xattrs -xzf {q(path)} -C {q(folder)}", undo=f"rm -rf {q(to)}", timeout=None)], f"{to} is back, as it was when it was saved.")
+
+
 # ---------- now, all, away ----------
 
 def run_now(ui, name, label=""):
@@ -326,7 +430,7 @@ def now(ui, w, target=None, **said):
     if not rows:
         ACTIONS["backup.new"](ui)
         return
-    s = pick(ui, w)
+    s = pick(ui, w, said.get("backup"))
     run_now(ui, s["name"])
 
 
@@ -345,7 +449,8 @@ def show(ui, target=None):
     if files:
         options.append(("single files", "made by hand", f"{len(files)}, last {time.strftime('%d %b %H:%M', time.localtime(float(files[0][0])))}"))
     bad = [s["name"] for s in rows if status(s["name"]) and not status(s["name"])["ok"]]
-    i = ui.choose("Backups", lines_of(options), hint="Pick one for more", status=[(f"{', '.join(bad)} failed the last time" if bad else "The backups are fine" if rows else "Nothing is saved by itself yet", "bad" if bad else "ok" if rows else "warn")])
+    about = [Thing("backup", s["name"], title=f"The backup {s['name']}") for s in rows] + [Thing("snapshots", "snapshots", title="Snapshots")] * bool(snaps) + [None] * bool(files)
+    i = ui.choose("Backups", lines_of(options), hint="Pick one for more", things=about, status=[(f"{', '.join(bad)} failed the last time" if bad else "The backups are fine" if rows else "Nothing is saved by itself yet", "bad" if bad else "ok" if rows else "warn")])
     if i is None:
         return
     if i < len(rows):
@@ -355,13 +460,13 @@ def show(ui, target=None):
         def details():
             ui.page(f"The backup {s['name']}", table([("What", ", ".join(s["folders"] + (["all databases"] if s["databases"] else []))), ("When", s["words"]), ("Where", f"{s['to']}/{s['name']}"),
                                                      ("Also on", f"{s['away']['host']}" if s.get("away") else "no other server yet"), ("Keeps", f"the last {s['keep']}"), ("Last run", last_words(s["name"]))]) +
-                    "\n\n## Kept now\n" + (table([(time.strftime("%a %d %b %Y %H:%M", time.localtime(x[1])), system.gigabytes(x[2])) for x in t]) or "Nothing yet."))
+                    "\n\n## Kept now\n" + (table([(day(x[1]), system.gigabytes(x[2])) for x in t], of=[copy_thing(s["name"], x) for x in t]) or "Nothing yet."))
         menu(ui, f"The backup {s['name']}", [("What, when and where", details), ("Back up now", lambda: run_now(ui, s["name"])), ("Restore", lambda: ACTIONS["backup.restore"](ui, s["name"])), ("Test it", lambda: ACTIONS["backup.check"](ui, s["name"])),
-                                             ("Also copy to another server", lambda: ACTIONS["backup.away"](ui, s["name"])), ("Stop this backup", lambda: ACTIONS["backup.remove"](ui, s["name"]))])
+                                             ("Also copy to another server", lambda: ACTIONS["backup.away"](ui, s["name"])), ("Stop this backup", lambda: ACTIONS["backup.remove"](ui, s["name"]))], about=about[i])
     elif options[i][0] == "snapshots":
         ACTIONS["snap.back"](ui)
     else:
-        ui.page("Backups made by hand", table([(time.strftime("%Y-%m-%d %H:%M", time.localtime(float(t))), system.gigabytes(int(n)), p) for t, n, p in files], ["When", "Size", "File"]))
+        ui.page("Backups made by hand", table([(time.strftime("%Y-%m-%d %H:%M", time.localtime(float(t))), system.gigabytes(int(n)), p) for t, n, p in files], ["When", "Size", "File"], of=lambda r: file_thing(r[2])))
 
 
 def where_to(w, known, given=None):
@@ -469,7 +574,7 @@ def restore(ui, w, target=None, **said):
         ok, out = look(ui, "sh", "-c", "; ".join(f"[ -e {q(t[0] + '/files' + path)} ] && echo {q(t[0])}" for t in when) + "; true", root=True)
         when = [t for t in when if t[0] in out.splitlines()]
     folder = w.pick("From when", list(zip([t[0] for t in when], lines_of([(time.strftime("%A %d %B, %H:%M", time.localtime(t[1])), system.gigabytes(t[2]), t[3]) for t in when]))),
-                    empty=f"{path} isn't in this backup." if path else "There's nothing saved yet. Type: back up now")
+                    given=said.get("copy"), empty=f"{path} isn't in this backup." if path else "There's nothing saved yet. Type: back up now")
     if path:
         what = "one"
     else:
@@ -524,17 +629,18 @@ def restore(ui, w, target=None, **said):
 @action("backup.check")
 @guided("Test a backup", "Which backup")
 def check(ui, w, target=None, **said):
-    s = pick(ui, w, target)
+    s = SNAPSHOTS if target == "snapshots" else pick(ui, w, target)
     when = times(ui, s)
     if not when:
         ui.say("There's nothing saved yet. Type: back up now")
         return
+    when = [t for t in when if t[0] == said.get("copy")] or when
     folder = when[0][0]
     ui.say("Reading the whole backup. This can take a while...")
     ok, out = look(ui, "sh", "-c", f"cd {q(folder)} && find . -type f -printf x | wc -c && find . -type f -print0 | xargs -0 -r cat >/dev/null && for f in databases/*.gz; do [ ! -e \"$f\" ] || gzip -t \"$f\" || exit 1; done", root=True, timeout=7200)
     n = re.match(r"\s*(\d+)", out)
-    rows = [("Newest", time.strftime("%A %d %B, %H:%M", time.localtime(when[0][1]))), ("Files", n.group(1) if n else "?"), ("Size", system.gigabytes(when[0][2])), ("Can be read back", "yes, every file" if ok else "NO")]
-    old = time.time() - when[0][1] > 8 * 86400
+    rows = [("Made on" if said.get("copy") else "Newest", time.strftime("%A %d %B, %H:%M", time.localtime(when[0][1]))), ("Files", n.group(1) if n else "?"), ("Size", system.gigabytes(when[0][2])), ("Can be read back", "yes, every file" if ok else "NO")]
+    old = time.time() - when[0][1] > 8 * 86400 and not said.get("copy")
     if ok:
         ok2, diff = look(ui, "sh", "-c", f"rsync -aHAXn --itemize-changes {' '.join(f'--exclude={x}' for x in map(q, NEVER))} --relative {' '.join(q(f) for f in s['folders'] if os.path.exists(f))} {q(folder)}/files/ | grep -c '^>f'", root=True, timeout=3600) if s["folders"] else (True, "0")
         rows.append(("Changed since then", f"{(diff.split() or ['0'])[0]} files"))
@@ -567,7 +673,7 @@ def snap(ui, w, target=None, **said):
 @guided("Go back to a snapshot", "Which one")
 def snap_back(ui, w, target=None, **said):
     rows = times(ui, SNAPSHOTS)
-    folder = w.pick("Which one", list(zip([r[0] for r in rows], lines_of([(time.strftime("%A %d %B, %H:%M", time.localtime(r[1])), system.gigabytes(r[2]), r[3]) for r in rows]))), empty="There are no snapshots yet. Type: take a snapshot")
+    folder = w.pick("Which one", list(zip([r[0] for r in rows], lines_of([(time.strftime("%A %d %B, %H:%M", time.localtime(r[1])), system.gigabytes(r[2]), r[3]) for r in rows]))), given=target, empty="There are no snapshots yet. Type: take a snapshot")
     r = next(x for x in rows if x[0] == folder)
     when = time.strftime("%d %B, %H:%M", time.localtime(r[1]))
     ok, out = look(ui, "sh", "-c", f"dpkg --get-selections | diff - {q(folder)}/packages.txt | head -40", root=True)

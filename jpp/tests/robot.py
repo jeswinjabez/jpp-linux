@@ -69,7 +69,7 @@ class Robot(QuietApp):
         self.log.append(f"ask {question!r} -> {a!r}")
         return a
 
-    def choose(self, title, items, hint="", status="health", heads=None, start=0):
+    def choose(self, title, items, hint="", status="health", heads=None, start=0, things=None):
         self.count()
         assert items or self.mode, title
         for it in items:
@@ -93,7 +93,7 @@ class Robot(QuietApp):
         self.log.append(f"confirm {title!r} level {level}\n      " + "\n      ".join([f"{q}: {a}" for q, a in told] + lines))
         return super().sure(title, lines, level, name, told=told)
 
-    def page(self, title, text, command=None, status="health"):
+    def page(self, title, text, command=None, status="health", things=None):
         assert isinstance(text, str), title
         self.log.append(f"page {title!r}\n      " + text[:1500].replace("\n", "\n      "))
         super().page(title, text, command, status)

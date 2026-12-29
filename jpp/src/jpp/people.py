@@ -10,6 +10,7 @@ import time
 from . import system
 from .steps import (Put, Run, absolute, action, carry_out, guided, is_group, is_number, is_person, lines_of, look, need, people, q,
                     read, table)
+from .things import Thing
 
 SAFE = "/var/lib/jpp/people"            # what undo needs after somebody is removed; only admins can read it
 SHELLS = {"bash": "/bin/bash", "zsh": "/usr/bin/zsh", "fish": "/usr/bin/fish", "sh": "/bin/sh"}
@@ -148,7 +149,8 @@ def show(ui, target=None):
     for name, full, home, shell in people():
         groups = [g for g in groups_of(name) if g != name and g != "users"]
         rows.append((name, full or "-", "admin" if name in admins else "", day(last.get(name)), password_state(state.get(name)), " ".join(groups)))
-    ui.page("People", table(rows, ["Name", "Full name", "", "Last login", "Password", "Groups"]) or
+    ui.page("People", table(rows, ["Name", "Full name", "", "Last login", "Password", "Groups"],
+                            of=lambda r: Thing("person", r[0], locked=None if r[4] == "?" else locked(state.get(r[0])))) or
             "There are no people here yet. Type: add a person")
 
 
@@ -273,7 +275,8 @@ def remove(ui, w, target=None, **said):
 @action("users.who")
 def online(ui, target=None):
     rows = sessions(ui)
-    ui.page("Logged in now", table(rows, ["Person", "Since", "From", "How"]) or "Nobody else is logged in.")
+    known = {p[0] for p in people()}
+    ui.page("Logged in now", table(rows, ["Person", "Since", "From", "How"], of=lambda r: Thing("person", r[0]) if r[0] in known else None) or "Nobody else is logged in.")
 
 
 @action("users.details")
@@ -294,7 +297,7 @@ def details(ui, w, target=None, **said):
             ("Account ends", time.strftime("%Y-%m-%d", time.gmtime(int(f[7]) * 86400)) if f and f[7].isdigit() else "never"),
             ("Login keys", str(len(keys))), ("Home folder", f"{u.pw_dir}" + (f" ({system.gigabytes(int(size.split()[0]))})" if ok and size[:1].isdigit() else "")),
             ("Shell", u.pw_shell), ("Programs running", " ".join(sorted(set(running.split()))[:12]) or "none"), ("Number", str(u.pw_uid))]
-    ui.page(f"About {name}", table(rows))
+    ui.page(f"About {name}", table(rows), things=Thing("person", name, locked=f and locked(f)))
 
 
 @action("users.edit")
@@ -367,7 +370,7 @@ def idle(ui, target=None):
     last, state = last_logins(ui), shadow(ui)
     rows = [(n, day(last.get(n)), password_state(state.get(n)), "admin" if n in system.admins() else "")
             for n, *_ in people() if last.get(n, 0) < time.time() - 90 * 86400]
-    ui.page("Not logged in for 90 days", table(rows, ["Name", "Last login", "Password", ""]) + "\n\nTo close one, type: lock NAME" if rows else
+    ui.page("Not logged in for 90 days", table(rows, ["Name", "Last login", "Password", ""], of="person") + "\n\nTo close one, type: lock NAME" if rows else
             "Everybody logged in during the last 90 days.")
 
 
@@ -442,7 +445,7 @@ def group(ui, w, given=None, name="Which group", only=None):
 
 @action("groups.list")
 def group_list(ui, target=None):
-    ui.page("Groups", table([(g, " ".join(m) or "nobody", MEANS.get(g, "")) for g, m in groups()], ["Group", "Who is in it", ""]))
+    ui.page("Groups", table([(g, " ".join(m) or "nobody", MEANS.get(g, "")) for g, m in groups()], ["Group", "Who is in it", ""], of="group"))
 
 
 @action("groups.join")
@@ -460,7 +463,12 @@ def join(ui, w, target=None, **said):
 @action("groups.leave")
 @guided("Take a person out of a group", "Who", "Which group")
 def leave(ui, w, target=None, **said):
-    name = who(ui, w, said.get("person") or target)
+    members = dict(groups()).get(said.get("group")) if not (said.get("person") or target) else None
+    if members is not None:                             # the group is known already, so only who is in it can leave
+        own = grp.getgrnam(said["group"]).gr_mem
+        name = w.pick("Who", [n for n in members if n in own], empty=f"Nobody can leave {said['group']}: it is empty, or the main group of who is in it.")
+    else:
+        name = who(ui, w, said.get("person") or target)
     main = grp.getgrgid(pwd.getpwnam(name).pw_gid).gr_name
     g = w.pick("Which group", [x for x in groups_of(name) if x != main], given=said.get("group"), empty=f"{name} is in no other group.")
     carry_out(ui, f"Take {name} out of {g}?", [Run(f"gpasswd -d {name} {g}", undo=f"gpasswd -a {name} {g}")], f"{name} isn't in {g} any more. It counts from the next login on.")
@@ -484,7 +492,51 @@ def group_add(ui, w, target=None, **said):
 def group_show(ui, w, target=None, **said):
     g = group(ui, w, said.get("group") or target)
     members = dict(groups()).get(g) or grp.getgrnam(g).gr_mem
-    ui.page(f"The group {g}", (MEANS[g].capitalize() + ".\n\n" if g in MEANS else "") + ("\n".join(members) or "Nobody is in it."))
+    known = {p[0] for p in people()}
+    ui.page(f"The group {g}", (MEANS[g].capitalize() + ".\n\n" if g in MEANS else "") +
+            (table([(n,) for n in members], of=lambda r: Thing("person", r[0]) if r[0] in known else None) or "Nobody is in it."))
+
+
+@action("groups.folders")
+@guided("Folders a group can reach", "Which group")
+def group_folders(ui, w, target=None, **said):
+    from .files import SKIP
+    g = group(ui, w, said.get("group") or target)
+    ui.say(f"Looking for folders of {g}...")
+    ok, out = look(ui, "find", "/", *SKIP, "-xdev", "-type", "d", "-group", g, "-printf", "%m\\t%p\\n", "-prune", root=True, timeout=120)
+    rows = [(p, "read and change" if m.zfill(3)[-2] in "2367" else "read" if m.zfill(3)[-2] in "45" else "nothing") for m, p in (ln.split("\t", 1) for ln in out.splitlines() if "\t" in ln)]
+    places = [p for p in ("/srv", "/home", "/var/www", "/opt", "/data", "/mnt", "/media") if os.path.isdir(p)]
+    if system.have("getfacl") and places:
+        ok, out = look(ui, "getfacl", "-Rsp", *places, root=True, timeout=120)
+        found, above = {}, "\0"
+        for part in out.split("\n\n"):
+            m, r = re.search(r"(?m)^# file: (.*)", part), re.search(rf"(?m)^group:{re.escape(g)}:(\S+)", part)
+            if m and r and not m.group(1).startswith(above.rstrip("/") + "/"):          # what is inside a folder on the list isn't told again
+                above = m.group(1)
+                found[above] = "read and change" if "w" in r.group(1) else "read"
+        rows += [(p, may) for p, may in found.items() if p not in [r[0] for r in rows]]
+    ui.page(f"Folders the group {g} can reach", table(sorted(rows)[:300], ["Folder", "May"], of=lambda r: Thing("folder", r[0], title=os.path.basename(r[0]) or r[0]))
+            or f"No folder is only for the group {g}. Its people can open what everybody can open.", things=None if rows else Thing("group", g))
+
+
+@action("groups.rename")
+@guided("Rename a group", "Which group", "New name")
+def group_rename(ui, w, target=None, **said):
+    from . import roles
+    g = said.get("group") or target
+    if g and g in SYSTEM_GROUPS:
+        ui.say(f"The server itself needs the group {g}, so it keeps its name.", bad=True)
+        return
+    g = group(ui, w, g, only=lambda x: x not in SYSTEM_GROUPS and 1000 <= grp.getgrnam(x).gr_gid < 60000)
+    new = w.ask("New name", f"New name for {g}:", given=said.get("name"),
+                check=lambda t: is_group(t) or (f"There's already a group called {t}." if any(x.gr_name == t for x in grp.getgrall()) else None))
+    plan, data = [Run(f"groupmod -n {new} {q(g)}", undo=f"groupmod -n {q(g)} {new}")], roles.load()
+    lines = ["The people in it and its files stay."]
+    if g in data["groups"]:
+        data["groups"][new] = data["groups"].pop(g)
+        plan += roles.steps(data)
+        lines.append(f"Its role in j++ ({data['groups'][new]}) goes along.")
+    carry_out(ui, f"Rename the group {g} to {new}?", plan, f"The group {g} is called {new} now.", lines + ["Settings of other programs that name the group, like a shared folder, still have the old name."])
 
 
 @action("groups.remove")
@@ -512,7 +564,7 @@ def admin_list(ui, target=None):
     state, last = shadow(ui), last_logins(ui)
     rows = [(n, password_state(state.get(n)), day(last.get(n))) for n in sorted(system.admins())]
     root = password_state(state.get("root"))
-    ui.page("Admins", (table(rows, ["Name", "Password", "Last login"]) or "Nobody is in the group sudo.") +
+    ui.page("Admins", (table(rows, ["Name", "Password", "Last login"], of="admin") or "Nobody is in the group sudo.") +
             f"\n\nroot, the built-in admin: {'can log in with a password' if root == 'set' else 'has no password, so it cannot log in with one'}"
             "\n\nOthers can have a few admin rights of their own. To see those, type: show admin rules")
 
@@ -590,15 +642,39 @@ def rules(ui, target=None):
             "Only admins may see these rules.")
 
 
+@action("admin.can")
+@guided("What a person may do as admin", "Who")
+def admin_can(ui, w, target=None, **said):
+    name = who(ui, w, said.get("person") or target)
+    if name in system.admins():
+        text = f"{name} is an admin, and may change and delete everything on this server.\n\nThey type sudo in front of a command, and then their own password. In j++ they only give the password."
+    else:
+        text = f"{name} isn't an admin."
+    ok, out = look(ui, "sudo", "-l", "-U", name, root=True)
+    may = re.split(r"may run the following commands.*:\n", out)
+    if len(may) > 1:
+        rules_ = [re.sub(r"\s+", " ", ln).strip() for ln in may[1].splitlines() if ln.strip()]
+        text += "\n\nWhat Linux allows them to run as admin:\n\n" + "\n".join("    " + r + ("   (everything)" if re.fullmatch(r"\(ALL( : ALL)?\)( NOPASSWD:)? ALL", r) else "") for r in rules_)
+    from . import roles
+    if roles.of(name):
+        text += f"\n\nRole in j++: {roles.of(name)}, {roles.NAMES[roles.of(name)]}."
+    ui.page(f"What {name} may do", text, things=Thing("admin" if name in system.admins() else "person", name))
+
+
 @action("admin.log")
-def admin_log(ui, target=None):
+def admin_log(ui, target=None, **said):
+    """target: one person, or everybody."""
+    only = said.get("person") or target
     ok, out = look(ui, "journalctl", "-q", "--no-pager", "-o", "short-iso", "-n", "2000", "-t", "sudo", "-g", "COMMAND=", root=True)
     rows = []
     for ln in out.splitlines() if ok else []:
         m = re.match(r"(\S+)T(\d\d:\d\d).*?sudo\S*:\s+(\S+) : .*?(command not allowed|incorrect password[^;]*)?.*COMMAND=(.*)", ln)
         if m and not re.search(r"^(/usr)?/bin/(true|cat|test|passwd -S|journalctl)\b|/usr/sbin/ufw status", m.group(5)):
-            rows.append((m.group(1), m.group(2), m.group(3), "REFUSED " + m.group(5) if m.group(4) else m.group(5)))
-    ui.page("What admins did (newest first)", table(rows[::-1][:300], ["Day", "Time", "Who", "Command"]) or "Nothing found.")
+            if only in (None, m.group(3)):
+                rows.append((m.group(1), m.group(2), m.group(3), "REFUSED " + m.group(5) if m.group(4) else m.group(5)))
+    admins = system.admins()
+    ui.page(f"What {only} did as admin (newest first)" if only else "What admins did (newest first)",
+            table(rows[::-1][:300], ["Day", "Time", "Who", "Command"], of=lambda r: Thing("admin", r[2]) if r[2] in admins else None) or "Nothing found.")
 
 
 # ---------- passwords ----------
@@ -749,8 +825,9 @@ def everybody():
 @action("keys.list")
 def key_list(ui, target=None, **said):
     only = said.get("person") or target
-    rows = [(n, *key_words(k)) for n in everybody() if not only or n == only for k in keys_of(ui, n)]
-    ui.page("Login keys", table(rows, ["Person", "Name of the key", "Kind", "Ends with"]) or "There are no login keys here yet. Type: add a login key")
+    found = [(n, k) for n in everybody() if not only or n == only for k in keys_of(ui, n)]
+    ui.page("Login keys", table([(n, *key_words(k)) for n, k in found], ["Person", "Name of the key", "Kind", "Ends with"],
+                                of=[Thing("key", n, key=k, title=f"Key of {n}: {key_words(k)[0]}") for n, k in found]) or "There are no login keys here yet. Type: add a login key")
 
 
 @action("keys.add")
@@ -781,12 +858,48 @@ def key_add(ui, w, target=None, **said):
         Run(f"chown {u.pw_uid}:{gid} {q(file)}")], f"{name} can log in with this key now.", [f"The key: {key_words(key)[0]}"])
 
 
+def one_key(ui, w, target, said):
+    """Ask for a login key. Returns (person, all keys of that person, the key)."""
+    name = w.pick("Who", [n for n in everybody() if keys_of(ui, n)], given=said.get("person") or target, empty="There are no login keys here.")
+    keys = keys_of(ui, name)
+    return name, keys, w.pick("Which key", list(zip(keys, lines_of([key_words(k) for k in keys]))), given=said.get("key"))
+
+
+def fingerprint(key):
+    """(fingerprint, strength) of a public key."""
+    code, out = system.run(["ssh-keygen", "-l", "-f", "/dev/stdin"], input_text=key + "\n")
+    m = re.search(r"(\d+) (SHA256:\S+)", out)
+    return (m.group(2), f"{m.group(1)} bits") if m else ("I can't read this key", "?")
+
+
+@action("keys.whose")
+@guided("Who a login key is for", "Who", "Which key")
+def key_whose(ui, w, target=None, **said):
+    name, keys, key = one_key(ui, w, target, said)
+    ok, out = look(ui, "journalctl", "-q", "--no-pager", "-o", "short-iso", "-t", "sshd", "-t", "sshd-session", "-g", re.escape(fingerprint(key)[0]), root=True, timeout=60)
+    used = [ln for ln in out.splitlines() if "Accepted publickey" in ln]
+    last = re.match(r"(\S+)T(\d\d:\d\d).* from (\S+)", used[-1]) if used else None
+    limits = key.split(re.search(r"ssh-|ecdsa-|sk-|$", key).group() or "\0")[0].strip()
+    ui.page(f"A login key of {name}", table([
+        ("Lets in", f"{name}, without a password"), ("Name of the key", f"{key_words(key)[0]}   (usually who made it, and on which computer)"),
+        ("Used last", f"{last.group(1)} {last.group(2)} from {last.group(3)}" if last else "not in the logs of this server"), ("Limits", limits or "none"),
+        ("Other keys", system.many(len(keys) - 1, "other key") + f" of {name}")]), things=Thing("key", name, key=key, title=f"Key of {name}: {key_words(key)[0]}"))
+
+
+@action("keys.finger")
+@guided("Fingerprint of a login key", "Who", "Which key")
+def key_finger(ui, w, target=None, **said):
+    name, keys, key = one_key(ui, w, target, said)
+    print_, bits = fingerprint(key)
+    ui.page(f"Fingerprint of {key_words(key)[0]}", f"{print_}\n\n" + table([("Kind", key_words(key)[1]), ("Strength", bits), ("Lets in", name)]) +
+            "\n\nTwo keys with the same fingerprint are the same key. On the computer of the owner, this shows it:\n\n    ssh-keygen -l -f ~/.ssh/id_ed25519.pub",
+            things=Thing("key", name, key=key, title=f"Key of {name}: {key_words(key)[0]}"))
+
+
 @action("keys.remove")
 @guided("Remove a login key", "Who", "Which key")
 def key_remove(ui, w, target=None, **said):
-    name = w.pick("Who", [n for n in everybody() if keys_of(ui, n)], given=said.get("person") or target, empty="There are no login keys here.")
-    keys = keys_of(ui, name)
-    key = w.pick("Which key", list(zip(keys, lines_of([key_words(k) for k in keys]))))
+    name, keys, key = one_key(ui, w, target, said)
     if name == system.me() and len(keys) == 1:
         from . import security
         if security.setting(ui, "passwordauthentication") == "no":

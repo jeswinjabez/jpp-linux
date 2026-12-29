@@ -9,6 +9,7 @@ from . import system
 from .files import free_name
 from .steps import (Put, Run, Stop, absolute, action, carry_out, guided, is_name, is_port, lines_of, look, matches, menu, need, q, read, table,
                     there)
+from .things import Thing
 
 is_image = matches(r"[a-z0-9][a-zA-Z0-9._/:@-]*", "That doesn't look like an image. Like: nginx, or ghcr.io/company/app:2.1")
 BACKUPS = "/var/backups/jpp/apps"
@@ -97,7 +98,8 @@ def show(ui, target=None):
     if not rows:
         ui.say("There are no apps yet. Type: start a new app")
         return
-    i = ui.choose("Apps", lines_of([(n, "running" if s == "running" else "stopped", st, i, ports_in_words(p)) for n, i, s, st, p in rows]), hint="Pick an app to see what you can do")
+    i = ui.choose("Apps", lines_of([(n, "running" if s == "running" else "stopped", st, i, ports_in_words(p)) for n, i, s, st, p in rows]), hint="Pick an app to see what you can do",
+                  things=[Thing("app", n, running=s == "running") for n, _, s, _, _ in rows])
     if i is None:
         return
     from .steps import ACTIONS
@@ -105,7 +107,7 @@ def show(ui, target=None):
     acts = [("Details", "apps.details"), ("Logs", "apps.logs")]
     acts += [("Restart", "apps.restart"), ("Stop", "apps.stop"), ("Go inside", "apps.shell")] if on else [("Start", "apps.start"), ("Why did it stop?", "apps.why")]
     acts += [("Update it", "apps.update"), ("Start with the server on or off", "apps.boot"), ("Remove it", "apps.remove")]
-    menu(ui, f"{name}: {'running' if on else 'stopped'}", [(t, lambda a=a: ACTIONS[a](ui, name)) for t, a in acts])
+    menu(ui, f"{name}: {'running' if on else 'stopped'}", [(t, lambda a=a: ACTIONS[a](ui, name)) for t, a in acts], about=Thing("app", name, running=on))
 
 
 def port_free(ui, port):
@@ -188,20 +190,36 @@ def details(ui, w, target=None, **said):
     rows += [("Folder" if n == 0 else "", f"{m.get('Name') or m.get('Source')} to {m.get('Destination')}{'' if m.get('RW', True) else ' (only reading)'}") for n, m in enumerate(d.get("Mounts") or [])]
     rows += [("Network" if n == 0 else "", f"{k}  {v.get('IPAddress') or ''}") for n, (k, v) in enumerate(nets.items())]
     rows += [("Settings", " ".join(x.split("=")[0] for x in c.get("Env") or []) + "   (values are hidden)")]
-    ui.page(f"The app {name}", table(rows))
+    ui.page(f"The app {name}", table(rows), things=Thing("app", name, running=s.get("Running")))
+
+
+@action("apps.ports")
+@guided("Ports of an app", "Which app")
+def app_ports(ui, w, target=None, **said):
+    name = app(ui, w, said.get("app") or target)
+    d = inspect(ui, name)
+    open_ = (d.get("NetworkSettings") or {}).get("Ports") or {}
+    rows = [(b.get("HostPort", "-"), "only from this server" if (b.get("HostIp") or "").startswith(("127.", "::1")) else "everybody who can reach this server", p)
+            for p, bs in open_.items() for b in bs or []]
+    closed = [p for p, bs in open_.items() if not bs]
+    ui.page(f"Ports of {name}", (table(list(dict.fromkeys(rows)), ["Port here", "Who can use it", "In the app"]) or f"{name} has no port that others can use.") +
+            (f"\n\nOnly other apps in the same network can use: {', '.join(closed)}" if closed else "") +
+            ("" if d.get("State", {}).get("Running") else f"\n\n{name} is stopped, so its ports are closed now."), things=Thing("app", name, running=d.get("State", {}).get("Running")))
 
 
 @action("apps.use")
-def use(ui, target=None):
+def use(ui, target=None, **said):
+    """target: one app, or all of them."""
+    only = [target] if target else []
     ui.say("Measuring...")
-    ok, out = ask(ui, "stats", "--no-stream", "--format", "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.NetIO}}\t{{.BlockIO}}")
+    ok, out = ask(ui, "stats", "--no-stream", "--format", "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.NetIO}}\t{{.BlockIO}}", *only)
     rows = [ln.split("\t") for ln in out.splitlines() if ln.count("\t") == 5]
 
     def number(t):
         m = re.match(r"[\d.]+", t)
         return float(m.group()) if m else 0
     rows.sort(key=lambda r: -number(r[3]))
-    ui.page("Memory and processor per app", table(rows, ["App", "CPU", "Memory", "", "Network in / out", "Disk read / write"]) or "No app is running.")
+    ui.page("Memory and processor per app", table(rows, ["App", "CPU", "Memory", "", "Network in / out", "Disk read / write"], of=lambda r: Thing("app", r[0], running=True)) or "No app is running.")
 
 
 @action("apps.shell")
@@ -508,9 +526,34 @@ def image(ui, w, given=None):
 
 @action("images.list")
 def image_list(ui, target=None):
-    used = {r[1] for r in apps(ui)}
-    ui.page("Images", table([(n, size, made, "in use" if n in used or n.removesuffix(":latest") in used else "") for n, _, size, made in images(ui)], ["Image", "Size", "Made", ""]) or
-            "There are no images yet.")
+    used, rows = {r[1] for r in apps(ui)}, images(ui)
+    ui.page("Images", table([(n, size, made, "in use" if n in used or n.removesuffix(":latest") in used else "") for n, _, size, made in rows], ["Image", "Size", "Made", ""],
+                            of=[Thing("image", id_ if n.endswith("<none>") else n, named=not n.endswith("<none>")) for n, id_, _, _ in rows]) or "There are no images yet.")
+
+
+def used_by(ui, name):
+    """The apps that were made from an image."""
+    id_ = inspect(ui, name, "image").get("Id", "?").replace("sha256:", "")
+    return [r for r in apps(ui) if r[1] in (name, name.removesuffix(":latest")) or inspect(ui, r[0]).get("Image", "").replace("sha256:", "") == id_]
+
+
+@action("images.apps")
+@guided("Apps that use an image", "Which image")
+def image_apps(ui, w, target=None, **said):
+    name = image(ui, w, said.get("image") or target)
+    rows = [(n, "running" if s == "running" else "stopped", st) for n, _, s, st, _ in used_by(ui, name)]
+    if rows:
+        ui.page(f"Apps that use {name}", table(rows, ["App", "", ""], of=lambda r: Thing("app", r[0], running=r[1] == "running")))
+    else:
+        ui.say(f"No app uses {name}. It can go, and comes back by itself when an app needs it.")
+
+
+@action("images.size")
+@guided("Size of an image", "Which image")
+def image_size(ui, w, target=None, **said):
+    name = image(ui, w, said.get("image") or target)
+    d = inspect(ui, name, "image")
+    ui.say(f"{name} takes {system.gigabytes(d.get('Size') or 0)}. It was made {date(d.get('Created'))[:10]}, in {system.many(len((d.get('RootFS') or {}).get('Layers') or []), 'layer')}.")
 
 
 @action("images.pull")
@@ -618,7 +661,7 @@ def group(ui, w, given=None):
 
 @action("compose.list")
 def compose_list(ui, target=None):
-    ui.page("App groups", table(groups(ui), ["Group", "", "File"]) or "There are no app groups yet. To start one, type: start compose /path/of/compose.yaml")
+    ui.page("App groups", table(groups(ui), ["Group", "", "File"], of=lambda r: Thing("group_of_apps", r[2], title=f"The group {r[0]}", running=r[1] != "stopped" and not r[1].startswith("0 "))) or "There are no app groups yet. To start one, type: start compose /path/of/compose.yaml")
 
 
 @action("compose.up")
@@ -637,6 +680,14 @@ def down(ui, w, target=None, **said):
     c = compose(ui)
     carry_out(ui, f"Stop the group {name}?", [Run(f"{c} -f {q(file)} down", undo=f"{c} -f {q(file)} up -d", root=root_for(engine(ui)), timeout=600)], f"The group {name} is stopped.",
               ["All its apps stop. Their data stays."])
+
+
+@action("compose.restart")
+@guided("Restart an app group", "Which group")
+def compose_restart(ui, w, target=None, **said):
+    name, file = group(ui, w, said.get("path") or target)
+    carry_out(ui, f"Restart the group {name}?", [Run(f"{compose(ui)} -f {q(file)} restart", root=root_for(engine(ui)), timeout=600)], f"All apps of {name} are restarted.",
+              ["All its apps stop for a moment."])
 
 
 @action("compose.update")
@@ -707,7 +758,27 @@ def volume_list(ui, target=None):
     if rows:
         ok, out = look(ui, "du", "-sB1", *[r[1] for r in rows if r[1]], root=True, timeout=120)
         size = {ln.split("\t")[1]: int(ln.split("\t")[0]) for ln in out.splitlines() if re.match(r"\d+\t", ln)}
-    ui.page("App data (volumes)", table([(n[:50], system.gigabytes(size.get(f, 0)), ", ".join(u) or "nobody") for n, f, u in rows], ["Name", "Size", "Used by"]) or "No app keeps data in a volume yet.")
+    ui.page("App data (volumes)", table([(n[:50], system.gigabytes(size.get(f, 0)), ", ".join(u) or "nobody") for n, f, u in rows], ["Name", "Size", "Used by"],
+                                        of=[Thing("volume", n, title=n[:40]) for n, _, _ in rows]) or "No app keeps data in a volume yet.")
+
+
+@action("volumes.size")
+@guided("Size of app data", "Which app data")
+def volume_size(ui, w, target=None, **said):
+    name, folder, users = volume(ui, w, said.get("volume") or target)
+    ok, out = look(ui, "du", "-sB1", folder, root=True, timeout=120)
+    ui.say(f"{name} takes {system.gigabytes(int(out.split()[0]))}, in {folder}." if ok and out[:1].isdigit() else f"I couldn't look in {folder}.", bad=not ok)
+
+
+@action("volumes.apps")
+@guided("Apps that use app data", "Which app data")
+def volume_apps(ui, w, target=None, **said):
+    name, folder, users = volume(ui, w, said.get("volume") or target)
+    state = {r[0]: r[2] == "running" for r in apps(ui)}
+    if users:
+        ui.page(f"Apps that use {name}"[:60], table([(u, "running" if state.get(u) else "stopped") for u in users], ["App", ""], of=lambda r: Thing("app", r[0], running=r[1] == "running")))
+    else:
+        ui.say(f"No app uses {name} now. Its data stays until you delete it.")
 
 
 def pause(ui, users, plan):

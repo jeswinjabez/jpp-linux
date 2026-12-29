@@ -5,6 +5,7 @@ import re
 from . import rights, system
 from .steps import (Put, Run, absolute, action, carry_out, guided, is_address, is_host, is_name, lines_of, look, need, new_folder, people, q, read,
                     table)
+from .things import Thing
 
 OURS = "/etc/samba/jpp-shares.conf"
 MAIN = "/etc/samba/smb.conf"
@@ -68,10 +69,10 @@ def show(ui, target=None):
             for n, s in samba_shares(ui)]
     rows += [(os.path.basename(f) or f, "Linux (NFS)", f, re.sub(r"\([^)]*\)", "", who), "change" if "rw" in who else "read")
              for f, who, _ in nfs_shares(ui)]
-    text = table(rows, ["Share", "For", "Folder", "Who", "May"]) if rows else "This server shares no folders yet. Type: share a folder"
+    text = table(rows, ["Share", "For", "Folder", "Who", "May"], of=lambda r: Thing("share", r[2] if "NFS" in r[1] else r[0], title=f"The share {r[0]}", folder=r[2])) if rows else "This server shares no folders yet. Type: share a folder"
     other = mounted(ui)
     if other:
-        text += "\n\n## Shares of other computers used here\n" + table(other, ["From", "Folder here"])
+        text += "\n\n## Shares of other computers used here\n" + table(other, ["From", "Folder here"], of=lambda r: Thing("mounted", r[1], title=f"{r[0]}, in {r[1]}"))
     ip = (system.run(["hostname", "-I"])[1].split() or [""])[0]
     if any(r[1].startswith("Windows") for r in rows):
         text += f"\n\nTo open one on Windows, type this in the Explorer:  \\\\{ip}\\NAME\nOn a Mac: Go, Connect to Server, smb://{ip}/NAME"
@@ -143,14 +144,67 @@ def add(ui, w, target=None, **said):
                 + (f"Password:  {word}\n\nWrite it down now. j++ doesn't keep it." if made else ""))
 
 
+@action("shares.change")
+@guided("Change who can use a share", "Which one", "Who", "What may they do")
+def change(ui, w, target=None, **said):
+    smb, nfs_ = samba_shares(ui), nfs_shares(ui)
+    kind, name = one_share(w, smb, nfs_, said.get("path") or target)
+    if kind == "nfs":
+        path = next(p for f, _, p in nfs_ if f == name)
+        where = w.ask("Who", "Address or network that may use it, like 10.0.0.5 or 10.0.0.0/24:", check=is_address)
+        may = w.pick("What may they do", [("rw", "Read and change"), ("ro", "Only read")])
+        line = f'"{name}" ' if " " in name else f"{name} "
+        text = "".join(ln if ln.strip().partition(" ")[0].strip('"') != name else f"{line}{where}({may},sync,no_subtree_check)\n" for ln in (read(ui, path) or "").splitlines(True))
+        carry_out(ui, f"Change who can use {name}?", [Put(path, text), Run("exportfs -ra", undo="exportfs -ra")], f"{where} can {'read and change' if may == 'rw' else 'read'} {name} now.",
+                  ["This takes the place of who could use it before."])
+        return
+    old = next(s for n, s in smb if n == name)
+    folder = old.get("path", "")
+    who = w.pick("Who", [("some", "Only the people I pick   (with a name and password)"), ("all", "Everybody in the network   (no password)")])
+    chosen = []
+    if who == "some":
+        names = [p[0] for p in people()]
+        now = [n for n in old.get("valid users", "").replace(",", " ").split() if n in names]
+        chosen = w.ask("People", "Who may use it? Names with a space between them:", " ".join(now), check=lambda t: next((f"There's no {n} here." for n in t.split() if n not in names), None)).split()
+    may = w.pick("What may they do", [("change", "Read and change"), ("read", "Only read")])
+    without = [n for n in chosen if n not in with_password(ui)]
+    if without:
+        ui.say(f"{' and '.join(without)} {'has' if len(without) == 1 else 'have'} no password for the shares yet. Type: set share password for {without[0]}", bad=True)
+        return
+    where = OURS if any(n == name for n, _ in sections(read(ui, OURS))) else MAIN
+    text, inside = [], False
+    for line in (read(ui, where) or "").splitlines():
+        if re.match(r"\s*\[", line):
+            inside = line.strip() == f"[{name}]"
+            text.append(line)
+            if inside:
+                text += [f"   read only = {'no' if may == 'change' else 'yes'}", f"   valid users = {' '.join(chosen)}" if chosen else "   guest ok = yes"]
+        elif not (inside and re.match(r"\s*(read only|writable|writeable|write ok|valid users|guest ok|public|guest only)\s*=", line, re.I)):
+            text.append(line)
+    plan = []
+    if folder and system.have("setfacl") and not rights.fixed(folder):
+        r = "rwX" if may == "change" else "rX"
+        plan = rights.changing(ui, folder, *[f"setfacl -R -m u:{n}:{r} -- {q(folder)} && setfacl -R -d -m u:{n}:{r} -- {q(folder)}" for n in chosen or ["nobody"]], root=True)
+    main = read(ui, MAIN) or ""
+    if not chosen and where != MAIN and not re.search(r"^\s*map to guest\s*=\s*bad user", main, re.M | re.I):
+        plan.append(Put(MAIN, re.sub(r"(?m)^(\s*\[global\].*)$", r"\1\n   map to guest = bad user", main, count=1)))
+    plan += [Put(where, "\n".join(text) + "\n"), Run("testparm -s >/dev/null"), RELOAD, Run(f"smbcontrol smbd close-share {q(name)}", fine=True)]
+    carry_out(ui, f"Change who can use {name}?", plan, f"{' and '.join(chosen) or 'Everybody in the network'} can {'read and change' if may == 'change' else 'read'} {name} now.",
+              [f"Until now: {allowed(old)}.", "Who has it open right now has to open it again."])
+
+
+def one_share(w, smb, nfs_, given):
+    """Ask for a share. Returns ("smb", name) or ("nfs", folder)."""
+    options = [(("smb", n), f"{n}   {s.get('path', '')}") for n, s in smb] + [(("nfs", f), f"{f}   for Linux (NFS)") for f, _, _ in nfs_]
+    hit = next((v for v, t in options if given and (v[1] == given or t.split("   ")[1] == given)), None)
+    return w.pick("Which one", options, given=hit, empty="This server shares no folders.")
+
+
 @action("shares.stop")
 @guided("Stop sharing a folder", "Which one")
 def stop(ui, w, target=None, **said):
     smb, nfs = samba_shares(ui), nfs_shares(ui)
-    options = [(("smb", n), f"{n}   {s.get('path', '')}") for n, s in smb] + [(("nfs", f), f"{f}   for Linux (NFS)") for f, _, _ in nfs]
-    given = said.get("path") or target
-    hit = next((v for v, t in options if given and (v[1] == given or t.split("   ")[1] == given)), None)
-    kind, name = w.pick("Which one", options, given=hit, empty="This server shares no folders.")
+    kind, name = one_share(w, smb, nfs, said.get("path") or target)
     if kind == "nfs":
         path = next(p for f, _, p in nfs if f == name)
         text = "".join(ln for ln in (read(ui, path) or "").splitlines(True) if ln.split(" ")[0].strip('"') != name)
@@ -170,19 +224,23 @@ def stop(ui, w, target=None, **said):
 
 @action("shares.who")
 def who(ui, target=None):
+    """target: the name of one share, or all of them."""
     rows = []
-    if system.have("smbstatus"):
+    if system.have("smbstatus") and not (target or "").startswith("/"):
         ok, out = look(ui, "smbstatus", "-b", root=True)
-        for ln in out.splitlines():
-            m = re.match(r"\s*(\d+)\s+(\S+)\s+(\S+)\s+(\S+)", ln)
-            if m:
-                rows.append((m.group(2), m.group(4), "Windows share"))
-    ok, out = look(ui, "ss", "-Htn", "state", "established", "sport = :2049")
-    rows += [("-", ln.split()[-1].rsplit(":", 1)[0], "NFS") for ln in out.splitlines() if ln.split()]
+        found = [m.groups() for m in (re.match(r"\s*(\d+)\s+(\S+)\s+(\S+)\s+(\S+)", ln) for ln in out.splitlines()) if m]
+        if target:
+            ok, out = look(ui, "smbstatus", "-S", root=True)
+            here = {m.group(1) for m in (re.match(rf"\s*{re.escape(target)}\s+(\d+)\s", ln) for ln in out.splitlines()) if m}
+            found = [f for f in found if f[0] in here]
+        rows = [(f[1], f[3], "Windows share") for f in found]
+    if not target or target.startswith("/"):
+        ok, out = look(ui, "ss", "-Htn", "state", "established", "sport = :2049")
+        rows += [("-", ln.split()[-1].rsplit(":", 1)[0], "NFS") for ln in out.splitlines() if ln.split()]
     if rows:
-        ui.page("Connected to the shares", table(sorted(set(rows)), ["Person", "From", "Kind"]))
+        ui.page(f"Connected to {target}" if target else "Connected to the shares", table(sorted(set(rows)), ["Person", "From", "Kind"], of=lambda r: Thing("address", r[1])))
     else:
-        ui.say("Nobody is connected to the shares right now.")
+        ui.say(f"Nobody is connected to {target or 'the shares'} right now.")
 
 
 @action("shares.password")

@@ -11,6 +11,7 @@ import time
 from . import system
 from .steps import (Put, Run, Stop, action, carry_out, guided, is_database, is_number, lines_of, look, need, q, read, table,
                     there)
+from .things import Thing
 
 KEEP = "/var/lib/jpp/databases"
 BACKUPS = "/var/backups/jpp/databases"
@@ -120,9 +121,10 @@ def other_kind(ui, db, path):
     return made != db.kind
 
 
-def engine(ui, w=None, kinds=("mysql", "postgres"), database=None, user=None):
+def engine(ui, w=None, kinds=("mysql", "postgres"), database=None, user=None, service=None):
     """The database server to use. With two of them: the one that has this database or user, else it asks."""
     found = [e for e in engines() if e.kind in kinds]
+    found = [e for e in found if e.service == service] or found
     if not found:
         ui.say("There's no database server here yet. Type: install a database" if not here() else
                "This works with MariaDB, MySQL and PostgreSQL, and there's none here.")
@@ -192,6 +194,10 @@ def show(ui, target=None):
         ui.say("There's no database server here yet. Type: install a database")
         return
     rows = []
+
+    def of(r):
+        s = next(k for k, v in SERVICES.items() if v == r[3])
+        return Thing("dbserver", s, title=r[3]) if r[2] == "stopped" or r[3] == "Redis" or r[0] == "none yet" else Thing("database", r[0], server=s)
     for s in here():
         if system.is_active(s) != "active":
             rows.append((s, "-", "stopped", SERVICES[s]))
@@ -204,7 +210,7 @@ def show(ui, target=None):
             rows += [(n, system.gigabytes(size), system.many(int(t), "table") if str(t).isdigit() and t else "", db.name) for n, size, t in found]
             if not found:
                 rows.append(("none yet", "", "", db.name))
-    ui.page("Databases, biggest first", table(rows, ["Database", "Size", "", "Server"]))
+    ui.page("Databases, biggest first", table(rows, ["Database", "Size", "", "Server"], of=of))
 
 
 @action("db.create")
@@ -229,22 +235,130 @@ def create(ui, w, target=None, **said):
 @action("db.tables")
 @guided("What's in a database", "Which database")
 def tables(ui, w, target=None, **said):
-    db = engine(ui, w, database=said.get("database") or target)
+    db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
     name = database(ui, w, db, said.get("database") or target)
-    if db.kind == "mysql":
-        rows = ask(ui, db, f"SELECT table_name, COALESCE(table_rows,0), COALESCE(data_length+index_length,0) FROM "
-                           f"information_schema.tables WHERE table_schema={lit(name)} ORDER BY 3 DESC;")
-    else:
-        rows = ask(ui, db, "SELECT relname, n_live_tup, pg_total_relation_size(relid) FROM pg_stat_user_tables ORDER BY 3 DESC;", name)
-    ui.page(f"Tables in {name}", table([(t, n, system.gigabytes(int(float(s)))) for t, n, s in rows], ["Table", "Rows (about)", "Size"])
+    ui.page(f"Tables in {name}", table([(t, n, system.gigabytes(s)) for t, n, s, _ in tables_of(ui, db, name)], ["Table", "Rows (about)", "Size"],
+                                       of=lambda r: Thing("table", r[0], database=name, server=db.service))
             or "This database is empty.")
+
+
+def tables_of(ui, db, name):
+    """[(table, rows, size, how SQL writes it)] of a database, biggest first."""
+    if db.kind == "mysql":
+        rows = ask(ui, db, f"SELECT table_name, COALESCE(table_rows,0), COALESCE(data_length+index_length,0), CONCAT('`', REPLACE(table_name,'`','``'), '`') FROM "
+                           f"information_schema.tables WHERE table_schema={lit(name)} AND table_type <> 'VIEW' ORDER BY 3 DESC;")
+    else:
+        rows = ask(ui, db, "SELECT CASE WHEN schemaname = 'public' THEN relname ELSE schemaname || '.' || relname END, n_live_tup, pg_total_relation_size(relid), "
+                           "format('%I.%I', schemaname, relname) FROM pg_stat_user_tables ORDER BY 3 DESC;", name)
+    return [(t, n, int(float(s)), sql_name) for t, n, s, sql_name in rows]
+
+
+# ---------- one table ----------
+
+def one_table(ui, w, target, said):
+    """Ask for a table. Returns (database server, database, its row of tables_of)."""
+    db = engine(ui, w, database=said.get("database"), service=said.get("server"))
+    name = database(ui, w, db, said.get("database"))
+    rows = tables_of(ui, db, name)
+    picked = w.pick("Which table", list(zip([r[0] for r in rows], lines_of([(r[0], r[1], system.gigabytes(r[2])) for r in rows]))), given=said.get("table") or target,
+                    empty=f"There are no tables in {name}.")
+    return db, name, next(r for r in rows if r[0] == picked)
+
+
+def table_dump(db, name, row, rows_only=False):
+    """The shell line that writes one table out."""
+    if db.kind == "mysql":
+        return f"{db.dump} --single-transaction{' --no-create-info --skip-triggers' if rows_only else ''} {q(name)} {q(row[0])}"
+    return f"cd / && runuser -u postgres -- pg_dump {'--data-only' if rows_only else '--clean --if-exists'} -t {q(row[3])} {q(name)}"
+
+
+@action("dbtable.first")
+@guided("First rows of a table", "Which database", "Which table")
+def first_rows(ui, w, target=None, **said):
+    db, name, row = one_table(ui, w, target, said)
+    if db.kind == "mysql":
+        heads = [r[0] for r in ask(ui, db, f"SELECT column_name FROM information_schema.columns WHERE table_schema={lit(name)} AND table_name={lit(row[0])} ORDER BY ordinal_position;")]
+        cells = ", ".join("COALESCE(LEFT(`" + h.replace("`", "``") + "`, 60), '-')" for h in heads)
+    else:
+        heads = [r[0] for r in ask(ui, db, f"SELECT attname FROM pg_attribute WHERE attrelid = {lit(row[3])}::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum;", name)]
+        cells = ", ".join("COALESCE(left(regexp_replace(" + db.ident(h) + "::text, '\\s+', ' ', 'g'), 60), '-')" for h in heads)
+    rows = ask(ui, db, f"SELECT {cells} FROM {row[3]} LIMIT 20;", name) if heads else []
+    text = table(rows, heads)
+    if max(map(len, text.split("\n"))) > ui.scr.getmaxyx()[1] - 4:           # too wide: one value per line
+        text = "\n\n".join(f"Row {n}\n" + "\n".join("  " + ln for ln in lines_of(list(zip(heads, r)))) for n, r in enumerate(rows, 1))
+    ui.page(f"First rows of {row[0]}", text if rows else f"{row[0]} is empty. It has these columns: {', '.join(heads)}.",
+            things=Thing("table", row[0], database=name, server=db.service))
+
+
+@action("dbtable.size")
+@guided("Row count and size of a table", "Which database", "Which table")
+def table_size(ui, w, target=None, **said):
+    db, name, row = one_table(ui, w, target, said)
+    ui.say("Counting...")
+    count = ask(ui, db, f"SELECT COUNT(*) FROM {row[3]};", name)[0][0]
+    ui.page(f"The table {row[0]}", table([("Database", name), ("Rows", f"{int(count):,}"), ("Size on disk", system.gigabytes(row[2]))]),
+            things=Thing("table", row[0], database=name, server=db.service))
+
+
+@action("dbtable.check")
+@guided("Check and repair one table", "Which database", "Which table")
+def table_check(ui, w, target=None, **said):
+    db, name, row = one_table(ui, w, target, said)
+    if db.kind == "mysql":
+        cmd = f"{'mariadb-check' if system.have('mariadb-check') else 'mysqlcheck'} --auto-repair {q(name)} {q(row[0])}"
+    else:
+        tool = amcheck(ui)
+        if not tool:
+            return
+        cmd = f"cd / && runuser -u postgres -- {tool} --install-missing -d {q(name)} -t {q(row[3])}"
+    if carry_out(ui, f"Check the table {row[0]}", [Run(cmd, timeout=7200)], f"{row[0]} is checked.", ask=False):
+        bad = [ln for ln in ui.last_output.splitlines() if ln.strip() and not re.search(r"\bOK$|up to date", ln)]
+        ui.say(f"{row[0]} is fine. No mistakes found." if not bad else f"{row[0]} is checked, and this came out:")
+        if bad:
+            ui.page(f"Check of {row[0]}", "\n".join(bad))
+
+
+@action("dbtable.export")
+@guided("Export one table", "Which database", "Which table", "Save as")
+def table_export(ui, w, target=None, **said):
+    db, name, row = one_table(ui, w, target, said)
+    to = os.path.expanduser(w.ask("Save as", "Save it as:", f"~/{name}-{row[0]}-{time.strftime('%Y%m%d')}.sql.gz"))
+    if carry_out(ui, f"Export the table {row[0]}?", [Run(f"set -o pipefail; umask 077; ({table_dump(db, name, row)}) | gzip > {q(to)}", timeout=7200),
+                                                    Run(f"chown {system.me()}: {q(to)}")], f"{row[0]} is saved in {to}.", ask=False):
+        from .steps import ACTIONS
+        ACTIONS["files.download"](ui, to)
+
+
+def table_gone(ui, w, target, said, word, line):
+    """Empty or delete a table, after saving it."""
+    db, name, row = one_table(ui, w, target, said)
+    safe = f"{KEEP}/{name}-{row[0].replace('/', '-')}-before-{word}-{time.strftime('%Y%m%d-%H%M%S')}.sql.gz"
+    step = sql(db, f"{line} {row[3]};", database=name)
+    step.undo = [f"set -o pipefail; zcat {q(safe)} | ({db.load_line(name)})"]
+    done = "is empty" if word == "empty" else "is deleted"
+    carry_out(ui, f"{word.capitalize()} the table {row[0]} in {name}?", [
+        Run(f"install -d -m 700 {KEEP}"), Run(f"set -o pipefail; umask 077; ({table_dump(db, name, row, word == 'empty')}) | gzip > {q(safe)}", timeout=7200), step],
+        f"The table {row[0]} {done}. What was in it is kept in {safe}.",
+        [f"All {row[1]} rows go (about). Programs that need them can stop working.", f"The table is saved first: {safe}"], level=2, name=row[0])
+
+
+@action("dbtable.empty")
+@guided("Empty a table", "Which database", "Which table")
+def table_empty(ui, w, target=None, **said):
+    table_gone(ui, w, target, said, "empty", "TRUNCATE TABLE")
+
+
+@action("dbtable.drop")
+@guided("Delete a table", "Which database", "Which table")
+def table_drop(ui, w, target=None, **said):
+    table_gone(ui, w, target, said, "delete", "DROP TABLE")
 
 
 @action("db.import")
 @guided("Import a file", "File", "Which database")
 def load(ui, w, target=None, **said):
     path = os.path.expanduser(w.ask("File", "Path of the .sql or .sql.gz file:", given=said.get("path") or target, check=there))
-    db = engine(ui, w)
+    db = engine(ui, w, service=said.get("server"))
     if other_kind(ui, db, path):
         return
     name = database(ui, w, db, said.get("database"))
@@ -269,7 +383,7 @@ def dump_steps(db, name, path):
 @action("db.export")
 @guided("Export a database", "Which database", "Save as")
 def export(ui, w, target=None, **said):
-    db = engine(ui, w, database=said.get("database") or target)
+    db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
     name = database(ui, w, db, said.get("database") or target)
     to = os.path.expanduser(w.ask("Save as", "Save it as:", f"~/{name}-{time.strftime('%Y%m%d')}.sql.gz"))
     if carry_out(ui, f"Export {name}?", [Run(f"set -o pipefail; umask 077; ({db.dump_line(name)}) | gzip > {q(to)}", timeout=7200),
@@ -281,7 +395,7 @@ def export(ui, w, target=None, **said):
 @action("db.console")
 @guided("Type SQL yourself", "Which database")
 def console(ui, w, target=None, **said):
-    db = engine(ui, w, database=said.get("database") or target)
+    db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
     name = database(ui, w, db, said.get("database") or target)
     ui.interactive(db.shell(name), root=True, wait=False, note="Type SQL and end with ;   Type exit or \\q to come back.")
 
@@ -341,7 +455,7 @@ def uninstall(ui, w, target=None, **said):
 @action("db.copy")
 @guided("Copy a database", "Which database", "Name of the copy")
 def copy(ui, w, target=None, **said):
-    db = engine(ui, w, database=said.get("database") or target)
+    db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
     name = database(ui, w, db, said.get("database") or target)
     names = [r[0] for r in databases(ui, db)]
     new = w.ask("Name of the copy", "Name of the copy:", f"{name}_copy", given=said.get("name"),
@@ -367,7 +481,7 @@ def status(ui, target=None):
         mem = p.get("MemoryCurrent", "")
         rows.append((SERVICES[s], "running" if active else "stopped", version, system.gigabytes(int(mem)) if mem.isdigit() else "-",
                      p.get("ActiveEnterTimestamp", "")))
-    ui.page("Database servers", table(rows, ["Server", "", "Version", "Memory", "Running since"]) or
+    ui.page("Database servers", table(rows, ["Server", "", "Version", "Memory", "Running since"], of=[Thing("dbserver", s, title=SERVICES[s]) for s in here()]) or
             "There's no database server here yet. Type: install a database")
 
 
@@ -384,7 +498,7 @@ def settings(ui, w, target=None, **said):
 
 @action("db.logs")
 def logs(ui, target=None):
-    db = engine(ui)
+    db = engine(ui, service=target)
     files = glob.glob("/var/log/postgresql/*.log") if db.kind == "postgres" else glob.glob("/var/log/mysql/*error*") + \
         glob.glob("/var/log/mysql/*.err")
     ok, out = look(ui, "tail", "-n", "200", *files, root=True) if files else (False, "")
@@ -408,7 +522,7 @@ def making(ui, db, name):
 @action("db.drop")
 @guided("Delete a database", "Which database")
 def drop(ui, w, target=None, **said):
-    db = engine(ui, w, database=said.get("database") or target)
+    db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
     name = database(ui, w, db, said.get("database") or target)
     safe = f"{BACKUPS}/{name}-before-delete-{time.strftime('%Y%m%d-%H%M%S')}.sql.gz"
     gone = sql(db, f"DROP DATABASE {db.ident(name)};")
@@ -421,6 +535,20 @@ def drop(ui, w, target=None, **said):
 
 # ---------- access ----------
 
+PG_USER = "(rolcanlogin OR rolpassword IS NOT NULL)"            # a user who is locked still has the password
+
+
+def locked_users(ui, db):
+    """The users who can't log in because of dbuser.lock."""
+    if db.kind == "postgres":
+        rows = ask(ui, db, f"SELECT rolname FROM pg_authid WHERE {PG_USER} AND NOT rolcanlogin;")
+    elif db.service == "mariadb" or "MariaDB" in ask(ui, db, "SELECT version();")[0][0]:
+        rows = ask(ui, db, "SELECT User FROM mysql.global_priv WHERE Priv LIKE '%\"account_locked\":true%';")
+    else:
+        rows = ask(ui, db, "SELECT User FROM mysql.user WHERE account_locked = 'Y';")
+    return {r[0] for r in rows}
+
+
 def users(ui, db):
     """[(name, host, what it may use)]"""
     if db.kind == "mysql":
@@ -430,8 +558,8 @@ def users(ui, db):
             rights.setdefault(u, []).append(d.replace("\\_", "_") + ("" if ins == "Y" else " (reading)"))
         hide = {"root", "mysql", "mariadb.sys", "mysql.sys", "mysql.session", "mysql.infoschema", "debian-sys-maint", "PUBLIC", ""}
         return [(u, h, " ".join(rights.get(u, []))) for u, h in rows if u not in hide]
-    rows = ask(ui, db, "SELECT rolname FROM pg_roles WHERE rolcanlogin AND rolname !~ '^pg_' AND rolname <> 'postgres' ORDER BY 1;")
-    can = ask(ui, db, "SELECT r.rolname, d.datname FROM pg_roles r, pg_database d WHERE r.rolcanlogin AND NOT d.datistemplate AND "
+    rows = ask(ui, db, f"SELECT rolname FROM pg_authid WHERE {PG_USER} AND rolname !~ '^pg_' AND rolname <> 'postgres' ORDER BY 1;")
+    can = ask(ui, db, f"SELECT r.rolname, d.datname FROM pg_authid r, pg_database d WHERE {PG_USER} AND NOT d.datistemplate AND "
                       "r.rolname <> 'postgres' AND (pg_get_userbyid(d.datdba)=r.rolname OR EXISTS (SELECT 1 FROM "
                       "aclexplode(d.datacl) a WHERE a.grantee=r.oid));")
     return [(r[0], "", " ".join(d for u, d in can if u == r[0])) for r in rows]
@@ -494,8 +622,41 @@ def give_steps(db, name, on, what, places=None):
 @action("dbuser.list")
 def user_list(ui, target=None):
     db = engine(ui)
-    ui.page("Database users", table([(u, h or "-", r or "nothing yet") for u, h, r in users(ui, db)],
-                                    ["User", "From", "May use"]) or "There are no database users yet. Type: add a database user")
+    locked = locked_users(ui, db)
+    ui.page("Database users", table([(u, h or "-", r or "nothing yet", "locked" if u in locked else "") for u, h, r in users(ui, db)],
+                                    ["User", "From", "May use", ""], of=lambda r: Thing("dbuser", r[0], server=db.service, locked=r[0] in locked))
+            or "There are no database users yet. Type: add a database user")
+
+
+@action("dbuser.show")
+@guided("What a database user can reach", "Which user")
+def user_show(ui, w, target=None, **said):
+    db = engine(ui, w, user=said.get("dbuser") or target, service=said.get("server"))
+    name = user(ui, w, db, said.get("dbuser") or target)
+    mine = [(h, r) for u, h, r in users(ui, db) if u == name]
+    rows = [("May use", next((r for _, r in mine if r), "") or "no database yet"), ("Can log in", "no, locked" if name in locked_users(ui, db) else "yes")]
+    if db.kind == "mysql":
+        rows.insert(1, ("From", " ".join(sorted(h for h, _ in mine))))
+        exact = [re.sub(r" IDENTIFIED .*?(?= WITH |$)", "", r[0]) for a in account(ui, db, name) for r in ask(ui, db, f"SHOW GRANTS FOR {a};")]
+    else:
+        exact = [f"{r[1]}: {r[0]}" for d, _, _ in databases(ui, db) for r in ask(ui, db, "SELECT string_agg(DISTINCT privilege_type, ', '), table_schema || '.' || table_name "
+                 f"FROM information_schema.role_table_grants WHERE grantee = {lit(name)} GROUP BY 2 ORDER BY 2 LIMIT 100;", d)]
+    ui.page(f"What {name} can reach in {db.name}", table(rows) + ("\n\nExactly:\n\n" + "\n".join(exact) if exact else ""),
+            things=Thing("dbuser", name, server=db.service, locked=rows[-1][1] != "yes"))
+
+
+@action("dbuser.lock")
+@guided("Lock or unlock a database user", "Which user")
+def user_lock(ui, w, target=None, **said):
+    db = engine(ui, w, user=said.get("dbuser") or target, service=said.get("server"))
+    name = user(ui, w, db, said.get("dbuser") or target)
+    locked = name in locked_users(ui, db)
+    off, on = ("ACCOUNT LOCK", "ACCOUNT UNLOCK") if db.kind == "mysql" else ("NOLOGIN", "LOGIN")
+    now, back = (on, off) if locked else (off, on)
+    carry_out(ui, f"{'Unlock' if locked else 'Lock'} the database user {name}?", [sql(db, f"ALTER USER {a} {now};", undo=f"ALTER USER {a} {back};") for a in account(ui, db, name)],
+              f"{name} can {'log in again' if locked else 'not log in any more'}.",
+              [f"{name} can use the databases again, with the same password."] if locked else
+              [f"Programs that log in as {name} stop working. The rights and the password stay, so you can unlock later.", "Who is connected right now stays connected until they stop."])
 
 
 @action("dbuser.add")
@@ -518,7 +679,7 @@ def user_add(ui, w, target=None, **said):
 @action("dbuser.give")
 @guided("Give access to a database", "Which user", "Which database", "What may they do")
 def give(ui, w, target=None, **said):
-    db = engine(ui, w, user=said.get("dbuser") or target)
+    db = engine(ui, w, user=said.get("dbuser") or target, service=said.get("server"))
     name = user(ui, w, db, said.get("dbuser") or target)
     on = database(ui, w, db, said.get("database"))
     what = w.pick("What may they do", [("all", "Everything in it"), ("read", "Only read")],
@@ -530,7 +691,7 @@ def give(ui, w, target=None, **said):
 @action("dbuser.take")
 @guided("Take access away", "Which user", "Which database")
 def take(ui, w, target=None, **said):
-    db = engine(ui, w, user=said.get("dbuser") or target)
+    db = engine(ui, w, user=said.get("dbuser") or target, service=said.get("server"))
     name = user(ui, w, db, said.get("dbuser") or target)
     can = next((r for u, _, r in users(ui, db) if u == name), "")
     on = w.pick("Which database", [d for d in can.split() if d != "(reading)"], given=said.get("database"),
@@ -551,7 +712,7 @@ def take(ui, w, target=None, **said):
 @action("dbuser.password")
 @guided("New password for a database user", "Which user")
 def new_password(ui, w, target=None, **said):
-    db = engine(ui, w, user=said.get("dbuser") or target)
+    db = engine(ui, w, user=said.get("dbuser") or target, service=said.get("server"))
     name = user(ui, w, db, said.get("dbuser") or target)
     word, made = w.password()
     keep, back = remember(ui, db, name)
@@ -565,7 +726,7 @@ def new_password(ui, w, target=None, **said):
 @action("dbuser.remove")
 @guided("Remove a database user", "Which user")
 def user_remove(ui, w, target=None, **said):
-    db = engine(ui, w, user=said.get("dbuser") or target)
+    db = engine(ui, w, user=said.get("dbuser") or target, service=said.get("server"))
     name = user(ui, w, db, said.get("dbuser") or target)
     note = f"{name} can't log in to {db.name} any more. The databases stay."
     if db.kind == "mysql":
@@ -583,13 +744,15 @@ def user_remove(ui, w, target=None, **said):
 
 @action("db.connected")
 def connected(ui, target=None):
-    db = engine(ui)
+    db = engine(ui, service=target)
+    known = {u for u, _, _ in users(ui, db)}
     if db.kind == "mysql":
         rows = ask(ui, db, "SELECT user, host, COALESCE(db,'-'), command, time FROM information_schema.processlist ORDER BY 5 DESC;")
     else:
         rows = ask(ui, db, "SELECT COALESCE(usename,'-'), COALESCE(client_addr::text,'here'), COALESCE(datname,'-'), COALESCE(state,'-'), "
                            "COALESCE(extract(epoch FROM now()-state_change)::int,0) FROM pg_stat_activity WHERE backend_type='client backend';")
-    ui.page("Connected to the database now", table([r[:4] + [f"{r[4]} s"] for r in rows], ["User", "From", "Database", "Doing", "For"]))
+    ui.page("Connected to the database now", table([r[:4] + [f"{r[4]} s"] for r in rows], ["User", "From", "Database", "Doing", "For"],
+                                                    of=lambda r: Thing("dbuser", r[0], server=db.service) if r[0] in known else None))
 
 
 @action("db.remote")
@@ -640,7 +803,7 @@ def saved(ui):
 @action("db.backup")
 @guided("Back up a database", "Which database")
 def backup(ui, w, target=None, **said):
-    db = engine(ui, w, database=said.get("database") or target)
+    db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
     name = database(ui, w, db, said.get("database") or target)
     path = f"{BACKUPS}/{name}-{time.strftime('%Y%m%d-%H%M%S')}.sql.gz"
     carry_out(ui, f"Back up {name}", dump_steps(db, name, path), f"{name} is backed up in {path}.", ask=False)
@@ -648,7 +811,8 @@ def backup(ui, w, target=None, **said):
 
 @action("db.backupall")
 def backup_all(ui, target=None):
-    servers = [e for e in engines() if system.is_active(e.service) == "active"] or [engine(ui)]
+    """target: the service of one database server, or all of them."""
+    servers = [e for e in engines() if system.is_active(e.service) == "active" and target in (None, e.service)] or [engine(ui, service=target)]
     names, plan = [], []
     for i, db in enumerate(servers):
         stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(time.time() + i))         # both can have a database with the same name
@@ -671,21 +835,59 @@ def nightly(ui, target=None):
 def backups(ui, target=None):
     rows = saved(ui)
     ui.page("Database backups, newest first", table([(time.strftime("%Y-%m-%d %H:%M", time.localtime(t)), system.gigabytes(s), p)
-                                                     for p, s, t in rows], ["When", "Size", "File"]) or
+                                                     for p, s, t in rows], ["When", "Size", "File"], of=[backup_thing(p) for p, _, _ in rows]) or
             "There are no database backups yet. Type: back up all databases")
+
+
+def backup_thing(path):
+    return Thing("dbbackup", path, title=os.path.basename(path), database=database_of(path))
+
+
+def database_of(path):
+    """The database that a backup was made of."""
+    return re.sub(r"(-before-\w+)?-\d{8}-\d{6}\.sql\.gz$", "", os.path.basename(path))
+
+
+def one_backup(ui, w, target, database=None):
+    """Ask for a database backup. Returns (path, size, time)."""
+    rows = saved(ui)
+    rows = [r for r in rows if not database or os.path.basename(r[0]).startswith(database + "-")] or rows
+    texts = lines_of([(os.path.basename(p), time.strftime("%d %b %H:%M", time.localtime(t)), system.gigabytes(s)) for p, s, t in rows])
+    path = w.pick("Which backup", list(zip([r[0] for r in rows], texts)), given=target, empty="There are no database backups yet.")
+    return next(r for r in rows if r[0] == path)
+
+
+@action("dbbackup.check")
+@guided("Check a database backup", "Which backup")
+def backup_look(ui, w, target=None, **said):
+    path, size, made = one_backup(ui, w, target)
+    ui.say("Reading all of it...")
+    ok, why = look(ui, "gzip", "-t", path, root=True, timeout=1800)
+    ok2, out = look(ui, "bash", "-c", f"zcat {q(path)} | grep -aE '^(CREATE TABLE|-- (MariaDB|MySQL|PostgreSQL|Dump completed))'", root=True, timeout=1800)
+    count, whole = len(re.findall(r"(?m)^CREATE TABLE", out)), bool(re.search(r"(?m)^-- (Dump completed|PostgreSQL database dump complete)", out))
+    ui.page(f"The backup {os.path.basename(path)}", ("It opens, and it is whole. You can restore it." if ok and whole else
+                                                     "It opens, but its end is missing. Don't trust it: make a new one." if ok else "It is damaged and can't be used. Make a new one.\n\n" + why.strip())
+            + "\n\n" + table([("Database", database_of(path)), ("Made", time.strftime("%d %B %Y %H:%M", time.localtime(made))), ("Size", system.gigabytes(size)),
+                              ("Tables in it", str(count)), ("File", path)]), things=backup_thing(path))
+
+
+@action("dbbackup.remove")
+@guided("Delete a database backup", "Which backup")
+def backup_remove(ui, w, target=None, **said):
+    path, size, made = one_backup(ui, w, target)
+    rest = [r for r in saved(ui) if database_of(r[0]) == database_of(path) and r[0] != path]
+    carry_out(ui, f"Delete the backup {os.path.basename(path)}?", [Run(f"rm -f {q(path)}")], f"The backup {os.path.basename(path)} is deleted.",
+              [f"It is from {time.strftime('%d %B %Y %H:%M', time.localtime(made))}, {system.gigabytes(size)}.",
+               f"There {'is' if len(rest) == 1 else 'are'} {system.many(len(rest), 'other backup')} of {database_of(path)}." if rest else f"Careful: this is the only backup of {database_of(path)}.",
+               "This can't be undone."], level=2, name=database_of(path), undoable=False)
 
 
 @action("db.restore")
 @guided("Restore a database", "Which backup", "Into which database")
 def restore(ui, w, target=None, **said):
-    db = engine(ui, w)
-    rows = saved(ui)
-    given = said.get("database")
-    rows = [r for r in rows if not given or os.path.basename(r[0]).startswith(given + "-")] or rows
-    texts = lines_of([(os.path.basename(p), time.strftime("%d %b %H:%M", time.localtime(t)), system.gigabytes(s)) for p, s, t in rows])
-    path = w.pick("Which backup", list(zip([r[0] for r in rows], texts)), empty="There are no database backups yet.")
-    old = re.sub(r"(-before-\w+)?-\d{8}-\d{6}\.sql\.gz$", "", os.path.basename(path))
-    put_back(ui, w, db, path, old)
+    db = engine(ui, w, service=said.get("server"))
+    path = one_backup(ui, w, said.get("path"), said.get("database"))[0]
+    put_back(ui, w, db, path, database_of(path))
 
 
 def put_back(ui, w, db, path, old):
@@ -748,7 +950,7 @@ def show_running(ui, target=None):
 
 @action("db.slow")
 def slow(ui, target=None):
-    db = engine(ui)
+    db = engine(ui, service=target)
     if db.kind == "mysql":
         v = dict(r[:2] for r in ask(ui, db, "SHOW GLOBAL VARIABLES WHERE Variable_name IN ('slow_query_log','slow_query_log_file','datadir');"))
         if v.get("slow_query_log") != "ON":
@@ -806,7 +1008,14 @@ def big(ui, target=None):
             ui, db, "SELECT relname, pg_total_relation_size(relid), n_live_tup FROM pg_stat_user_tables ORDER BY 2 DESC LIMIT 40;", d)]
         rows = sorted(rows, key=lambda r: -int(r[2]))[:40]
     ui.page("Biggest tables", table([(t, d, system.gigabytes(int(float(s))), n) for d, t, s, n in rows],
-                                    ["Table", "Database", "Size", "Rows (about)"]) or "There are no tables yet.")
+                                    ["Table", "Database", "Size", "Rows (about)"], of=lambda r: Thing("table", r[0], database=r[1], server=db.service)) or "There are no tables yet.")
+
+
+def amcheck(ui):
+    tools = sorted(glob.glob("/usr/lib/postgresql/*/bin/pg_amcheck"), key=lambda p: int(re.sub(r"\D", "", p.split("/")[4]) or 0))
+    if not tools:
+        ui.say("The check program of PostgreSQL (pg_amcheck) isn't here.", bad=True)
+    return tools and tools[-1]
 
 
 @action("db.check")
@@ -816,11 +1025,10 @@ def check(ui, target=None):
         tool = "mariadb-check" if system.have("mariadb-check") else "mysqlcheck"
         cmd, note = f"{tool} --all-databases --auto-repair", "Tables are checked one by one and repaired if needed. Big tables can be slow meanwhile."
     else:
-        tools = sorted(glob.glob("/usr/lib/postgresql/*/bin/pg_amcheck"), key=lambda p: int(re.sub(r"\D", "", p.split("/")[4]) or 0))
-        if not tools:
-            ui.say("The check program of PostgreSQL (pg_amcheck) isn't here.", bad=True)
+        tool = amcheck(ui)
+        if not tool:
             return
-        cmd = "cd / && runuser -u postgres -- " + tools[-1] + " --all --install-missing"
+        cmd = "cd / && runuser -u postgres -- " + tool + " --all --install-missing"
         note = "Every table is read and checked. Nothing is changed."
     if carry_out(ui, "Check all tables?", [Run(cmd, timeout=7200)], "All tables are checked.", [note]):
         bad = [ln for ln in ui.last_output.splitlines() if ln.strip() and not re.search(r"\bOK$|up to date", ln)]
@@ -852,3 +1060,56 @@ def limit(ui, w, target=None, **said):
                 Run("systemctl restart postgresql", undo="systemctl restart postgresql")]
         note = ["PostgreSQL restarts for this, so programs lose their connection for a moment."]
     carry_out(ui, f"Allow {n} connections?", plan, f"{db.name} allows {n} connections now.", note + ["Each one can use some memory."])
+
+
+# ---------- Redis ----------
+
+def redis(ui, *cmd):
+    """Ask Redis something. Returns its answer."""
+    if not system.unit_exists("redis-server"):
+        ui.say("Redis isn't here. Type: install redis")
+        raise Stop
+    if system.is_active("redis-server") != "active":
+        ui.say("Redis is stopped. Type: start redis-server", bad=True)
+        raise Stop
+    ok, out = look(ui, "redis-cli", *cmd)
+    if not ok or re.search(r"NOAUTH|^ERR|WRONGPASS", out):
+        ui.fail("Redis gave no answer", "Redis asks for a password, and j++ doesn't know it.\n\n" * ("NOAUTH" in out) + out, "redis-cli " + " ".join(cmd))
+        raise Stop
+    return out
+
+
+@action("redis.status")
+def redis_status(ui, target=None):
+    s = dict(ln.split(":", 1) for ln in redis(ui, "info").splitlines() if ":" in ln)
+    keys = sum(int(n) for n in re.findall(r"keys=(\d+)", " ".join(v for k, v in s.items() if re.fullmatch(r"db\d+", k))))
+    top = int(s.get("maxmemory", 0))
+    saved_at = int(s.get("rdb_last_save_time", 0))
+    ui.page("Redis", table([("Now", "running"), ("Version", s.get("redis_version", "-")), ("Memory in use", system.gigabytes(int(s.get("used_memory", 0)))),
+                            ("Most memory allowed", system.gigabytes(top) if top else "no limit"), ("Keys", f"{keys:,}"), ("Clients connected", s.get("connected_clients", "-")),
+                            ("Questions per second", s.get("instantaneous_ops_per_sec", "-")), ("Last saved to disk", time.strftime("%d %b %H:%M", time.localtime(saved_at)) if saved_at else "-"),
+                            ("Running for", f"{int(s.get('uptime_in_seconds', 0)) // 3600} hours")]), things=Thing("dbserver", "redis-server", title="Redis"))
+
+
+@action("redis.clients")
+def redis_clients(ui, target=None):
+    rows = [dict(p.split("=", 1) for p in ln.split() if "=" in p) for ln in redis(ui, "client", "list").splitlines()]
+    ui.page("Connected to Redis now", table([(r.get("addr", "-"), r.get("name") or "-", f"{r.get('age', '?')} s", f"{r.get('idle', '?')} s", r.get("cmd", "-")) for r in rows if r],
+                                            ["From", "Name", "Connected for", "Quiet for", "Last question"]), things=Thing("dbserver", "redis-server", title="Redis"))
+
+
+@action("redis.save")
+def redis_save(ui, target=None):
+    redis(ui, "ping")
+    carry_out(ui, "Save Redis to disk", [Run("out=$(redis-cli save); echo \"$out\"; test \"$out\" = OK", root=False)], "Everything in Redis is on the disk now.", ask=False)
+
+
+@action("redis.flush")
+def redis_flush(ui, target=None):
+    keys = sum(int(n) for n in re.findall(r"keys=(\d+)", redis(ui, "info", "keyspace")))
+    if not keys:
+        ui.say("Redis is empty already.")
+        return
+    carry_out(ui, "Delete everything in Redis?", [Run("out=$(redis-cli flushall); echo \"$out\"; test \"$out\" = OK", root=False)], "Redis is empty.",
+              [f"{system.many(keys, 'key')} {'is' if keys == 1 else 'are'} deleted. Programs that keep logins or shopping carts there forget them.", "This can't be undone."],
+              level=2, name="redis", undoable=False)

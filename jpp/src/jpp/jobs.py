@@ -9,6 +9,7 @@ import time
 from . import people as folk
 from . import system
 from .steps import Put, Run, Stop, action, carry_out, guided, is_name, is_number, lines_of, look, menu, q, read
+from .things import Thing
 
 HOME = "/etc/jpp/jobs"
 UNITS = "/etc/systemd/system"
@@ -249,14 +250,18 @@ def show(ui, target=None):
         ui.say("There are no jobs yet. Type: add a job")
         return
     bad = sum(1 for j in jobs if j.good is False)
-    i = ui.choose("Scheduled jobs", lines_of([row(j) for j in jobs]), heads=heads, hint="Name, state, when, next, last, person. Pick one for more", status=[(f"{bad} failed the last time" if bad else "All jobs are fine", "bad" if bad else "ok")])
+    i = ui.choose("Scheduled jobs", lines_of([row(j) for j in jobs]), heads=heads, things=[job_thing(j) for j in jobs], hint="Name, state, when, next, last, person. Pick one for more", status=[(f"{bad} failed the last time" if bad else "All jobs are fine", "bad" if bad else "ok")])
     if i is None:
         return
     j = jobs[i]
     acts = [("Last result", lambda: result_of(ui, j)), ("Run it now", lambda: run_job(ui, j)), ("Turn it off" if j.on else "Turn it on", lambda: toggle_job(ui, j))]
     if j.kind != "timer":
         acts += [("Change when it runs", lambda: edit(ui, None, chosen=j)), ("Remove it", lambda: remove_job(ui, j))]
-    menu(ui, f"{j.name}: {j.when}", acts, status=[((j.command.splitlines() or ["-"])[0][:150], "plain")])
+    menu(ui, f"{j.name}: {j.when}", acts, about=job_thing(j), status=[((j.command.splitlines() or ["-"])[0][:150], "plain")])
+
+
+def job_thing(j):
+    return Thing("task", j.name, title=f"{j.name}: {j.when}"[:60], job=j)
 
 
 def units(name, when, person, what):
@@ -383,7 +388,7 @@ def failed(ui, target=None):
     if not bad:
         ui.say("No job failed the last time it ran.")
         return
-    i = ui.choose("Jobs that failed", lines_of([row(j) for j in bad]), hint="Pick one to see why")
+    i = ui.choose("Jobs that failed", lines_of([row(j) for j in bad]), hint="Pick one to see why", things=[job_thing(j) for j in bad])
     if i is not None:
         result_of(ui, bad[i])
 

@@ -17,6 +17,7 @@ from . import actions, history, system
 from .steps import (Put, Run, Stop, action, carry_out, guided, is_domain, is_email, is_name, is_number, is_port, is_url, lines_of, look,
                     need, q, read, table, there)
 from .theme import S
+from .things import Thing
 
 OWN = "/etc/nginx/jpp"
 FORCE = "if ($scheme = http) { return 301 https://$host$request_uri; }\n"
@@ -86,7 +87,7 @@ def test(ui, target=None, **said):
     names = {n: system.site_values(p, "server_name") for n, on, p in system.nginx_sites() if on}
     if not target:
         rows = [(n, " ".join(v)) for n, v in names.items()]
-        i = ui.choose("Test which website?", lines_of(rows + [("Another address", "")]))
+        i = ui.choose("Test which website?", lines_of(rows + [("Another address", "")]), things=[Thing("site", n) for n in names])
         if i is None:
             return
         target = rows[i][0] if i < len(rows) else ui.ask("Which address? Like: https://example.com")
@@ -300,7 +301,7 @@ def status(ui, target=None):
             ("Starts with the server", "yes" if system.is_enabled(ws) == "enabled" else "no"),
             ("Memory", system.gigabytes(int(memory)) if memory.isdigit() else "-"),
             ("Sites that are on", str(sum(1 for s in system.nginx_sites() if s[1])))]
-    ui.page("Web server", table(rows))
+    ui.page("Web server", table(rows), things=Thing("web", ws, title=f"The web server {ws}"))
 
 
 @action("web.boot")
@@ -410,14 +411,67 @@ def certificates(ui, target=None):
     for f, sites in used_certificates(ui).items():
         try:
             days, issuer, names = read_certificate(read(ui, f) or "")
-            rows.append((days, (" ".join(names[:3]) or "-", "problem" if days < 0 else "waiting" if days < 15 else "good",
-                                in_words(days), issuer, " ".join(sites) or "-")))
+            row = (" ".join(names[:3]) or "-", "problem" if days < 0 else "waiting" if days < 15 else "good", in_words(days), issuer, " ".join(sites) or "-")
         except ValueError as e:
-            rows.append((-999, (f, "problem", str(e), "-", " ".join(sites))))
+            days, row = -999, (f, "problem", str(e), "-", " ".join(sites))
+        rows.append((days, row, Thing("cert", own_name(f) or f, title=f"Certificate of {row[0]}")))
     if not rows:
         ui.say("There are no certificates here yet. Type: free certificate")
         return
-    ui.page("Certificates", table([r for _, r in sorted(rows, key=lambda r: r[0])], ["For", "", "Expires", "From", "Used by"]))
+    rows.sort(key=lambda r: r[0])
+    ui.page("Certificates", table([r for _, r, _ in rows], ["For", "", "Expires", "From", "Used by"], of=[t for _, _, t in rows]))
+
+
+def own_name(f):
+    """The name that certbot has for a certificate file, or None when it came from somewhere else."""
+    m = re.fullmatch(rf"{LIVE}/([^/]+)/fullchain\.pem", f)
+    return m and m.group(1)
+
+
+def one_certificate(ui, w, target, free=False):
+    """Ask for a certificate. Returns (name, file, sites that use it). free: only the ones that certbot renews."""
+    found = {own_name(f) or f: (f, sites) for f, sites in used_certificates(ui).items() if own_name(f) or not free}
+    name = w.pick("Which one", list(found), given=target,
+                  empty="There are no free certificates here yet. Type: free certificate" if free else "There are no certificates here yet. Type: free certificate")
+    return (name, *found[name])
+
+
+@action("https.one")
+@guided("When does a certificate expire?", "Which one")
+def certificate(ui, w, target=None, **said):
+    name, f, sites = one_certificate(ui, w, target)
+    try:
+        days, issuer, names = read_certificate(read(ui, f) or "")
+    except ValueError as e:
+        ui.say(f"I can't read {f}: {e}.", bad=True)
+        return
+    ui.page(f"Certificate {name}", table([
+        ("Expires", f"{time.strftime('%d %B %Y', time.localtime(time.time() + days * 86400))}, {in_words(days)}"), ("From", issuer), ("For", " ".join(names)),
+        ("Used by", " ".join(sites) or "no site"), ("Renews by itself", "yes" if own_name(f) and system.is_enabled("certbot.timer") == "enabled" else "no"), ("File", f)]),
+        things=Thing("cert", name))
+
+
+@action("https.renewone")
+@guided("Renew one certificate", "Which one")
+def renew_one(ui, w, target=None, **said):
+    name, f, sites = one_certificate(ui, w, target, free=True)
+    try:
+        days = read_certificate(read(ui, f) or "")[0]
+    except ValueError:
+        days = 0
+    carry_out(ui, f"Renew the certificate {name} now?", [
+        Run(f"certbot renew --cert-name {q(name)} --non-interactive --no-random-sleep-on-renew --force-renewal", timeout=400, explain=why_no_certificate), RELOAD],
+        f"The certificate {name} is new, and lasts 90 days.",
+        [f"It has {in_words(days)}."] + ["It renews by itself in the last 30 days, so you don't have to. Let's Encrypt gives only a few new ones per week for the same names."] * (days > 30), undoable=False)
+
+
+@action("https.sites")
+@guided("Which sites use a certificate?", "Which one")
+def certificate_sites(ui, w, target=None, **said):
+    name, f, sites = one_certificate(ui, w, target)
+    on = {n: (o, p) for n, o, p in system.nginx_sites()}
+    ui.page(f"Sites that use {name}", table([(n, "on" if on[n][0] else "off", " ".join(system.site_values(on[n][1], "server_name"))) for n in sites], of="site")
+            or "No site here uses it. Another program can still use it, like a mail server.")
 
 
 @action("https.check")
@@ -452,11 +506,12 @@ def renew(ui, target=None):
 
 @action("https.test")
 def test_renewal(ui, target=None):
+    """target: one certificate, or all of them."""
     if not system.have("certbot"):
         ui.say("There are no free certificates here. Type: free certificate")
         return
     ui.say("Testing the renewal, this can take a minute...")
-    code, out = ui.capture(["certbot", "renew", "--dry-run", "--no-random-sleep-on-renew"], root=True, timeout=300)
+    code, out = ui.capture(["certbot", "renew", "--dry-run", "--no-random-sleep-on-renew"] + (["--cert-name", target] if target else []), root=True, timeout=300)
     if code == 0 and "No simulated renewals" in out:
         ui.say("There are no free certificates here yet, so there is nothing to renew. Type: free certificate")
         return
@@ -659,7 +714,19 @@ def expiry_alert(ui, target=None):
 def domains(ui, target=None):
     rows = [(d, n, "on" if on else "off") for n, on, p in system.nginx_sites() for d in system.site_values(p, "server_name")]
     ui.page("Domains on this server", table([(("any other name" if d == "_" else d), n, on) for d, n, on in rows],
-                                            ["Domain", "Site", ""]) or "No sites yet.")
+                                            ["Domain", "Site", ""], of=lambda r: Thing("domain", r[0], site=r[1]) if r[0] != "any other name" else Thing("site", r[1])) or "No sites yet.")
+
+
+@action("domains.site")
+@guided("Which site uses a domain?", "Domain")
+def domain_site(ui, w, target=None, **said):
+    domain = w.ask("Domain", "Which domain?", given=said.get("domain") or target, check=is_domain)
+    rows = [(n, "on" if on else "off", (system.site_values(p, "root") or ["-"])[0]) for n, on, p in system.nginx_sites() if domain in system.site_values(p, "server_name")]
+    if rows:
+        ui.page(f"Sites that use {domain}", table(rows, ["Site", "", "Folder"], of="site"))
+    else:
+        rest = [n for n, on, p in system.nginx_sites() if on and "_" in system.site_values(p, "server_name")]
+        ui.say(f"No site here has the name {domain}." + (f" Visitors who type it get the site {rest[0]}." if rest else ""))
 
 
 def server_names(text, change):
@@ -805,8 +872,15 @@ def log_text(ui, kind, n=400):
     return out.strip() if ok else ""
 
 
+def log_line(text):
+    """What a line of a site's log is about: the visitor in it."""
+    m = re.match(r"([0-9a-fA-F.:]+) \S+ \S+ \[", text) or re.search(r"\bclient: ([0-9a-fA-F.:]+)", text)
+    return Thing("visit", m.group(1) if m else "", line=text, title=f"Visit from {m.group(1)}" if m else "This line") if text.strip() and not text.startswith("# /") else None
+
+
 def show_logs(ui, title, kind, n, empty):
-    ui.page(title, log_text(ui, kind, n) or empty, command=f"tail {LOGS}/*{kind}.log")
+    text = log_text(ui, kind, n)
+    ui.page(title, text or empty, command=f"tail {LOGS}/*{kind}.log", things=log_line if text else None)
 
 
 VISIT = re.compile(r'^(\S+) \S+ \S+ \[(\d+)/(\w+)/(\d+):(\d+):[^\]]*\] "(?:\w+ )?(\S*)[^"]*" (\d{3})')
@@ -819,7 +893,35 @@ def visits(ui):
 @action("sitelogs.access")
 def recent_visits(ui, target=None):
     rows = [(f"{d} {mon} {h}h", ip, code, page) for ip, d, mon, _, h, page, code in visits(ui)[-200:]]
-    ui.page("Recent visits (newest last)", table(rows, ["When", "Who", "Answer", "Page"]) or "No visits yet.")
+    ui.page("Recent visits (newest last)", table(rows, ["When", "Who", "Answer", "Page"], of=lambda r: Thing("visit", r[1], line="  ".join(r), title=f"Visit from {r[1]}"))
+            or "No visits yet.")
+
+
+@action("sitelogs.visitor")
+@guided("What one visitor did", "Address")
+def one_visitor(ui, w, target=None, **said):
+    seen = visits(ui)
+    ip = said.get("ip") or target or w.pick("Address", [a for a, _ in collections.Counter(v[0] for v in seen).most_common(40)], empty="No visits yet.")
+    rows = [(f"{d} {mon} {h}h", code, page) for a, d, mon, _, h, page, code in seen if a == ip]
+    wrong = sum(1 for r in rows if r[1] >= "400")
+    ui.page(f"Visits from {ip}", f"{system.many(len(rows), 'visit')}, {wrong} with an error.\n\n" +
+            table(rows[-300:], ["When", "Answer", "Page"]) if rows else f"{ip} didn't visit a site here lately.", things=Thing("visit", ip, title=f"Visitor {ip}"))
+
+
+@action("sitelogs.today")
+@guided("Errors of a site today", "Which site")
+def errors_today(ui, w, target=None, **said):
+    s = site(ui, w, said.get("site") or target)
+    parts, day = [], time.strftime("%d/%b/%Y")
+    ok, out = look(ui, "tail", "-q", "-n", "50000", *([v for v in system.site_values(s[2], "access_log") if v.startswith("/")] or [f"{LOGS}/access.log"]), root=True)
+    count = collections.Counter((m.group(7), m.group(6)) for m in map(VISIT.match, out.splitlines() if ok else []) if m and m.group(7) >= "400" and "/".join(m.group(2, 3, 4)) == day)
+    if count:
+        parts.append("Pages that didn't work today:\n\n" + table([(str(n), code, page, CODES.get(code, "")) for (code, page), n in count.most_common(40)], ["Times", "Error", "Page", ""]))
+    ok, out = look(ui, "tail", "-q", "-n", "20000", *([v for v in system.site_values(s[2], "error_log") if v.startswith("/")] or [f"{LOGS}/error.log"]), root=True)
+    lines = [ln for ln in (out.splitlines() if ok else []) if ln.startswith(time.strftime("%Y/%m/%d"))]
+    if lines:
+        parts.append("What the web server wrote today, newest last:\n\n" + "\n".join(lines[-100:]))
+    ui.page(f"Errors today on {s[0]}", "\n\n".join(parts) or f"No errors on {s[0]} today.", things=Thing("site", s[0]))
 
 
 @action("sitelogs.live")
@@ -835,9 +937,9 @@ def search_visits(ui, w, target=None, **said):
     ui.page(f"Site logs with {text}", "\n".join(out.splitlines()[-400:]) or "No lines match.")
 
 
-def counted(ui, title, values, head, empty="No visits yet."):
+def counted(ui, title, values, head, empty="No visits yet.", of=None):
     rows = collections.Counter(values).most_common(40)
-    ui.page(title, table([(str(c), v) for v, c in rows], ["Times", head]) or empty)
+    ui.page(title, table([(str(c), v) for v, c in rows], ["Times", head], of=of) or empty)
 
 
 @action("sitelogs.top")
@@ -847,7 +949,7 @@ def top_pages(ui, target=None):
 
 @action("sitelogs.visitors")
 def top_visitors(ui, target=None):
-    counted(ui, "Busiest visitors", (v[0] for v in visits(ui)), "Address")
+    counted(ui, "Busiest visitors", (v[0] for v in visits(ui)), "Address", of=lambda r: Thing("visit", r[1], title=f"Visitor {r[1]}"))
 
 
 CODES = {"400": "the request made no sense", "401": "a password is needed", "403": "not allowed", "404": "page not found",
@@ -993,11 +1095,42 @@ def mail_test(ui, w, target=None, **said):
 def mail_queue(ui, target=None):
     if system.have("postqueue"):
         ok, out = look(ui, "postqueue", "-p", root=True)
-        ui.page("Mail that is waiting", out)
+        ui.page("Mail that is waiting", out, things=Thing("service", "postfix", state=system.is_active("postfix")))
     elif system.have("sendmail"):
         ui.say("No mail is waiting: this server hands every mail to your provider straight away.")
     else:
         ui.say("This server can't send mail yet. Type: set up mail")
+
+
+def waiting_mail(ui):
+    """How many mails wait in Postfix. None when there's no Postfix."""
+    if not system.have("postqueue"):
+        ui.say("No mail is waiting: this server hands every mail to your provider straight away." if system.have("sendmail") else "This server can't send mail yet. Type: set up mail")
+        return None
+    ok, out = look(ui, "postqueue", "-p", root=True)
+    m = re.search(r"in (\d+) Requests?", out)
+    return int(m.group(1)) if m else 0
+
+
+@action("mail.retry")
+def mail_retry(ui, target=None):
+    n = waiting_mail(ui)
+    if n == 0:
+        ui.say("No mail is waiting.")
+    elif n:
+        if carry_out(ui, "Try the waiting mail again", [Run("postqueue -f")], f"{system.many(n, 'mail')} tried again now.", ask=False):
+            time.sleep(3)
+            left = waiting_mail(ui)
+            ui.say(f"All {system.many(n, 'mail')} went out." if not left else f"{system.many(left, 'mail')} still waiting. For the reason, type: show waiting mail", bad=bool(left))
+
+
+@action("mail.clear")
+def mail_clear(ui, target=None):
+    n = waiting_mail(ui)
+    if n == 0:
+        ui.say("No mail is waiting.")
+    elif n:
+        carry_out(ui, f"Delete {system.many(n, 'waiting mail')}?", [Run("postsuper -d ALL")], "No mail is waiting any more.", ["These mails are never sent, and can't be brought back."], level=2, name="mail")
 
 
 @action("php.versions")

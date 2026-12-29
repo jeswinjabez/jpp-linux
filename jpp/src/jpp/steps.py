@@ -15,6 +15,7 @@ import sys
 from . import doctor, history, system
 from .form import Back, Stop, guided, strong_password  # noqa: F401  (the jobs get them from here)
 from .theme import S
+from .things import Text, Thing
 
 q = shlex.quote
 _HERE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -202,7 +203,7 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
     for n, step in enumerate(plan):
         if isinstance(step, Run) and ui.blocked(step.argv, [p.shell for p in plan[:n] if isinstance(p, Run)]):
             return False
-    if ask or ui.settings.get("always_ask"):
+    if ask or ui.must_ask or ui.settings.get("always_ask"):
         text = list(lines) + ([""] if lines else []) + preview(ui, plan)
         if undoable and any(isinstance(p, Put) or p.undo for p in plan) and not re.search(r"can't be undone|for good", " ".join(lines)):
             text += ["", "You can undo it afterwards: type undo"]
@@ -270,8 +271,11 @@ def need(ui, package, why, program=None):
     return False
 
 
-def table(rows, heads=()):
-    """Rows of texts as neat columns with headings."""
+def table(rows, heads=(), of=None):
+    """Rows of texts as neat columns with headings. of: what a row is about, for the right mouse button:
+    a kind of thing whose name is in the first column, a function that gives a Thing for a row, or a list of them."""
+    rows = list(rows)
+    whose = of if isinstance(of, list) else [None if of is None else of(r) if callable(of) else Thing(of, str(r[0])) for r in rows]
     rows = [[system.one(str(c)) for c in r] for r in rows]
     if not rows:
         return ""
@@ -280,18 +284,20 @@ def table(rows, heads=()):
 
     def line(r):
         return "  ".join(f"{c:<{wide[n]}}" for n, c in enumerate(r)).rstrip()
-    return "\n".join(([line(heads), ""] if heads else []) + [line(r) for r in rows])
+    text = Text("\n".join(([line(heads), ""] if heads else []) + [line(r) for r in rows]))
+    text.things = {n + (2 if heads else 0): t for n, t in enumerate(whose) if t}
+    return text
 
 
 def lines_of(rows):
     """Rows of texts as lines of equal columns, for a list to pick from."""
     text = table(rows)
-    return text.split("\n") if text else []
+    return str(text).split("\n") if text else []
 
 
-def menu(ui, title, choices, status="health"):
-    """A short list of things to do with something. choices: (text, function without arguments)."""
-    i = ui.choose(title, [t for t, _ in choices], status=status)
+def menu(ui, title, choices, status="health", about=None):
+    """A short list of things to do with something. choices: (text, function without arguments). about: a Thing."""
+    i = ui.choose(title, [t for t, _ in choices], status=status, things=about)
     if i is not None:
         ui.acted()                  # what was picked asks its own questions
         choices[i][1]()

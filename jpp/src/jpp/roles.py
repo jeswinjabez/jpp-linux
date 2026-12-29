@@ -10,6 +10,7 @@ import re
 
 from . import system
 from .steps import Put, Run, action, carry_out, guided, need, table
+from .things import Thing
 
 FILE = "/etc/jpp/roles.json"
 SUDO = "/etc/sudoers.d/jpp-roles"
@@ -81,9 +82,12 @@ def rules(data):
     return "\n".join(out) + "\n"
 
 
+def steps(data):
+    return [Put(FILE, json.dumps(data, indent=2) + "\n", "644"), Put(SUDO, rules(data), "440"), Run(f"visudo -cf {SUDO}")]
+
+
 def store(ui, data, title, done, lines, extra=()):
-    ok = carry_out(ui, title, [Put(FILE, json.dumps(data, indent=2) + "\n", "644"), Put(SUDO, rules(data), "440"), Run(f"visudo -cf {SUDO}"), *extra],
-                   done, lines)
+    ok = carry_out(ui, title, [*steps(data), *extra], done, lines)
     ui._role = None
     return ok
 
@@ -96,9 +100,24 @@ def rows():
 @action("roles.list")
 def show(ui, target=None):
     admins = [(n, "person", "admin (group sudo)") for n in sorted(system.admins()) if n not in load()["people"]]
-    text = table(admins + rows(), ["Who", "", "Role"])
+    text = table(admins + rows(), ["Who", "", "Role"], of=lambda r: Thing("role", r[0], role=r[2], title=f"{r[0]}: {r[2]}") if r[2] in ORDER else Thing("admin", r[0]))
     ui.page("Roles", text + "\n\nPeople without a role can use j++ for everything that their account may do."
             "\nTo give one, type: give a role. What each role may do: about roles")
+
+
+@action("roles.who")
+@guided("Who has a role", "Role")
+def who_has(ui, w, target=None, **said):
+    role = w.pick("Role", [(r, f"{r.capitalize()}   {NAMES[r]}") for r in ORDER], given=said.get("role") or target)
+    data, found = load(), []
+    found = [(n, "their own role") for n, r in sorted(data["people"].items()) if r == role]
+    for g in (g for g, r in sorted(data["groups"].items()) if r == role):
+        code, out = system.run(["getent", "group", g])
+        members = [n for n in out.strip().split(":")[-1].split(",") if n] if code == 0 else []
+        found += [(n, f"through the group {g}") for n in members if n not in data["people"] and of(n) == role] or [(f"(group {g})", "nobody in it, or the directory doesn't tell")]
+    if role == "admin":
+        found += [(n, "through the group sudo") for n in sorted(system.admins()) if n not in [f[0] for f in found]]
+    ui.page(f"Who is {'an' if role[0] in 'ao' else 'a'} {role}", f"Who has this role {NAMES[role]}.\n\n" + (table(found, ["Who", "How"], of=lambda r: None if r[0].startswith("(") else Thing("person", r[0])) or "Nobody has this role."))
 
 
 @action("roles.about")
