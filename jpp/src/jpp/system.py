@@ -331,7 +331,7 @@ def needed(path):
 
 def installed(package):
     code, out = run(["dpkg-query", "-W", "-f", "${db:Status-Abbrev}", package], plain=True)
-    return code == 0 and out.startswith("ii")
+    return code == 0 and out[1:2] == "i"                # "ii", and "hi" when it is held back at its version
 
 
 def show_unit(name, *props):

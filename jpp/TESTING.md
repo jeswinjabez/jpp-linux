@@ -17,10 +17,11 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## The first look
 
-- Click a box: it opens. Esc, Backspace, the left arrow in the first column, and `back` go one level up. `exit` leaves j++.
+- One click on a box chooses it, a double click opens it. Esc, Backspace, the left arrow in the first column, and `back` go one level up. `exit` leaves j++.
 - `A` and Enter: everything j++ can do. Type a word to find something, Enter starts it.
 - `?` explains the screen you are on, also in the file list.
-- Open an area: the line above the input box has ready-made questions for that area. Tab or a click fills one in.
+- Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
+- In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
 - `L` and Enter: the Linux shell. `j++` or `exit` comes back to where you were.
 
 ## Things to try, area by area
@@ -81,7 +82,7 @@ The last two are only for a machine you throw away afterwards. Tests for program
 - `JPP_DISK=/dev/vdb`: an empty disk. `JPP_ADDRESS=ADDRESS/24,ADDRESS/24,GATEWAY`: two free addresses. `JPP_RESTART=yes`: may install all updates. These work only on a whole (virtual) machine.
 - `JPP_AD=Administrator:PASSWORD`: a machine that can find the domain `firm.test`.
 - `/opt/pebble/pebble` and `/opt/pebble/pebble-challtestsrv`: Let's Encrypt's test server, for free certificates.
-- `python3 robot.py look` opens every job and never says yes. `python3 robot.py esc` presses Esc everywhere.
+- `python3 robot.py look` opens every job and never says yes. `python3 robot.py esc` presses Esc everywhere. `python3 robot.py menus` opens the right-click menu of everything it can find and starts each line, also without ever saying yes.
 
 History and undo data: `~/.local/share/jpp/`. Settings: `~/.config/jpp/settings.json`.
 Rebuild the .deb: `sh build.sh` (needs dpkg-deb). Remove j++: `sudo apt remove jpp`.

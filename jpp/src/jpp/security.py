@@ -752,6 +752,12 @@ def ban_text(tries, minutes, trust):
 
 BAN_RELOAD = "systemctl restart fail2ban"
 
+# Every block of fail2ban follows the usual time of its list, so longer ones are lists of their own. Nothing gets in them by itself.
+LONGER = "/etc/fail2ban/jail.d/jpp-longer.local"
+LONG = {"jpp-day": ("1d", "One day"), "jpp-week": ("1w", "One week"), "jpp-month": ("30d", "30 days")}
+LONG_TEXT = "# Written by j++: addresses that somebody blocked for longer.\n" + "".join(
+    f"\n[{name}]\nenabled = true\nfilter =\nbackend = polling\nbantime = {time_}\nbantime.increment = false\nbanaction = %(banaction_allports)s\n" for name, (time_, _) in LONG.items())
+
 
 @action("ban.install")
 @guided("Block break-ins", "How many tries", "For how long", "Your own address")
@@ -780,14 +786,16 @@ def ban_status(ui, target=None):
         ok, text = look(ui, "fail2ban-client", "status", j, root=True)
         total = re.search(r"Total banned:\s*(\d+)", text)
         wrong = re.search(r"Total failed:\s*(\d+)", text)
-        rows.append(({"sshd": "remote login"}.get(j, j), wrong.group(1) if wrong else "?", str(len(ips)), total.group(1) if total else "?"))
+        if j in LONG and not ips:
+            continue
+        rows.append((LONG[j][1] + ", chosen by hand" if j in LONG else {"sshd": "remote login"}.get(j, j), wrong.group(1) if wrong else "-" if j in LONG else "?", str(len(ips)), total.group(1) if total else "?"))
     ui.page("Break-in protection", "It is on." + (f" After {s['maxretry']} wrong passwords, an address is blocked for {s['bantime'].replace('m', ' minutes')}." if s["maxretry"] else "") + "\n\n" +
             table(rows, ["Protects", "Wrong tries", "Blocked now", "Blocked since it started"]) + (f"\n\nNever blocked: {s['ignoreip']}" if s["ignoreip"] else ""), status=[("Break-in protection is on", "ok")])
 
 
 @action("ban.list")
 def ban_list(ui, target=None):
-    rows = [(ip, "break-in protection" if j == "sshd" else j) for j, ips in (banned(ui) if system.have("fail2ban-client") else {}).items() for ip in ips]
+    rows = [(ip, "break-in protection" if j == "sshd" else f"blocked for longer: {LONG[j][1].lower()}" if j in LONG else j) for j, ips in (banned(ui) if system.have("fail2ban-client") else {}).items() for ip in ips]
     rows += [(r.split()[2], "a rule in the firewall") for r in (fw_rules(ui) if system.have("ufw") else []) if r.startswith("deny from")]
     if not rows:
         ui.say("No address is blocked right now." + ("" if system.have("fail2ban-client") else " To block break-ins by themselves, type: protect against break-ins"))
@@ -827,7 +835,7 @@ def ban_why(ui, w, target=None, **said):
     ok, until = look(ui, "fail2ban-client", "get", jail, "banip", "--with-time", root=True)
     end = next((ln.split(" = ")[-1].strip() for ln in until.splitlines() if ln.split() and ln.split()[0] == ip and " = " in ln), "")
     tried = folded([(t, n, how) for t, n, i, how in failed_logins(ui) if i == ip])
-    text = f"Break-in protection blocked {ip}" + (f": it had {s['maxretry']} or more wrong tries within 10 minutes." if s["maxretry"] else ", because of too many wrong tries.")
+    text = f"Somebody chose to block {ip} for longer: {LONG[jail][1].lower()}." if jail in LONG else f"Break-in protection blocked {ip}" + (f": it had {s['maxretry']} or more wrong tries within 10 minutes." if s["maxretry"] else ", because of too many wrong tries.")
     text += (f"\nIt is let go again at {end}." if end and not end.startswith("9999") else "") + "\n"
     ui.page(f"Why {ip} is blocked", text + ("\n## What it tried\n" + table(tried[:200], ["When", "Name", "", ""]) + "\n" if tried else "") + ("\n## What the protection wrote\n" + table(notes[::-1][:100]) if notes else ""), things=Thing("banned", ip))
 
@@ -838,20 +846,20 @@ def ban_longer(ui, w, target=None, **said):
     ban_ready(ui)
     where = [(ip, j) for j, ips in banned(ui).items() for ip in ips]
     ip = w.pick("Which address", list(dict.fromkeys(i for i, _ in where)), given=said.get("ip") or target, empty="No address is blocked right now.")
-    jail = next(j for i, j in where if i == ip)
     if mine(ui, ip):
         ui.say("That's your own address. You would lock yourself out.", bad=True)
         return
-    long = w.pick("For how long", [("86400", "One day"), ("604800", "One week"), ("2592000", "30 days"), ("", "For good   (a rule in the firewall)")])
+    old = [j for i, j in where if i == ip]
+    long = w.pick("For how long", [(j, text) for j, (_, text) in LONG.items() if j not in old] + [("", "For good   (a rule in the firewall)")])
     if not long:
         ACTIONS["fw.block"](ui, ip)
         return
-    ok, now = look(ui, "fail2ban-client", "get", jail, "bantime", root=True)
-    now = now.strip() if ok and re.fullmatch(r"-?\d+", now.strip()) else "3600"
-    days = system.many(int(long) // 86400, "day")
-    carry_out(ui, f"Block {ip} for {days}?", [Run(f"fail2ban-client set {jail} unbanip {ip}"), Run(f"fail2ban-client set {jail} bantime {long}", undo=f"fail2ban-client set {jail} bantime {now}"),
-                                              Run(f"fail2ban-client set {jail} banip {ip}; code=$?; sleep 2; fail2ban-client set {jail} bantime {now}; exit $code", undo=f"fail2ban-client set {jail} unbanip {ip}")],
-              f"{ip} is blocked for {days}.", ["Other addresses are blocked for the usual time."])
+    make = [] if read(ui, LONGER) == LONG_TEXT and long in banned(ui) else [
+        Run(f"printf %s {q(LONG_TEXT)} > {LONGER} && chmod 644 {LONGER}", show=f"write {LONGER}"), Run("fail2ban-client -t"), Run("fail2ban-client reload"),
+        Run(f"for n in 1 2 3 4 5 6 7 8; do fail2ban-client status {long} >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1", show=f"fail2ban-client status {long}")]
+    carry_out(ui, f"Block {ip} for {LONG[long][1].lower()}?", make + [Run(f"fail2ban-client set {long} banip {ip}", undo=f"fail2ban-client set {long} unbanip {ip}")]
+              + [Run(f"fail2ban-client set {j} unbanip {ip}", undo=f"fail2ban-client set {j} banip {ip}") for j in old],
+              f"{ip} is blocked for {LONG[long][1].lower()}.", ["It is blocked everywhere on this server, not only for remote login.", "Other addresses are blocked for the usual time."])
 
 
 @action("ban.rules")

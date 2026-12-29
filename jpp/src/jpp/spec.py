@@ -140,7 +140,7 @@ WEBSITES = {
             "mail settings"),
         job("mail.test", "Send a test mail", "", 0, "send a test mail", "test mail"),
         job("mail.queue", "Mail that is waiting", "", 0, "mail queue", "show waiting mail"),
-        job("mail.retry", "Try waiting mail again", "", 0, "send waiting mail again", "retry waiting mail"),
+        job("mail.retry", "Send waiting mail again", "", 0, "send waiting mail again", "retry waiting mail"),
         job("mail.clear", "Delete all waiting mail", "", 2, "delete waiting mail", "clear the mail queue"),
         job("php.versions", "PHP versions", "", 0, "php versions", "which php version"),
         job("php.install", "Install PHP", "", 1, "install php"),

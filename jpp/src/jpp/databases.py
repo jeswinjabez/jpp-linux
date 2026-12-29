@@ -112,10 +112,15 @@ def engines():
     return [Postgres(s) if s == "postgresql" else MySql(s) for s in here() if s != "redis-server"]
 
 
+def made_by(ui, path):
+    """The kind of database server that wrote a dump, or None."""
+    ok, out = look(ui, "sh", "-c", f"{'zcat' if path.endswith('.gz') else 'cat'} {q(path)} | head -c 2000", root=True)
+    return "postgres" if "PostgreSQL database dump" in out else "mysql" if re.search(r"(?m)^-- (MariaDB|MySQL) dump|^/\*!\d+ SET", out) else None
+
+
 def other_kind(ui, db, path):
     """True, and it says so, when a dump was made by the other kind of database server."""
-    ok, out = look(ui, "sh", "-c", f"{'zcat' if path.endswith('.gz') else 'cat'} {q(path)} | head -c 2000", root=True)
-    made = "postgres" if "PostgreSQL database dump" in out else "mysql" if re.search(r"(?m)^-- (MariaDB|MySQL) dump|^/\*!\d+ SET", out) else db.kind
+    made = made_by(ui, path) or db.kind
     if made != db.kind:
         ui.say(f"That file comes from {'PostgreSQL' if made == 'postgres' else 'MariaDB or MySQL'}, so it doesn't fit in {db.name}. Nothing was changed.", bad=True)
     return made != db.kind
@@ -885,7 +890,8 @@ def backup_remove(ui, w, target=None, **said):
 @action("db.restore")
 @guided("Restore a database", "Which backup", "Into which database")
 def restore(ui, w, target=None, **said):
-    db = engine(ui, w, service=said.get("server"))
+    made = made_by(ui, said["path"]) if said.get("path") else None
+    db = engine(ui, w, **({"kinds": (made,)} if made else {}), service=said.get("server"))
     path = one_backup(ui, w, said.get("path"), said.get("database"))[0]
     put_back(ui, w, db, path, database_of(path))
 

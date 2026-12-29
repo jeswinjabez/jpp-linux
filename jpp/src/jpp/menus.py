@@ -62,7 +62,7 @@ def of(*jobs):
 
 
 EMPTY = {
-    0: [("Health now", "sys.health"), ("What's wrong?", "services.wrong"), "updates.check", "backup.now", "logs.errors", "updates.add"],
+    0: [("Health now", lambda ui: ui.show_health()), ("What's wrong?", "services.wrong"), "updates.check", "backup.now", "logs.errors", "updates.add"],
     1: ["sites.add", "sites.test", ("Web server status", "web.status")],
     2: ["db.create", "dbuser.add", ("Back up all now", "db.backupall"), "db.slow"],
     3: ["files.open", "files.find", "files.new", ("What's in the Trash", "trash.list"), "disks.biggest"],
@@ -70,7 +70,7 @@ EMPTY = {
     5: ["apps.new", "images.pull", ("Clean up unused", "images.clean")],
     6: ["net.ping", "sites.test", "net.lookup", "net.ports"],
     7: ["fw.open", "fw.block", ("Who logged in", "sec.last"), ("Run security checks", "check.all")],
-    8: [("Health now", "sys.health"), "updates.add", "updates.check", "backup.now", "logs.errors"],
+    8: [("Health now", lambda ui: ui.show_health()), "updates.add", "updates.check", "backup.now", "logs.errors"],
 }
 
 

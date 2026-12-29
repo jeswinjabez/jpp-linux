@@ -1,7 +1,11 @@
 """Opens every job of j++ on a real machine and answers its questions, to find crashes.
 
+look, esc and menus change nothing: every command that isn't known to only look is stopped, also where j++ itself
+wouldn't ask. Notes and settings of j++ go to a new folder in /tmp.
+
     python3 robot.py look [action ...]    never says yes, so nothing changes
     python3 robot.py esc                  presses Esc at the first question
+    python3 robot.py menus [action ...]   opens the menu of everything the lists and pages show, and starts each line of it
     sudo JPP_BREAK_THIS_MACHINE=yes python3 robot.py do ACTION [answer ...]    really does one job
 """
 import os
@@ -9,12 +13,18 @@ import random
 import re
 import signal
 import sys
+import tempfile
 import time
 import traceback
 
+if __name__ == "__main__" and sys.argv[1:2] in (["look"], ["esc"], ["menus"]):
+    os.environ["HOME"] = tempfile.mkdtemp(prefix="jpp-robot-")          # before j++ looks where it is
+
 from helpers import QuietApp
-from jpp import history, match, spec
+from jpp import guard, history, match, menus, spec
 from jpp.steps import ACTIONS
+from jpp.things import about
+from jpp.ui import clean_lines
 
 SAMPLE = {"person": "anita", "group": "developers", "site": "shop", "domain": "shop.example.com", "database": "shopdb", "dbuser": "anitadb", "app": "grafana", "image": "redis:7", "port": "8443", "ip": "10.0.0.9",
           "path": "/srv/x", "to": "/srv/y", "host": "web1", "server": "web1", "service": "nginx", "package": "htop", "name": "report", "n": "15", "size": "100M", "time": "14:30", "date": "2027-01-31", "zone": "Europe/Berlin",
@@ -37,6 +47,7 @@ class Robot(QuietApp):
         super().__init__(answers, yes=mode == "do")
         self.mode, self.log, self.asked, self.crash = mode, [], 0, None
         self.dice = random.Random(seed)
+        self.things = []
 
     def count(self):
         self.asked += 1
@@ -71,6 +82,7 @@ class Robot(QuietApp):
 
     def choose(self, title, items, hint="", status="health", heads=None, start=0, things=None):
         self.count()
+        self.things += [(about(things, n, t), self.running) for n, t in enumerate(items)]
         assert items or self.mode, title
         for it in items:
             assert isinstance(it, str), (title, it)
@@ -95,6 +107,8 @@ class Robot(QuietApp):
 
     def page(self, title, text, command=None, status="health", things=None):
         assert isinstance(text, str), title
+        things = getattr(text, "things", None) if things is None else things
+        self.things += [(about(things, n, t), self.running) for n, t in enumerate(clean_lines(text))]
         self.log.append(f"page {title!r}\n      " + text[:1500].replace("\n", "\n      "))
         super().page(title, text, command, status)
 
@@ -120,8 +134,25 @@ class Robot(QuietApp):
     def getclick(self):
         return "esc"
 
+    def may_change(self, title=""):
+        """This comes right before a change that j++ doesn't ask about."""
+        if self.mode != "do":
+            self.log.append(f"unasked {title!r}")
+            return False
+        return super().may_change(title)
+
+    def capture(self, cmd, root=False, input_text=None, timeout=60, look=False):
+        if self.mode != "do" and not look and not guard.read_only(cmd):
+            self.log.append(f"stopped {cmd}")
+            return 1, "The robot only looks."
+        return super().capture(cmd, root, input_text, timeout, look)
+
     def edit(self, *a, **k):
         return None
+
+    def copy_out(self, text):
+        assert isinstance(text, str) and text
+        self.log.append(f"copy {text!r}")
 
     def safely(self, fn):
         self.warned, self.changed = None, False
@@ -158,6 +189,60 @@ def one(action, mode, line=None, answers=(), seed=0):
     return ui, time.time() - start
 
 
+def all_menus(actions):
+    """Find everything that has a menu, open it, and start each of its lines without ever saying yes."""
+    found, crashes, lines = {}, 0, 0
+    for action in actions:
+        for seed in (1, 2, 3):
+            signal.alarm(90)
+            try:
+                ui, _ = one(action, "look", seed=seed)
+            except Lost as e:
+                print(f"SLOW {action}: {e}")
+                continue
+            finally:
+                signal.alarm(0)
+            for t, where in ui.things:
+                if t:
+                    alike = [k for k in found if k[0] == t.kind]
+                    if (t.kind, str(t.name)) not in found and len(alike) < 12:
+                        found[t.kind, str(t.name)] = t, where
+    for (kind, name), (t, where) in sorted(found.items()):
+        ui = Robot("look")
+        ui.stack, ui.running = [ui.home()], where
+        try:
+            entries = menus.jobs_for(ui, t)
+            assert entries, "an empty menu"
+        except Exception:
+            crashes += 1
+            print(f"CRASH menu of {t!r}\n{traceback.format_exc()[-900:]}")
+            continue
+        if os.environ.get("ALL"):
+            print(f"== {menus.head(t)}  ({kind}, from {where})\n   " + " \u00b7 ".join(e.label + " \u2020\u2021"[e.mark:e.mark + 1].strip() * bool(e.mark) for e in entries))
+        for e in entries:
+            lines += 1
+            ui, done = Robot("look", seed=1), len(history.load())
+            ui.stack, ui.running = [ui.home()], where
+            signal.alarm(90)
+            try:
+                ui.safely(lambda: e.start(ui, t))
+            except Lost as why:
+                ui.crash = f"slow: {why}"
+            finally:
+                signal.alarm(0)
+            asked = any(x.startswith("confirm") for x in ui.log)
+            if ui.crash or (len(history.load()) > done or any(x.startswith("unasked") for x in ui.log)) and not asked and e.mark:
+                crashes += 1
+                print(f"CRASH {kind} {name}: {e.label}\n   " + "\n   ".join(ui.log[-6:]) + "\n" + (ui.crash or "it has a mark and didn't ask")[-900:])
+            elif os.environ.get("ALL"):
+                print(f"-- {e.label}\n      " + "\n      ".join(x[:400] for x in ui.log[-4:]))
+            if asked and not e.mark and e.does in ACTIONS and LEVEL.get(e.does) == 0:
+                print(f"asks without a mark: {kind} {name}: {e.label}")
+    print(f"{len({k for k, _ in found})} kinds ({', '.join(sorted({k for k, _ in found}))}), {len(found)} things, {lines} lines, {crashes} crashes")
+    print("not seen here: " + ", ".join(sorted(set(menus.MENUS) - {k for k, _ in found} - {"card", "job"})))
+    sys.exit(1 if crashes else 0)
+
+
 LEVEL = {o["action"]: o["level"] for _, _, o in spec.every()}
 
 
@@ -183,6 +268,8 @@ def main():
         sys.exit(1 if ui.crash else 0)
     actions = rest or [o.action for o in spec.OPTIONS] if hasattr(spec, "OPTIONS") else rest or list(ACTIONS)
     signal.signal(signal.SIGALRM, alarm)
+    if mode == "menus":
+        all_menus(actions)
     crashes = 0
     for action in actions:
         tries = [(None, s) for s in ((0,) if mode == "esc" else (1, 2, 3))] + ([(ln, 5) for ln in said_for(action)] if mode != "esc" else [])
@@ -200,7 +287,7 @@ def main():
             if os.environ.get("ALL") and str(ui.log) not in seen:
                 seen.add(str(ui.log))
                 print(f"== {action} {line or ''} ({took:.1f}s)\n   " + "\n   ".join(ui.log))
-            if LEVEL.get(action) and len(history.load()) > done and not any(x.startswith("confirm") for x in ui.log):
+            if LEVEL.get(action) and (len(history.load()) > done or any(x.startswith("unasked") for x in ui.log)) and not any(x.startswith("confirm") for x in ui.log):
                 crashes += 1
                 print(f"CRASH {action} {line or ''}: its card says it asks first, and it didn't")
             if ui.crash:

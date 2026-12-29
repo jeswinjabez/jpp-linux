@@ -8,7 +8,7 @@ Say what you need in plain English ("add a user called anita", "back up the data
 
 ## What it can do
 
-Everything is in eight areas. Type `A` and Enter for the whole list in plain English: pick a line, and j++ shows everything that job needs to know in one short form.
+Everything is in eight areas. Type `A` and Enter for the whole list in plain English: pick a line, and j++ shows everything that job needs to know in one short form. Or click with the right mouse button on a site, a person, a file or a service, and pick from what you can do with it.
 
 | Area | For example |
 |---|---|
@@ -23,7 +23,8 @@ Everything is in eight areas. Type `A` and Enter for the whole list in plain Eng
 
 ## Features
 
-- **Made for PuTTY:** everything is text, in 256 soft colours, and fits PuTTY's standard 80 x 24 window. One click opens a card. The number pad, Home and End work. Without UTF-8 or colours j++ falls back to plain characters.
+- **Made for PuTTY:** everything is text, in 256 soft colours, and fits PuTTY's standard 80 x 24 window. The number pad, Home and End work. Without UTF-8 or colours j++ falls back to plain characters.
+- **Mouse:** one click chooses, a double click opens, and the right button shows a short menu with only the jobs that fit what is under it: a service that is stopped has Start, not Stop. Next to things, it shows the jobs of that screen. The last line, "More jobs", is the whole list. Everything works with the keyboard alone too.
 - **One form per job:** a job shows all its questions together, suggests an answer where it can, and keeps what you typed when you go back with Esc. Passwords are always hidden. Then you see all your answers once more, what will run, and which files change, before you say yes.
 - **All or nothing:** when a step fails, j++ puts back what the earlier steps did.
 - **Undo:** `undo` takes back the last change, and Security › History the ones before. If something can't be undone, j++ says so first and you type its name to go ahead.
@@ -78,6 +79,8 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 
 - `src/jpp/app.py`: what happens with everything you type or pick, Linux passthrough, L shell, and the one gate every command goes through
 - `src/jpp/ui.py`: how every screen is drawn, and the keys and mouse
+- `src/jpp/menus.py`: the menus of the right mouse button, one for each kind of thing
+- `src/jpp/things.py`: what a line on the screen is about: a site, a person, a service
 - `src/jpp/theme.py`: colours, characters, and finding out which terminal this is
 - `src/jpp/spec.py`: the eight areas, their options and plain-English phrases
 - `src/jpp/match.py`: plain-English matching

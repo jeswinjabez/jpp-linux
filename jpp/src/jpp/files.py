@@ -1195,7 +1195,8 @@ def extract(ui, w, target=None, **said):
 @guided("Extract to another folder", "Which file", "To which folder")
 def extract_to(ui, w, target=None, **said):
     path = which_packed(w, target, said)
-    unpack(ui, path, w.path("To which folder", "Extract it in which folder? It gets a folder of its own there.", "folder", given=said.get("to")))
+    unpack(ui, path, w.path("To which folder", "Extract it in which folder? A new one is made when it isn't there.", "folder", given=said.get("to"),
+                            check=lambda t: f"{t} is a file. Give a folder." if os.path.isfile(t) else None))
 
 
 def which_packed(w, target, said):
@@ -1218,7 +1219,8 @@ def unpack(ui, path, place):
     else:
         cmd = {".gz": "gzip", ".bz2": "bzip2", ".xz": "xz", ".zst": "zstd"}[os.path.splitext(path)[1].lower()] + f" -dc -- {q(path)} > {q(to)}"
     ui.say(f"Extracting {os.path.basename(path)}...")
-    if carry_out(ui, f"Extract {os.path.basename(path)}?", [Run(cmd, undo=f"rm -rf -- {q(to)}", root=needs_admin(path, write=False) or needs_admin(place), timeout=None)],
+    make = [] if os.path.isdir(place) else [Run(f"mkdir -p -- {q(place)}", undo=f"rmdir -- {q(place)}", root=needs_admin(place))]
+    if carry_out(ui, f"Extract {os.path.basename(path)}?", make + [Run(cmd, undo=f"rm -rf -- {q(to)}", root=needs_admin(path, write=False) or needs_admin(place), timeout=None)],
                  f"Extracted to {to}.", ask=needs_admin(place)) and os.path.isdir(to):
         open_folder(ui, to)
 

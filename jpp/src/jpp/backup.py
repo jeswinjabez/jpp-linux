@@ -298,6 +298,9 @@ def file_thing(path, size=0, when=0):
 @guided("What is kept", "Which backup")
 def copies(ui, w, target=None, **said):
     rows = [(s["name"], s["words"], times(ui, s)) for s in sets() + [SNAPSHOTS]]
+    if target in [r[0] for r in rows if not r[2]]:
+        ui.say(f"Nothing is kept of {target} yet. Type: back up now")
+        return
     rows = [r for r in rows if r[2]]
     name = w.pick("Which backup", list(zip([r[0] for r in rows], lines_of([(n, a, how_many(t)) for n, a, t in rows]))), given=target or (rows[0][0] if len(rows) == 1 else None),
                   empty="Nothing is saved yet. Type: set up a backup, or: take a snapshot")

@@ -469,12 +469,8 @@ class App(Ui):
         if it.kind == "status":
             if self.details:
                 self.show_details()
-            elif self.health(force=True)[0]:
-                _, _, disk, mem = self.health()
-                self.page("Status", f"Everything looks good.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
-                                    f"Running for {system.uptime()}.\nNo services have failed.")
             else:
-                self.open_fixes(self.health()[1])
+                self.show_health()
             return
         self.msg, self.details = "", None
         if it.kind == "area":
@@ -489,6 +485,14 @@ class App(Ui):
             self.run_action(*it.data)
         elif it.kind == "call":
             self.safely(it.data)
+
+    def show_health(self):
+        ok, problems, disk, mem = self.health(force=True)
+        if ok:
+            self.page("Status", f"Everything looks good.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
+                                f"Running for {system.uptime()}.\nNo services have failed.")
+        else:
+            self.open_fixes(problems)
 
     def open_fixes(self, problems):
         items = []
@@ -692,7 +696,8 @@ class App(Ui):
             out = ["This is " + " \u203a ".join(scr.crumbs[1:]) + ".", ""]
             for it in scr.items[1:]:
                 out.append(f"{it.num}  {it.title}" + (f": {it.body}" if it.body else ""))
-        out += ["", "Press the number, or move with the arrows and press Enter. A mouse click works too.",
+        out += ["", "Press the number, or move with the arrows and press Enter.",
+                "Mouse: a double click opens, and the right button shows what you can do.",
                 "Esc, Backspace, or the left arrow in the first column goes back one level.",
                 "Type what you need in plain English, or any Linux command, and press Enter.",
                 "A and Enter lists everything j++ can do. For the whole guide, type help and press Enter."]
@@ -960,7 +965,10 @@ Actions: type A and press Enter for everything j++ can do, in plain English, in 
   groups. Type a word there to find something, and pick a line to start.
 Numbers: press 1 to 9 to open a card. Inside an area, 9 is More. In a list, type the number and
   press Enter.
-Arrows: move between the cards. Enter opens one. A mouse click opens it too.
+Arrows: move between the cards. Enter opens one.
+Mouse: one click chooses, a double click opens. The right button shows what you can do with the thing
+  under it, like a site, a person or a service. Next to things, it shows the jobs of that screen. The
+  last line, "More jobs", is the whole list of A. Esc closes the menu.
 Back: Esc goes up one level, and so do Backspace and the left arrow in the first column.
 Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, like "/logs".
   ? explains the screen you are on.
@@ -993,8 +1001,9 @@ Lock-out guard: j++ refuses to block remote login (SSH, port 22) or to remove th
 Theme: type "theme" to choose round or square corners, or simple colours. PuTTY can only draw
   round corners when its font has them (Window > Appearance), like DejaVu Sans Mono.
 
-Mouse: with the mouse on, hold Shift to select text for copying. Type "mouse off" if your
-  terminal works better without it.
+Copying text: hold Shift while you select it, because the mouse works in j++. Shift and the right
+  button is the menu or the paste of your own terminal. "mouse off" gives the whole mouse back to the
+  terminal, and "mouse on" takes it again.
 
 Marks:  \u2020 asks first.  \u2021 can't be undone: you type the name to go ahead.
 """)
