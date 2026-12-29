@@ -1804,7 +1804,7 @@ def the_web_server_itself():
 @test("mariadb")
 def the_database_server_itself():
     name, pick = "MariaDB", ["?MariaDB"]
-    sql(name, "DROP DATABASE IF EXISTS imp1;")
+    sql(name, "DROP DATABASE IF EXISTS imp1; CREATE DATABASE IF NOT EXISTS other1;")      # with two, j++ asks which one
     do("db.restart", "Stop MariaDB")
     eq(sh("systemctl is-active mariadb", ok=False), "inactive")
     do("db.restart", "Start MariaDB")
@@ -1825,6 +1825,7 @@ def the_database_server_itself():
     undo()
     eq(sh("systemctl is-active mariadb"), "active")
     do("delete database imp1", *pick)
+    sql(name, "DROP DATABASE other1;")
 
 
 @test("redis-server")
