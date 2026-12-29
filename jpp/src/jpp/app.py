@@ -897,7 +897,7 @@ class App(Ui):
                 if k == "^c":
                     self.say("Cleared. Type exit to leave j++.")
             elif k == "backspace" or k in ("left", "right") and self.buf:
-                self.buf = self.edit(k, self.buf)
+                self.buf = self.after_key(k, self.buf)
             elif k in ("tab", "btab"):
                 scr.sel = (scr.sel + (1 if k == "tab" else -1)) % len(scr.items)
             elif k in ("up", "down", "left", "right"):
@@ -915,7 +915,7 @@ class App(Ui):
                 self.acted_at = time.monotonic()
                 self.safely(lambda: self.handle_text(k))
             else:
-                self.buf = self.edit(k, self.buf)
+                self.buf = self.after_key(k, self.buf)
 
 
 HELP = asc("""How to use j++

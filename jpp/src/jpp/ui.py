@@ -529,7 +529,7 @@ class Ui:
                     return y, x, does
         return y, x, what
 
-    def edit(self, k, buf):
+    def after_key(self, k, buf):
         """What is typed, after one more key. The arrows only move the pointer, and only Backspace deletes."""
         self.back = min(self.back, len(buf))
         at = len(buf) - self.back
@@ -843,7 +843,7 @@ class Ui:
                     sel, wants = aimed, "open"
                 aimed = on if what == "click" else None
             else:
-                buf = self.edit(k, buf)
+                buf = self.after_key(k, buf)
             if self.pending:
                 break
 
@@ -1082,7 +1082,7 @@ class Ui:
                 if what == "right":
                     wants = "line" if on is not None else "empty"
             else:
-                buf = self.edit(k, buf)
+                buf = self.after_key(k, buf)
             if k in MOVES and typed.isdigit():
                 buf = ""                     # the arrows take over from the number
 
@@ -1218,7 +1218,7 @@ class Ui:
                 if self.pending:
                     return False
             else:
-                was, buf = buf, self.edit(k, buf)
+                was, buf = buf, self.after_key(k, buf)
                 if buf != was:
                     self.keep(form, field, buf)
 
@@ -1334,7 +1334,7 @@ class Ui:
             elif k == "tab" and not buf and not secret:
                 buf, self.back = default, 0
             else:
-                buf = self.edit(k, buf)
+                buf = self.after_key(k, buf)
 
     def ready(self):
         """From here on a job does something. While j++ only looks for its questions, this ends the search."""
@@ -1412,7 +1412,7 @@ class Ui:
                 self.say("That didn't match, so nothing was run.", bad=True)
                 return False
             else:
-                buf = self.edit(k, buf)
+                buf = self.after_key(k, buf)
         self.draw()
         return self.may_change(title)
 

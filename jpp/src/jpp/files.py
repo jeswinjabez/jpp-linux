@@ -533,7 +533,7 @@ def _browse(ui, folder, choosing=None):
                     wants = "line" if on is not None and entries[shown[on]][0] not in ("..", THIS) else "empty"
                 aimed = on if what == "click" else None
         else:
-            buf = ui.edit(k, buf)
+            buf = ui.after_key(k, buf)
         if ui.pending:                                  # typed on a file or a list that was open
             text = ui.pending.strip()
             if choosing or text.lower() in ("menu", "home", "exit", "quit"):
