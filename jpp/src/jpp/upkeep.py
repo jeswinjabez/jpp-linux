@@ -613,14 +613,20 @@ def disk_add(ui, w, target=None, **said):
     b = next(x for x in free_ if x["name"] == disk)
     ident, dev, fstab = str(uuid.uuid4()), part(disk), (read(ui, "/etc/fstab") or "").rstrip("\n")
     label = re.sub(r"[^\w-]", "", os.path.basename(folder.rstrip("/")))[:16]
+    now = texts[free_.index(b)]
+    if not b["kids"] and not b["fstype"]:                    # lsblk only repeats what udev noticed, which can be old: look at the disk itself
+        ok, out = look(ui, "blkid", "-p", "-o", "export", disk, root=True)
+        m = re.search(r"(?m)^(?:TYPE|PTTYPE)=(.+)$", out)
+        now = f"{disk}   {system.gigabytes(b['size'])}   {m.group(1) if m else out.strip().splitlines()[-1]}" if m or out.strip() else ""     # an empty disk gives no output at all
     carry_out(ui, f"Erase {disk} and use it?", [
         Run(f"wipefs -a -q {disk}"), Run(f"echo 'type=linux' | sfdisk -q --label gpt {disk}"), Run(f"udevadm settle 2>/dev/null; for n in 1 2 3 4 5; do [ -b {dev} ] && exit 0; partprobe {disk} 2>/dev/null; sleep 1; done; [ -b {dev} ]", show=f"udevadm settle   (wait for {dev})"),
-        Run(f"mkfs.ext4 -q -F -U {ident} -L {q(label)} {dev}", timeout=3600), Run(f"mkdir -p {q(folder)}"), Put("/etc/fstab", f"{fstab}\nUUID={ident} {folder} ext4 defaults,nofail 0 2   # j++\n"), RELOAD, Run(f"mount {q(folder)}")],
+        Run(f"mkfs.ext4 -q -F -U {ident} -L {q(label)} {dev}", timeout=3600), Run(NOTICED.format(disk), fine=True), Run(f"mkdir -p {q(folder)}"), Put("/etc/fstab", f"{fstab}\nUUID={ident} {folder} ext4 defaults,nofail 0 2   # j++\n"), RELOAD, Run(f"mount {q(folder)}")],
         f"The disk is ready, in {folder}. It has {system.gigabytes(b['size'])}, and is there after every restart.",
-        [f"Everything on {disk} ({system.gigabytes(b['size'])}{', ' + b['model'].strip() if b.get('model') else ''}) is erased for good."] + ([f"There is something on it now: {texts[free_.index(b)]}"] if b["kids"] or b["fstype"] else ["It is empty now."]),
+        [f"Everything on {disk} ({system.gigabytes(b['size'])}{', ' + b['model'].strip() if b.get('model') else ''}) is erased for good."] + ([f"There is something on it now: {now}"] if now else ["It is empty now."]),
         level=2, name=os.path.basename(disk))
 
 
+NOTICED = "udevadm trigger --settle {0}"        # right after an erase, Linux can miss that a disk is formatted, and then lists it as empty
 SYSTEM_DIRS = ("/", "/boot", "/boot/efi", "/usr", "/var", "/home", "/tmp", "[SWAP]", "/var/log", "/var/tmp", "/srv", "/opt")
 
 
@@ -732,7 +738,7 @@ def format_disk(ui, w, target=None, **said):
     fstab, gone = read(ui, "/etc/fstab") or "", {x["uuid"] for x in flat if x.get("uuid") and (x["name"] == dev or x["disk"] == dev)}
     left = "".join(ln for ln in fstab.splitlines(True) if ln.startswith("#") or not any(u in ln for u in gone))
     cmd = {"ext4": f"mkfs.ext4 -q -F {dev}", "exfat": f"mkfs.exfat {dev}", "vfat": f"mkfs.vfat -F 32 {'-I ' if b['type'] == 'disk' else ''}{dev}"}[kind]
-    if carry_out(ui, f"Erase {dev}?", [Run(f"wipefs -a -q {dev}"), Run(cmd, timeout=3600), Run("udevadm settle", fine=True)] + ([Put("/etc/fstab", left), RELOAD] if left != fstab else []), f"{os.path.basename(dev)} is empty now.",
+    if carry_out(ui, f"Erase {dev}?", [Run(f"wipefs -a -q {dev}"), Run(cmd, timeout=3600), Run(NOTICED.format(dev), fine=True)] + ([Put("/etc/fstab", left), RELOAD] if left != fstab else []), f"{os.path.basename(dev)} is empty now.",
                  [f"Everything on {dev} ({system.gigabytes(b['size'])}{', ' + b['label'] if b.get('label') else ''}) is erased for good."] + (["Its parts are gone too."] if b["kids"] else []), level=2, name=os.path.basename(dev)):
         ui.say(f"{os.path.basename(dev)} is empty now. To use it, type: connect a disk")
 

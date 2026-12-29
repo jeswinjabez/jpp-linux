@@ -59,6 +59,7 @@ Everything was tested on Debian 13, by a program that presses real keys on an 80
 | Where | What |
 |---|---|
 | Debian 13 on a PC (amd64), in a container | All areas and all menus, except what needs a whole machine |
+| A clean Debian 13 with the finished package | All 27 repairs of "What's wrong?", and all areas once more |
 | Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders. All areas were done here for 0.3.1 |
 | PuTTY for Linux | One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button |
 | Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
