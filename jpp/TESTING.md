@@ -1,14 +1,14 @@
-# Testing j++ 0.3.1 in a Debian virtual machine
+# Testing j++ 0.4.0 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.3.1_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.4.0_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.3.1_all.deb
+       sudo apt install ./jpp_0.4.0_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -54,7 +54,7 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again. For 0.3.0, each of the 398 jobs was done this way. For 0.3.1, all areas were done again, because every job has a new form now.
+Everything was tested on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again. For 0.3.0, each of the 398 jobs was done this way. For 0.4.0, all areas were done again, because every job has a new form now.
 
 | Where | What |
 |---|---|
@@ -75,14 +75,15 @@ Not tested, so please look at these first:
 
     cd tests && python3 -m unittest                                       quick, changes nothing
     sudo JPP_BREAK_THIS_MACHINE=yes python3 areas_test.py                  does the jobs of every area for real
+    sudo JPP_BREAK_THIS_MACHINE=yes python3 menus_test.py                  does the jobs of the right-click menus for real
     sudo JPP_BREAK_THIS_MACHINE=yes python3 machine_test.py                breaks things and lets j++ repair them
 
-The last two are only for a machine you throw away afterwards. Tests for programs that aren't there are skipped. A few need something extra, and are skipped without it:
+The last three are only for a machine you throw away afterwards. Tests for programs that aren't there are skipped. A few need something extra, and are skipped without it:
 
 - `JPP_DISK=/dev/vdb`: an empty disk. `JPP_ADDRESS=ADDRESS/24,ADDRESS/24,GATEWAY`: two free addresses. `JPP_RESTART=yes`: may install all updates. These work only on a whole (virtual) machine.
 - `JPP_AD=Administrator:PASSWORD`: a machine that can find the domain `firm.test`.
 - `/opt/pebble/pebble` and `/opt/pebble/pebble-challtestsrv`: Let's Encrypt's test server, for free certificates.
-- `python3 robot.py look` opens every job and never says yes. `python3 robot.py esc` presses Esc everywhere. `python3 robot.py menus` opens the right-click menu of everything it can find and starts each line, also without ever saying yes.
+- `python3 robot.py look` opens every job and never says yes. `python3 robot.py esc` presses Esc everywhere. `python3 robot.py menus` opens the right-click menu of everything it can find and starts each line, also without ever saying yes. In all three, every command that changes something is stopped.
 
 History and undo data: `~/.local/share/jpp/`. Settings: `~/.config/jpp/settings.json`.
 Rebuild the .deb: `sh build.sh` (needs dpkg-deb). Remove j++: `sudo apt remove jpp`.

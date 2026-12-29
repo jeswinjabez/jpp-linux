@@ -1,4 +1,5 @@
 """The mouse: one click chooses, a double click opens, the right button shows a menu of jobs."""
+import curses
 import unittest
 from unittest import mock
 
@@ -184,10 +185,23 @@ class Popup(unittest.TestCase):
         self.assertEqual(app(keys=code("left", y, x)).popup(5, 5, "nginx", self.LINES), 1)
         b = app(keys=code("left", 1, 70))
         self.assertIsNone(b.popup(5, 5, "nginx", self.LINES))
-        self.assertFalse(b.replay)
+        self.assertFalse(b.waiting)
         b = app(keys=code("right", 1, 70))                          # a menu for something else
         self.assertIsNone(b.popup(5, 5, "nginx", self.LINES))
         self.assertEqual((b.getkey(), b.getclick()), ("mouse", (1, 70, "right")))
+
+
+class Together(unittest.TestCase):
+    def test_two_clicks_in_one_go(self):
+        """Over a slow line ncurses reads both clicks at once, says so once, and gives the newest first."""
+        a = app(keys=[curses.KEY_MOUSE, "x"])
+        a.scr.ends = True
+        there = [(0, 7, 4, 0, curses.BUTTON1_PRESSED), (0, 7, 4, 0, curses.BUTTON1_PRESSED), (0, 9, 2, 0, curses.BUTTON3_PRESSED)]
+        with mock.patch("curses.getmouse", side_effect=there + [curses.error]):
+            got = []
+            while (k := a.getkey()) == "mouse":
+                got.append(a.getclick())
+        self.assertEqual((got, k), ([(2, 9, "right"), (4, 7, "click"), (4, 7, "double")], "x"))
 
 
 class Menus(unittest.TestCase):
@@ -243,6 +257,17 @@ class Menus(unittest.TestCase):
         menus.Entry("Move to the Trash", "files.trash", "/srv/a", ask=True).start(ui)
         menus.Entry("Rename", "files.rename", "/srv/a", mark=0).start(ui)
         self.assertEqual((seen, ui.must_ask), ([True, False], False))
+
+    def test_nothing_that_cant_work(self):
+        """What the server needs isn't offered to be moved, renamed or thrown away."""
+        def labels(kind, name, **more):
+            return [e.label for e in menus.jobs_for(QuietApp(), Thing(kind, name, **more))]
+        for kind, name in [("folder", "/etc"), ("folder", "/usr"), ("folder", "/root"), ("file", "/etc/passwd")]:
+            self.assertFalse({"Cut", "Rename", "Move to the Trash"} & set(labels(kind, name, wish=[])), name)
+        for kind, name in [("folder", "/srv/x"), ("file", "/srv/a.txt"), ("folder", "/etc/nginx/old")]:
+            self.assertLessEqual({"Cut", "Rename", "Move to the Trash"}, set(labels(kind, name, wish=[])), name)
+        self.assertNotIn("Remove the group", labels("group", "sudo"))
+        self.assertIn("Remove the group", labels("group", "developers"))
 
     def test_empty_places(self):
         ui = QuietApp()

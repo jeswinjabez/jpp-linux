@@ -116,7 +116,7 @@ class Ui:
         self.stack = []
         self.mouse = True
         self.clicked = (0, 0, None)
-        self.last_click, self.replay = (0, 0, 0), False
+        self.last_click, self.waiting = (0, 0, 0), []       # waiting: clicks that came together with another one
         self.pointer = (0, 0)        # where the mouse was with the last click
         self.picked = None           # a pill under the cards that was clicked: the job it starts
         self.refill = None           # (title, answers) of the form that a list came from, when it is made again
@@ -164,9 +164,9 @@ class Ui:
 
     def getkey(self):
         """A key as text: "a", "up", "enter", "esc", "^c"... None when a second passed without one."""
-        if self.replay:
-            self.replay = False
-            return "mouse"           # a click that closed a menu, and still counts for what is under it
+        if self.waiting:
+            self.clicked = self.waiting.pop(0)
+            return "mouse"
         k = self._key()
         if k is None:
             return None
@@ -182,6 +182,8 @@ class Ui:
             return None
         except KeyboardInterrupt:
             return "^c"
+        if k == curses.KEY_MOUSE:
+            return self._events()
         if isinstance(k, int):
             return self._backspace() if KEYS.get(k) == "backspace" else KEYS.get(k, "")
         if k == "\x1b":
@@ -241,6 +243,26 @@ class Ui:
         self.clicked = (y - 1, x - 1, self.twice(what, y - 1, x - 1))
         return "mouse"
 
+    def _events(self):
+        """The clicks ncurses read. Over a slow line both clicks of a double click can come at once, and then
+        it tells about them only once, and gives the newest one first."""
+        found = []
+        while len(found) < 8:
+            try:
+                _, x, y, _, b = curses.getmouse()
+            except curses.error:
+                break
+            right = b & curses.BUTTON3_PRESSED or b & curses.BUTTON1_PRESSED and b & curses.BUTTON_CTRL       # Ctrl and a click: for a mouse with one button
+            what = "up" if b & getattr(curses, "BUTTON4_PRESSED", 0) else "down" if b & getattr(curses, "BUTTON5_PRESSED", 0) else \
+                "right" if right else "click" if b & curses.BUTTON1_PRESSED else None
+            if what:
+                found.insert(0, (y, x, what))
+        self.waiting += [(y, x, self.twice(what, y, x)) for y, x, what in found]
+        if not self.waiting:
+            return ""
+        self.clicked = self.waiting.pop(0)
+        return "mouse"
+
     def twice(self, what, y, x):
         """Two clicks at the same place, shortly after each other, are a double click. A third one starts again."""
         now = time.monotonic()
@@ -251,22 +273,8 @@ class Ui:
 
     def getclick(self):
         """(row, column, what) for a mouse event. what: click, double, right, up, down or None."""
-        if self.clicked[2]:
-            found, self.clicked = self.clicked, (0, 0, None)
-            return found
-        try:
-            _, x, y, _, b = curses.getmouse()
-        except curses.error:
-            return 0, 0, None
-        if b & getattr(curses, "BUTTON4_PRESSED", 0):
-            return y, x, "up"
-        if b & getattr(curses, "BUTTON5_PRESSED", 0):
-            return y, x, "down"
-        if b & curses.BUTTON3_PRESSED or b & curses.BUTTON1_PRESSED and b & curses.BUTTON_CTRL:
-            return y, x, "right"         # Ctrl and a click: for a mouse with one button
-        if b & curses.BUTTON1_PRESSED:
-            return y, x, self.twice("click", y, x)
-        return y, x, None
+        found, self.clicked = self.clicked, (0, 0, None)
+        return found
 
     # ---------- pieces ----------
     def wrap(self, text, width):
@@ -954,7 +962,7 @@ class Ui:
                     sel = n
                 elif what and not (top <= my <= top + view + 1 and left <= mx < left + wide):
                     if what == "right":
-                        self.clicked, self.replay = (my, mx, what), True       # a menu for something else
+                        self.waiting.insert(0, (my, mx, what))       # a menu for something else
                     return None
             elif k == "enter":
                 return sel

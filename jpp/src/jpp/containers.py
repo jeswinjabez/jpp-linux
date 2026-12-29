@@ -759,7 +759,7 @@ def volume_list(ui, target=None):
         ok, out = look(ui, "du", "-sB1", *[r[1] for r in rows if r[1]], root=True, timeout=120)
         size = {ln.split("\t")[1]: int(ln.split("\t")[0]) for ln in out.splitlines() if re.match(r"\d+\t", ln)}
     ui.page("App data (volumes)", table([(n[:50], system.gigabytes(size.get(f, 0)), ", ".join(u) or "nobody") for n, f, u in rows], ["Name", "Size", "Used by"],
-                                        of=[Thing("volume", n, title=n[:40]) for n, _, _ in rows]) or "No app keeps data in a volume yet.")
+                                        of=[Thing("volume", n, title=n[:40], used=len(u)) for n, _, u in rows]) or "No app keeps data in a volume yet.")
 
 
 @action("volumes.size")

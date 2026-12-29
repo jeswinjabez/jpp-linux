@@ -5,9 +5,10 @@ only those that work for it right now. The jobs themselves live in the files of 
 last line of every menu is "More jobs...", which opens the same list as A.
 """
 import os
+import pwd
 import re
 
-from . import spec, system
+from . import guard, spec, system
 
 MENUS, OPENS = {}, {}           # {kind: function that gives the jobs}, {kind: what a double click does in a page}
 AREA = {}                       # {kind: (area number, screen)}: where "More jobs..." starts
@@ -247,6 +248,11 @@ def keep(mode, paths):
     return Entry("Copy" if mode == "copy" else "Cut", lambda ui: take(ui, mode, paths))
 
 
+def stays(ui, path):
+    """The server can't do without it where it is, or it is somebody's home: no Cut, Rename or Trash for it."""
+    return guard.core(path) or any(p.pw_dir == path for p in pwd.getpwall())
+
+
 def opened(ui, t):
     from .files import open_
     open_(ui, t.name)
@@ -254,8 +260,8 @@ def opened(ui, t):
 
 @menu("file", 3, "Browse files", opens=opened)
 def file(ui, t):
-    p = t.name
-    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: opened(ui, t)), keep("copy", [p]), keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True),
+    p, fixed = t.name, stays(ui, t.name)
+    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: opened(ui, t)), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
             Entry("Who can read and change it", "perm.show", p), Entry("Compress", "zip.make", p), Entry("Size and details", "files.details", p)]
 
 
@@ -266,8 +272,8 @@ def go_in(ui, t):
 
 @menu("folder", 3, "Browse files", opens=go_in)
 def folder(ui, t):
-    p = t.name
-    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: go_in(ui, t)), keep("copy", [p]), keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True),
+    p, fixed = t.name, stays(ui, t.name)
+    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: go_in(ui, t)), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
             Entry("Folder size", "disks.biggest", p), Entry("Who can read and change it", "perm.show", p), Entry("Share on the network", "shares.add", p)]
 
 
@@ -345,9 +351,10 @@ def admin(ui, t):
 
 @menu("group", 4, "Groups", opens="groups.show")
 def group(ui, t):
-    s = {"group": t.name}
+    from .people import SYSTEM_GROUPS
+    s, own = {"group": t.name}, t.name not in SYSTEM_GROUPS
     return [Entry("Who's in it", "groups.show", t.name), Entry("Add a person", "groups.join", said=s), Entry("Take a person out", "groups.leave", said=s), Entry("Folders it can reach", "groups.folders", t.name),
-            Entry("Rename", "groups.rename", t.name), Entry("Remove the group", "groups.remove", t.name)]
+            Entry("Rename", "groups.rename", t.name) if own else None, Entry("Remove the group", "groups.remove", t.name) if own else None]
 
 
 @menu("key", 4, "Login keys", opens="keys.whose")
@@ -392,7 +399,7 @@ def group_of_apps(ui, t):
 
 @menu("volume", 5, "App data", opens="volumes.apps")
 def volume(ui, t):
-    return [Entry("Size", "volumes.size", t.name), Entry("Apps using it", "volumes.apps", t.name), Entry("Back it up", "volumes.backup", t.name), Entry("Put a backup back", "volumes.restore", t.name), Entry("Remove it", "volumes.remove", t.name)]
+    return [Entry("Size", "volumes.size", t.name), Entry("Apps using it", "volumes.apps", t.name), Entry("Back it up", "volumes.backup", t.name, ask=bool(t.used)), Entry("Put a backup back", "volumes.restore", t.name), Entry("Remove it", "volumes.remove", t.name)]
 
 
 # ---------- 6 networking ----------
@@ -537,7 +544,7 @@ def process(ui, t):
 def disk(ui, t):
     from .upkeep import CHECKS, SYSTEM_DIRS
     own = t.folder in SYSTEM_DIRS or (t.folder or "").startswith(("/boot", "/etc", "/var/lib"))
-    return [Entry("Free space", "disks.free"), Entry("Biggest folders", "disks.biggest", t.folder) if t.folder else None, Entry("Health", "disks.health"),
+    return [Entry("Free space", "disks.free"), Entry("Biggest folders", "disks.biggest", t.folder) if t.folder and os.path.isdir(t.folder) else None, Entry("Health", "disks.health"),
             (Entry("Disconnect it", "disks.mount", t.dev) if t.folder else Entry("Connect it", "disks.mount", t.dev)) if t.dev and t.fs and not own and not t.kids and t.fs not in ("LVM2_member", "linux_raid_member", "crypto_LUKS") else None,
             Entry("Check for errors", "disks.fsck", t.dev) if t.dev and t.fs in CHECKS else None, Entry("Format it", "disks.format", t.dev) if t.dev and not own and not t.folder else None]
 

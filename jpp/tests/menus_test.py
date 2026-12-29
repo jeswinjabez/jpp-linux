@@ -18,9 +18,9 @@ from jpp import menus
 at.TESTS.clear()
 
 
-def thing(job, kind, name, *answers, **facts):
+def thing(job, kind, name, *answers, mode="look", **facts):
     """The thing with this name that a list or page of this job has."""
-    ui = Robot("look", list(answers) + [None] * 4)
+    ui = Robot(mode, list(answers) + [None] * 4)
     ui.run_action(job)
     assert not ui.crash, ui.crash
     fits = [t for t, _ in ui.things if t and t.kind == kind and (name is None or name in (t.name, t.title)) and all(getattr(t, k) == v for k, v in facts.items())]
@@ -440,7 +440,7 @@ def networking():
     lacks(own, "Block it")
     has(pick(own, "Who owns it").text, "private")
     if shutil.which("python3"):
-        sh("(cd /srv; setsid python3 -m http.server 8097 >/dev/null 2>&1 &) ; sleep 1")
+        sh("(cd /srv; setsid python3 -m http.server 8097 >/dev/null 2>&1 &) ; for i in $(seq 20); do sleep 1; ss -tln | grep -q :8097 && break; done")
         port = thing("net.ports", "port", "8097")
         has(pick(port, "Which app uses it").text, "python3")
         has(pick(port, "Test it from here").text, "8097")
@@ -624,17 +624,17 @@ def a_disk():
         return
     sh(f"umount {dev}* ; wipefs -a {dev}; sed -i '/mdisk/d' /etc/fstab; systemctl daemon-reload", ok=False)
     disk = thing("disks.list", "disk", dev)
-    pick(disk, "Format it")
+    pick(disk, "Format it", "?For this server")
     t = thing_like("disks.list", "disk", dev)
     print("           " + repr(t), labels(t), sh(f"lsblk -f {dev}"))
     has(sh(f"lsblk -nro FSTYPE {dev}"), "ext4")
     part = next(t for t in [thing_like("disks.list", "disk", dev + ("1" if os.path.exists(dev + "1") else ""))])
     pick(part, "Check for errors")
-    pick(part, "Connect it", "/srv/mdisk")
+    pick(part, "Connect it", "/srv/mdisk", "?every start")
     has(sh("findmnt -rn"), dev)
     part = thing_like("disks.list", "disk", dev + ("1" if os.path.exists(dev + "1") else ""))
     lacks(part, "Format it")
-    pick(part, "Biggest folders")
+    pick(part, "Biggest folders", None)
     pick(part, "Disconnect it")
     assert dev not in sh("findmnt -rn")
 
@@ -648,6 +648,99 @@ def swap():
     pick(t, "Turn it off")
     assert "/mswap" not in sh("swapon --noheadings --show=NAME")
     sh("rm -f /mswap")
+
+
+TOOL = """Package: mtool
+Version: %s
+Architecture: all
+Maintainer: Test <test@localhost>
+Description: a small program for a test
+"""
+
+
+@test(["dpkg-deb", "gzip"])
+def one_update():
+    """A package of our own, with a newer version in a software source on this machine."""
+    d = fresh("/srv/mrepo")
+    index = ""
+    for v in ("1.0", "2.0"):
+        doc = f"{d}/{v}/usr/share/doc/mtool"
+        sh(f"mkdir -p {d}/{v}/DEBIAN {doc}")
+        open(f"{d}/{v}/DEBIAN/control", "w").write(TOOL % v)
+        open(f"{doc}/changelog.Debian", "w").write("".join(f"mtool ({x}) stable; urgency=low\n\n  * News of {x}.\n\n -- Test <test@localhost>  Tue, 01 Dec 2026 10:00:00 +0000\n\n" for x in ("2.0", "1.0") if x <= v))
+        sh(f"gzip -9n {doc}/changelog.Debian; dpkg-deb --root-owner-group -b {d}/{v} {d}/mtool_{v}_all.deb")
+        index += TOOL % v + f"Filename: ./mtool_{v}_all.deb\nSize: {os.path.getsize(f'{d}/mtool_{v}_all.deb')}\nSHA256: {sh(f'sha256sum {d}/mtool_{v}_all.deb').split()[0]}\n\n"
+    open(f"{d}/Packages", "w").write(index)
+    list_ = "/etc/apt/sources.list.d/mrepo.list"
+    try:
+        open(list_, "w").write("deb [trusted=yes] file:/srv/mrepo ./\n")
+        sh(f"chmod -R a+rX {d}; dpkg -i {d}/mtool_1.0_all.deb; apt-get update -o Dir::Etc::sourcelist={list_} -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0")
+        t = thing("updates.check", "update", "mtool", mode="do")
+        has(pick(t, "What changes").text, "News of 2.0")
+        pick(t, "Hold it back")
+        has(sh("apt-mark showhold"), "mtool")
+        undo()
+        pick(t, "Install it now", no=True)
+        has(sh("dpkg-query -W mtool"), "1.0")
+        pick(t, "Install it now")
+        has(sh("dpkg-query -W mtool"), "2.0")
+    finally:
+        sh(f"rm -f {list_} /var/lib/apt/lists/*mrepo*; dpkg -P mtool", ok=False)
+
+
+DNS = """import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind((sys.argv[1], 53))
+while True:
+    d, a = s.recvfrom(600); e = d.index(b"\\0", 12) + 5; one = d[e - 4:e - 2] == b"\\0\\1"
+    s.sendto(d[:2] + b"\\x81\\x80\\0\\1" + (b"\\0\\1" if one else b"\\0\\0") + b"\\0\\0\\0\\0" + d[12:e] + (b"\\xc0\\x0c\\0\\1\\0\\1\\0\\0\\0\\x3c\\0\\4\\x0a\\x63\\0\\x09" if one else b""), a)
+"""
+
+
+@test(["ip", "python3"])
+def dns_servers():
+    """Two small DNS servers of our own, that know only one address."""
+    old = open("/etc/resolv.conf").read()
+    open("/tmp/mdns.py", "w").write(DNS)
+    try:
+        sh("for n in 1 2; do ip addr add 10.99.0.$n/32 dev lo; done", ok=False)
+        sh("for n in 1 2; do setsid python3 /tmp/mdns.py 10.99.0.$n >/dev/null 2>&1 & done; sleep 1")
+        at.write_text("/etc/resolv.conf", "nameserver 10.99.0.1\nnameserver 10.99.0.2\n")
+        t = thing("net.dns", "dnsserver", "10.99.0.2")
+        pick(t, "Test it")
+        has(pick(t, "Look up a name with it", "debian.org").text, "10.99.0.9")
+        pick(t, "Stop using it")
+        assert "10.99.0.2" not in open("/etc/resolv.conf").read()
+        has(open("/etc/resolv.conf").read(), "10.99.0.1")
+        undo()
+        has(open("/etc/resolv.conf").read(), "10.99.0.2")
+        pick(thing("net.dns", "dnsserver", "10.99.0.1"), "Copy its address")
+    finally:
+        at.write_text("/etc/resolv.conf", old)
+        sh("pkill -f /tmp/mdns.py; for n in 1 2; do ip addr del 10.99.0.$n/32 dev lo; done", ok=False)
+
+
+@test(["postqueue", "smtp-sink"])
+def waiting_mail():
+    """With Postfix, and a mail server that is only there the second time."""
+    count = "postqueue -p | grep -c mto@example.com"
+    old = [sh(f"postconf -h {k}") for k in ("relayhost", "default_transport", "inet_protocols")]
+    try:
+        sh("postconf -e 'relayhost = [127.0.0.1]:2599' 'default_transport = smtp' 'inet_protocols = ipv4'; systemctl restart postfix; postsuper -d ALL", ok=False)
+        for _ in range(2):
+            sh("printf 'Subject: hi\\n\\nhi\\n' | sendmail -f root@localhost mto@example.com")
+        until_works(count + " | grep -x 2")
+        t = thing("services.all", "service", "postfix")
+        has(pick(t, "Mail waiting").text, "mto@example.com")
+        has(pick(t, "Retry waiting mail", fails=True).text, "2 mails still waiting")
+        sh("setsid smtp-sink -u nobody 127.0.0.1:2599 10 >/dev/null 2>&1 &")
+        time.sleep(1)
+        has(pick(t, "Retry waiting mail").text, "All 2 mails went out")
+        sh("pkill smtp-sink; sleep 1; printf 'Subject: hi\\n\\nhi\\n' | sendmail -f root@localhost mto@example.com", ok=False)
+        until_works(count + " | grep -x 1")
+        pick(t, "Clear waiting mail")
+        has(sh("postqueue -p"), "empty")
+    finally:
+        sh(f"pkill smtp-sink; postconf -e 'relayhost = {old[0]}' 'default_transport = {old[1]}' 'inet_protocols = {old[2]}'; systemctl restart postfix", ok=False)
 
 
 @test("apt:cron")
@@ -689,6 +782,7 @@ def backups():
     sh(f"echo changed > {d}/a.txt")
     pick(copy, "Restore", "?Everything", "?old place", "?Keep files")
     eq(at.read_text(f"{d}/a.txt"), "first\n")
+    sh("mkdir -p /srv/mb-out")
     pick(copy, "Copy it elsewhere", "/srv/mb-out")
     assert glob.glob("/srv/mb-out/**/a.txt", recursive=True) or glob.glob("/srv/mb-out/*"), sh("find /srv/mb-out", ok=False)
     pick(s, "Back up now")

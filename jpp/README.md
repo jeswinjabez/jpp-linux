@@ -21,6 +21,10 @@ Everything is in eight areas. Type `A` and Enter for the whole list in plain Eng
 | **Security** | Firewall, remote login, break-in protection, who changed what, look-only mode, a security check |
 | **Upkeep** | Services, updates (also by themselves), jobs on a schedule, backups and restore, snapshots, logs, alerts by mail or chat, clock, memory, restart |
 
+![The menu of the right mouse button, on a website](docs/menu.png)
+
+`†` means that j++ asks "Are you sure?" first. `‡` means that it can't be undone, so j++ asks you to type the name.
+
 ## Features
 
 - **Made for PuTTY:** everything is text, in 256 soft colours, and fits PuTTY's standard 80 x 24 window. The number pad, Home and End work. Without UTF-8 or colours j++ falls back to plain characters.
@@ -40,10 +44,10 @@ Everything is in eight areas. Type `A` and Enter for the whole list in plain Eng
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.3.1_all.deb` from the Releases page, then:
+Download `jpp_0.4.0_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.3.1_all.deb
+sudo apt install ./jpp_0.4.0_all.deb
 j++
 ```
 
@@ -57,7 +61,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.3.1 is a test version. Every option in the eight areas is there, and was tried on Debian 13, on a PC (amd64) and on ARM (arm64). `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.4.0 is a test version. It is new that the mouse works like on a desktop, with a menu on the right button. Every option in the eight areas is there, and was tried on Debian 13, on a PC (amd64) and on ARM (arm64). `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 
@@ -98,7 +102,7 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/system.py`: health, services, nginx sites
 - `src/jpp/history.py`: history and undo
 - `packaging/`: Debian package files and the j++ launcher
-- `tests/`: `cd tests && python3 -m unittest` (`machine_test.py` and `areas_test.py` change and break a throwaway machine on purpose, see the top of those files)
+- `tests/`: `cd tests && python3 -m unittest` (`machine_test.py`, `areas_test.py` and `menus_test.py` change and break a throwaway machine on purpose, see the top of those files)
 - `TESTING.md`: how to test in a Debian virtual machine
 
 ## License

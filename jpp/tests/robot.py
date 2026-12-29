@@ -26,7 +26,7 @@ from jpp.steps import ACTIONS
 from jpp.things import about
 from jpp.ui import clean_lines
 
-SAMPLE = {"person": "anita", "group": "developers", "site": "shop", "domain": "shop.example.com", "database": "shopdb", "dbuser": "anitadb", "app": "grafana", "image": "redis:7", "port": "8443", "ip": "10.0.0.9",
+SAMPLE = {"person": "anita", "group": "developers", "site": "shop", "domain": "shop.example.com", "database": "shopdb", "table": "orders", "dbuser": "anitadb", "app": "grafana", "image": "redis:7", "port": "8443", "ip": "10.0.0.9",
           "path": "/srv/x", "to": "/srv/y", "host": "web1", "server": "web1", "service": "nginx", "package": "htop", "name": "report", "n": "15", "size": "100M", "time": "14:30", "date": "2027-01-31", "zone": "Europe/Berlin",
           "url": "http://127.0.0.1/", "text": "uptime -p", "job": "nightly", "volume": "pgdata", "role": "viewer", "dir": "x"}
 WORDS = [("address or range|which address|new address|own address|allow|gateway|router", "10.0.0.9"), ("port", "8443"), ("domain|look up", "shop.example.com"), ("mail address|which address\\?|email|mails come", "anita@example.com"),
@@ -137,7 +137,8 @@ class Robot(QuietApp):
     def may_change(self, title=""):
         """This comes right before a change that j++ doesn't ask about."""
         if self.mode != "do":
-            self.log.append(f"unasked {title!r}")
+            fine = title.startswith(("download ", "edit /"))        # after these, j++ asks before the change itself
+            self.log.append(f"{'first' if fine else 'unasked'} {title!r}")
             return False
         return super().may_change(title)
 

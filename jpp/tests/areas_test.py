@@ -716,11 +716,14 @@ def web_server_settings():
 
 # ---------- containers ----------
 
+NAMED = "for i in nginx:latest registry:2; do docker image inspect $i >/dev/null 2>&1 || docker tag $(docker images -q ${i%:*} | head -1) $i; done"
+
+
 def container_images():
     """Images for these tests, from files that were put here (there is no internet for them)."""
     if not works("docker image inspect localhost:5000/web:1"):
         assert os.path.exists("/root/images.tar"), "put nginx and registry in /root/images.tar"
-        sh("docker load -i /root/images.tar; docker rm -f registry; docker run -d --name registry -p 5000:5000 registry:2; sleep 2")
+        sh(f"docker load -i /root/images.tar; {NAMED}; docker rm -f registry; docker run -d --name registry -p 5000:5000 registry:2; sleep 2")
     sh("docker tag nginx:latest localhost:5000/web:1; docker push localhost:5000/web:1")         # also after an earlier run changed it
 
 
@@ -1430,6 +1433,7 @@ def many_servers():
     do("copy /tmp/news.txt to web2", "/home/zoe", "-")
     eq(sh("cat /home/zoe/news.txt; stat -c %U /home/zoe/news.txt"), "news\nzoe")
     has(do("check all servers").text, "web1", "db1", "this server")
+    has(do("servers.waiting", "db1").text, "db1")
     since = sh("systemctl show cron -p ActiveEnterTimestampMonotonic --value")
     do("restart cron on db1", "-")
     assert since != sh("systemctl show cron -p ActiveEnterTimestampMonotonic --value")
@@ -1872,6 +1876,10 @@ def free_certificates():
         do("renew certificates")
         time.sleep(1.5)
         assert sh(serial) != first, "the web server still shows the old certificate"
+        first = sh(serial)
+        do("https.renewone", "cert")                                                      # just this one, right now
+        time.sleep(1.5)
+        assert sh(serial) != first, "the web server still shows the old certificate"
         on = sh("systemctl is-enabled certbot.timer", ok=False)
         do("automatic certificate renewal")
         assert sh("systemctl is-enabled certbot.timer", ok=False) != on
@@ -2108,7 +2116,7 @@ def more_about_containers():
     assert works("docker image inspect mine:1")
     do("remove app web2")
     if works("docker compose version"):
-        sh("docker tag nginx:latest localhost:5000/web:9 2>/dev/null || { docker load -qi /root/images.tar; docker tag nginx:latest localhost:5000/web:9; }")
+        sh("docker tag nginx:latest localhost:5000/web:9 2>/dev/null || { docker load -qi /root/images.tar; " + NAMED + "; docker tag nginx:latest localhost:5000/web:9; }")
         g = fresh("/srv/group2")
         open(f"{g}/compose.yaml", "w").write("services:\n  one:\n    image: localhost:5000/web:9\n    ports: ['127.0.0.1:8098:80']\n")
         do("compose.up", "Another compose file", f"{g}/compose.yaml")
