@@ -1,7 +1,3 @@
 #!/bin/sh
-# j++ launcher
-if [ -n "$JPP_LMODE" ]; then
-    echo "You're in the Linux shell from j++. Type exit (or press Ctrl+D) to go back to j++."
-    exit 0
-fi
+# j++ launcher. Typed in the Linux shell of j++, it goes back to j++ (see leave_shell in app.py).
 exec /usr/bin/python3 /usr/lib/jpp/run.py "$@"

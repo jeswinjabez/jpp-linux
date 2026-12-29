@@ -77,6 +77,9 @@ class Paste(unittest.TestCase):
         self.assertIn("needs", files.refusal("move", "/etc", self.a))
         self.assertIsNone(files.refusal("copy", "/etc/hostname", self.a))
         self.assertIsNone(files.refusal("move", self.a, self.b))
+        os.makedirs(os.path.join(files.TRASH, "1"))
+        self.assertIn("already", files.refusal("move", os.path.join(files.TRASH, "1"), files.TRASH))
+        self.assertIsNone(files.refusal("move", os.path.join(files.TRASH, "1"), self.a))
 
 
 if __name__ == "__main__":

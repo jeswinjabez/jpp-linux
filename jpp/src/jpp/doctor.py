@@ -87,6 +87,7 @@ class Finding:
 
 class Look:
     """Read-only access to the machine while looking for the cause."""
+    said = ()                   # what the service wrote since its last start
 
     def __init__(self, service=None, root=False):
         self.service, self.root = service, root
@@ -146,7 +147,8 @@ class Look:
                 code, out = self.run("tail", "-n", "60", path, root=True)
                 if code == 0:
                     lines += [ln for ln in out.splitlines() if _recent(ln, since)]
-        return lines
+        self.said = [ln for ln in lines if not harmless(ln)]
+        return self.said
 
 
 def _recent(line, since):
@@ -158,6 +160,24 @@ def _recent(line, since):
         return time.mktime(tuple(int(x) for x in m.groups()) + (0, 0, -1)) >= since - 1
     except (ValueError, OverflowError):
         return True
+
+
+# Errors that Linux writes on healthy servers too. Nobody can or has to do something about them.
+HARMLESS = re.compile("|".join((
+    r"AF_VSOCK|systemd-ssh-generator",                                              # no virtual socket: normal
+    r"sudo\S*: +\S+ : a password is required|sudo:auth\): (conversation failed|auth could not identify password)",   # j++ asking first
+    r"COMMAND=(validate|list|/usr/bin/true)\b|pam_unix\(sudo:session\)",
+    r"ACPI (BIOS )?(Error|Warning|Exception)|ACPI: .*AE_NOT_FOUND|AE_ALREADY_EXISTS",
+    r"vmwgfx|vmw_host_printf|piix4_smbus|shpchp|i8042|pcieport .*AER: Corrected|hdaudio|RAPL|cros-ec",
+    r"Assuming drive cache|No Caching mode page|Asking for cache data failed",
+    r"unhandled (rd|wr)msr|RETBleed|Spectre|MDS CPU bug|MMIO Stale Data|TSA|x86/cpu: |SRBDS",
+    r"blkmapd.*blocklayout|gkr-pam|Failed to connect to coldplug|bluetoothd|wpa_supplicant.*bgscan",
+    r"kauditd_printk_skb|watchdog did not stop|lpc_ich|sp5100_tco|iTCO_wdt")))
+
+
+def harmless(line):
+    """Is this one of the errors that every healthy server has?"""
+    return HARMLESS.search(line) is not None
 
 
 FORGET = "systemctl reset-failed "
@@ -429,6 +449,11 @@ def _r_exec(look, m, line):
                 return Finding("exec", f"{path} was saved on Windows, and its line ends confuse Linux.", seen=line,
                                fixes=[Fix("Fix the line ends", again(look),
                                           files={path: (look.read(path) or "").replace("\r\n", "\n")})])
+        if any("step EXEC" in ln and "Permission denied" in ln for ln in look.said):
+            if look.user != "root":
+                return _permission_fix(look, path, look.user, line)
+            return Finding("exec", f"{path} is on a disk or in a folder where programs may not be started (noexec), or a protection rule blocks it. "
+                           "A place like /usr/local/bin or /opt is better.", seen=line)
         return Finding("exec", f"Linux can't run {path}. It may be made for another kind of processor.", seen=line)
     return Finding("exec", f"The program {path} doesn't exist, so {look.service or 'the service'} has nothing to "
                    f"start.", seen=line, fixes=[_reinstall(look, look.unit.get("FragmentPath"))])
@@ -640,6 +665,7 @@ MEANINGS = [
     (r"Invalid command '([^']+)'", 'the word "{0}" means nothing to it (a typo, or a module that is off)'),
     (r"unknown variable '([^'=]+)", 'the option "{0}" doesn\'t exist (a typo?)'),
     (r"unrecognized configuration parameter \"([^\"]+)\"", 'the option "{0}" doesn\'t exist (a typo?)'),
+    (r"Unresolved Configuration[\s\S]*?>>> '(\S+)", 'the option "{0}" doesn\'t exist (a typo?)'),
     (r"Bad directive or wrong number of arguments", "the option doesn't exist, or it has the wrong number of values"),
     (r"Unknown (?:key|lvalue|section) (?:name )?'([^']+)'", 'the option "{0}" doesn\'t exist (a typo?)'),
     (r"Missing '='", "an = is missing"),
@@ -678,6 +704,11 @@ def _config_place(look, text):
             m2 = re.search(r"(/\S+\.conf)", look.unit.get("ExecStart", ""))
             return (m2.group(1) if m2 else "/etc/redis/redis.conf"), int(m.group(1)), \
                 after + (f" ({shown.group(1)})" if shown else "")
+        shown = re.findall(r"Unresolved Configuration[\s\S]*?>>> '(.*)'", text)        # Redis 8 and a word it doesn't know: only the line itself
+        for path in configs.files_of("redis-server") if shown else []:
+            for n, ln in enumerate((look.read(path) or "").splitlines(), 1):
+                if ln.split() == shown[-1].split():
+                    return path, n, f">>> '{shown[-1]}'"
     m = re.search(r"unknown (?:variable|option) '-*([\w-]+)", text)
     if m and look.service:
         for path in configs.files_of(look.service):
@@ -730,7 +761,11 @@ def bad_config(look, output):
     fixes.append(Fix(f"Open {short} at line {number}", do=edit, desc="Fix it yourself; checked before it is saved"))
     if re.match(r"/etc/nginx/sites-(available|enabled)/", path):
         fixes.append(_site_off(look, short))
-    return Finding("config", cause, seen=output.strip(), fixes=fixes, show=show_lines(text, number))
+    said = output.strip().splitlines()
+    if len(said) > 12:                      # a whole log: only the part that tells it
+        at = max((n for n, ln in enumerate(said) if ln.strip() == message.strip() or re.search(rf"\bline {number}\b", ln)), default=len(said) - 1)
+        said = said[max(0, at - 1):at + 3]
+    return Finding("config", cause, seen="\n".join(said), fixes=fixes, show=show_lines(text, number))
 
 
 # ---------- checks: the machine itself ----------
@@ -1015,7 +1050,7 @@ STAMP = re.compile(r"\b\d{4}[-/]\d\d[-/]\d\d[ T]?|\b\d\d:\d\d:\d\d(?:[.,]\d+)?Z?
 
 def from_text(look, lines):
     """Findings for error messages, one per kind of problem. The newest message counts."""
-    lines = [STAMP.sub("", ln) for ln in lines]          # so 08:49:12 is never read as port 49
+    lines = [STAMP.sub("", ln) for ln in lines if not harmless(ln)]          # so 08:49:12 is never read as port 49
     found = {}
     for pattern, fn in RULES:
         for line in reversed(lines):
@@ -1032,7 +1067,7 @@ def _tidy(findings):
     order = list(PROBLEMS)
     strong = [f for f in findings if f.key not in WEAK]
     if any(f.key in ("exec", "user", "workdir", "cert") for f in strong):      # these say it better
-        strong = [f for f in strong if f.key != "missing"]
+        strong = [f for f in strong if f.key != "missing" and not (f.key == "permission" and "step EXEC" in f.seen)]
     found, seen = [], set()
     for f in sorted(strong or findings, key=lambda f: order.index(f.key)):
         if (f.key, f.cause) not in seen:
@@ -1070,8 +1105,8 @@ def check_service(name, root):
     if not found:
         found = from_text(look, lines)
         text = "\n".join(lines)
-        if ok is None and state != "active" and not found:
-            found = [f for f in [bad_config(look, text)] if f]
+        if ok is None and state != "active" and all(f.key in WEAK for f in found):
+            found = [f for f in [bad_config(look, text)] if f] or found
     if not found and state == "inactive":
         found = [Finding("stopped", f"{name} is switched off. Nothing seems broken.",
                          fixes=[Fix(f"Start {name}", again(look), [f"systemctl stop {q(name)}"], f"Stop {name}")])]
@@ -1291,21 +1326,30 @@ def _new_lines(path, text):
     return [ln for ln in difflib.unified_diff(old.splitlines(), text.splitlines(), "now", "new", lineterm="", n=1)][2:]
 
 
-def write_file(ui, path, text):
+def write_file(ui, path, text, root=True, mode=None):
     """Write a system file, keeping the old one. Returns (code, output, undo commands)."""
-    there, _ = ui.capture(["test", "-e", path], root=True)
+    there, _ = ui.capture(["test", "-e", path], root=root)
     if there != 0:
         folder = os.path.dirname(path)
         if not os.path.isdir(folder):
-            code, out = ui.capture(["mkdir", "-p", folder], root=True)
+            code, out = ui.capture(["mkdir", "-p", folder], root=root)
             if code != 0:
                 return code, out, []
-        back = [f"rm {q(path)}"]
+        back = [f"rm -f {q(path)}"]
+        if mode:                            # closed before anything secret goes in
+            ui.capture(["install", "-m", mode, "/dev/null", path], root=root)
     else:
         backup = os.path.join(history.backup_dir(), os.path.basename(path))
-        code, out = ui.capture(["cp", "--", path, backup], root=True)
+        code, out = ui.capture(["cp", "-p", "--", path, backup], root=root)
         if code != 0:
             return code, out, []
-        back = [f"cp {q(backup)} {q(path)}"]
-    code, out = ui.capture(["tee", path], root=True, input_text=text)
+        back = [f"cp -p {q(backup)} {q(path)}"]
+        if mode:
+            ui.capture(["chmod", mode, path], root=root)
+    # Linux refuses "tee" on somebody else's file in a shared folder, like a crontab, also as root
+    write = ["dd", f"of={path}", "conv=nocreat", "status=none"] if os.path.lexists(path) else ["tee", path]
+    code, out = ui.capture(write, root=root, input_text=text)
+    if code != 0:
+        for c in back:
+            ui.capture(["sh", "-c", c], root=root)
     return code, out if code else "", back if code == 0 else []

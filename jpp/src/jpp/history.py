@@ -1,6 +1,11 @@
-"""Everything done in j++, with the real command and how to undo it."""
+"""Everything done in j++, with the real command and how to undo it.
+
+Each person has a history of their own, for undo. Every change also goes to the log of the
+server (journalctl -t jpp-audit), where nobody can change it afterwards.
+"""
 import json
 import os
+import subprocess
 import time
 
 DIR = os.path.expanduser("~/.local/share/jpp")
@@ -12,8 +17,22 @@ def _ensure():
     os.makedirs(DIR, mode=0o700, exist_ok=True)
 
 
-def add(what, command, undo=None, undo_what=None, root=False):
-    """undo is a list of shell command strings that put things back."""
+def audit(what, command):
+    """One line in the log of the server. Linux itself notes who wrote it."""
+    from .report import redact
+    note = {"who": os.environ.get("SUDO_USER") or "", "from": (os.environ.get("SSH_CONNECTION", "").split() or [""])[0],
+            "what": what, "command": redact(command)[:4000]}
+    try:
+        subprocess.run(["logger", "-t", "jpp-audit", "-p", "authpriv.notice", "--size", "8KiB", "--", json.dumps(note)],
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def add(what, command, undo=None, undo_what=None, root=False, look=False):
+    """undo is a list of shell command strings that put things back. look: nothing was changed."""
+    if not look:
+        audit(what, command)
     _ensure()
     entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "what": what,
              "command": command, "undo": undo, "undo_what": undo_what,
@@ -59,7 +78,22 @@ def mark_undone(index):
         _save(rows)
 
 
+def forget_undo(paths):
+    """These were deleted for good: what needs them can't be undone any more."""
+    rows, changed = load(), False
+    for r in rows:
+        if r.get("undo") and not r.get("undone") and any(p in line for p in paths for line in r["undo"]):
+            r["undo"], changed = None, True
+    if changed:
+        _save(rows)
+
+
 def backup_dir():
-    path = os.path.join(BACKUPS, time.strftime("%Y%m%d-%H%M%S"))
-    os.makedirs(path, exist_ok=True)
+    """A new, empty folder for the old version of something."""
+    base, n = os.path.join(BACKUPS, time.strftime("%Y%m%d-%H%M%S")), 1
+    path = base
+    while os.path.exists(path):
+        n += 1
+        path = f"{base}-{n}"
+    os.makedirs(path, mode=0o700)
     return path

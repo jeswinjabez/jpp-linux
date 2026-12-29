@@ -25,6 +25,13 @@ class Facts(guard.Facts):
 
 
 class Danger(unittest.TestCase):
+    def test_what_the_server_needs(self):
+        for line in ["sudo rm /etc/passwd", "sudo mv /etc/fstab /tmp", "rm -f /usr/bin/python3", "sudo unlink /etc/ssh/sshd_config", "sudo rm /var/lib/dpkg/status", "sudo rm /boot/vmlinuz"]:
+            self.assertTrue(guard.danger(line), line)
+        for line in ["rm notes.txt", "rm /tmp/x", "mv a /usr/local/bin/a", "sudo mv jq /usr/bin/", "rm /usr/local/bin/jq", "rm /etc/nginx/sites-available/shop", "sudo rm /etc/cron.d/job",
+                     "rm /home/jo/x", "rm /var/log/old.log"]:
+            self.assertIsNone(guard.danger(line), line)
+
     def test_asks(self):
         for line in ["rm -r x", "rm -fr x", "sudo rm -rf /srv/x", "rm --recursive x", "cd /tmp && rm -r x",
                      "find / -name x -delete", "find . -exec rm {} \\;", "ls | xargs rm", "bash -c 'rm -r x'",

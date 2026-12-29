@@ -1,0 +1,839 @@
+"""Finds things in the lists and pages of j++, opens their right-click menus, starts the jobs in them for real,
+and checks with plain Linux that they happened.
+
+ONLY for a throwaway test machine, like areas_test.py.
+Needs root.    sudo JPP_BREAK_THIS_MACHINE=yes python3 menus_test.py [part of a test's name ...]
+"""
+import glob
+import os
+import re
+import shutil
+import time
+
+import areas_test as at
+from areas_test import do, eq, fresh, gone, has, person, sh, sql, test, undo, until_works, works
+from robot import Robot
+from jpp import menus
+
+at.TESTS.clear()
+
+
+def thing(job, kind, name, *answers, mode="look", **facts):
+    """The thing with this name that a list or page of this job has."""
+    ui = Robot(mode, list(answers) + [None] * 4)
+    ui.run_action(job)
+    assert not ui.crash, ui.crash
+    fits = [t for t, _ in ui.things if t and t.kind == kind and (name is None or name in (t.name, t.title)) and all(getattr(t, k) == v for k, v in facts.items())]
+    assert fits, f"{job} has no {kind} {name}: {[t for t, _ in ui.things if t][:30]}"
+    fits[0].where = job
+    return fits[0]
+
+
+def labels(t):
+    ui = Robot("look")
+    ui.stack = [ui.home()]
+    return [e.label for e in menus.jobs_for(ui, t)]
+
+
+def pick(t, label, *answers, fails=False, no=False):
+    """Click on this line of the menu of a thing, and answer what it asks."""
+    ui = Robot("do", [None if a == "-" else a for a in answers])
+    ui.yes = not no
+    ui.stack, ui.running = [ui.home()], t.__dict__.get("where", "")
+    entries = menus.jobs_for(ui, t)
+    fits = [e for e in entries if e.label == label] or [e for e in entries if e.label.startswith(label)]
+    assert fits, f"{t!r} has no {label!r}: {[e.label for e in entries]}"
+    before = len(at.history.load())
+    ui.safely(lambda: fits[0].start(ui, t))
+    text = "\n".join(ui.log)
+    assert not ui.crash, f"{t!r} {label}: {ui.crash}\n{text}"
+    ui.maybe()
+    assert not ui.answers, f"{t!r} {label}: not asked for {ui.answers}\n{text}"
+    if not fails:
+        assert not re.search(r"(?m)^(fail |say BAD )", text), f"{t!r} {label}:\n{text}"
+    ui.text, ui.made = text, len(at.history.load()) - before
+    if fits[0].mark and ui.made:
+        assert "confirm " in text, f"{label} has a mark and didn't ask:\n{text}"
+    if os.environ.get("JPP_COVER"):
+        with open(os.environ["JPP_COVER"], "a") as f:
+            f.write(f"menu:{t.kind}:{fits[0].label} {'changed' if ui.made > 0 else 'looked'}\n")
+    return ui
+
+
+def lacks(t, *parts):
+    for p in parts:
+        assert not [x for x in labels(t) if x.startswith(p)], f"{p!r} is in the menu of {t!r}: {labels(t)}"
+
+
+# ---------- websites ----------
+
+@test(["nginx", "curl", "openssl"])
+def websites():
+    sh("rm -f /etc/nginx/sites-*/mshop*; mkdir -p /var/www/mshop; echo hello-mshop > /var/www/mshop/index.html; grep -q mshop.example.com /etc/hosts || echo 127.0.0.1 mshop.example.com >> /etc/hosts")
+    sh("openssl req -x509 -newkey rsa:2048 -nodes -days 20 -keyout /etc/ssl/private/mshop.key -out /etc/ssl/certs/mshop.pem -subj /CN=mshop.example.com 2>/dev/null")
+    at.write_text("/etc/nginx/sites-available/mshop", """server {
+    listen 80;
+    listen 443 ssl;
+    server_name mshop.example.com;
+    ssl_certificate /etc/ssl/certs/mshop.pem;
+    ssl_certificate_key /etc/ssl/private/mshop.key;
+    root /var/www/mshop;
+    access_log /var/log/nginx/mshop.access.log;
+    error_log /var/log/nginx/mshop.error.log;
+}
+""")
+    sh("ln -s ../sites-available/mshop /etc/nginx/sites-enabled/; systemctl restart nginx")
+    url = "curl -s http://mshop.example.com/"
+    site = thing("sites.all", "site", "mshop")
+    has(pick(site, "Test that it loads").text, "200")
+    pick(site, "Turn it off")
+    time.sleep(0.5)
+    assert "hello-mshop" not in sh(url, ok=False), sh("ls /etc/nginx/sites-enabled; " + url, ok=False)
+    site = thing("sites.all", "site", "mshop")
+    pick(site, "Turn it on")
+    until_works(f"{url} | grep -q hello-mshop", 5)
+    has(sh(url), "hello-mshop")
+    sh("curl -s http://mshop.example.com/not-there")
+    time.sleep(0.5)
+    has(pick(site, "Errors today").text, "not-there")
+    has(pick(site, "Site logs").text, "mshop")
+    # what visited
+    seen = thing("sitelogs.access", "visit", "127.0.0.1")
+    has(pick(seen, "Show more from this visitor").text, "not-there")
+    # its domain, and its certificate
+    domain = thing("domains.list", "domain", "mshop.example.com")
+    has(pick(domain, "Which site uses it").text, "mshop")
+    pick(domain, "Does it point here?", fails=True)
+    cert = thing("https.list", "cert", "/etc/ssl/certs/mshop.pem")
+    has(pick(cert, "When it expires").text, "mshop.example.com")
+    has(pick(cert, "Sites that use it").text, "mshop")
+    lacks(cert, "Renew", "Revoke")                          # certbot doesn't have this one
+    # the web server itself
+    web = thing("web.status", "web", "nginx")
+    before = sh("systemctl show -P MainPID nginx")
+    pick(web, "Check settings for mistakes")
+    pick(web, "Reload settings")
+    eq(sh("systemctl show -P MainPID nginx"), before)
+    pick(web, "Restart")
+    assert sh("systemctl show -P MainPID nginx") != before
+    pick(web, "Stop")
+    assert not works("systemctl is-active nginx")
+    lacks(web, "Stop", "Reload")
+    pick(web, "Start")
+    until_works("systemctl is-active nginx")
+    pick(web, "Error log")
+    pick(thing("sites.all", "site", "mshop"), "Remove the site", "?Keep")
+    assert not os.path.exists("/etc/nginx/sites-enabled/mshop")
+
+
+# ---------- databases ----------
+
+def one_engine(name, service):
+    sql(name, "DROP DATABASE IF EXISTS mdb;")
+    if name == "MariaDB":
+        sql(name, "DROP USER IF EXISTS mdbu@localhost; CREATE USER mdbu@localhost IDENTIFIED BY 'Data-Word-9';")
+    else:
+        sql(name, "DROP ROLE IF EXISTS mdbu;")
+        sql(name, "CREATE ROLE mdbu LOGIN PASSWORD 'Data-Word-9';")
+    sql(name, "CREATE DATABASE mdb;")
+    sql(name, "CREATE TABLE fruit (id int primary key, name varchar(20)); INSERT INTO fruit VALUES (1,'apple'),(2,'pear');", "mdb")
+
+    def rows():
+        return sql(name, "SELECT count(*) FROM fruit;", "mdb")
+
+    def logs_in(word="Data-Word-9"):
+        return "4242" in sql(name, "SELECT 4000+242;", "mdb", "mdbu", word)
+    base = thing("db.list", "database", "mdb", server=service)
+    has(pick(base, "Size and tables").text, "fruit")
+    pick(base, "Give someone access", "?mdbu", "Everything")
+    assert logs_in()
+    pick(base, "Back up now")
+    copy = max(glob.glob("/var/backups/jpp/databases/*mdb-*.gz"), key=os.path.getmtime)
+    # one table
+    table = next(t for t, _ in pick(base, "Size and tables").things if t and t.kind == "table" and t.name == "fruit")
+    eq((table.database, table.server), ("mdb", service))
+    has(pick(table, "Show first rows").text, "apple", "pear")
+    has(pick(table, "Row count and size").text, "2")
+    pick(table, "Check and repair")
+    sh("rm -f /root/*fruit*.gz /root/*fruit*.csv /root/*fruit*.sql")
+    pick(table, "Export")
+    assert glob.glob("/root/*fruit*"), sh("ls /root")
+    pick(table, "Empty it")
+    eq(rows(), "0")
+    undo()
+    eq(rows(), "2")
+    pick(table, "Drop it")
+    assert rows() not in ("0", "2")
+    undo()
+    eq(rows(), "2")
+    # its backup
+    dump = thing("db.backups", "dbbackup", copy)
+    has(pick(dump, "Check that it opens").text, "say ")
+    sql(name, "DELETE FROM fruit WHERE id = 2;", "mdb")
+    pick(dump, "Restore", "?mdb")
+    eq(rows(), "2")
+    # its user
+    user = thing("dbuser.list", "dbuser", "mdbu", "?" + name, server=service)
+    has(pick(user, "What they can reach").text, "mdb")
+    pick(user, "Lock")
+    assert not logs_in(), "a locked user still gets in"
+    user = thing("dbuser.list", "dbuser", "mdbu", "?" + name, server=service)
+    has(" ".join(labels(user)), "Unlock")
+    pick(user, "Unlock")
+    assert logs_in(), "unlocked, and still can't get in"
+    pick(user, "Reset password", "Other-Word-9", "Other-Word-9")
+    assert logs_in("Other-Word-9") and not logs_in()
+    pick(user, "Take access away", *(["?mdb"] if name == "MariaDB" else []))
+    assert not logs_in("Other-Word-9") or name != "MariaDB"
+    pick(user, "Remove the user")
+    assert "mdbu" not in sql(name, "SELECT user FROM mysql.user;" if name == "MariaDB" else "SELECT rolname FROM pg_roles;")
+    pick(base, "Export")
+    pick(base, "Drop the database")
+    assert "mdb" not in sql(name, "SHOW DATABASES;" if name == "MariaDB" else "SELECT datname FROM pg_database;").split()
+    pick(dump, "Delete it")
+    assert not os.path.exists(copy)
+    # the server
+    server = thing("db.status", "dbserver", service)
+    for label in ("Status", "Slow queries", "Who's connected", "Error log"):
+        pick(server, label)
+    before = sh(f"systemctl show -P ActiveEnterTimestampMonotonic {service}")
+    pick(server, "Restart")
+    assert sh(f"systemctl show -P ActiveEnterTimestampMonotonic {service}") != before
+
+
+@test("mysql")
+def mariadb():
+    one_engine("MariaDB", "mariadb")
+
+
+@test("psql")
+def postgresql():
+    one_engine("PostgreSQL", "postgresql")
+
+
+@test("redis-cli")
+def redis():
+    sh("redis-cli set mkey 1")
+    server = thing("db.status", "dbserver", "redis-server")
+    has(pick(server, "Status and memory use").text, "emory")
+    pick(server, "Clients connected")
+    before = sh("redis-cli lastsave")
+    time.sleep(1.1)
+    pick(server, "Save to disk now")
+    until_works(f"[ $(redis-cli lastsave) != {before} ]")
+    pick(server, "Flush all data", no=True)
+    eq(sh("redis-cli dbsize"), sh("redis-cli dbsize"))
+    has(sh("redis-cli get mkey"), "1")
+    pick(server, "Flush all data")
+    eq(sh("redis-cli dbsize"), "0")
+    lacks(server, "Slow queries", "Back up")
+
+
+# ---------- files ----------
+
+def there(path, **more):
+    from jpp.files import file_thing
+    t = file_thing(path)
+    t.more.update(more)
+    return t
+
+
+@test("apt:zip")
+def files():
+    d = fresh("/srv/mfiles")
+    sh(f"mkdir -p {d}/sub {d}/to; echo one > {d}/a.txt; echo two > {d}/b.txt; echo in > {d}/sub/c.txt")
+    here = menus.MENUS and type(there(d))("here", f"{d}/to", wish=[])
+
+    def there_now(label, t, paste):
+        """Copy or cut from one menu, and paste from another one."""
+        ui = Robot("do")
+        ui.stack, ui.running = [ui.home()], "files.open"
+        ui.folder = d
+        for thing_, text in ((t, label), (here, "Paste")):
+            entry = next(e for e in menus.jobs_for(ui, thing_) if e.label.startswith(text))
+            ui.safely(lambda e=entry, x=thing_: e.start(ui, x))
+            assert not ui.crash, ui.crash
+        assert os.path.exists(f"{d}/to/{paste}"), "\n".join(ui.log)
+    there_now("Copy", there(f"{d}/a.txt"), "a.txt")
+    assert os.path.exists(f"{d}/a.txt")
+    there_now("Cut", there(f"{d}/sub"), "sub/c.txt")
+    assert not os.path.exists(f"{d}/sub")
+    pick(there(f"{d}/a.txt"), "Rename", "new.txt")
+    eq(at.read_text(f"{d}/new.txt"), "one\n")
+    has(pick(there(f"{d}/b.txt"), "Who can read and change it").text, "root")
+    has(pick(there(f"{d}/b.txt"), "Size and details").text, "4")
+    has(pick(there(f"{d}/to"), "Folder size", "-").text, "to")
+    # the trash, and back
+    has(pick(there(f"{d}/b.txt"), "Move to the Trash").text, "confirm ")
+    assert not os.path.exists(f"{d}/b.txt")
+    pick(thing("trash.list", "trashed", "b.txt"), "Restore")
+    eq(at.read_text(f"{d}/b.txt"), "two\n")
+    pick(there(f"{d}/b.txt"), "Move to the Trash")
+    bin_ = thing("trash.list", "trashed", "b.txt")
+    pick(bin_, "Delete for good", no=True)
+    assert os.path.exists(bin_.row[0])
+    pick(bin_, "Delete for good")
+    assert not os.path.exists(bin_.row[0])
+    # packed
+    pick(there(f"{d}/new.txt"), "Compress")
+    packed = glob.glob(f"{d}/*.zip")
+    assert packed, sh(f"ls {d}")
+    sh(f"mkdir {d}/other; mv {packed[0]} {d}/other/to.zip; cd {d}; zip -q -r other/to.zip to/sub")
+    t = there(f"{d}/other/to.zip")
+    eq(t.kind, "packed")
+    has(pick(t, "See what's inside").text, "c.txt")
+    pick(t, "Extract here")
+    assert glob.glob(f"{d}/other/**/c.txt", recursive=True), sh(f"find {d}")
+    pick(t, "Extract to another folder", f"{d}/far")
+    assert glob.glob(f"{d}/far/**/c.txt", recursive=True), sh(f"find {d}")
+    # several at once
+    sh(f"echo 1 > {d}/m1; echo 2 > {d}/m2")
+    many = type(here)("files", d, title="2 things", paths=[f"{d}/m1", f"{d}/m2"], wish=[])
+    pick(many, "Compress into one zip")
+    assert len(glob.glob(f"{d}/*.zip")) == 1, sh(f"ls {d}")
+    pick(many, "Move to the Trash")
+    assert not os.path.exists(f"{d}/m1") and not os.path.exists(f"{d}/m2")
+    undo()
+    assert os.path.exists(f"{d}/m1") and os.path.exists(f"{d}/m2")
+    # nothing under the mouse
+    pick(type(here)("here", d, wish=[]), "New folder", "made")
+    assert os.path.isdir(f"{d}/made")
+
+
+@test(["smbd", "smbclient"])
+def shares():
+    fresh("/srv/mshare")
+    if "[mshare]" in sh("testparm -s 2>/dev/null"):
+        do("stop sharing mshare")
+    person("mtina")
+    do("shares.add", "/srv/mshare", "mshare", "Everybody", "Only read")
+    share = thing("shares.list", "share", "mshare")
+    pick(share, "Who's connected")
+    has(sh("testparm -s 2>/dev/null"), "guest ok = Yes")
+    do("shares.password", "mtina", "Share-Word-9", "Share-Word-9")
+    pick(share, "Change who can use it", "Only the people", "mtina", "Read and change")
+    has(sh("testparm -s 2>/dev/null"), "mtina")
+    undo()
+    pick(share, "Stop sharing")
+    assert "[mshare]" not in sh("testparm -s 2>/dev/null")
+    gone("mtina")
+
+
+# ---------- people ----------
+
+@test("ssh-keygen")
+def people():
+    person("mona")
+    sh("groupadd -f mgroup; gpasswd -d mona mgroup", ok=False)
+    who = thing("users.list", "person", "mona")
+    pick(who, "Lock")
+    eq(at.shadow("mona")[7], "1")
+    who = thing("users.list", "person", "mona")
+    lacks(who, "Lock", "Log them out")
+    pick(who, "Unlock")
+    assert at.shadow("mona")[7] in ("", "-1")
+    before = at.shadow("mona")[1]
+    pick(who, "Reset password", "Fresh-Word-91", "Fresh-Word-91", "?keep this one")
+    assert at.shadow("mona")[1] != before
+    pick(who, "Add to a group", "?mgroup")
+    has(sh("id mona"), "mgroup")
+    pick(who, "Make admin")
+    has(sh("id mona"), "sudo")
+    admin = thing("admin.list", "admin", "mona")
+    has(pick(admin, "What they can do").text, "ALL")
+    pick(admin, "Last admin actions")
+    lacks(who, "Make admin")
+    pick(admin, "Take admin away")
+    assert "sudo" not in sh("id mona")
+    # her group
+    group = thing("groups.list", "group", "mgroup")
+    has(pick(group, "Who's in it").text, "mona")
+    sh("mkdir -p /srv/mgroupdir; chgrp mgroup /srv/mgroupdir; chmod 2770 /srv/mgroupdir")
+    has(pick(group, "Folders it can reach").text, "/srv/mgroupdir")
+    pick(group, "Rename", "mgroup2")
+    has(sh("id mona"), "mgroup2")
+    group = thing("groups.list", "group", "mgroup2")
+    pick(group, "Take a person out")
+    assert "mgroup2" not in sh("id mona")
+    pick(group, "Remove the group")
+    assert not works("getent group mgroup2")
+    # her key
+    sh("rm -f /tmp/mk*; ssh-keygen -q -t ed25519 -N '' -C mona@laptop -f /tmp/mk; ssh-keygen -q -t ed25519 -N '' -C mona@phone -f /tmp/mk2")
+    pick(who, "Add a login key", sh("cat /tmp/mk.pub"))
+    pick(who, "Add a login key", sh("cat /tmp/mk2.pub"))
+    key = next(t for t in [thing("keys.list", "key", "mona", key=sh("cat /tmp/mk2.pub"))])
+    has(pick(key, "Who it's for").text, "mona")
+    has(pick(key, "Key fingerprint").text, sh("ssh-keygen -lf /tmp/mk2.pub").split()[1])
+    pick(key, "Remove the key")
+    text = at.read_text("/home/mona/.ssh/authorized_keys")
+    assert "mona@laptop" in text and "mona@phone" not in text, text
+    # a role
+    do("give mona the role viewer")
+    role = thing("roles.list", "role", "mona")
+    has(pick(role, "Who has this role").text, "mona")
+    pick(role, "What it allows")
+    pick(role, "Take it from mona")
+    has(pick(who, "Last logins").text, "mona")
+    pick(who, "Remove the person", "Delete")
+    assert not works("id mona")
+
+
+# ---------- containers ----------
+
+@test("docker")
+def containers():
+    at.container_images()
+    sh("docker rm -f mapp; docker volume rm mdata; docker run -d --name mapp -p 8093:80 -v mdata:/data localhost:5000/web:1", ok=False)
+    app = thing("apps.list", "app", "mapp")
+    has(pick(app, "Ports it uses").text, "8093")
+    pick(app, "CPU and memory")
+    pick(app, "Logs")
+    pick(app, "Restart")
+    pick(app, "Stop")
+    eq(sh("docker inspect -f '{{.State.Running}}' mapp"), "false")
+    app = thing("apps.list", "app", "mapp")
+    lacks(app, "Stop", "Restart", "Open a shell")
+    pick(app, "Why it stopped")
+    pick(app, "Start")
+    eq(sh("docker inspect -f '{{.State.Running}}' mapp"), "true")
+    image = thing("images.list", "image", "localhost:5000/web:1")
+    has(pick(image, "Apps using it").text, "mapp")
+    has(pick(image, "Size").text, "MB")
+    data = thing("volumes.list", "volume", "mdata")
+    has(pick(data, "Apps using it").text, "mapp")
+    pick(data, "Size")
+    app = thing("apps.list", "app", "mapp")
+    pick(app, "Remove the app")
+    assert not works("docker inspect mapp")
+    pick(data, "Remove it")
+    assert not works("docker volume inspect mdata")
+    if works("docker compose version"):
+        d = fresh("/srv/mgroup")
+        at.write_text(f"{d}/compose.yaml", "services:\n  one:\n    image: nginx:latest\n    ports: ['127.0.0.1:8098:80']\n")
+        sh(f"cd {d} && docker compose up -d")
+        before = sh("docker inspect -f '{{.State.StartedAt}}' mgroup-one-1")
+        group = thing("compose.list", "group_of_apps", f"{d}/compose.yaml")
+        pick(group, "Restart all")
+        assert sh("docker inspect -f '{{.State.StartedAt}}' mgroup-one-1") != before
+        pick(group, "Logs")
+        pick(group, "Stop all")
+        assert not works("curl -s http://127.0.0.1:8098")
+        group = thing("compose.list", "group_of_apps", f"{d}/compose.yaml")
+        lacks(group, "Stop all", "Restart all")
+        pick(group, "Start all")
+        time.sleep(1)
+        assert works("curl -s http://127.0.0.1:8098")
+        sh(f"cd {d} && docker compose down")
+
+
+# ---------- networking ----------
+
+@test()
+def networking():
+    name = sh("ip -o route get 1.1.1.1 | grep -o 'dev [^ ]*'").split()[1]
+    card = thing("net.links", "netcard", name)
+    mine = sh(f"ip -4 -o addr show {name}").split()[3].split("/")[0]
+    has(pick(card, "Its addresses").text, mine)
+    pick(card, "Speed and errors")
+    pick(card, "Traffic now")
+    own = thing("net.ip", "address", mine)
+    lacks(own, "Block it")
+    has(pick(own, "Who owns it").text, "private")
+    if shutil.which("python3"):
+        sh("(cd /srv; setsid python3 -m http.server 8097 >/dev/null 2>&1 &) ; for i in $(seq 20); do sleep 1; ss -tln | grep -q :8097 && break; done")
+        port = thing("net.ports", "port", "8097")
+        has(pick(port, "Which app uses it").text, "python3")
+        has(pick(port, "Test it from here").text, "8097")
+        pick(port, "Stop python3")
+        time.sleep(0.5)
+        assert ":8097 " not in sh("ss -ltn")
+    ssh = thing("net.ports", "port", "22")
+    lacks(ssh, "Close it", "Stop ")                          # nobody closes the door they came in through
+
+
+# ---------- security ----------
+
+@test("ufw")
+def firewall():
+    sh("ufw --force reset; ufw allow 22/tcp; ufw allow 8443/tcp; ufw allow from 10.0.0.7 to any port 5432 proto tcp; ufw --force enable; rm -f /etc/jpp/firewall-off.txt")
+    try:
+        def rules():
+            return sh("ufw status")
+        rule = next(t for t in all_rules() if "8443" in t.name)
+        has(pick(rule, "What it allows or blocks").text, "8443")
+        pick(rule, "Turn it off")
+        assert "8443" not in rules()
+        off = next(t for t in all_rules() if "8443" in t.name)
+        assert not off.on
+        pick(off, "Turn it on")
+        has(rules(), "8443")
+        rule = next(t for t in all_rules() if "8443" in t.name)
+        pick(rule, "Turn it off")
+        undo()
+        has(rules(), "8443")
+        assert next(t for t in all_rules() if "8443" in t.name).on
+        rule = next(t for t in all_rules() if "5432" in t.name)
+        eq(rule.ip, "10.0.0.7")
+        pick(rule, "Change it", "Lets in", "5432", "?Only one", "10.0.0.8")
+        assert "10.0.0.7" not in rules() and "10.0.0.8" in rules(), rules()
+        undo()
+        has(rules(), "10.0.0.7")
+        pick(rule, "Delete the rule")
+        assert "10.0.0.7" not in rules()
+        do("block 203.0.113.9")
+        blocked = thing("fw.show", "blocked", "203.0.113.9") if [t for t in all_rules("blocked")] else next(t for t in all_rules() if "203.0.113.9" in t.name)
+        pick(blocked, "Its login attempts" if blocked.kind == "blocked" else "What it allows")
+        pick(blocked, "Unblock it" if blocked.kind == "blocked" else "Delete the rule")
+        assert "203.0.113.9" not in rules()
+    finally:
+        sh("ufw --force reset; ufw disable")
+
+
+def all_rules(kind="rule"):
+    ui = Robot("look", [None] * 4)
+    ui.run_action("fw.show")
+    assert not ui.crash, ui.crash
+    return [t for t, _ in ui.things if t and t.kind == kind]
+
+
+@test("fail2ban-client")
+def banned():
+    ip = "203.0.113.78"
+
+    def hours():
+        """How long this address is blocked, in every list it is in."""
+        out = "\n".join(sh(f"fail2ban-client get {j} banip --with-time", ok=False) for j in ("sshd", "jpp-day", "jpp-week", "jpp-month"))
+        return [int(m) // 3600 for m in re.findall(re.escape(ip) + r"\s.* \+ (\d+) = ", out)]
+    sh("rm -f /etc/fail2ban/jail.d/jpp-longer.local; systemctl reset-failed fail2ban; systemctl restart fail2ban")
+    until_works("fail2ban-client ping")
+    sh(f"fail2ban-client set sshd banip {ip}")
+    t = thing("ban.list", "banned", ip)
+    has(pick(t, "Why it was banned").text, ip)
+    pick(t, "Ban it for longer", "?One week")
+    eq(hours(), [168])
+    has(sh("nft list ruleset; iptables -S", ok=False), ip)
+    has(pick(t, "Why it was banned").text, "one week")
+    pick(t, "Ban it for longer", "?One day")                # the list for it is there already
+    eq(hours(), [24])
+    undo()
+    eq(hours(), [168])
+    sh("systemctl restart fail2ban")
+    until_works("fail2ban-client ping")
+    time.sleep(2)
+    eq(hours(), [168], "after a restart")
+    has(pick(thing("ban.list", "banned", ip), "Unban it").text, "confirm ")
+    eq(hours(), [])
+    do("ban.status")
+
+
+@test()
+def what_changed():
+    d = fresh("/srv/mh")
+    do(f"make a folder {d}/one")
+    change = next(t for t in [thing("history.show", "change", None)])
+    has(pick(change, "Show the real command").text, f"{d}/one")
+    has(pick(change, "Who did it").text, "root")
+    pick(change, "Undo it")
+    assert not os.path.exists(f"{d}/one")
+
+
+# ---------- upkeep ----------
+
+@test()
+def services():
+    sh("printf '[Unit]\\nDescription=x\\n[Service]\\nExecStart=/bin/false\\n[Install]\\nWantedBy=multi-user.target\\n' > /etc/systemd/system/mbroken.service; systemctl daemon-reload; systemctl enable mbroken; systemctl start mbroken; sleep 0.5; systemctl is-failed mbroken", ok=False)
+    bad = thing("services.failed", "service", "mbroken")
+    pick(bad, "Logs")
+    has(pick(bad, "Status").text, "mbroken")
+    pick(bad, "Start at boot: turn off")
+    assert not works("systemctl is-enabled mbroken")
+    pick(bad, "Clear the failed mark")
+    assert not works("systemctl is-failed mbroken")
+    sh("rm /etc/systemd/system/mbroken.service; systemctl daemon-reload")
+    ssh = thing("services.all", "service", "ssh")
+    pick(ssh, "Check settings for mistakes")
+    has(pick(ssh, "Status").text, "ssh")
+    pick(ssh, "Reload settings")
+    t = thing("services.all", "service", at.SERVICE)
+    pick(t, "Stop")
+    assert not works(f"systemctl is-active {at.SERVICE}")
+    lacks(t, "Stop", "Restart", "Reload")
+    pick(t, "Start")
+    assert works(f"systemctl is-active {at.SERVICE}")
+
+
+@test()
+def programs():
+    sh("cp /usr/bin/sleep /tmp/msleeper; (setsid /tmp/msleeper 999 >/dev/null 2>&1 &); (setsid /tmp/msleeper 998 >/dev/null 2>&1 &)")
+    from jpp.things import Thing
+    one, two = sh("pgrep msleeper").split()
+    t = Thing("process", one, program="msleeper")
+    has(pick(t, "Details").text, "msleeper")
+    pick(t, "Files it has open")
+    pick(t, "Close it")
+    assert not works(f"kill -0 {one}")
+    pick(Thing("process", two, program="msleeper"), "Force close")
+    assert not works(f"kill -0 {two}")
+    assert thing("proc.mem", "process", None).name.isdigit()
+
+
+@test(["curl"])
+def packages():
+    from jpp.things import Thing
+    curl = Thing("package", "curl")
+    has(pick(curl, "What it is").text, "curl")
+    has(pick(curl, "Files it installed").text, "/usr/bin/curl")
+    lacks(curl, "Its service")
+    has(pick(Thing("package", "cron"), "Its service").text, "cron")
+    pick(curl, "Hold it at this version")
+    has(sh("apt-mark showhold"), "curl")
+    pick(curl, "Let it update again")
+    assert "curl" not in sh("apt-mark showhold").split()
+    # a source
+    at.write_text("/etc/apt/sources.list.d/mtest.list", "deb http://127.0.0.1:9/debian trixie main\n")
+    source = next(t for t in [thing_like("updates.sources", "source", "127.0.0.1:9")])
+    has(pick(source, "Test it", fails=True).text, "127.0.0.1")
+    pick(source, "Turn it off")
+    assert "\ndeb " not in "\n" + at.read_text("/etc/apt/sources.list.d/mtest.list"), at.read_text("/etc/apt/sources.list.d/mtest.list")
+    source = thing_like("updates.sources", "source", "127.0.0.1:9")
+    assert not source.on
+    pick(source, "Turn it on")
+    has(at.read_text("/etc/apt/sources.list.d/mtest.list"), "deb http")
+    pick(source, "Remove it")
+    assert "127.0.0.1:9" not in (at.read_text("/etc/apt/sources.list.d/mtest.list") or "")
+    undo()
+    has(at.read_text("/etc/apt/sources.list.d/mtest.list"), "127.0.0.1:9")
+    os.remove("/etc/apt/sources.list.d/mtest.list")
+
+
+def thing_like(job, kind, part):
+    ui = Robot("look", [None] * 4)
+    ui.run_action(job)
+    assert not ui.crash, ui.crash
+    fits = [t for t, _ in ui.things if t and t.kind == kind and part in f"{t.name} {t.title}"]
+    assert fits, [t for t, _ in ui.things if t]
+    return fits[0]
+
+
+@test()
+def a_disk():
+    """With an empty disk in JPP_DISK."""
+    dev = os.environ.get("JPP_DISK")
+    if not dev:
+        print("           no JPP_DISK, so nothing was done")
+        return
+    sh(f"umount {dev}* ; wipefs -a {dev}; sed -i '/mdisk/d' /etc/fstab; systemctl daemon-reload", ok=False)
+    disk = thing("disks.list", "disk", dev)
+    pick(disk, "Format it", "?For this server")
+    t = thing_like("disks.list", "disk", dev)
+    print("           " + repr(t), labels(t), sh(f"lsblk -f {dev}"))
+    has(sh(f"lsblk -nro FSTYPE {dev}"), "ext4")
+    part = next(t for t in [thing_like("disks.list", "disk", dev + ("1" if os.path.exists(dev + "1") else ""))])
+    pick(part, "Check for errors")
+    pick(part, "Connect it", "/srv/mdisk", "?every start")
+    has(sh("findmnt -rn"), dev)
+    part = thing_like("disks.list", "disk", dev + ("1" if os.path.exists(dev + "1") else ""))
+    lacks(part, "Format it")
+    pick(part, "Biggest folders", None)
+    pick(part, "Disconnect it")
+    assert dev not in sh("findmnt -rn")
+
+
+@test()
+def swap():
+    if not works("fallocate -l 64M /mswap && chmod 600 /mswap && mkswap /mswap && swapon /mswap"):
+        print("           no swap on this machine")
+        return
+    t = thing("disks.swap", "swap", "/mswap")
+    pick(t, "Turn it off")
+    assert "/mswap" not in sh("swapon --noheadings --show=NAME")
+    sh("rm -f /mswap")
+
+
+TOOL = """Package: mtool
+Version: %s
+Architecture: all
+Maintainer: Test <test@localhost>
+Description: a small program for a test
+"""
+
+
+@test(["dpkg-deb", "gzip"])
+def one_update():
+    """A package of our own, with a newer version in a software source on this machine."""
+    d = fresh("/srv/mrepo")
+    index = ""
+    for v in ("1.0", "2.0"):
+        doc = f"{d}/{v}/usr/share/doc/mtool"
+        sh(f"mkdir -p {d}/{v}/DEBIAN {doc}")
+        open(f"{d}/{v}/DEBIAN/control", "w").write(TOOL % v)
+        open(f"{doc}/changelog.Debian", "w").write("".join(f"mtool ({x}) stable; urgency=low\n\n  * News of {x}.\n\n -- Test <test@localhost>  Tue, 01 Dec 2026 10:00:00 +0000\n\n" for x in ("2.0", "1.0") if x <= v))
+        sh(f"gzip -9n {doc}/changelog.Debian; dpkg-deb --root-owner-group -b {d}/{v} {d}/mtool_{v}_all.deb")
+        index += TOOL % v + f"Filename: ./mtool_{v}_all.deb\nSize: {os.path.getsize(f'{d}/mtool_{v}_all.deb')}\nSHA256: {sh(f'sha256sum {d}/mtool_{v}_all.deb').split()[0]}\n\n"
+    open(f"{d}/Packages", "w").write(index)
+    list_ = "/etc/apt/sources.list.d/mrepo.list"
+    try:
+        open(list_, "w").write("deb [trusted=yes] file:/srv/mrepo ./\n")
+        sh(f"chmod -R a+rX {d}; dpkg -i {d}/mtool_1.0_all.deb; apt-get update -o Dir::Etc::sourcelist={list_} -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0")
+        t = thing("updates.check", "update", "mtool", mode="do")
+        has(pick(t, "What changes").text, "News of 2.0")
+        pick(t, "Hold it back")
+        has(sh("apt-mark showhold"), "mtool")
+        undo()
+        pick(t, "Install it now", no=True)
+        has(sh("dpkg-query -W mtool"), "1.0")
+        pick(t, "Install it now")
+        has(sh("dpkg-query -W mtool"), "2.0")
+    finally:
+        sh(f"rm -f {list_} /var/lib/apt/lists/*mrepo*; dpkg -P mtool", ok=False)
+
+
+DNS = """import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind((sys.argv[1], 53))
+while True:
+    d, a = s.recvfrom(600); e = d.index(b"\\0", 12) + 5; one = d[e - 4:e - 2] == b"\\0\\1"
+    s.sendto(d[:2] + b"\\x81\\x80\\0\\1" + (b"\\0\\1" if one else b"\\0\\0") + b"\\0\\0\\0\\0" + d[12:e] + (b"\\xc0\\x0c\\0\\1\\0\\1\\0\\0\\0\\x3c\\0\\4\\x0a\\x63\\0\\x09" if one else b""), a)
+"""
+
+
+@test(["ip", "python3"])
+def dns_servers():
+    """Two small DNS servers of our own, that know only one address."""
+    old = open("/etc/resolv.conf").read()
+    open("/tmp/mdns.py", "w").write(DNS)
+    try:
+        sh("for n in 1 2; do ip addr add 10.99.0.$n/32 dev lo; done", ok=False)
+        sh("for n in 1 2; do setsid python3 /tmp/mdns.py 10.99.0.$n >/dev/null 2>&1 & done; sleep 1")
+        at.write_text("/etc/resolv.conf", "nameserver 10.99.0.1\nnameserver 10.99.0.2\n")
+        t = thing("net.dns", "dnsserver", "10.99.0.2")
+        pick(t, "Test it")
+        has(pick(t, "Look up a name with it", "debian.org").text, "10.99.0.9")
+        pick(t, "Stop using it")
+        assert "10.99.0.2" not in open("/etc/resolv.conf").read()
+        has(open("/etc/resolv.conf").read(), "10.99.0.1")
+        undo()
+        has(open("/etc/resolv.conf").read(), "10.99.0.2")
+        pick(thing("net.dns", "dnsserver", "10.99.0.1"), "Copy its address")
+    finally:
+        at.write_text("/etc/resolv.conf", old)
+        sh("pkill -f /tmp/mdns.py; for n in 1 2; do ip addr del 10.99.0.$n/32 dev lo; done", ok=False)
+
+
+@test(["postqueue", "smtp-sink"])
+def waiting_mail():
+    """With Postfix, and a mail server that is only there the second time."""
+    count = "postqueue -p | grep -c mto@example.com"
+    old = [sh(f"postconf -h {k}") for k in ("relayhost", "default_transport", "inet_protocols")]
+    try:
+        sh("postconf -e 'relayhost = [127.0.0.1]:2599' 'default_transport = smtp' 'inet_protocols = ipv4'; systemctl restart postfix; postsuper -d ALL", ok=False)
+        for _ in range(2):
+            sh("printf 'Subject: hi\\n\\nhi\\n' | sendmail -f root@localhost mto@example.com")
+        until_works(count + " | grep -x 2")
+        t = thing("services.all", "service", "postfix")
+        has(pick(t, "Mail waiting").text, "mto@example.com")
+        has(pick(t, "Retry waiting mail", fails=True).text, "2 mails still waiting")
+        sh("setsid smtp-sink -u nobody 127.0.0.1:2599 10 >/dev/null 2>&1 &")
+        time.sleep(1)
+        has(pick(t, "Retry waiting mail").text, "All 2 mails went out")
+        sh("pkill smtp-sink; sleep 1; printf 'Subject: hi\\n\\nhi\\n' | sendmail -f root@localhost mto@example.com", ok=False)
+        until_works(count + " | grep -x 1")
+        pick(t, "Clear waiting mail")
+        has(sh("postqueue -p"), "empty")
+    finally:
+        sh(f"pkill smtp-sink; postconf -e 'relayhost = {old[0]}' 'default_transport = {old[1]}' 'inet_protocols = {old[2]}'; systemctl restart postfix", ok=False)
+
+
+@test("apt:cron")
+def scheduled_jobs():
+    sh("rm -f /tmp/mstamp")
+    if os.path.exists("/etc/systemd/system/jpp-job-mstamp.timer"):
+        pick(thing_like("jobs.list", "task", "mstamp"), "Delete the job")
+    do("jobs.add", "date > /tmp/mstamp", "mstamp", "Every day", "3:30 am", "root")
+    t = thing_like("jobs.list", "task", "mstamp")
+    pick(t, "Run it now")
+    until_works("test -s /tmp/mstamp", 10)
+    assert works("test -s /tmp/mstamp")
+    pick(t, "Last run and result")
+    pick(t, "Pause it")
+    t = thing_like("jobs.list", "task", "mstamp")
+    has(" ".join(labels(t)), "Resume it")
+    pick(t, "Resume it")
+    t = thing_like("jobs.list", "task", "mstamp")
+    pick(t, "Edit the time", "Every day", "4:45 am")
+    has(sh("cat /etc/systemd/system/jpp-job-mstamp.timer"), "04:45")
+    t = thing_like("jobs.list", "task", "mstamp")
+    pick(t, "Delete the job")
+    assert not glob.glob("/etc/systemd/system/jpp-job-mstamp*")
+
+
+@test("rsync")
+def backups():
+    d = fresh("/srv/mb")
+    sh(f"echo first > {d}/a.txt")
+    if os.path.exists("/etc/jpp/backups/mpapers.json"):
+        pick(thing("backup.list", "backup", "mpapers"), "Stop this backup", "?elete")
+    do("backup.new", "Folders", d, "Every day", "2am", "On this server", "3", "mpapers", "Yes, now")
+    s = thing("backup.list", "backup", "mpapers")
+    pick(s, "Check it")
+    has(pick(s, "Kept copies").text, "20")
+    copy = thing("backup.copies", "copy", None, "?mpapers", of="mpapers")
+    has(pick(copy, "Size and date").text, "20")
+    pick(copy, "Check it")
+    sh(f"echo changed > {d}/a.txt")
+    pick(copy, "Restore", "?Everything", "?old place", "?Keep files")
+    eq(at.read_text(f"{d}/a.txt"), "first\n")
+    sh("mkdir -p /srv/mb-out")
+    pick(copy, "Copy it elsewhere", "/srv/mb-out")
+    assert glob.glob("/srv/mb-out/**/a.txt", recursive=True) or glob.glob("/srv/mb-out/*"), sh("find /srv/mb-out", ok=False)
+    pick(s, "Back up now")
+    pick(copy, "Delete it")
+    assert not os.path.exists(copy.name)
+    pick(s, "Stop this backup", "?elete")
+    sh("rm -rf /srv/mb-out")
+
+
+@test()
+def logs():
+    sh("logger -t mtest 'the red fox failed to jump'; journalctl --flush; sleep 1", ok=False)
+    ui = Robot("look", ["red fox"])
+    ui.run_action("logs.search")
+    fits = [t for t, _ in ui.things if t and t.kind == "logline" and "red fox" in t.name]
+    assert fits, "\n".join(ui.log)
+    line = fits[-1]
+    has(pick(line, "Show the lines around it").pages[-1][1], "red fox")
+    has(pick(line, "Search for this error").pages[-1][1], "red fox")
+    has(pick(line, "Copy the line").text, "copy ", "red fox")
+
+
+@test()
+def alerts():
+    sh("printf '[Service]\\nExecStart=/bin/false\\n' > /etc/systemd/system/mbad.service; systemctl daemon-reload; systemctl start mbad; sleep 0.5", ok=False)
+    ui = Robot("do")
+    ui.stack = [ui.home()]
+    from jpp import watch
+    problems = ui.health(force=True)[1]
+    assert problems, "nothing is wrong here"
+    for p in problems:
+        from jpp.things import Thing
+        t = Thing("alert", p["name"], text=p["text"], what=p["kind"], title=p["text"])
+        pick(t, "Mark as seen")
+    assert not watch.loud(ui.health(force=True)[1]), watch.loud(ui.health(force=True)[1])
+    has(ui.health_line()[0] if isinstance(ui.health_line(), tuple) else str(ui.health_line()), "Seen")
+    os.remove(watch.SEEN)
+    pick(t, "Mute it for an hour")
+    sh("rm -f /etc/systemd/system/mbad.service; systemctl daemon-reload; systemctl reset-failed mbad", ok=False)
+    os.remove(watch.SEEN)
+
+
+@test()
+def the_clock():
+    from jpp.things import Thing
+    if not works("systemctl cat systemd-timesyncd"):
+        return
+    t = Thing("service", "systemd-timesyncd")
+    pick(t, "Is the clock right?")
+    pick(t, "Time servers used", fails=not works("systemctl is-active systemd-timesyncd"))
+
+
+if __name__ == "__main__":
+    at.main()

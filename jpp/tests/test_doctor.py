@@ -74,6 +74,13 @@ class Messages(unittest.TestCase):
                     ("help it is broken", None), ("the internet is not working", None)]:
                 self.assertEqual(doctor.name_in(line), name, line)
 
+    def test_redis_8_and_a_wrong_word(self):
+        said = "12:M # Unresolved Configuration(s) Detected:\n12:M # >>> 'foo 1'\n12:M # Module Configuration detected without loadmodule directive: aborting"
+        look = doctor.Look("redis-server")
+        with mock.patch.object(look, "read", return_value="port 6379\nfoo  1\n"), mock.patch("jpp.configs.files_of", return_value=["/etc/redis/redis.conf"]):
+            f = doctor.bad_config(look, said)
+        self.assertIn("/etc/redis/redis.conf on line 2: the option \"foo\" doesn't exist", f.cause)
+
     def test_looking_never_changes_anything(self):
         with self.assertRaises(ValueError):
             doctor.Look().run("touch", "/tmp/x")

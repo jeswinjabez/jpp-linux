@@ -1,50 +1,91 @@
-# Testing j++ 0.2.1 in the UTM Debian VM
+# Testing j++ 0.4.0 in a Debian virtual machine
 
-1. Download jpp_0.2.1_all.deb to your Mac (Downloads folder).
-2. In the Debian VM, install SSH and find its address:
-   sudo apt install openssh-server
-   ip -br addr          (look for an address like 192.168.64.5)
-   If sudo says you're not allowed, run: su -   then   apt install sudo && usermod -aG sudo YOURNAME
-   then log out and back in.
-3. On the Mac, in Terminal:
-   scp ~/Downloads/jpp_0.2.1_all.deb YOURNAME@192.168.64.5:~
-4. In the VM:
-   sudo apt install ./jpp_0.2.1_all.deb
-5. Run: j++
-6. Things to try:
-   - In PuTTY, j++ first asks which corners look right. Type theme to change it later.
-   - 8 then 1: Upkeep > Services. Arrows move, Enter opens, Esc goes back.
-   - The same with the number pad
-   - Capital A and Enter (everything in the chosen area), /logs and Enter (search), Tab (suggestions)
-   - restrat ssh            (typo is fixed, ssh restarts)
-   - what is filling the disk
-   - serv                   (partial word: numbered list)
-   - install nginx, then: add a site, test a site
-   - turn a site on or off, then: undo
-   - ls -la                 (Linux command, runs as typed)
-   - rm -r /tmp/test        (asks you to type yes)
-   - sudo systemctl stop nginx, then type fix and press Enter
-   - capital L and Enter for the Linux shell, then type j++ to come back
-   - help, search, mouse off, exit
-   New in 0.2.0:
-   - The boxes on the home screen show counts after a few seconds
-   - what's wrong              (checks the whole server)
-   - What's wrong? with a mistake in a settings file. Restart nginx once in j++ first, so
-     it has a copy that works. Then, as a test, put a mistake in it and ask:
-       echo oops | sudo tee -a /etc/nginx/nginx.conf
-       sudo systemctl restart nginx
-       nginx won't start
-     It shows the line and offers the last copy that worked.
-   - Paste an error message, like: touch: cannot touch '/srv/x': Permission denied
-   - create a report           (one file in ~/jpp-reports)
-   - open the folder /tmp      (Ctrl+C or Ctrl+X on a file, open another folder, Ctrl+V, then undo)
-   - lock                      (look-only mode: ls still runs, touch x asks for the password)
-     unlock opens it for 5 minutes. Security > More > Look-only mode turns it off.
-   - sudo ufw deny 22          (refused)
-   - sudo deluser YOURNAME sudo   (refused when you're the only admin)
-7. Optional, open j++ at every login:
-   sudo mkdir -p /etc/jpp && sudo touch /etc/jpp/autostart     (sudo rm /etc/jpp/autostart turns it off)
-8. Remove it: sudo apt remove jpp      (sudo apt purge jpp also removes /etc/jpp)
+1. Copy the file to the virtual machine. On your own computer:
 
-History and undo data: ~/.local/share/jpp/   Settings: ~/.config/jpp/settings.json
-Rebuild the .deb from source: sh build.sh  (needs dpkg-deb)
+       scp ~/Downloads/jpp_0.4.0_all.deb YOURNAME@192.168.64.5:~
+
+   `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
+   If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
+2. Log in with PuTTY and install it:
+
+       sudo apt install ./jpp_0.4.0_all.deb
+       j++
+
+3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
+
+Make a snapshot of the virtual machine first. Then you can try everything and go back.
+
+## The first look
+
+- One click on a box chooses it, a double click opens it. Esc, Backspace, the left arrow in the first column, and `back` go one level up. `exit` leaves j++.
+- `A` and Enter: everything j++ can do. Type a word to find something, Enter starts it.
+- `?` explains the screen you are on, also in the file list.
+- Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
+- In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
+- `L` and Enter: the Linux shell. `j++` or `exit` comes back to where you were.
+
+## Things to try, area by area
+
+Type these as they are. j++ shows a short form for the rest, then all your answers and what will happen, before you say yes. After each one, `undo` takes it back.
+
+- **Websites:** `install nginx`, `add a website`, `test a site`, `show a back soon page`, `delete a site`
+- **Databases:** `install a database`, `create a database`, `back up all databases`, `restore a database`
+- **Shared files:** `/tmp` (opens the folder), then Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+R (rename), Del (trash). `folder size`, `share a folder`, `who can open /srv`
+- **Users:** `add a user called anita`, `create a group`, `give anita the role operator`, `add a login key`
+- **Containers:** `install docker`, `start a new app`, `show my apps`, `logs of an app`
+- **Networking:** `show network cards`, `set a fixed ip address` (if you don't say "keep it" within 3 minutes, the old address comes back), `add a server`, `run uptime on all servers`
+- **Security:** `turn on the firewall`, `open port 443`, `protect against break-ins`, `who changed what`, `check my security`
+- **Upkeep:** `make a backup every night`, `run a command every day`, `take a snapshot`, `warn me when the disk is full`, `install updates every night`, `recent errors`
+
+## Things that must be refused, or asked twice
+
+- `sudo ufw deny 22` (it would lock you out): refused
+- `sudo deluser YOURNAME sudo`, when you're the only admin: refused
+- `rm -r /tmp/test`: asks you to type yes
+- `don't restart ssh`: runs nothing
+- `read only mode`, then `touch x`: asks for the admin password. `unlock for 15 minutes` changes how long it stays open.
+
+## When something is broken
+
+    echo oops | sudo tee -a /etc/nginx/nginx.conf
+    sudo systemctl restart nginx
+
+Then type `nginx won't start` in j++. It shows the line and offers the last copy that worked (it has one after nginx was restarted in j++ once). `what's wrong` checks the whole server, and `create a report` puts the logs in one file.
+
+## What was tested, and where
+
+Everything was tested on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again. There are 470 jobs now. For 0.4.0, all areas were done again, with a double click wherever something is picked. The jobs behind the lines of the right-click menus were done for real too, and every menu that could be found was opened and each of its lines started once.
+
+| Where | What |
+|---|---|
+| Debian 13 on a PC (amd64), in a container | All areas and all menus, except what needs a whole machine |
+| A clean Debian 13 with the finished package | All 27 repairs of "What's wrong?", and all areas once more |
+| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders. All areas were done here for 0.3.1 |
+| PuTTY for Linux | One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button |
+| Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
+| Company login | OpenLDAP. Active Directory with a Samba domain controller: only for 0.3.0 |
+| Certificates | With Let's Encrypt's own test server |
+| Screens | From 50 x 18 to large ones |
+
+Not tested, so please look at these first:
+
+- PuTTY on Windows
+- The real Let's Encrypt with a real domain, and a Microsoft domain controller
+- Slack, Teams and mail providers for alerts: only a stand-in on the same machine
+
+## Tests for developers
+
+    cd tests && python3 -m unittest                                       quick, changes nothing
+    sudo JPP_BREAK_THIS_MACHINE=yes python3 areas_test.py                  does the jobs of every area for real
+    sudo JPP_BREAK_THIS_MACHINE=yes python3 menus_test.py                  does the jobs of the right-click menus for real
+    sudo JPP_BREAK_THIS_MACHINE=yes python3 machine_test.py                breaks things and lets j++ repair them
+
+The last three are only for a machine you throw away afterwards. Tests for programs that aren't there are skipped. A few need something extra, and are skipped without it:
+
+- `JPP_DISK=/dev/vdb`: an empty disk. `JPP_ADDRESS=ADDRESS/24,ADDRESS/24,GATEWAY`: two free addresses. `JPP_RESTART=yes`: may install all updates. These work only on a whole (virtual) machine.
+- `JPP_AD=Administrator:PASSWORD`: a machine that can find the domain `firm.test`.
+- `/opt/pebble/pebble` and `/opt/pebble/pebble-challtestsrv`: Let's Encrypt's test server, for free certificates.
+- `python3 robot.py look` opens every job and never says yes. `python3 robot.py esc` presses Esc everywhere. `python3 robot.py menus` opens the right-click menu of everything it can find and starts each line, also without ever saying yes. In all three, every command that changes something is stopped.
+
+History and undo data: `~/.local/share/jpp/`. Settings: `~/.config/jpp/settings.json`.
+Rebuild the .deb: `sh build.sh` (needs dpkg-deb). Remove j++: `sudo apt remove jpp`.

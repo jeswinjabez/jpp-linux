@@ -1,0 +1,625 @@
+"""The menus of the right mouse button: what can be done with the thing under the mouse.
+
+Each kind of thing (things.py) has a function here that gives its jobs, the ones used most first, and
+only those that work for it right now. The jobs themselves live in the files of the eight areas. The
+last line of every menu is "More jobs...", which opens the same list as A.
+"""
+import os
+import pwd
+import re
+
+from . import guard, spec, system
+
+MENUS, OPENS = {}, {}           # {kind: function that gives the jobs}, {kind: what a double click does in a page}
+AREA = {}                       # {kind: (area number, screen)}: where "More jobs..." starts
+PLACE = {}                      # {job: (area number, screen)}
+for _area, _screen, _job in spec.every():
+    PLACE.setdefault(_job["action"], (_area["num"], _screen))
+
+
+class Entry:
+    """One line of a menu. does: a job, or a function that gets ui. mark: 1 asks first, 2 can't be undone.
+    ask: this job usually starts straight away, but from the menu it asks first."""
+
+    def __init__(self, label, does, target=None, mark=None, ask=False, said=None):
+        self.label, self.does, self.target, self.ask, self.said = label, does, target, ask, said
+        self.mark = mark if mark is not None else 1 if ask else spec.JOBS[does]["level"] if does in spec.JOBS else 0
+
+    def start(self, ui, thing=None):
+        ui.must_ask = bool(self.ask)
+        try:
+            if callable(self.does):
+                self.does(ui)
+            else:
+                ui.run_action(self.does, self.target, self.said)
+        finally:
+            ui.must_ask = False
+
+
+def menu(kind, area, screen="", opens=None):
+    """Make a function the menu of a kind of thing. It gets (ui, thing) and gives Entry's; None is left out."""
+    def keep(fn):
+        assert kind not in MENUS, kind
+        MENUS[kind], AREA[kind] = fn, (area, screen)
+        if opens:
+            OPENS[kind] = opens
+        return fn
+    return keep
+
+
+def jobs_for(ui, thing):
+    return [e for e in MENUS[thing.kind](ui, thing) if e]
+
+
+def head(thing):
+    return thing.title or str(thing.name)
+
+
+# ---------- nothing under the mouse: the jobs of the screen ----------
+
+def of(*jobs):
+    """Jobs as they are, or (label, job) for another name."""
+    return [Entry(j[0], j[1]) if isinstance(j, tuple) else Entry(spec.JOBS[j]["label"], j) for j in jobs]
+
+
+EMPTY = {
+    0: [("Health now", lambda ui: ui.show_health()), ("What's wrong?", "services.wrong"), "updates.check", "backup.now", "logs.errors", "updates.add"],
+    1: ["sites.add", "sites.test", ("Web server status", "web.status")],
+    2: ["db.create", "dbuser.add", ("Back up all now", "db.backupall"), "db.slow"],
+    3: ["files.open", "files.find", "files.new", ("What's in the Trash", "trash.list"), "disks.biggest"],
+    4: ["users.add", ("Add a group", "groups.add"), "users.who", "pass.rules"],
+    5: ["apps.new", "images.pull", ("Clean up unused", "images.clean")],
+    6: ["net.ping", "sites.test", "net.lookup", "net.ports"],
+    7: ["fw.open", "fw.block", ("Who logged in", "sec.last"), ("Run security checks", "check.all")],
+    8: [("Health now", lambda ui: ui.show_health()), "updates.add", "updates.check", "backup.now", "logs.errors"],
+}
+
+
+ALONE = {                       # lists with something of their own to do
+    "trash.list": [("Empty the Trash", "trash.empty"), "trash.old", "trash.restore"],
+    "servers.list": ["servers.add", "servers.check", "servers.run", "servers.update"],
+    "jobs.list": ["jobs.add", "jobs.failed"],
+    "backup.list": ["backup.new", "backup.now", "snap.make", "backup.old"],
+    "fw.show": ["fw.open", "fw.close", "fw.block", ("Turn the firewall on or off", "fw.toggle")],
+    "ban.list": ["fw.block", "ban.status", "ban.rules", "ban.trust"],
+    "alerts.past": ["alerts.rules", "alerts.test", "alerts.pause"],
+    "updates.sources": ["updates.addsource", "updates.check"],
+    "roles.list": ["roles.give", "roles.about"],
+    "disks.list": ["disks.free", "disks.add", "disks.health"],
+}
+
+
+def screen_jobs(ui):
+    """(title, jobs, area number, screen) for a click where there is nothing."""
+    if ui.running in PLACE:                             # a list or page of a job is open
+        num, screen = PLACE[ui.running]
+        if ui.running in ALONE:
+            return screen, of(*ALONE[ui.running]), num, screen
+        return spec.AREAS[num - 1]["name"], of(*EMPTY[num]), num, screen
+    crumbs = ui.stack[-1].crumbs
+    area = next((a for a in spec.AREAS if a["name"] == (crumbs[1:2] or [""])[0]), None)
+    if not area:
+        return "j++", of(*EMPTY[0]), 0, ""
+    options = next((s["options"] for s in area["subs"] if s["name"] == (crumbs[2:3] or [""])[0]), None)
+    if options is None:
+        return area["name"], of(*EMPTY[area["num"]]), area["num"], ""
+    return crumbs[2], of(*(o["action"] for o in options[:8])), area["num"], crumbs[2]
+
+
+# ---------- the cards ----------
+
+@menu("card", 0)
+def card(ui, t):
+    """A card: its own jobs, and opening it."""
+    it = t.item
+    if it.kind == "area":
+        return [Entry(f"Open {it.title}", lambda ui: ui.open_item(t.at))] + of(*it.data["top"])
+    if it.kind == "sub":
+        return [Entry(f"Open {it.title}", lambda ui: ui.open_item(t.at))] + of(*(o["action"] for o in it.data[1]["options"][:7]))
+    if it.kind == "option":
+        return [Entry(it.title, it.data["action"])]
+    return [Entry("Open it", lambda ui: ui.open_item(t.at))]
+
+
+@menu("job", 0)
+def one_job(ui, t):
+    return [Entry(t.title or spec.JOBS[t.name]["label"], t.name)]
+
+
+# ---------- 1 websites ----------
+
+@menu("site", 1, "Sites", opens="sites.all")
+def site(ui, t):
+    on = next((o for n, o, _ in system.nginx_sites() if n == t.name), None)
+    return [Entry("Test that it loads", "sites.test", t.name), Entry("Turn it off or on" if on is None else "Turn it off" if on else "Turn it on", "sites.toggle", t.name), Entry("Edit settings", "sites.settings", t.name, mark=0),
+            Entry("Open its folder", "sites.folder", t.name), Entry("Site logs", "sites.logs", t.name), Entry("Errors today", "sitelogs.today", t.name),
+            Entry("Get or renew HTTPS", "sites.https", t.name), Entry("Remove the site", "sites.remove", t.name)]
+
+
+def first_five(ui, name, own=()):
+    """What every service gets, and then its own jobs."""
+    p = system.show_unit(name, "ActiveState", "CanReload")
+    on, boot = p.get("ActiveState") in ("active", "reloading", "activating"), system.is_enabled(name)
+    return [Entry("Restart", "services.restart", name) if on or p.get("ActiveState") == "failed" else None, Entry("Stop", "services.stop", name) if on else Entry("Start", "services.start", name),
+            Entry("Reload settings", "services.reload", name) if on and p.get("CanReload") == "yes" else None, Entry("Status", "services.status", name), Entry("Logs", "services.logs", name), *own,
+            at_boot(name, boot) if len([o for o in own if o]) < 4 else None]
+
+
+def at_boot(name, now=None):
+    now = now or system.is_enabled(name)
+    return Entry(f"Start at boot: turn {'off' if now == 'enabled' else 'on'}", "services.boot", name) if now in ("enabled", "disabled") else None
+
+
+def test_settings(name):
+    from .upkeep import can_check
+    return Entry("Check settings for mistakes", "services.check", name) if can_check(name) else None
+
+
+@menu("web", 1, "Web server", opens="web.status")
+def web(ui, t):
+    name, state = t.name, system.is_active(t.name)
+    return [Entry("Restart", "web.restart" if name == "nginx" else "services.restart", None if name == "nginx" else name), Entry("Reload settings", "services.reload", name) if state == "active" else None,
+            test_settings(name), Entry("Stop", "services.stop", name) if state == "active" else Entry("Start", "services.start", name),
+            Entry("Error log", "web.errorlog") if name == "nginx" else Entry("Log", "services.logs", name), at_boot(name), Entry("Status", "services.status", name)]
+
+
+@menu("cert", 1, "HTTPS certificates", opens="https.one")
+def cert(ui, t):
+    ours = "/" not in str(t.name)
+    return [Entry("When it expires", "https.one", t.name), Entry("Renew now", "https.renewone", t.name) if ours else None, Entry("Test the renewal", "https.test", t.name) if ours else None,
+            Entry("Sites that use it", "https.sites", t.name), Entry("Revoke it", "https.revoke", t.name) if ours else None]
+
+
+@menu("domain", 1, "Domains", opens="domains.check")
+def domain(ui, t):
+    return [Entry("Does it point here?", "domains.check", t.name), Entry("Which site uses it", "domains.site", t.name), Entry("www or no www", "domains.www", t.site) if t.site else None,
+            Entry("Send it elsewhere", "domains.redirect", t.name), Entry("Remove it from its site", "domains.remove", t.name)]
+
+
+def block(ip, label="Block this address"):
+    """Nobody blocks the address they come from themselves."""
+    return Entry(label, "fw.block", ip) if ip and ip != system.client_ip() and not re.match(r"127\.|::1$|fe80:", ip) else None
+
+
+def copy_line(text):
+    return Entry("Copy the line", lambda ui: ui.copy_out(text)) if text else None
+
+
+@menu("visit", 1, "Site logs")
+def visit(ui, t):
+    return [copy_line(t.line), Entry("Show more from this visitor", "sitelogs.visitor", t.name) if t.name else None, Entry("Who owns this address", "net.owner", t.name) if t.name else None, block(t.name)]
+
+
+# ---------- 2 databases ----------
+
+@menu("dbserver", 2, "Databases", opens="services.status")
+def dbserver(ui, t):
+    name = t.name
+    on = system.is_active(name) == "active"
+    power = Entry("Stop", "services.stop", name) if on else Entry("Start", "services.start", name)
+    if "redis" in name or "valkey" in name:
+        return [Entry("Restart", "services.restart", name), Entry("Status and memory use", "redis.status") if on else None, power, Entry("Save to disk now", "redis.save") if on else None,
+                Entry("Clients connected", "redis.clients") if on else None, Entry("Log", "services.logs", name), Entry("Flush all data", "redis.flush") if on else None]
+    return [Entry("Restart", "services.restart", name), Entry("Status", "services.status", name), power, Entry("Slow queries", "db.slow", name) if on else None, Entry("Who's connected", "db.connected", name) if on else None,
+            Entry("Error log", "db.logs", name), Entry("Back up all now", "db.backupall", name) if on else None, at_boot(name)]
+
+
+def told(t, **more):
+    """What a job about a database must know."""
+    return {k: v for k, v in {"server": t.server, "database": t.database, **more}.items() if v}
+
+
+@menu("database", 2, "Databases", opens="db.tables")
+def database(ui, t):
+    s = told(t, database=t.name)
+    return [Entry("Back up now", "db.backup", said=s), Entry("Restore from a backup", "db.restore", said=s), Entry("Size and tables", "db.tables", said=s), Entry("Open query console", "db.console", said=s),
+            Entry("Give someone access", "dbuser.give", said=s), Entry("Export", "db.export", said=s), Entry("Import", "db.import", said=s), Entry("Drop the database", "db.drop", said=s)]
+
+
+@menu("table", 2, "Databases", opens="dbtable.first")
+def table(ui, t):
+    s = told(t, table=t.name)
+    return [Entry("Show first rows", "dbtable.first", said=s), Entry("Row count and size", "dbtable.size", said=s), Entry("Check and repair", "dbtable.check", said=s), Entry("Export", "dbtable.export", said=s),
+            Entry("Empty it", "dbtable.empty", said=s), Entry("Drop it", "dbtable.drop", said=s)]
+
+
+@menu("dbuser", 2, "Access", opens="dbuser.show")
+def dbuser(ui, t):
+    s = told(t, dbuser=t.name)
+    return [Entry("What they can reach", "dbuser.show", said=s), Entry("Reset password", "dbuser.password", said=s), Entry("Give access", "dbuser.give", said=s), Entry("Take access away", "dbuser.take", said=s),
+            Entry("Lock or unlock" if t.locked is None else "Unlock" if t.locked else "Lock", "dbuser.lock", said=s), Entry("Remove the user", "dbuser.remove", said=s)]
+
+
+@menu("dbbackup", 2, "Backups", opens="dbbackup.check")
+def dbbackup(ui, t):
+    return [Entry("Restore", "db.restore", said={"path": t.name}), Entry("Check that it opens", "dbbackup.check", t.name), Entry("Size and date", "files.details", t.name),
+            Entry("Copy its path, to download it", lambda ui: ui.copy_out(t.name)), Entry("Delete it", "dbbackup.remove", t.name)]
+
+
+# ---------- 3 files ----------
+
+def wish(t, what):
+    """Something that the folder screen itself does."""
+    return lambda ui: t.wish.append(what)
+
+
+def keep(mode, paths):
+    from .files import take
+    return Entry("Copy" if mode == "copy" else "Cut", lambda ui: take(ui, mode, paths))
+
+
+def stays(ui, path):
+    """The server can't do without it where it is, or it is somebody's home: no Cut, Rename or Trash for it."""
+    return guard.core(path) or any(p.pw_dir == path for p in pwd.getpwall())
+
+
+def opened(ui, t):
+    from .files import open_
+    open_(ui, t.name)
+
+
+@menu("file", 3, "Browse files", opens=opened)
+def file(ui, t):
+    p, fixed = t.name, stays(ui, t.name)
+    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: opened(ui, t)), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
+            Entry("Who can read and change it", "perm.show", p), Entry("Compress", "zip.make", p), Entry("Size and details", "files.details", p)]
+
+
+def go_in(ui, t):
+    from .files import open_folder
+    open_folder(ui, t.name)
+
+
+@menu("folder", 3, "Browse files", opens=go_in)
+def folder(ui, t):
+    p, fixed = t.name, stays(ui, t.name)
+    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: go_in(ui, t)), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
+            Entry("Folder size", "disks.biggest", p), Entry("Who can read and change it", "perm.show", p), Entry("Share on the network", "shares.add", p)]
+
+
+@menu("packed", 3, "Compress", opens="zip.look")
+def packed(ui, t):
+    p = t.name
+    return [Entry("Extract here", "zip.extract", p), Entry("Extract to another folder", "zip.into", p), Entry("See what's inside", "zip.look", p), keep("copy", [p]), keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0),
+            Entry("Move to the Trash", "files.trash", p, ask=True), Entry("Size and details", "files.details", p)]
+
+
+@menu("files", 3, "Browse files")
+def several(ui, t):
+    from .files import pack_many, trash_many
+    return [keep("copy", t.paths), keep("cut", t.paths), Entry("Move to the Trash", lambda ui: trash_many(ui, t.paths), ask=True), Entry("Compress into one zip", lambda ui: pack_many(ui, t.paths)), Entry("Choose nothing", wish(t, "none"))]
+
+
+@menu("here", 3, "Browse files")
+def here(ui, t):
+    from .files import paste_many
+    n = len(ui.clip[1]) if ui.clip else 0
+    what = "" if not n else f" {os.path.basename(ui.clip[1][0])}" if n == 1 else f" {n} things"
+    return [Entry(f"Paste{what}"[:40], lambda ui: paste_many(ui, *ui.clip, t.name)) if n else None, Entry("New file", lambda ui: new_in(ui, t.name, "file")), Entry("New folder", lambda ui: new_in(ui, t.name, "folder")),
+            Entry("Find a file here", "files.find"), Entry("Folder size", "disks.biggest", t.name), Entry("Select all", wish(t, "all")), Entry("Who can read and change it", "perm.show", t.name),
+            Entry("Choose nothing", wish(t, "none")) if t.chosen else None]
+
+
+def new_in(ui, folder, kind):
+    from .files import new
+    new(ui, folder=folder, kind=kind)
+
+
+@menu("trashed", 3, "Trash")
+def trashed(ui, t):
+    from .files import delete_for_good, put_back
+    return [Entry("Restore", lambda ui: put_back(ui, t.row)), Entry("Look at it", lambda ui: opened(ui, type(t)("file", t.row[0]))), Entry("Delete for good", lambda ui: delete_for_good(ui, t.row[0]), mark=2)]
+
+
+@menu("share", 3, "Network shares", opens="shares.who")
+def share(ui, t):
+    return [Entry("Who's connected", "shares.who", t.name), Entry("Change who can use it", "shares.change", t.name), Entry("Open its folder", lambda ui: go_in(ui, type(t)("folder", t.folder))) if t.folder else None,
+            Entry("Stop sharing", "shares.stop", t.name)]
+
+
+@menu("mounted", 3, "Network shares", opens=go_in)
+def mounted(ui, t):
+    return [Entry("Open the folder", lambda ui: go_in(ui, t)), Entry("Disconnect it", "shares.unmount", t.name)]
+
+
+# ---------- 4 users ----------
+
+def locked(ui, t):
+    """Is this person locked? None when that isn't known without asking for the admin password."""
+    if t.locked is not None:
+        return t.locked
+    if os.geteuid() and not system.run(["sudo", "-n", "true"])[0] == 0:
+        return None
+    from .people import locked as is_locked, shadow
+    state = shadow(ui).get(t.name)
+    return is_locked(state) if state else None
+
+
+@menu("person", 4, "People", opens="users.details")
+def person(ui, t):
+    from .people import sessions
+    name, shut = t.name, locked(ui, t)
+    return [Entry("Reset password", "pass.reset", name), Entry("Lock or unlock" if shut is None else "Unlock" if shut else "Lock", "users.lock", name), Entry("Add to a group", "groups.join", name),
+            Entry("Take admin away", "admin.take", name) if name in system.admins() else Entry("Make admin", "admin.give", name), Entry("Add a login key", "keys.add", name), Entry("Last logins", "sec.person", name),
+            Entry("Log them out", "users.logout", name) if any(r[0] == name for r in sessions(ui)) else None, Entry("Remove the person", "users.remove", name)]
+
+
+@menu("admin", 4, "Admin rights", opens="admin.can")
+def admin(ui, t):
+    return [Entry("What they can do", "admin.can", t.name), Entry("Last admin actions", "admin.log", t.name), Entry("Last logins", "sec.person", t.name), Entry("Take admin away", "admin.take", t.name) if t.name in system.admins() else None]
+
+
+@menu("group", 4, "Groups", opens="groups.show")
+def group(ui, t):
+    from .people import SYSTEM_GROUPS
+    s, own = {"group": t.name}, t.name not in SYSTEM_GROUPS
+    return [Entry("Who's in it", "groups.show", t.name), Entry("Add a person", "groups.join", said=s), Entry("Take a person out", "groups.leave", said=s), Entry("Folders it can reach", "groups.folders", t.name),
+            Entry("Rename", "groups.rename", t.name) if own else None, Entry("Remove the group", "groups.remove", t.name) if own else None]
+
+
+@menu("key", 4, "Login keys", opens="keys.whose")
+def key(ui, t):
+    s = {"person": t.name, "key": t.key}
+    return [Entry("Who it's for", "keys.whose", said=s), Entry("Key fingerprint", "keys.finger", said=s), Entry("Remove the key", "keys.remove", said=s)]
+
+
+@menu("role", 4, "Roles", opens="roles.who")
+def role(ui, t):
+    r = t.role or t.name
+    return [Entry("Who has this role", "roles.who", r), Entry("What it allows", "roles.about"), Entry("Give it to a person or group", "roles.give", said={"role": r}), Entry(f"Take it from {t.name}", "roles.take", t.name) if t.role else None]
+
+
+# ---------- 5 containers ----------
+
+@menu("app", 5, "Running apps", opens="apps.details")
+def app(ui, t):
+    n = t.name
+    on = t.running
+    if on is None:
+        from .containers import apps
+        on = any(r[0] == n and r[2] == "running" for r in apps(ui))
+    if not on:
+        return [Entry("Start", "apps.start", n), Entry("Logs", "apps.logs", n), Entry("Why it stopped", "apps.why", n), Entry("Details", "apps.details", n), Entry("Remove the app", "apps.remove", n)]
+    return [Entry("Restart", "apps.restart", n), Entry("Stop", "apps.stop", n), Entry("Logs", "apps.logs", n), Entry("Live logs", "apps.live", n), Entry("Open a shell inside", "apps.shell", n), Entry("CPU and memory", "apps.use", n),
+            Entry("Ports it uses", "apps.ports", n), Entry("Update to a new image", "apps.update", n), Entry("Remove the app", "apps.remove", n)]
+
+
+@menu("image", 5, "Images", opens="images.apps")
+def image(ui, t):
+    return [Entry("Start an app from it", "apps.new", said={"image": t.name}) if t.named else None, Entry("Update it (pull)", "images.pull", t.name) if t.named else None, Entry("Apps using it", "images.apps", t.name),
+            Entry("Size", "images.size", t.name), Entry("Remove the image", "images.remove", t.name)]
+
+
+@menu("group_of_apps", 5, "App groups", opens="compose.logs")
+def group_of_apps(ui, t):
+    f = t.name
+    return [Entry("Start all", "compose.up", f) if not t.running else Entry("Restart all", "compose.restart", f), Entry("Stop all", "compose.down", f) if t.running else None, Entry("Update all", "compose.update", f),
+            Entry("Logs", "compose.logs", f) if t.running else None, Entry("Edit settings", "compose.edit", f, mark=0)]
+
+
+@menu("volume", 5, "App data", opens="volumes.apps")
+def volume(ui, t):
+    return [Entry("Size", "volumes.size", t.name), Entry("Apps using it", "volumes.apps", t.name), Entry("Back it up", "volumes.backup", t.name, ask=bool(t.used)), Entry("Put a backup back", "volumes.restore", t.name), Entry("Remove it", "volumes.remove", t.name)]
+
+
+# ---------- 6 networking ----------
+
+@menu("netcard", 6, "IP address", opens="net.cardip")
+def netcard(ui, t):
+    n = t.name
+    on = t.on if t.on is not None else True
+    return [Entry("Its addresses", "net.cardip", n), Entry("Turn it off" if on else "Turn it on", "net.card", n) if n != "lo" else None, Entry("Fixed or automatic address", "net.fixed", said={"card": n}) if n != "lo" else None,
+            Entry("Traffic now", "net.use", n), Entry("Speed and errors", "net.cardspeed", n) if n != "lo" else None]
+
+
+@menu("address", 6, "IP address", opens="net.owner")
+def address(ui, t):
+    ip = t.name.split("%")[0]
+    if t.mine:
+        return [Entry("Copy", lambda ui: ui.copy_out(ip)), Entry("Fixed or automatic address", "net.fixed", said={"card": t.card}) if t.card and t.card != "lo" else None, Entry("Who owns it", "net.owner", ip),
+                Entry("How the internet sees this server", "net.public")]
+    return [Entry("Copy", lambda ui: ui.copy_out(ip)), Entry("Ping it", "net.ping", ip), Entry("Who owns it", "net.owner", ip), Entry("Its logins", "sec.address", ip), block(ip, "Block it")]
+
+
+@menu("port", 6, "Ports", opens="net.port")
+def port(ui, t):
+    from .system import ssh_ports
+    n = t.name
+    return [Entry("Which app uses it", "net.port", n), Entry("Close it in the firewall", "fw.close", n) if not (n.isdigit() and int(n) in ssh_ports()) else None, Entry("Test it from here", "net.porthere", n),
+            Entry(f"Stop {t.program}"[:40] if t.program and t.program != "?" else "Stop that app", "net.freeport", n) if not (n.isdigit() and int(n) in ssh_ports()) else None]
+
+
+@menu("dnsserver", 6, "DNS", opens="net.testdns")
+def dnsserver(ui, t):
+    d = t.name
+    return [Entry("Test it", "net.testdns", d), Entry("Look up a name with it", "net.lookupat", d), Entry("Copy its address", lambda ui: ui.copy_out(d)), Entry("Stop using it", "net.dropdns", d) if not d.startswith("127.") else None]
+
+
+@menu("server", 6, "Many servers", opens="servers.check")
+def server(ui, t):
+    return [Entry("Connect (SSH)", "servers.login", t.name), Entry("Ping", "net.ping", t.host) if t.host else None, Entry("Run a command on it", "servers.run", said={"server": t.name}), Entry("Health", "servers.check", t.name),
+            Entry("Updates waiting", "servers.waiting", t.name), Entry("Remove it from the list", "servers.remove", t.name)]
+
+
+# ---------- 7 security ----------
+
+@menu("rule", 7, "Firewall", opens="fw.words")
+def rule(ui, t):
+    s = {"rule": t.name}
+    return [Entry("What it allows or blocks", "fw.words", said=s), Entry("Turn it off" if t.on else "Turn it on", "fw.pause", said=s), Entry("Change it", "fw.edit", said=s),
+            Entry("Who owns the address", "net.owner", t.ip) if t.ip and "/" not in t.ip else None, Entry("Delete the rule", "fw.delete", said=s)]
+
+
+@menu("blocked", 7, "Firewall", opens="sec.address")
+def blocked(ui, t):
+    return [Entry("Unblock it", "fw.delete", t.name) if t.on else block(t.name, "Block it"), Entry("Look up who owns it", "net.owner", t.name) if "/" not in t.name else None,
+            Entry("Its login attempts", "sec.address", t.name), Entry("Copy", lambda ui: ui.copy_out(t.name))]
+
+
+@menu("banned", 7, "Break-in protection", opens="ban.why")
+def banned(ui, t):
+    return [Entry("Unban it", "ban.free", t.name, ask=True), Entry("Why it was banned", "ban.why", t.name), Entry("Ban it for longer", "ban.longer", t.name), Entry("Look up who owns it", "net.owner", t.name),
+            Entry("Its login attempts", "sec.address", t.name), Entry("Never ban it", "ban.trust", t.name)]
+
+
+@menu("ssh", 7, "Remote login")
+def ssh(ui, t):
+    return [Entry("Restart", "ssh.restart"), Entry("Who's connected", "users.who"), Entry(f"Password login: turn {'off' if t.password else 'on'}" if t.password is not None else "Password login on or off", "ssh.password"),
+            Entry("Login as root on or off", "ssh.root"), Entry("Check settings", "services.check", t.name if t.name != "SSH" else "ssh"), Entry("Failed logins", "sec.failed")]
+
+
+@menu("login", 7, "Who logged in", opens="sec.person")
+def login(ui, t):
+    import pwd
+    here = t.name in {u.pw_name for u in pwd.getpwall()}
+    return [Entry(f"Logins of {t.name}"[:40], "sec.person", t.name) if here else None, Entry("Logins from this address", "sec.address", t.ip) if t.ip else None, Entry("Who owns this address", "net.owner", t.ip) if t.ip else None,
+            block(t.ip), copy_line(t.line)]
+
+
+@menu("update", 7, "Security updates", opens="updates.what")
+def update(ui, t):
+    return [Entry("What it fixes" if t.security else "What changes", "updates.what", t.name), Entry("Install it now", "updates.one", t.name), Entry("Hold it back", "updates.hold", t.name), Entry("About the package", "updates.about", t.name)]
+
+
+def the_command(ui, t):
+    ui.page("The real command", "This ran:\n    " + (t.command or "-").replace("; ", "\n    "))
+
+
+def who_did_it(ui, t):
+    ui.say(f"{t.who or 'Nobody knows who'} did this on {t.when}" + (f", from {t.ip}." if t.ip and t.ip != "here" else "."))
+
+
+def undo_one(ui, t):
+    from . import history
+    from .actions import undo_entry
+    rows = history.load()
+    n = next((n for n in range(len(rows) - 1, -1, -1) if rows[n] == t.entry), None)
+    if n is None:
+        ui.say("That change isn't in the list any more.", bad=True)
+    else:
+        undo_entry(ui, n, rows[n])
+
+
+@menu("change", 7, "History", opens=the_command)
+def change(ui, t):
+    return [Entry("Undo it", lambda ui: undo_one(ui, t), mark=1) if t.undo else None, Entry("Show the real command", lambda ui: the_command(ui, t)), Entry("Who did it", lambda ui: who_did_it(ui, t)),
+            Entry("Copy the command", lambda ui: ui.copy_out(t.command)) if t.command else None, Entry(f"All changes by {t.who}"[:40], "audit.person", t.who) if t.who else None]
+
+
+# ---------- 8 upkeep ----------
+
+@menu("service", 8, "Services", opens="services.status")
+def service(ui, t):
+    name = t.name
+    if name in system.failed_services():
+        return [Entry("What's wrong?", "services.wrong", name), Entry("Restart", "services.restart", name), Entry("Logs", "services.logs", name), Entry("Status", "services.status", name), Entry("Clear the failed mark", "services.clear", name),
+                at_boot(name)]
+    base = name.split("@")[0]
+    known = {
+        "ssh": lambda: [Entry("Who's connected", "users.who"), test_settings(name), Entry("Password login on or off", "ssh.password")],
+        "cron": lambda: [Entry("All jobs", "jobs.list"), Entry("Add a job", "jobs.add")],
+        "docker": lambda: [Entry("Running apps", "apps.list"), Entry("Disk used by Docker", "apps.space"), Entry("Clean up unused", "images.clean")],
+        "postfix": lambda: [Entry("Mail waiting to go out", "mail.queue"), Entry("Send a test mail", "mail.test"), Entry("Retry waiting mail", "mail.retry"), Entry("Clear waiting mail", "mail.clear")],
+        "systemd-timesyncd": lambda: [Entry("Is the clock right?", "sys.time"), Entry("Sync now", "sys.syncnow"), Entry("Time servers used", "sys.timeservers")],
+        "fail2ban": lambda: [Entry("Banned addresses", "ban.list"), Entry("Unban an address", "ban.free", ask=True)],
+        "nginx": lambda: [test_settings(name), Entry("Error log", "web.errorlog"), Entry("All sites", "sites.all")],
+        "smbd": lambda: [Entry("Shared folders", "shares.list"), Entry("Who's connected", "shares.who")],
+        "redis-server": lambda: [Entry("Memory use", "redis.status"), Entry("Clients connected", "redis.clients")],
+        "mariadb": lambda: [Entry("Who's connected", "db.connected", name), Entry("Slow queries", "db.slow", name), Entry("Back up all now", "db.backupall", name)],
+        "ufw": lambda: [Entry("Show the firewall", "fw.show"), Entry("Open a port", "fw.open")],
+    }
+    known.update({"sshd": known["ssh"], "chrony": known["systemd-timesyncd"], "mysql": known["mariadb"], "postgresql": known["mariadb"], "nmbd": known["smbd"], "podman": known["docker"]})
+    return first_five(ui, name, known[base]() if base in known else [Entry("What's wrong?", "services.wrong", name), test_settings(name), Entry("Edit settings", "services.settings", name)])
+
+
+@menu("process", 8, "Processes", opens="proc.about")
+def process(ui, t):
+    from .upkeep import close
+    pid, name = t.name, t.program or "it"
+    return [Entry("Close it", lambda ui: close(ui, int(pid), name, "TERM"), mark=1), Entry("Force close", lambda ui: close(ui, int(pid), name, "KILL"), mark=1), Entry("Details", "proc.about", pid),
+            Entry("Files it has open", "proc.files", pid), Entry("Give it less priority", "proc.nice", pid), Entry(f"Its service, {t.unit}"[:40], "services.status", t.unit) if t.unit else None]
+
+
+@menu("disk", 8, "Disks and swap", opens="disks.free")
+def disk(ui, t):
+    from .upkeep import CHECKS, SYSTEM_DIRS
+    own = t.folder in SYSTEM_DIRS or (t.folder or "").startswith(("/boot", "/etc", "/var/lib"))
+    return [Entry("Free space", "disks.free"), Entry("Biggest folders", "disks.biggest", t.folder) if t.folder and os.path.isdir(t.folder) else None, Entry("Health", "disks.health"),
+            (Entry("Disconnect it", "disks.mount", t.dev) if t.folder else Entry("Connect it", "disks.mount", t.dev)) if t.dev and t.fs and not own and not t.kids and t.fs not in ("LVM2_member", "linux_raid_member", "crypto_LUKS") else None,
+            Entry("Check for errors", "disks.fsck", t.dev) if t.dev and t.fs in CHECKS else None, Entry("Format it", "disks.format", t.dev) if t.dev and not own and not t.folder else None]
+
+
+@menu("swap", 8, "Disks and swap", opens="disks.swap")
+def swap(ui, t):
+    return [Entry("Size and use", "disks.swap"), Entry("Resize it", "disks.setswap"), Entry("Turn it off" if t.on else "Turn it on", "disks.swaptoggle", t.name)]
+
+
+@menu("package", 8, "Updates and sources", opens="updates.about")
+def package(ui, t):
+    from .upkeep import services_of
+    n = t.name
+    if not system.installed(n):
+        return [Entry("What it is", "updates.about", n), Entry("Install it", "updates.add", n)]
+    held = n in system.run(["apt-mark", "showhold"], plain=True)[1].split()
+    services = [x for x in services_of(n) if system.unit_exists(x)]
+    return [Entry("What it is", "updates.about", n), Entry("Update it", "updates.one", n), Entry("Files it installed", "updates.files", n), Entry("Its service", "updates.service", n) if services else None,
+            Entry("Let it update again" if held else "Hold it at this version", "updates.hold", n), Entry("Remove it", "updates.remove", n)]
+
+
+@menu("source", 8, "Updates and sources", opens="updates.testsource")
+def source(ui, t):
+    return [Entry("Test it", "updates.testsource", t.name), Entry("Turn it off" if t.on else "Turn it on", "updates.dropsource", t.name), Entry("Remove it", "updates.removesource", t.name)]
+
+
+@menu("task", 8, "Scheduled jobs", opens=lambda ui, t: job_do(ui, t, "result_of"))
+def task(ui, t):
+    j = t.job
+    return [Entry("Run it now", lambda ui: job_do(ui, t, "run_job")), Entry("Last run and result", lambda ui: job_do(ui, t, "result_of")), Entry("Edit the time", lambda ui: job_do(ui, t, "edit")) if j.kind != "timer" else None,
+            Entry("Pause it" if j.on else "Resume it", lambda ui: job_do(ui, t, "toggle_job"), mark=1), Entry("Delete the job", lambda ui: job_do(ui, t, "remove_job"), mark=1) if j.kind != "timer" else None]
+
+
+def job_do(ui, t, what):
+    from . import jobs
+    if what == "edit":
+        jobs.edit(ui, None, chosen=t.job)
+    else:
+        getattr(jobs, what)(ui, t.job)
+
+
+@menu("backup", 8, "Backups and snapshots", opens="backup.copies")
+def backup(ui, t):
+    n = t.name
+    return [Entry("Restore", "backup.restore", n), Entry("Check it", "backup.check", n), Entry("Kept copies, with size and date", "backup.copies", n), Entry("Back up now", "backup.now", said={"backup": n}),
+            Entry("Copy it to another server", "backup.away", n), Entry("Stop this backup", "backup.remove", n)]
+
+
+@menu("snapshots", 8, "Backups and snapshots", opens="backup.copies")
+def snapshots(ui, t):
+    return [Entry("All snapshots", "backup.copies", "snapshots"), Entry("Take a snapshot", "snap.make"), Entry("Go back to one", "snap.back"), Entry("Delete old ones", "backup.old")]
+
+
+@menu("copy", 8, "Backups and snapshots", opens="backup.size")
+def one_copy(ui, t):
+    back = Entry("Go back to it", "snap.back", t.name) if t.of == "snapshots" else Entry("Restore", "backup.restore", t.of, said={"copy": t.name})
+    return [back, Entry("Check it", "backup.check", t.of, said={"copy": t.name}), Entry("Size and date", "backup.size", t.name), Entry("Copy it elsewhere", "backup.export", t.name), Entry("Delete it", "backup.delete", t.name)]
+
+
+@menu("saved", 8, "Backups and snapshots", opens="backup.size")
+def saved(ui, t):
+    return [Entry("Restore", "backup.unfile", t.name), Entry("Size and date", "backup.size", t.name), Entry("Copy it elsewhere", "backup.export", t.name), Entry("Copy its path, to download it", lambda ui: ui.copy_out(t.name)),
+            Entry("Delete it", "backup.delete", t.name)]
+
+
+@menu("logline", 8, "Logs")
+def logline(ui, t):
+    unit = next((u for u in dict.fromkeys([t.who, {"sshd": "ssh", "sshd-session": "ssh", "CRON": "cron"}.get(t.who), f"{t.who}".split("/")[0]]) if u and system.unit_exists(u)), None)
+    words = re.sub(r"\s+", " ", t.said or "").strip()
+    return [copy_line(t.name), Entry("Show the lines around it", "logs.around", t.when) if t.when else None, Entry(f"Only {unit}"[:40], "services.logs", unit) if unit else None,
+            Entry("Search for this error", "logs.search", max(re.split(r"\d+|[\"'<>()\[\]]", words), key=len).strip()[:60]) if words else None]
+
+
+@menu("alert", 8, "Alerts")
+def alert(ui, t):
+    from .watch import key_of
+    key = key_of({"kind": t.what, "name": t.name})
+    return [Entry("Fix it", lambda ui: ui.open_fixes(system.health()[1])), Entry("What's wrong?", "services.wrong", t.name if t.what == "service" else None), Entry("Mark as seen", "alerts.seen", key), Entry("Mute it for an hour", "alerts.mute", key)]

@@ -30,6 +30,51 @@ def run(cmd, timeout=15, input_text=None, plain=False):
         return 124, "It took too long, so I stopped waiting."
 
 
+def many(n, word):
+    """1 update, 2 updates, 3 addresses."""
+    return f"{n} {word}" if n == 1 else f"{n} {word}{'es' if word.endswith(('s', 'x', 'ch')) else 's'}"
+
+
+_ONE = re.compile(r"(?<![\w.,:/+-])1 (day|hour|minute|second|time|file|table|key|update|server|service|program|app|image|person|line|try|address|connection|backup|job|row)s\b")
+
+
+def one(text):
+    """"1 days" becomes "1 day"."""
+    return _ONE.sub(r"1 \1", text)
+
+
+def no_answer(e):
+    """Why something on the network didn't answer, in plain words."""
+    import http.client
+    import socket
+    import ssl
+    e = getattr(e, "reason", e)
+    if isinstance(e, socket.gaierror) and e.errno == socket.EAI_AGAIN:
+        return "the DNS servers don't answer, so names can't be looked up. Type: test dns"
+    if isinstance(e, http.client.HTTPException):
+        return "something answers there, but it isn't a web server"
+    if isinstance(e, socket.gaierror):
+        return "the name isn't known. Is it typed right?"
+    if isinstance(e, ConnectionRefusedError):
+        return "nothing listens on that port there"
+    if isinstance(e, (TimeoutError, socket.timeout)):
+        return "it didn't answer in time. A firewall may block it"
+    if isinstance(e, ssl.SSLCertVerificationError):
+        return f"its certificate isn't right: {e.verify_message}"
+    if isinstance(e, ssl.SSLError):
+        return "it doesn't speak HTTPS on that port"
+    if isinstance(e, OSError) and e.errno in (101, 113):
+        return "there's no way to it over the network"
+    return str(e)
+
+
+def started_too_often(line):
+    """The services in a line like "systemctl restart nginx" that systemd refuses for now, because they
+    were started many times in a few seconds."""
+    names = [n for m in re.findall(r"systemctl (?:--\S+ )*(?:try-)?(?:re|reload-or-re)?start ((?:[\w@.:-]+ ?)+)|systemctl enable --now ((?:[\w@.:-]+ ?)+)", line) for n in " ".join(m).split()]
+    return [n for n in dict.fromkeys(names) if "start-limit-hit" in run(["systemctl", "show", "-p", "Result", "--value", n])[1]]
+
+
 def have(program):
     # /usr/sbin isn't on a normal person's PATH on Debian, but nginx, sshd and ufw live there.
     return shutil.which(program) is not None or \
@@ -65,7 +110,8 @@ def failed_services():
     names = []
     for line in out.splitlines():
         parts = line.split()
-        if parts and parts[0].endswith(".service"):
+        if parts and parts[0].endswith(".service") and parts[1:2] != ["not-found"] and not parts[0].startswith(("user@", "user-runtime-dir@")):
+            # not-found: it was removed. user@: somebody's programs were closed when the person left
             names.append(parts[0][:-8])
     return names
 
@@ -74,7 +120,8 @@ def unit_exists(name):
     if not have("systemctl"):
         return False
     code, out = run(["systemctl", "list-unit-files", "--no-legend", f"{name}.service"])
-    return any(line.split()[:1] == [f"{name}.service"] for line in out.splitlines())
+    return any(line.split()[:1] == [f"{name}.service"] for line in out.splitlines()) or \
+        run(["systemctl", "show", "-p", "LoadState", "--value", "--", name])[1].strip() == "loaded"       # postgresql@17-main, backup.timer
 
 
 ACTIVE_STATES = {"active", "inactive", "failed", "activating", "deactivating", "reloading"}
@@ -96,9 +143,9 @@ def is_enabled(name):
 
 def web_server():
     """Return 'nginx', 'apache2' or None."""
-    if have("nginx") or os.path.isdir("/etc/nginx"):
+    if have("nginx"):                   # its settings can stay behind after it is removed
         return "nginx"
-    if have("apache2") or os.path.isdir("/etc/apache2"):
+    if have("apache2"):
         return "apache2"
     return None
 
@@ -156,13 +203,13 @@ def health():
 
 
 def list_services():
-    """Return a list of (name, active, description)."""
+    """Return a list of (name, active, description), without the ones that were removed."""
     code, out = run(["systemctl", "list-units", "--type=service", "--all",
                      "--no-legend", "--plain", "--no-pager"])
     rows = []
     for line in out.splitlines():
         parts = line.split(None, 4)
-        if len(parts) >= 4 and parts[0].endswith(".service"):
+        if len(parts) >= 4 and parts[0].endswith(".service") and parts[1] != "not-found":
             desc = parts[4] if len(parts) > 4 else ""
             rows.append((parts[0][:-8], parts[3], desc))
     return rows
@@ -183,21 +230,20 @@ def nginx_sites():
     return rows
 
 
+def nginx_lines(text, key):
+    """Where an nginx file says "key values;": matches of (what is before it, key, values). Several can be on
+    one line, like: server { listen 80; server_name example.com; }"""
+    found = re.finditer(rf"(?m)(^[ \t]*|(?<=[;{{}}])[ \t]*)({key})\s+([^;{{}}]*);", text)
+    return [m for m in found if "#" not in text[text.rfind("\n", 0, m.start(2)) + 1:m.start(2)]]       # not in a comment
+
+
 def site_values(path, key):
     """Read values like server_name or root out of an nginx site file."""
-    vals = []
     try:
         with open(path) as f:
-            for line in f:
-                s = line.strip()
-                if s.startswith("#"):
-                    continue
-                if s.startswith(key + " ") or s.startswith(key + "\t"):
-                    v = s[len(key):].strip().rstrip(";").split()
-                    vals.extend(v)
+            return [v for m in nginx_lines(f.read(), key) for v in m.group(3).split()]
     except OSError:
-        pass
-    return vals
+        return []
 
 
 # ---------- people, remote login ----------
@@ -255,9 +301,37 @@ def ssh_service():
 
 # ---------- packages, services ----------
 
+def owner_of(path):
+    """The package that a file came with, or None. Also None when several packages use the folder."""
+    real = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    for p in dict.fromkeys((path, real, real.removeprefix("/usr"))):
+        code, out = run(["dpkg", "-S", "--", re.sub(r"([\\*?\[\]])", r"\\\1", p)], plain=True)
+        m = re.match(r"([\w.+-]+)(:\w+)?: ", out) if code == 0 else None
+        if m:
+            return m.group(1)
+    return None
+
+
+def needed(path):
+    """Why the server can't do without this file or folder where it is, in plain words, or None."""
+    path = os.path.normpath(os.path.expanduser(path))
+    home = next((u.pw_name for u in pwd.getpwall() if u.pw_dir == path and (u.pw_uid >= 1000 or u.pw_uid == 0)), None)
+    if home:
+        return f"{path} is the home folder of {home}." + (f" To remove the person, type: remove user {home}" if home != "root" else "")
+    m = re.match(r"/var/lib/(mysql|postgresql|redis|docker|containerd|containers)\b", path)
+    if m:
+        return f"{path} belongs to your {'databases. Look in the area Databases' if m.group(1) in ('mysql', 'postgresql', 'redis') else 'containers. Look in the area Containers'}."
+    owner = None if path in guard.SYSTEM_DIRS or path.startswith(("/etc/", "/srv/", "/var/www", "/home/", "/root/")) else owner_of(path)
+    kind = run(["dpkg-query", "-W", "-f", "${Essential} ${Priority}", owner], plain=True)[1] if owner else ""
+    if owner and not re.search(r"yes|required|important|standard", kind):
+        return f"{path} belongs to the software {owner}. If you don't need that, type: remove software {owner}"
+    return f"The server needs {path} where it is." if guard.core(path) else None
+
+
+
 def installed(package):
     code, out = run(["dpkg-query", "-W", "-f", "${db:Status-Abbrev}", package], plain=True)
-    return code == 0 and out.startswith("ii")
+    return code == 0 and out[1:2] == "i"                # "ii", and "hi" when it is held back at its version
 
 
 def show_unit(name, *props):
@@ -265,6 +339,18 @@ def show_unit(name, *props):
     code, out = run(["systemctl", "show", name if "." in name else f"{name}.service"] +
                     [f"-p{p}" for p in props], plain=True)
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+
+def blocks(out):
+    """What "systemctl show" says about several units, one dict each."""
+    return [dict(ln.split("=", 1) for ln in b.splitlines() if "=" in ln) for b in out.strip("\n").split("\n\n")]
+
+
+def show_units(names, *props):
+    """show_unit for several units, with one question: a list in the same order."""
+    code, out = run(["systemctl", "show", *names] + [f"-p{p}" for p in props], plain=True) if names else (0, "")
+    found = blocks(out) if names else []
+    return found if len(found) == len(names) else [show_unit(n, *props) for n in names]
 
 
 def started_at(name):

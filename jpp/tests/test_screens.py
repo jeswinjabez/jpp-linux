@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from jpp import actions, app, live, spec, theme
+from jpp import app, live, spec, theme
 from jpp.ui import Item, Screen, Ui, shorten
 
 
@@ -96,7 +96,7 @@ class Drawing(unittest.TestCase):
         a = make(24, 80)
         a.draw()
         text = a.scr.text()
-        for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux shell", "exit", "1 running"] + \
+        for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux", "exit", "1 running"] + \
                 [x["name"] for x in spec.AREAS]:
             self.assertIn(word, text)
         self.assertEqual(text.count("\u256d"), 10)       # eight cards, the status panel and the input box
@@ -180,7 +180,7 @@ class Keys(unittest.TestCase):
     def test_arrows_go_where_they_point(self):
         a = make()
         a.draw()
-        for key, sel in [("right", 2), ("down", 6), ("left", 5), ("up", 1), ("up", 0), ("down", 1), ("left", 0)]:
+        for key, sel in [("right", 2), ("down", 6), ("left", 5), ("up", 1), ("left", 1), ("up", 0), ("down", 1)]:
             a.move(key)
             self.assertEqual(a.stack[-1].sel, sel, key)
 
@@ -203,21 +203,28 @@ class Terminals(unittest.TestCase):
         a.search = lambda words=None: done.append(("search", words))
         a.run_linux = lambda line: done.append(("run", line))
         a.all_actions = lambda: done.append("A")
-        for line in ["L", "U", "A", "/", "/logs", "/usr/bin/id"]:
+        for line in ["L", "U", "A", "l", "u", "a", "/", "/logs", "/usr/bin/id"]:
             a.handle_text(line)
         with self.assertRaises(SystemExit):
             a.handle_text("Q")
-        self.assertEqual(done, ["L", "history.undo", "A", ("search", None), ("search", "logs"), ("run", "/usr/bin/id")])
+        self.assertEqual(done, ["L", "history.undo", "A", "L", "history.undo", "A", ("search", None), ("search", "logs"), ("run", "/usr/bin/id")])
 
-    def test_suggestions_work(self):
-        a = make()
-        from test_match import first, which
-        with mock.patch("shutil.which", which):
-            for scr in [a.home()] + [a.area_screen(x) for x in spec.AREAS]:
-                a.stack = [a.home(), scr] if len(scr.crumbs) > 1 else [scr]
-                for line in a.suggestions():
-                    does = first(line)[0]
-                    self.assertTrue(does == "trouble" or does in actions.ACTIONS or line == "help", line)
+    def test_no_example_searches(self):
+        """The input box says what it is for. No screen tells people what they could type."""
+        for rows, cols in ((24, 80), (45, 160)):
+            a = make(rows, cols)
+            for scr in Drawing.screens(None, a):
+                a.stack = [a.home(), scr]
+                for scr.sel in range(len(scr.items)):
+                    a.draw()
+                    self.assertNotRegex(a.scr.text(), r"Try  |try \"|also type|for example")
+
+    def test_good_news_is_not_red(self):
+        from jpp.ui import GOOD_NEWS
+        for line in ("No services have failed.", "Nothing failed.", "0 errors"):
+            self.assertTrue(GOOD_NEWS.match(line), line)
+        for line in ("No space left on device, write failed", "no such file: error", "nginx failed", "No route to host, failed"):
+            self.assertFalse(GOOD_NEWS.match(line), line)
 
 
 if __name__ == "__main__":

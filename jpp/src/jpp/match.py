@@ -5,49 +5,199 @@ or a plain-English request, and turns requests into a ranked list of actions.
 Handles synonyms, small typos, partial words and "not" (which runs nothing).
 """
 import difflib
+import math
+import os
 import re
 import shlex
 import shutil
 
 from . import spec
 
-STOP_WORDS = {"a", "an", "the", "my", "me", "please", "is", "are", "to", "for",
-              "of", "on", "in", "it", "this", "that", "i", "want", "can", "you",
-              "do", "does", "from", "all", "and", "now", "up"}
+STOP_WORDS = {"a", "an", "the", "my", "me", "our", "please", "is", "are", "to", "for", "of", "on", "in", "it", "this", "that",
+              "i", "want", "can", "you", "do", "does", "from", "all", "and", "now", "up", "called", "named", "with", "at",
+              "by", "as", "be", "how", "am", "was", "there", "some", "into", "s", "its", "here", "every", "again", "still"}
 
 _CANON = {}
-for head, words in spec.SYNONYMS.items():
-    for w in words:
+for head, words_ in spec.SYNONYMS.items():
+    for w in words_:
         _CANON.setdefault(w, head)
 
-_VOCAB = set()
-for _phrases in spec.PHRASES.values():
-    for _p in _phrases:
-        _VOCAB.update(re.findall(r"[a-z0-9']+", _p.lower()))
-for _words in spec.SYNONYMS.values():
-    _VOCAB.update(_words)
-for _area in spec.AREAS:
-    _VOCAB.update(re.findall(r"[a-z0-9']+", _area["name"].lower()))
-    for _s in _area["subs"]:
-        _VOCAB.update(re.findall(r"[a-z0-9']+", _s["name"].lower()))
-_VOCAB = sorted(w for w in _VOCAB if len(w) > 2)
+# Two words that mean one thing.
+JOINED = [(re.compile(r"\bturn(?:ed)? off\b|\bswitch off\b"), "turnoff"), (re.compile(r"\bturn(?:ed)? on\b|\bswitch on\b"), "turnon"),
+          (re.compile(r"\bturn (\S+(?: \S+){0,3}) off$"), r"turnoff \1"), (re.compile(r"\bturn (\S+(?: \S+){0,3}) on$"), r"turnon \1"),
+          (re.compile(r"\blog(?:ging)? in\b"), "login"), (re.compile(r"\blog(?:ging)? out\b"), "logout"),
+          (re.compile(r"\blogged in\b"), "loggedin"), (re.compile(r"\bback(?:ing)? up\b"), "backup"),
+          (re.compile(r"\bset(?:ting)? up\b"), "setup"), (re.compile(r"\bshut down\b"), "shutdown"),
+          (re.compile(r"\bget rid of\b"), "remove"), (re.compile(r"\bput back\b"), "restore"),
+          (re.compile(r"\bback[- ]up\b"), "backup"), (re.compile(r"\bwho's\b"), "who is"), (re.compile(r"\bwhat's\b"), "what is"),
+          (re.compile(r"\blook up\b"), "lookup"), (re.compile(r"\btimezone\b"), "time zone"),
+          (re.compile(r"\b(?:disk )?space (?:is )?left\b"), "free space")]
+POLITE = re.compile(r"^(?:(?:hi|hey|hello|ok|okay|so|and|then|please|pls|kindly|can you|could you|would you|will you|can i|could i|"
+                    r"i want to|i want you to|i'd like to|i would like to|i need to|we need to|i have to|how do i|how can i|how to|"
+                    r"how do you|help me to|help me|let's|just|now|i want|i need|give me|show me how to)[ ,]+)+(?=\S)", re.I)
+
+
+def tidy(text):
+    """The sentence without politeness, with words that belong together joined."""
+    text = text.replace("\u2019", "'").strip().rstrip("?!. ")
+    text = POLITE.sub("", text) or text
+    for pattern, word in JOINED:
+        text = pattern.sub(word, text) if not pattern.flags & re.I else text
+    return text
 
 
 def words(text):
-    text = text.lower().replace("\u2019", "'")
-    text = text.replace("turn off", "turnoff").replace("turn on", "turnon")
-    return re.findall(r"[a-z0-9'.\-]+", text)
+    return re.findall(r"[a-z0-9'.\-]+", tidy(text.lower()))
+
+
+# ---------- sentences with names in them ----------
+
+_NAME = r"[A-Za-z0-9_][A-Za-z0-9_.@\\-]*"
+SLOTS = {
+    "person": r"[A-Za-z_][A-Za-z0-9_.@\\-]*", "port": r"\d{1,5}(?:[:-]\d{1,5})?(?:/(?:tcp|udp))?|website|web|https?|ssh|mysql|mail|dns",
+    "ip": r"\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?|[0-9a-fA-F]*:[0-9a-fA-F:]+(?:/\d{1,3})?", "path": r"~?/\S*|~|\.{1,2}/\S*|[\w-]+\.\w{1,5}",
+    "to": r"\S+", "domain": r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+", "url": r"https?://\S+|[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+\S*",
+    "host": r"[A-Za-z0-9][A-Za-z0-9.:-]*", "package": r"[a-z0-9][a-z0-9+.-]+", "image": r"[a-z0-9][a-z0-9._/-]*(?::[\w.-]+)?",
+    "role": r"(?:admin|operator|viewer)", "n": r"\d+", "size": r"\d+\s*[kmgKMG][bB]?", "time": r"\d{1,2}(?::\d\d)?(?:am|pm)?", "date": r"\d{4}-\d\d-\d\d", "zone": r"[A-Za-z_]+/\S+",
+}
+SERVICES = {"docker", "podman", "mysql", "mariadb", "postgresql", "redis", "ssh", "sshd", "nginx", "apache2", "cron", "ufw",
+            "fail2ban", "samba", "backup", "networking"}
+WHEN = {"tonight", "tomorrow", "today", "yesterday", "later", "now", "soon", "monday", "sunday", "night", "day", "week", "hour"}
+WIDE = {"text"}                     # takes several words
+OPEN_SLOTS = {"name", "to", "text", "path", "package", "image", "host", "role", "server"}      # may be a word j++ also uses itself
+
+
+def my_servers():
+    """Names, addresses and groups of the servers in the list, for "run uptime on web1"."""
+    from . import servers
+    return {str(n).lower() for s in servers.load() for n in (s["name"], s["host"], *s["groups"])}
+
+
+class Sentence:
+    """One way to ask for a job, like "add {person} to group {group}"."""
+
+    def __init__(self, action, text):
+        self.action, self.text = action, text
+        self.parts = []             # ("word", canon, may be left out) or ("slot", name)
+        m = re.search(r"\{text\}((?: \w+)*)", text)
+        self.after = m.group(1).split() if m else []
+        text = re.sub(r"\((\w+)\)", r"?\1", text)
+        for raw in tidy(text.lower()).split():
+            if raw.startswith("{"):
+                self.parts.append(("slot", raw.strip("{}?")))
+            else:
+                w = raw.lstrip("?")
+                if w not in STOP_WORDS:
+                    self.parts.append(("word", canon(w), raw.startswith("?")))
+        self.exact = {w for w in re.findall(r"[a-z']+", re.sub(r"\{\w+\}", " ", text.lower()))}
+        self.literals = [p[1] for p in self.parts if p[0] == "word"]
+        self.slots = [p[1] for p in self.parts if p[0] == "slot"]
+
+    def fits(self, tokens, known):
+        """tokens: [(as typed, simple form)]. Returns the names found, or None."""
+        def go(i, j, found):
+            while i < len(tokens) and tokens[i][1] in STOP_WORDS and not (j < len(self.parts) and self.parts[j][0] == "slot"
+                                                                       and self.parts[j][1] in WIDE):
+                i += 1
+            if j == len(self.parts):
+                return found if i == len(tokens) else None
+            if i == len(tokens):
+                return go(i, j + 1, found) if self.parts[j][0] == "word" and self.parts[j][2] else None
+            part = self.parts[j]
+            if part[0] == "word":
+                if tokens[i][1] == part[1]:
+                    r = go(i + 1, j + 1, found)
+                    if r is not None:
+                        return r
+                return go(i, j + 1, found) if part[2] else None
+            name = part[1]
+            if name in WIDE:
+                for end in range(len(tokens), i, -1):
+                    tail = self.after[:next((n for n, w in enumerate(self.after) if w not in STOP_WORDS), len(self.after))]
+                    typed = [t[0].lower() for t in tokens[i:end]]
+                    if not typed or tail and typed[-1] in tail:
+                        continue
+                    r = go(end, j + 1, dict(found, **{name: " ".join(t[0] for t in tokens[i:end])}))
+                    if r is not None:
+                        return r
+                return None
+            typed, simple = tokens[i]
+            if not re.fullmatch(SLOTS.get(name, _NAME), typed) or \
+                    name not in OPEN_SLOTS and simple in known and not typed.isdigit() and name != "port" and \
+                    not (name == "service" and typed.lower() in SERVICES):
+                return None
+            if name == "server" and typed.lower() not in my_servers():
+                return None
+            return go(i + 1, j + 1, dict(found, **{name: typed}))
+        return go(0, 0, {})
+
+
+def canon(word):
+    if word in _CANON:
+        return _CANON[word]
+    if word.endswith("s") and word[:-1] in _CANON:
+        return _CANON[word[:-1]]
+    return word
+
+
+SENTENCES = [Sentence(_a, _p) for _a, _ps in spec.PHRASES.items() for _p in _ps]
+KNOWN = {w for _s in SENTENCES for w in _s.literals} | STOP_WORDS | set(_CANON.values())
+_VOCAB = sorted({w for w in set(_CANON) | {w for _ps in spec.PHRASES.values() for _p in _ps
+                                          for w in re.findall(r"(?<!\{)\b[a-z]{3,}\b(?!\})", _p.lower())} if len(w) > 2})
+_VOCAB_SET = set(_VOCAB)
+_RARE = {}
+KNOWN |= WHEN
+for _w in KNOWN:
+    _n = len({s.action for s in SENTENCES if _w in s.literals})
+    _RARE[_w] = math.log(1 + len(spec.PHRASES) / (1 + _n))
+
+
+def typed_tokens(text):
+    """[(as typed, simple form)] of a sentence. "anita's" becomes "anita"."""
+    out = []
+    for w in re.findall(r"[^\s\"\u201c\u201d,;!?]+", tidy(text)):
+        w = w.strip("'`()").rstrip(".:") or w
+        low = w.lower()
+        if low.endswith("'s"):
+            w, low = w[:-2], low[:-2]
+        if w:
+            out.append((w, canon(low)))
+    return out
+
+
+def understand(text):
+    """Sentences that fit exactly: [(score, action, {name: value})], best first."""
+    tokens = typed_tokens(text)
+    raw = set(re.findall(r"[a-z']+", (POLITE.sub("", text) or text).lower().replace("\u2019", "'")))
+    found = {}
+    for variant in (tokens, [(t, canon(fix_typo(t.lower())[0])) for t, _ in tokens]):
+        for s in SENTENCES:
+            if "text" in s.slots and s.parts[0][0] == "word" and variant and variant[0][0].lower() not in s.exact and s.parts[0][1] == variant[0][1]:
+                continue                # "run {text} on web": only "run", not "turn on the web server"
+            said = s.fits(variant, KNOWN) if s.parts else None
+            if said is None:
+                continue
+            exact = sum(1 for n in s.slots if n in SLOTS and n not in ("person", "host", "package", "image", "to"))
+            score = 1.5 + 0.2 * len(s.literals) + 0.12 * exact + 0.3 * ("server" in s.slots) + 0.05 * len(s.slots) - (0.15 if "text" in s.slots else 0)
+            values = {w for v in said.values() for w in re.findall(r"[a-z']+", v.lower())}
+            asked = raw - (values - s.exact)
+            score += 0.4 * len(asked & s.exact) / len(asked | s.exact)      # the very same words decide between two that fit
+            if score > found.get(s.action, (0,))[0]:
+                found[s.action] = (score, s.action, said)
+        if found:
+            break
+    return sorted(found.values(), key=lambda r: -r[0])
 
 
 def fix_typo(word):
     """Return (word, fixed) where fixed says a typo was corrected."""
-    if len(word) <= 2 or word in _CANON or word in _VOCAB or word in STOP_WORDS:
+    if len(word) <= 2 or word in _CANON or word in _VOCAB_SET or word in STOP_WORDS:
         return word, False
-    if any(ch.isdigit() for ch in word) or "." in word or len(word) < 5:
+    if any(ch.isdigit() for ch in word) or "." in word or "/" in word or len(word) < 5:
         return word, False
     if any(v.startswith(word) for v in _VOCAB):
         return word, False
-    close = difflib.get_close_matches(word, _VOCAB + list(_CANON), n=1, cutoff=0.8)
+    close = difflib.get_close_matches(word, _VOCAB, n=1, cutoff=0.8)
     if close:
         return close[0], True
     return word, False
@@ -59,10 +209,6 @@ PATH = re.compile(r"(?<!\S)~?/\S*")
 NAME_LIKE = re.compile(r"\d|\w[.@]\w")
 
 
-def canon(word):
-    return _CANON.get(word, word)
-
-
 def key_words(text):
     """Meaningful words, typo-fixed and reduced to their head synonym.
 
@@ -70,98 +216,102 @@ def key_words(text):
     do, so it is left out."""
     text = NAMED.sub(" ", text)
     out, fixes = [], []
-    found = [w for w in words(PATH.sub(" ", text)) if w not in STOP_WORDS]
+    found = [re.sub(r"'s$", "", w) for w in words(PATH.sub(" ", text)) if w not in STOP_WORDS]
     # google.com, shop-01 and 80 are names too, unless there is nothing else to go by.
     for w in [w for w in found if not NAME_LIKE.search(w)] or found:
         fw, fixed = fix_typo(w)
         if fixed:
             fixes.append((w, fw))
-        w2 = canon(fw)
-        if w2.endswith("s") and canon(w2[:-1]) != w2[:-1]:
-            w2 = canon(w2[:-1])
-        out.append(w2)
+        out.append(canon(fw))
     return out, fixes
 
 
 def has_negation(text):
-    ws = words(text)
+    ws = re.findall(r"[a-z']+", text.lower().replace("\u2019", "'"))
     return any(w in ("not", "don't", "dont", "never", "no") for w in ws)
 
 
-def _score(query_words, phrase):
-    pw, _ = key_words(phrase)
-    if not pw:
-        return 0.0
-    qset, pset = set(query_words), set(pw)
-    common = qset & pset
+def _weight(found):
+    return sum(_RARE.get(w, 0) for w in found)
+
+
+def _score(asked, literals):
+    """How well the words that were typed fit a sentence, from 0 to 1. Rare words count more."""
+    need, have = set(literals), {w for w in asked if w in KNOWN}
+    common = need & have
     if not common:
-        # partial words: "serv" matches "service"
-        part = [q for q in qset if len(q) >= 3 and any(p.startswith(q) for p in pset)]
-        if not part:
-            return 0.0
-        return 0.35 * len(part) / max(len(pset), 1)
-    covered = len(common) / len(pset)
-    precision = len(common) / len(qset)
-    return 0.6 * covered + 0.4 * precision
+        part = [q for q in asked if len(q) >= 3 and any(p.startswith(q) for p in need)]     # "serv" for "service"
+        return 0.35 * len(part) / max(len(need), 1) if part else 0.0
+    return 0.55 * _weight(common) / _weight(need) + 0.45 * _weight(common) / max(_weight(have), 0.01)
 
 
-STUBS = {}
-for _a in spec.AREAS:
-    for _s in _a["subs"]:
-        for _o in _s["options"] + _s["more"]:
-            if _o["action"] is None:
-                STUBS[f"stub:{_a['name']}/{_s['name']}/{_o['label']}"] = (_o, _a["name"], _s["name"])
-
-
-# Screens can be asked for by name. A screen with nothing on it yet also answers to its
-# own example, so the example never leads somewhere else.
+# Screens can be asked for by name.
 SCREENS = {}
 for _a in spec.AREAS:
     SCREENS[f"go:{_a['name']}"] = (_a, None, [_a["name"]])
     for _s in _a["subs"]:
-        SCREENS[f"go:{_a['name']}/{_s['name']}"] = (
-            _a, _s, [_s["name"]] + ([] if _s["options"] else [_s["example"]]))
+        SCREENS[f"go:{_a['name']}/{_s['name']}"] = (_a, _s, [_s["name"]])
+
+_WHERE = {}
+for _a, _s, _o in spec.every():
+    _WHERE.setdefault(_o["action"], (_o["label"], _a["name"], _s))
+
+
+_LABELS = {}
+for _a, _s, _o in spec.every():
+    _same = _LABELS.setdefault(_o["label"].lower().rstrip("?"), [])
+    if _o["action"] not in [_r[0] for _r in _same]:
+        _same.append((_o["action"], _o["label"], f"{_a['name']} \u203a {_s}"))
+
+
+def named(text):
+    """Jobs whose name in the lists is exactly this text: [(1.0, action, name, where)]."""
+    return [(1.0, *row) for row in _LABELS.get(" ".join(text.replace("\u2019", "'").lower().split()).rstrip(".!?\u2026"), [])]
 
 
 def find_label(action_id):
-    if action_id in STUBS:
-        o, area, sub = STUBS[action_id]
-        return o["label"] + " (soon)", area, sub
-    for area in spec.AREAS:
-        for s in area["subs"]:
-            for o in s["options"] + s["more"]:
-                if o["action"] == action_id:
-                    return o["label"], area["name"], s["name"]
-        for o in area["more"]:
-            if o["action"] == action_id:
-                return o["label"], area["name"], "More"
-    return action_id, "", ""
+    """(name of the job, area, screen)"""
+    return _WHERE.get(action_id, (action_id, "", ""))
 
 
-def match(text, limit=6):
+def match(text, limit=9):
     """Return (results, fixes). results is a list of (score, action_id, label, where)."""
+    if named(text):                 # the name of a job as it is in the lists: that one, and nothing that looks like it
+        same = named(text)
+        meant = next((a for _, a, _ in understand(text) if a in [r[1] for r in same]), None) if len(same) > 1 else None
+        return [r for r in same if r[1] == meant] or same, []
+    scored, fixes = {}, []
+    for score, action, _ in understand(text):
+        scored[action] = score
     qw, fixes = key_words(text)
-    if not qw:
-        return [], fixes
-    scored = []
-    for action_id, phrases in spec.PHRASES.items():
-        best = max(_score(qw, p) for p in phrases)
-        if any(key_words(p)[0] == qw for p in phrases):
-            best += 0.2
-        if best > 0:
-            label, area, sub = find_label(action_id)
-            where = f"{area} \u203a {sub}" if area else ""
-            scored.append((best, action_id, label, where))
-    for stub_id, (o, area, sub) in STUBS.items():
-        sc = _score(qw, o["label"]) * 0.9
-        if sc > 0.3:
-            scored.append((sc, stub_id, o["label"] + " (soon)", f"{area} \u203a {sub}"))
-    for go_id, (area, sub, phrases) in SCREENS.items():
-        if any(key_words(p)[0] == qw for p in phrases):
-            # Just under a full match, so an action with the same words comes first.
-            scored.append((1.05, go_id, f"Open {(sub or area)['name']}", area["name"]))
-    scored.sort(key=lambda r: -r[0])
-    return scored[:limit], fixes
+    if qw:
+        for s in SENTENCES:
+            sc = _score(qw, s.literals) * (0.9 if s.slots else 1)     # its names didn't fit, or it would have matched above
+            if s.literals and not s.slots and set(s.literals) == set(qw):
+                sc += 0.2
+            if sc > 0.2 and sc > scored.get(s.action, 0):
+                scored[s.action] = sc
+        for go_id, (area, sub, names) in SCREENS.items():
+            if any(key_words(p)[0] == qw for p in names):
+                scored[go_id] = 1.05            # just under a full match, so a job with the same words comes first
+    results = []
+    for action, score in scored.items():
+        if action in SCREENS:
+            area, sub, _ = SCREENS[action]
+            results.append((score, action, f"Open {(sub or area)['name']}", area["name"]))
+        else:
+            label, area, sub = find_label(action)
+            results.append((score, action, label, f"{area} \u203a {sub}"))
+    results.sort(key=lambda r: -r[0])
+    return results[:limit], fixes
+
+
+def sure(results):
+    """Is the first result clearly the one that was meant?"""
+    if not results:
+        return False
+    second = results[1][0] if len(results) > 1 else 0
+    return results[0][0] >= 0.75 and results[0][0] - second > 0.099
 
 
 # Words that are hardly ever the name of the thing meant. They are only skipped when
@@ -184,8 +334,26 @@ def _names(text):
     return [w for w in out if w]
 
 
+# "run a command every day" doesn't say which one yet.
+_NOTHING_YET = re.compile(r"(?:(?:a|an|some|my|the|this|one|another)\s+)?(?:commands?|scripts?|programs?|jobs?|tasks?|something|it)", re.I)
+
+
+def names_in(text, action_id):
+    """The names a job needs, found in the sentence: ("anita", {"person": "anita", "group": "developers"})."""
+    for _, action, said in understand(text):
+        if action == action_id:
+            said = {k: v for k, v in said.items() if k != "text" or not _NOTHING_YET.fullmatch(v)}
+            first = next(iter(said.values()), None)
+            return first or _guess(text, action_id), said
+    return _guess(text, action_id), {}
+
+
 def extract_target(text, action_id):
-    """Pull a name out of the sentence, like the service in 'restart nginx'."""
+    return names_in(text, action_id)[0]
+
+
+def _guess(text, action_id):
+    """Pull a name out of a sentence that fits no pattern, like the service in 'restart the nginx thing'."""
     m = NAMED.search(text)
     if m:
         return _names(m.group(1))[0] if _names(m.group(1)) else None
@@ -193,17 +361,17 @@ def extract_target(text, action_id):
     path = next((w for w in names if w.startswith(("/", "~/")) or w == "~"), None)
     if path:
         return path
-    skip = set(STOP_WORDS)
-    for phrases in spec.PHRASES.get(action_id, []):
-        skip.update(words(phrases))
-    if action_id in STUBS:
-        o, area, sub = STUBS[action_id]
-        skip.update(words(f"{o['label']} {area} {sub}"))
-    for head, syn in spec.SYNONYMS.items():
+    skip = STOP_WORDS | {"another", "other", "others", "else", "elsewhere", "always", "never"}
+    for phrase in spec.PHRASES.get(action_id, []):
+        skip.update(re.findall(r"[a-z0-9']+", re.sub(r"\{\w+\}", " ", phrase.lower())))
+    for syn in spec.SYNONYMS.values():
         skip.update(syn)
     rest = [w for w in names if w.lower() not in skip and fix_typo(w.lower())[0] not in skip]
-    if len(rest) > 1 or action_id in STUBS:
+    if len(rest) > 1:
         rest = [w for w in rest if w.lower() not in FILLER]
+    kinds = {n for phrase in spec.PHRASES.get(action_id, []) for n in re.findall(r"\{(\w+)\}", phrase)}
+    if kinds:                                       # "always allow" isn't an address
+        rest = [w for w in rest if any(re.fullmatch(SLOTS.get(n, r".+"), w) for n in kinds)]
     return rest[0] if rest else None
 
 
@@ -228,6 +396,9 @@ _SAYS = {"is", "isn't", "isnt", "are", "won't", "wont", "doesn't", "doesnt", "ca
 _QUOTERS = {"echo", "printf", "grep", "egrep", "fgrep", "man", "journalctl", "git", "mail", "write", "say"}
 
 
+_NEGATED = re.compile(r"\b(does|do|is|are|can|will) not\b|\b(doesn't|don't|isn't|aren't|won't|can't|cannot|too) ", re.I)
+
+
 def is_trouble(line):
     """Is this somebody describing a problem ("nginx won't start") or pasting an error?"""
     line = line.replace("\u2019", "'").strip()
@@ -237,7 +408,7 @@ def is_trouble(line):
     if _WHATS_WRONG.search(line):
         return True
     command = shutil.which(tokens[0]) is not None
-    if command and tokens[1:2] and tokens[1] not in _SAYS and not tokens[0].endswith(":"):
+    if command and tokens[1:2] and tokens[1] not in _SAYS and not _NEGATED.search(line) and not tokens[0].endswith(":"):
         return False
     return bool(_ERROR_TEXT.search(line) or _BROKEN.search(line)) and len(tokens) > 1
 
@@ -252,13 +423,23 @@ ENGLISH = {"install", "find", "who", "last", "top", "free", "test", "time", "dat
            "groups", "kill", "host", "ping", "watch", "sort", "yes", "more", "less", "look",
            "see", "mail", "write", "show", "check", "stop", "start", "restart", "list",
            "what", "which", "open", "run", "clean", "update", "add", "remove", "turn", "share",
-           "lock", "unlock", "change", "move", "copy", "rename", "help", "history", "undo"}
+           "lock", "unlock", "change", "move", "copy", "rename", "help", "history", "undo",
+           "set", "read", "login", "clear", "mount", "reboot", "patch", "sync", "wait"}
+# After these, what follows is never a sentence of j++, also when it looks like one ("docker compose up").
+ONLY_LINUX = {"docker", "podman", "docker-compose", "git", "apt", "apt-get", "systemctl", "journalctl", "ip", "sudo", "ufw", "man"}
 # These are nearly always meant as commands ("make install"), so only a real sentence
 # ("make anita an admin") counts as English.
-MOSTLY_LINUX = {"make", "reset", "zip", "unzip", "split", "join", "cut", "paste", "compress", "file",
+MOSTLY_LINUX = {"make", "reset", "zip", "unzip", "split", "join", "cut", "paste", "compress", "file", "export",
                 "link", "at", "batch", "stat", "locate", "service", "passwd"}
+PLAIN_PROGRAMS = {"less", "more", "mount", "time", "watch", "which", "host", "mail", "write", "link", "locate", "read", "sort", "file", "stat", "split", "cut", "test"}
 _ARTICLES = {"a", "an", "the", "my", "me", "our", "please", "called", "named"}
 _STRONG_SHELL = re.compile(r"[|><;`]|&&|\$\(")
+
+
+def _like_an_argument(word):
+    """A file, a program, a number or an address: "less notes.txt", "time ls", "host debian.org"."""
+    return word.startswith(("/", "~", "./", "../")) or not word.startswith("http") and bool(re.search(r"\w\.\w|^\d|^.$", word)) or os.path.exists(word) or \
+        word not in _VOCAB_SET and word not in STOP_WORDS and shutil.which(word) is not None
 
 
 def is_linux(line):
@@ -282,13 +463,35 @@ def is_linux(line):
         shutil.which(first, path="/usr/local/sbin:/usr/sbin:/sbin") is not None
     if not known:
         return strong and not is_trouble(line)
-    if first in ENGLISH | MOSTLY_LINUX and len(tokens) >= 2 and not strong and \
-            not any(t.startswith("-") for t in tokens[1:]):
+    if tokens in (["ping"], ["users"], ["groups"], ["history"]) or first == "kill" and len(tokens) == 2 and re.fullmatch(r"[A-Za-z][\w-]*", tokens[1]):
+        return False                        # Linux would only complain, or say very little
+    plain = len(tokens) >= 2 and not strong and not any(t.startswith("-") or "=" in t for t in tokens[1:])
+    if plain and first == "find" and all(os.path.isdir(os.path.expanduser(t)) for t in tokens[1:]):
+        return True
+    if plain and first in PLAIN_PROGRAMS and all(_like_an_argument(t) for t in tokens[1:]):
+        return True
+    if plain and _NEGATED.search(line) and (first not in _QUOTERS or re.match(r"\S+ (is|does|can|will|isn't|doesn't|can't|won't)\b", line)) or \
+            plain and first == "export" and len(tokens) > 2:
+        return False
+    if plain and first not in ONLY_LINUX and understand(line):
+        return False
+    if first in ENGLISH | MOSTLY_LINUX and plain:
         if any(t.lower() in _ARTICLES for t in tokens[1:]) or re.search(r"\w's\b", line):
             return False
         if first == "kill" and all(re.fullmatch(r"%?\d+", t) for t in tokens[1:]):
             return True
-        results, _ = match(line)
-        if first in ENGLISH and results and results[0][0] >= 0.6:
+        if first in ENGLISH and (understand(line) or (match(line)[0] or [(0,)])[0][0] >= 0.6):
             return False
     return True
+
+
+def route(line):
+    """What a typed line is: "trouble" (something doesn't work), "linux" (a command), "not" (it says don't) or "job"."""
+    exact = understand(line)
+    if " " in line.strip() and named(line) or re.fullmatch(r"sudo [a-z ]+", line) and exact and not shutil.which(line.split()[1]):
+        return "job"                    # "Mail that is waiting", "sudo rules"
+    if is_trouble(line) and not exact:
+        return "trouble"
+    if is_linux(line):
+        return "linux"
+    return "not" if has_negation(line) and not exact else "job"

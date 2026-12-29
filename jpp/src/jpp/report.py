@@ -6,7 +6,7 @@ import os
 import re
 import time
 
-from . import __version__, configs, history, system
+from . import __version__, configs, doctor, history, system
 
 FOLDER = "~/jpp-reports"
 
@@ -73,9 +73,10 @@ def parts(service=None):
 def create(ui, service=None, problem=""):
     """Collect everything, write the file, and show where it is."""
     if service is None and not problem:
-        problem = ui.ask("What goes wrong, in a few words? (Enter to skip)") or ""
+        problem = ui.ask("What goes wrong, in a few words?", empty=True) or ""
         from .doctor import name_in
         service = name_in(problem) if problem else None
+        service = service if service and system.unit_exists(service) else None
     ui.say("Collecting the logs, this can take a moment...")
     out = ["j++ report", "==========", "",
            f"Made:     {time.strftime('%Y-%m-%d %H:%M:%S %Z')} with j++ {__version__}",
@@ -85,6 +86,8 @@ def create(ui, service=None, problem=""):
            "of this server and its visitors are still in here, so read it before you share it.", ""]
     for title, cmd, root in parts(service):
         code, text = ui.capture(cmd, root=root, timeout=30)
+        if cmd[0] == "journalctl":
+            text = "\n".join(ln for ln in text.splitlines() if not doctor.harmless(ln))
         out += [f"## {title}", f"$ {' '.join(cmd)}", "", redact(text.rstrip()) or "(nothing)", ""]
     rows = history.load()[-30:]
     out += ["## Last things done in j++", ""]
@@ -93,7 +96,10 @@ def create(ui, service=None, problem=""):
     os.makedirs(folder, mode=0o700, exist_ok=True)
     about = "-" + re.sub(r"[^\w.-]", "_", service) if service else ""
     name = f"report-{time.strftime('%Y%m%d-%H%M%S')}{about}.txt"
-    path = os.path.join(folder, name)
+    path, n = os.path.join(folder, name), 1
+    while os.path.exists(path):
+        n += 1
+        path = os.path.join(folder, name[:-4] + f"-{n}.txt")
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
         f.write("\n".join(out) + "\n")
     history.add("Created a report", f"write {path}")
