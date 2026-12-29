@@ -22,7 +22,7 @@ Everything is in eight areas. Type `A` and Enter for the whole list in plain Eng
 
 ![The menu of the right mouse button, on a website](docs/menu.png)
 
-`†` means that j++ asks "Are you sure?" first. `‡` means that it can't be undone, so j++ asks you to type the name.
+In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that it can't be undone, so j++ asks you to type the name.
 
 ## Features
 
