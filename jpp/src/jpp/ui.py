@@ -1,8 +1,8 @@
 """The look of j++: one frame that every screen uses.
 
 From top to bottom: who and where you are, a status panel (messages and errors show inside
-it), the screen's own content, the input box, suggestions and the keys. Everything is made
-of text, so it works in PuTTY. theme.py has the colours and characters.
+it), the screen's own content, the input box and the keys. Everything is made of
+text, so it works in PuTTY. theme.py has the colours and characters.
 """
 import curses
 import getpass
@@ -82,8 +82,8 @@ class Item:
 class Screen:
     """What to show: numbered cards. Item 0 is always the status panel."""
 
-    def __init__(self, crumbs, lead, items, example="", status="health", note="", legend=False, accent=None):
-        self.crumbs, self.lead, self.example = crumbs, lead, example
+    def __init__(self, crumbs, lead, items, status="health", note="", legend=False, accent=None):
+        self.crumbs, self.lead = crumbs, lead
         self.items = [Item(None, "status", kind="status")] + items
         self.status, self.note, self.legend = status, note, legend
         self.accent = accent or (ACCENTS[status - 1] if isinstance(status, int) else "mauve")
@@ -454,10 +454,6 @@ class Ui:
             return [[(S["h"] * 2, border)] + row[1:-1] + [(S["h"] * 2, border)]]
         return self.box(w, left, lines[:max(1, most)], border, side)
 
-    def suggestions(self):
-        """Sentences to try, shown under the input box. App fills this in."""
-        return []
-
     def frame(self, crumbs, body, lead="", status="health", selected=False, prompt="", buf="", keys=None,
               scroll=0, focus=None, color=None, right=None, hidden=False, accent="mauve", cards=False,
               buttons=None, hint="", cursor=None):
@@ -487,8 +483,7 @@ class Ui:
         if lead:
             rows.append([(shorten(lead, w), self.at("soft"))])
         rows += gap
-        try_these = self.suggestions() if cards and not small else []
-        foot = (5 if try_these else 4) + (1 if roomy else 0)
+        foot = 4 + (1 if roomy else 0)
         status_top = len(rows)
         rows += self.status_rows(status, w, selected, most=max(1, min(6, H - foot - len(rows) - 8)),
                                  bars=cards and not small) + gap
@@ -522,15 +517,6 @@ class Ui:
         if cards or buttons:
             y = min(y, top + len(body) + (1 if roomy and cards else 0))
         at = self.input_box(y, x, w, prompt, buf, color, buttons, hint)
-        if try_these:
-            pills = self.chips(try_these, w - 5, 1)
-            if pills:
-                self.draw_row(y + 3, [("Try  ", self.at("faint"))] + pills[0], x)
-                col = x + 5
-                for text, _ in pills[0]:
-                    if text.strip():
-                        self.hot.append((y + 3, col, col + len(text), ("text", text.strip(" []"))))
-                    col += len(text)
         col, stands_for = x, None
         for n, (text, _) in enumerate(self.caps(keys or self.keybar(), w)):
             if n % 2 == 0:                                   # a key, and then what it does
@@ -639,8 +625,8 @@ class Ui:
                 under = [[]] * (most > 1) + under
                 break
         spare = room - len(top) - len(rows)
-        if text and spare == 1 and len(self.wrap(text, w)) > 1:          # one line: what to type says the most
-            under = [[(shorten(text[text.find("You can also type"):] if "You can also type" in text else text, w), self.at("soft"))]]
+        if text and spare == 1 and len(self.wrap(text, w)) > 1:
+            under = [[(shorten(text, w), self.at("soft"))]]
         return top + rows + (under[:spare] if spare > 0 else []), regions
 
     def lay_out(self, items, scr, widths, gap, most, start, airy=False):
@@ -713,9 +699,6 @@ class Ui:
             return rows, focus[:2] if focus else None
         if not prompt:
             hint = f'Ask in plain English, or type any Linux command{S["dots"]}'
-            room = self.scr.getmaxyx()[1] - 10
-            if scr.example and len(hint) + len(scr.example) + 7 <= room:
-                hint += f' try "{scr.example}"'
         scr.scroll, top, view = self.frame(
             scr.crumbs, body, scr.lead, scr.status, scr.sel == 0, prompt, self.buf if buf is None else buf, keys,
             scr.scroll, None, color, accent=scr.accent, cards=True, hint=hint)

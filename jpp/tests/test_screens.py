@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from jpp import actions, app, live, spec, theme
+from jpp import app, live, spec, theme
 from jpp.ui import Item, Screen, Ui, shorten
 
 
@@ -209,15 +209,15 @@ class Terminals(unittest.TestCase):
             a.handle_text("Q")
         self.assertEqual(done, ["L", "history.undo", "A", "L", "history.undo", "A", ("search", None), ("search", "logs"), ("run", "/usr/bin/id")])
 
-    def test_suggestions_work(self):
-        a = make()
-        from test_match import first, which
-        with mock.patch("shutil.which", which):
-            for scr in [a.home()] + [a.area_screen(x) for x in spec.AREAS]:
-                a.stack = [a.home(), scr] if len(scr.crumbs) > 1 else [scr]
-                for line in a.suggestions():
-                    does = first(line)[0]
-                    self.assertTrue(does == "trouble" or does in actions.ACTIONS or line == "help", line)
+    def test_no_example_searches(self):
+        """The input box says what it is for. No screen tells people what they could type."""
+        for rows, cols in ((24, 80), (45, 160)):
+            a = make(rows, cols)
+            for scr in Drawing.screens(None, a):
+                a.stack = [a.home(), scr]
+                for scr.sel in range(len(scr.items)):
+                    a.draw()
+                    self.assertNotRegex(a.scr.text(), r"Try  |try \"|also type|for example")
 
     def test_good_news_is_not_red(self):
         from jpp.ui import GOOD_NEWS

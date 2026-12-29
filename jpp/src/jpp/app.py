@@ -108,7 +108,6 @@ class App(Ui):
         self.settings = load_settings()
         self.terminal = terminal or theme.Terminal()
         self.cpu, self.cpu_time = system.Cpu(), 0
-        self.tries = -1                 # which suggestion Tab put in the input box
         self.dress()
         self.mouse = self.settings.get("mouse", True)
         self.health_cache, self.health_time = None, 0
@@ -186,21 +185,10 @@ class App(Ui):
             return pills(it.data), ""
         if it.kind == "option":
             text = it.title + (f": {it.body}" if it.body else "") + "."
-            say = [s for s in it.data["say"] if "{" not in s]
-            return None, text + {1: " Asks first.", 2: " Can't be undone."}.get(it.data["level"], "") + \
-                (f' You can also type: {say[0]}' if say else "")
+            return None, text + {1: " Asks first.", 2: " Can't be undone."}.get(it.data["level"], "")
         if it.kind == "status":
             return None, "Enter shows how to fix it." if not self.health()[0] else "Enter shows the details."
         return None, ""
-
-    def suggestions(self):
-        """Ready-made questions, only inside an area. Clicking one, or Tab, puts it in the input box."""
-        scr = self.stack[-1]
-        area = next((a for a in spec.AREAS if a["name"] == scr.crumbs[1]), None) if len(scr.crumbs) > 1 else None
-        if not area:
-            return []
-        screen = next((s for s in area["subs"] if len(scr.crumbs) > 2 and s["name"] == scr.crumbs[2]), None)
-        return screen["asks"] + [q for q in area["asks"] if q not in screen["asks"]] if screen else area["asks"]
 
     def all_actions(self):
         """A: everything j++ can do, in plain words, grouped by the eight areas. Picking one starts it."""
@@ -218,7 +206,7 @@ class App(Ui):
         long, wide = max(len(o["label"]) for _, _, o in rows), max(len(n) for _, n, _ in rows)
         i = self.choose("Everything j++ can do",
                         [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows],
-                        hint="Type a word, like password, backup or port, then Enter", heads=heads, start=start or 0,
+                        hint="Type a word to find a job, then Enter", heads=heads, start=start or 0,
                         status=[(f"{len(spec.JOBS)} jobs in 8 areas", "plain")])
         if i is not None:
             self.run_action(rows[i][2]["action"])
@@ -275,11 +263,11 @@ class App(Ui):
         items = [Item(i + 1, sub["name"], sub["items"], "sub", (a, sub)) for i, sub in enumerate(a["subs"])]
         if a["more"]:
             items.append(Item(9, "More", " \u00b7 ".join(m["label"] for m in a["more"]), "more", a["more"]))
-        return Screen(["j++", a["name"]], "", items, example=a["asks"][0], status=a["num"])
+        return Screen(["j++", a["name"]], "", items, status=a["num"])
 
     def sub_screen(self, a, sub):
         return Screen(["j++", a["name"], sub["name"]], "", option_items(sub["options"], sub["more"]),
-                      example=sub["example"], status=a["num"], legend=True)
+                      status=a["num"], legend=True)
 
     def more_screen(self, scr, more):
         return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status, legend=True)
@@ -631,11 +619,6 @@ class App(Ui):
             out = ["This is " + " \u203a ".join(scr.crumbs[1:]) + ".", ""]
             for it in scr.items[1:]:
                 out.append(f"{it.num}  {it.title}" + (f": {it.body}" if it.body else ""))
-                if it.kind == "option":
-                    say = [x for x in it.data["say"]][:3]
-                    if say:
-                        out.append("     You can also type: " + ", or ".join(
-                            '"' + re.sub(r"\{(\w+)\}", lambda m: m.group(1).upper(), x) + '"' for x in say))
         out += ["", "Press the number, or move with the arrows and press Enter. A mouse click works too.",
                 "Esc, Backspace, or the left arrow in the first column goes back one level.",
                 "Type what you need in plain English, or any Linux command, and press Enter.",
@@ -826,9 +809,6 @@ class App(Ui):
                 y, x, what = self.pressed()
                 if isinstance(what, tuple):
                     kind, value = what
-                    if kind == "text":
-                        self.buf = value
-                        continue
                     if kind == "run":
                         self.buf = ""
                         self.run_action(value)
@@ -863,10 +843,7 @@ class App(Ui):
             elif k == "backspace" or (k == "left" and self.buf):
                 self.buf = self.buf[:-1]
             elif k in ("tab", "btab"):
-                tries = self.suggestions()
-                if tries:
-                    self.tries = (self.tries + (1 if k == "tab" else -1)) % len(tries) if self.buf in tries else 0
-                    self.buf = tries[self.tries]
+                scr.sel = (scr.sel + (1 if k == "tab" else -1)) % len(scr.items)
             elif k in ("up", "down", "left", "right"):
                 self.move(k)
             elif k == "pgdn":
@@ -900,7 +877,7 @@ Numbers: press 1 to 9 to open a card. Inside an area, 9 is More. In a list, type
 Arrows: move between the cards. Enter opens one. A mouse click opens it too.
 Back: Esc goes up one level, and so do Backspace and the left arrow in the first column.
 Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, like "/logs".
-  ? explains the screen you are on. Tab puts one of the suggestions in the input box.
+  ? explains the screen you are on.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
   Commands that delete data (rm -r, find -delete, mkfs...) ask you to type yes.
 Linux shell: type L and press Enter. Type exit, j++ or Ctrl+D to come back.

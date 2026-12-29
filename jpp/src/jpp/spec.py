@@ -11,19 +11,17 @@ def job(action, label, desc="", level=0, *say):
     return {"action": action, "label": label, "desc": desc, "level": level, "say": say}
 
 
-def sub(name, line, asks, options, more=()):
-    """line: the jobs used most, on the card. asks: ready-made questions, shown only inside."""
-    return {"name": name, "items": line, "asks": list(asks), "example": asks[0],
-            "options": list(options), "more": list(more)}
+def sub(name, line, options, more=()):
+    """line: the jobs used most, on the card."""
+    return {"name": name, "items": line, "options": list(options), "more": list(more)}
 
 
 WEBSITES = {
     "num": 1, "name": "Websites",
     "items": "Sites \u00b7 Web server \u00b7 HTTPS certificates \u00b7 Domains \u00b7 Site logs",
     "top": ["sites.add", "web.restart", "sites.https", "web.errorlog", "sites.test"],
-    "asks": ["show my sites", "why is my site down", "when does my certificate expire"],
     "subs": [
-        sub("Sites", "All sites \u00b7 Add \u00b7 Turn on or off \u00b7 Settings", ["show my sites", "add a site called shop"], [
+        sub("Sites", "All sites \u00b7 Add \u00b7 Turn on or off \u00b7 Settings", [
             job("sites.all", "All sites", "Every site, on or off", 0, "show my sites", "list sites", "all sites", "my websites"),
             job("sites.add", "Add a site", "Name \u00b7 Domain \u00b7 Folder", 1, "add site", "add site {site}",
                 "add site called {site}", "create a new website", "host a website"),
@@ -51,8 +49,7 @@ WEBSITES = {
                 "send {domain} to port {port}", "proxy {domain} to port {port}", "point site to app"),
             job("sites.php", "Let a site use PHP", "", 1, "let a site use php", "turn on php for site {site}", "enable php"),
         ]),
-        sub("Web server", "Restart \u00b7 Status \u00b7 Check settings \u00b7 Error log",
-            ["restart the web server", "check the web server settings"], [
+        sub("Web server", "Restart \u00b7 Status \u00b7 Check settings \u00b7 Error log", [
             job("web.status", "Status", "Running or not", 0, "web server status", "is nginx running", "nginx status"),
             job("web.restart", "Restart", "", 0, "restart the web server", "restart nginx"),
             job("web.stopstart", "Stop or start", "Stopping asks first", 1, "stop the web server", "start the web server",
@@ -73,7 +70,7 @@ WEBSITES = {
             job("web.remove", "Remove the web server", "Sites and their files stay", 1, "remove web server",
                 "uninstall web server", "remove nginx", "uninstall nginx"),
         ]),
-        sub("HTTPS certificates", "Free certificate \u00b7 Renew \u00b7 Expiry dates", ["when does my certificate expire", "renew certificates"], [
+        sub("HTTPS certificates", "Free certificate \u00b7 Renew \u00b7 Expiry dates", [
             job("https.list", "All certificates", "With the day they expire", 0, "show certificates", "certificate expiry",
                 "when does my certificate expire"),
             job("sites.https", "Get a free certificate", "Let's Encrypt", 1, "get https", "add https", "free certificate",
@@ -97,7 +94,7 @@ WEBSITES = {
                 "warn me before my certificate expires"),
             job("https.revoke", "Revoke a certificate", "", 2, "revoke a certificate"),
         ]),
-        sub("Domains", "Add \u00b7 Check DNS \u00b7 Send elsewhere", ["does shop.example.com point here", "show domains"], [
+        sub("Domains", "Add \u00b7 Check DNS \u00b7 Send elsewhere", [
             job("domains.list", "Domains on this server", "", 0, "show domains", "domains on this server", "list domains"),
             job("domains.add", "Add a domain to a site", "", 1, "add a domain", "add domain {domain} to site {site}",
                 "add domain {domain}"),
@@ -112,7 +109,7 @@ WEBSITES = {
             job("domains.lookup", "All DNS records of a domain", "Address, mail, text", 0, "dns records",
                 "show dns records of {domain}"),
         ]),
-        sub("Site logs", "Errors \u00b7 Visits \u00b7 Live log \u00b7 Search", ["show recent visits", "which pages are visited most"], [
+        sub("Site logs", "Errors \u00b7 Visits \u00b7 Live log \u00b7 Search", [
             job("web.errorlog", "Recent errors", ""),
             job("sitelogs.access", "Recent visits", "", 0, "recent visits", "show visits", "access log"),
             job("sitelogs.live", "Live log", "Ctrl+C to stop", 0, "live site log", "watch site visits"),
@@ -142,9 +139,8 @@ DATABASES = {
     "num": 2, "name": "Databases",
     "items": "Databases \u00b7 Access \u00b7 Backups \u00b7 Speed",
     "top": ["db.backup", "db.create", "dbuser.give", "db.restart", "db.running"],
-    "asks": ["show my databases", "which database is the biggest", "who is connected to the database"],
     "subs": [
-        sub("Databases", "All \u00b7 Create \u00b7 Import \u00b7 Restart", ["show my databases", "create a database called shop"], [
+        sub("Databases", "All \u00b7 Create \u00b7 Import \u00b7 Restart", [
             job("db.list", "All databases", "With their size", 0, "show my databases", "list databases", "all databases",
                 "which database is the biggest", "database size"),
             job("db.create", "Create a database", "", 1, "create a database", "create database {database}",
@@ -172,7 +168,7 @@ DATABASES = {
             job("db.drop", "Delete a database", "A backup is made first", 2, "delete a database", "delete database {database}",
                 "drop database {database}"),
         ]),
-        sub("Access", "Add a user \u00b7 Give access \u00b7 New password", ["who can use the databases", "give anita access to the shop database"], [
+        sub("Access", "Add a user \u00b7 Give access \u00b7 New password", [
             job("dbuser.list", "All database users", "And what they may use", 0, "show database users", "who can use the databases",
                 "list database users"),
             job("dbuser.add", "Add a database user", "", 1, "add a database user", "add database user {dbuser}",
@@ -190,16 +186,16 @@ DATABASES = {
             job("db.remote", "Allow other servers to connect", "On or off", 1, "remote database access",
                 "allow remote database access", "let other servers use the database"),
         ]),
-        sub("Backups", "Back up now \u00b7 Every night \u00b7 Restore", ["back up the shop database now", "show database backups"], [
+        sub("Backups", "Back up now \u00b7 Every night \u00b7 Restore", [
             job("db.backup", "Back up one database now", "", 0, "back up a database", "back up database {database}",
                 "back up {database} database"),
             job("db.backupall", "Back up all databases now", "", 0, "back up all databases", "back up every database"),
-            job("db.nightly", "Back up by itself", "Every night, for example", 1, "schedule database backups",
+            job("db.nightly", "Back up by itself", "Every night, or when you like", 1, "schedule database backups",
                 "back up databases every night", "automatic database backup"),
             job("db.backups", "All database backups", "", 0, "show database backups", "list database backups"),
             job("db.restore", "Restore a database", "", 2, "restore {database} database", "restore a database", "restore database {database}"),
         ]),
-        sub("Speed", "What's running \u00b7 Slow queries \u00b7 Biggest tables", ["what is the database doing", "show slow queries"], [
+        sub("Speed", "What's running \u00b7 Slow queries \u00b7 Biggest tables", [
             job("db.busy", "How busy is it", "Connections, queries, memory", 0, "how busy is the database", "database load"),
             job("db.running", "What's running now", "And stop one", 0, "what is the database doing", "running queries",
                 "show running queries", "stop a query"),
@@ -224,9 +220,8 @@ FILES = {
     "num": 3, "name": "Shared files",
     "items": "Browse files \u00b7 Permissions \u00b7 Trash \u00b7 Network shares \u00b7 Compress",
     "top": ["files.open", "files.find", "perm.give", "shares.add", "zip.make"],
-    "asks": ["find a file", "why is the disk full", "who can open this folder"],
     "subs": [
-        sub("Browse files", "Open \u00b7 Copy \u00b7 Move \u00b7 Rename \u00b7 Find \u00b7 Trash", ["find a file", "open the folder /var/log"], [
+        sub("Browse files", "Open \u00b7 Copy \u00b7 Move \u00b7 Rename \u00b7 Find \u00b7 Trash", [
             job("files.open", "Open a folder", "Ctrl+C, Ctrl+X and Ctrl+V work there", 0, "open a folder", "browse files", "show files",
                 "show my files", "open folder {path}", "open {path}", "show files in {path}", "go to {path}"),
             job("files.new", "New file or folder", "", 0, "new file", "new folder", "create a folder", "create folder {path}",
@@ -259,7 +254,7 @@ FILES = {
             job("files.download", "Get a file on your laptop", "Shows how", 0, "download a file", "download {path}",
                 "upload a file", "how do i download a file"),
         ]),
-        sub("Permissions", "Who can open it \u00b7 Let someone in \u00b7 Owner", ["who can open /srv", "let anita edit /srv/shop"], [
+        sub("Permissions", "Who can open it \u00b7 Let someone in \u00b7 Owner", [
             job("perm.show", "Who can open it", "", 0, "who can access {path}", "show permissions", "who can open {path}", "who can edit {path}",
                 "who has access to {path}", "permissions of {path}", "who can open this folder"),
             job("perm.give", "Let a person or group in", "Read, or also change", 1, "let someone use a folder",
@@ -276,14 +271,14 @@ FILES = {
             job("perm.web", "Right settings for a website", "The web server can read it", 1, "fix website permissions",
                 "fix permissions of {path}", "fix permissions"),
         ]),
-        sub("Trash", "Restore \u00b7 Show \u00b7 Empty", ["show the trash", "restore report.pdf"], [
+        sub("Trash", "Restore \u00b7 Show \u00b7 Empty", [
             job("trash.list", "What's in the Trash", "", 0, "show the trash", "what is in trash", "open trash"),
             job("trash.restore", "Put something back", "", 0, "restore a file", "restore file {name}", "restore {name}",
                 "get {name} back", "undelete {name}"),
             job("trash.old", "Delete what is older than 30 days", "", 2, "clean up trash", "delete old trash"),
             job("trash.empty", "Empty the Trash", "", 2, "empty the trash"),
         ]),
-        sub("Network shares", "Share a folder \u00b7 Who's connected \u00b7 Connect", ["share the folder /srv/reports", "who is using the shares"], [
+        sub("Network shares", "Share a folder \u00b7 Who's connected \u00b7 Connect", [
             job("shares.list", "All shared folders", "", 0, "show shares", "list shared folders", "network shares"),
             job("shares.add", "Share a folder", "With Windows, Mac and Linux", 1, "share a folder", "share folder {path}", "share {path}", "share {path} with windows"),
             job("shares.stop", "Stop sharing a folder", "Its files stay", 1, "stop sharing a folder", "stop sharing {path}", "stop sharing {name}",
@@ -296,7 +291,7 @@ FILES = {
             job("shares.unmount", "Disconnect a share", "", 1, "disconnect a share", "disconnect network drive"),
             job("shares.nfs", "Share with Linux servers", "NFS", 1, "nfs share", "share {path} with nfs", "set up nfs"),
         ]),
-        sub("Compress", "Zip \u00b7 Extract \u00b7 Look inside", ["zip the logs folder", "extract a file"], [
+        sub("Compress", "Zip \u00b7 Extract \u00b7 Look inside", [
             job("zip.make", "Zip a folder or file", "For Windows and Mac", 0, "zip a folder", "zip {path}", "zip folder {path}",
                 "zip logs folder", "compress {path}", "compress a folder"),
             job("zip.tar", "Make a .tar.gz", "Keeps owners and rights", 0, "make a tar", "tar folder {path}", "make a tar of {path}"),
@@ -312,9 +307,8 @@ USERS = {
     "num": 4, "name": "Users",
     "items": "People \u00b7 Groups \u00b7 Admin rights \u00b7 Passwords \u00b7 Login keys \u00b7 Company login \u00b7 Roles",
     "top": ["pass.reset", "users.add", "users.lock", "admin.give", "keys.add"],
-    "asks": ["who is logged in", "who are the admins", "who never logged in"],
     "subs": [
-        sub("People", "Add \u00b7 Lock or unlock \u00b7 Remove \u00b7 Who's logged in", ["add a user called anita", "who is logged in"], [
+        sub("People", "Add \u00b7 Lock or unlock \u00b7 Remove \u00b7 Who's logged in", [
             job("users.list", "All people", "With their groups and last login", 0, "show users", "all users", "list users", "all people"),
             job("users.add", "Add a person", "Name \u00b7 Password \u00b7 Admin or not", 1, "add a user", "add user {person}",
                 "add user called {person}", "create an account for {person}", "new user {person}", "add {person} as user"),
@@ -340,7 +334,7 @@ USERS = {
             job("users.many", "Add many people from a list", "One name per line", 1, "add many users", "add users from a list",
                 "import users"),
         ]),
-        sub("Groups", "Add a person \u00b7 Create \u00b7 Who is in it", ["add anita to developers", "who is in the group sudo"], [
+        sub("Groups", "Add a person \u00b7 Create \u00b7 Who is in it", [
             job("groups.list", "All groups", "And who is in them", 0, "show groups", "list groups", "all groups"),
             job("groups.join", "Add a person to a group", "", 1, "add someone to a group", "add {person} to group {group}",
                 "add {person} to {group} group", "add {person} to {group}", "put {person} in group {group}"),
@@ -352,7 +346,7 @@ USERS = {
                 "members of {group}"),
             job("groups.remove", "Remove a group", "The people stay", 1, "remove a group", "delete group {group}"),
         ]),
-        sub("Admin rights", "Who are admins \u00b7 Give \u00b7 Take away", ["who are the admins", "make anita an admin"], [
+        sub("Admin rights", "Who are admins \u00b7 Give \u00b7 Take away", [
             job("admin.list", "Who are admins", "", 0, "show admins", "who are the admins", "who is admin", "who can use sudo"),
             job("admin.give", "Make someone an admin", "", 1, "make someone an admin", "make {person} an admin",
                 "give {person} admin rights", "give admin rights to {person}", "add {person} to admins", "give {person} sudo"),
@@ -363,7 +357,7 @@ USERS = {
             job("admin.rules", "All admin rules", "From the sudo files", 0, "show admin rules", "sudo rules", "show sudoers"),
             job("admin.log", "What admins did", "", 0, "what did admins do", "sudo log", "admin log"),
         ]),
-        sub("Passwords", "Reset \u00b7 Rules \u00b7 Too old", ["reset anita's password", "who has no password"], [
+        sub("Passwords", "Reset \u00b7 Rules \u00b7 Too old", [
             job("pass.reset", "Reset a password", "", 1, "reset a password", "reset {person} password",
                 "reset password of {person}", "change password of {person}", "change {person} password", "new password for {person}",
                 "forgot password"),
@@ -378,7 +372,7 @@ USERS = {
             job("pass.check", "Who has no password", "Or an old one", 0, "who has no password", "old passwords",
                 "check passwords"),
         ]),
-        sub("Login keys", "Add a key \u00b7 Show \u00b7 Password login off", ["add a key for anita", "show login keys"], [
+        sub("Login keys", "Add a key \u00b7 Show \u00b7 Password login off", [
             job("keys.list", "Whose keys are here", "", 0, "show login keys", "show keys of {person}", "list ssh keys", "login keys"),
             job("keys.add", "Add a key", "So no password is needed", 1, "add a login key", "add a key for {person}", "add ssh key",
                 "add key to {person}"),
@@ -387,7 +381,7 @@ USERS = {
             job("ssh.password", "Password login on or off", "Only keys, or passwords too", 1, "turn off ssh passwords", "turn off password login",
                 "turn on password login", "password login", "only allow login keys"),
         ]),
-        sub("Company login", "Join a domain \u00b7 Who may log in \u00b7 Test", ["is this server joined to the domain", "join the company domain"], [
+        sub("Company login", "Join a domain \u00b7 Who may log in \u00b7 Test", [
             job("ldap.status", "Is it connected?", "", 0, "company login status", "is this server joined to the domain",
                 "domain status", "ldap status"),
             job("ldap.join", "Join Active Directory", "Windows domain logins", 1, "join active directory", "join the company domain",
@@ -401,7 +395,7 @@ USERS = {
             job("ldap.refresh", "Get changes now", "Forgets what it remembered", 0, "refresh company logins", "clear login cache"),
             job("ldap.leave", "Leave the domain", "", 1, "leave the domain", "disconnect ldap", "leave active directory"),
         ]),
-        sub("Roles", "Who may do what \u00b7 Give a role", ["who has which role", "give a role to a group"], [
+        sub("Roles", "Who may do what \u00b7 Give a role", [
             job("roles.list", "Who has which role", "", 0, "who has which role", "show roles", "list roles"),
             job("roles.give", "Give a role", "To a person or a group", 1, "let group {group} only look", "let {group} group only look", "give a role", "give {person} role {role}",
                 "make {person} an operator", "make {person} a viewer", "give a role to a group",
@@ -417,9 +411,8 @@ CONTAINERS = {
     "num": 5, "name": "Containers",
     "items": "Running apps \u00b7 Start and stop \u00b7 App logs \u00b7 Images \u00b7 App groups \u00b7 App data",
     "top": ["apps.restart", "apps.logs", "apps.new", "apps.update", "apps.use"],
-    "asks": ["which apps are running", "which app uses the most memory", "why did an app stop"],
     "subs": [
-        sub("Running apps", "All apps \u00b7 Start a new app \u00b7 Details", ["which apps are running", "which app uses the most memory"], [
+        sub("Running apps", "All apps \u00b7 Start a new app \u00b7 Details", [
             job("apps.list", "All apps", "Running or not", 0, "show apps", "which apps are running", "list containers",
                 "show containers", "running containers"),
             job("apps.new", "Start a new app", "Image \u00b7 Port \u00b7 Folder", 1, "start a new app", "run a new container",
@@ -435,7 +428,7 @@ CONTAINERS = {
                 "remove container {app}"),
             job("apps.install", "Install Docker or Podman", "", 1, "install docker", "install podman", "install containers"),
         ]),
-        sub("Start and stop", "Restart \u00b7 Stop \u00b7 Start \u00b7 With the server", ["restart the shop app", "why did an app stop"], [
+        sub("Start and stop", "Restart \u00b7 Stop \u00b7 Start \u00b7 With the server", [
             job("apps.restart", "Restart an app", "", 0, "restart an app", "restart app {app}", "restart {app} app",
                 "restart container {app}"),
             job("apps.stop", "Stop an app", "", 1, "stop an app", "stop app {app}", "stop {app} app", "stop container {app}"),
@@ -445,7 +438,7 @@ CONTAINERS = {
             job("apps.why", "Why did an app stop?", "", 0, "why did an app stop", "why did app {app} stop", "app crashed"),
             job("apps.docker", "Restart Docker itself", "All apps stop for a moment", 1, "restart docker"),
         ]),
-        sub("App logs", "Recent \u00b7 Live \u00b7 Errors \u00b7 Search", ["show logs for the shop app", "show app errors"], [
+        sub("App logs", "Recent \u00b7 Live \u00b7 Errors \u00b7 Search", [
             job("apps.logs", "Recent", "", 0, "app logs", "show logs of app {app}", "show logs for {app} app",
                 "logs of container {app}"),
             job("apps.live", "Live", "Ctrl+C to stop", 0, "live app log", "follow logs of app {app}"),
@@ -453,7 +446,7 @@ CONTAINERS = {
             job("apps.search", "Search", "", 0, "search app logs", "search app logs for {text}"),
             job("apps.events", "What happened today", "Starts, stops and crashes", 0, "app events", "what happened to the apps today"),
         ]),
-        sub("Images", "Update an app \u00b7 Download \u00b7 Clean up", ["download the nginx image", "clean up old images"], [
+        sub("Images", "Update an app \u00b7 Download \u00b7 Clean up", [
             job("images.list", "All images", "With their size", 0, "show images", "list images"),
             job("images.pull", "Download an image", "", 0, "download an image", "download image {image}", "download {image} image",
                 "pull {image}"),
@@ -465,7 +458,7 @@ CONTAINERS = {
             job("images.save", "Save an image to a file", "For a server without internet", 0, "save an image", "export an image"),
             job("images.load", "Load an image from a file", "", 0, "load an image", "import an image"),
         ]),
-        sub("App groups", "All \u00b7 Start \u00b7 Stop \u00b7 Update", ["show app groups", "update an app group"], [
+        sub("App groups", "All \u00b7 Start \u00b7 Stop \u00b7 Update", [
             job("compose.list", "All app groups", "From compose files", 0, "show app groups", "docker compose projects",
                 "list compose"),
             job("compose.up", "Start a group", "", 1, "start an app group", "docker compose up", "start compose {path}"),
@@ -474,7 +467,7 @@ CONTAINERS = {
             job("compose.logs", "Logs of a group", "", 0, "app group logs", "docker compose logs"),
             job("compose.edit", "Edit a compose file", "Checked before saving", 1, "edit a compose file"),
         ]),
-        sub("App data", "All \u00b7 Back up \u00b7 Networks", ["show app data", "back up app data"], [
+        sub("App data", "All \u00b7 Back up \u00b7 Networks", [
             job("volumes.list", "All app data", "Volumes and their size", 0, "show app data", "show volumes", "docker volumes"),
             job("volumes.backup", "Back up app data", "To a file", 0, "back up app data", "back up volume {volume}"),
             job("volumes.restore", "Put app data back", "From a backup", 2, "restore app data", "restore volume {volume}"),
@@ -491,9 +484,8 @@ NETWORKING = {
     "num": 6, "name": "Networking",
     "items": "IP address \u00b7 Server name \u00b7 DNS \u00b7 Ports \u00b7 Test a connection \u00b7 Many servers",
     "top": ["net.port", "net.ip", "net.ping", "net.fixed", "servers.run"],
-    "asks": ["what is using port 80", "what is my ip", "why is the internet not working"],
     "subs": [
-        sub("IP address", "Current \u00b7 Fixed or automatic \u00b7 Gateway", ["what is my ip", "what is my public ip"], [
+        sub("IP address", "Current \u00b7 Fixed or automatic \u00b7 Gateway", [
             job("net.ip", "Current addresses", "", 0, "what is my ip", "my ip", "show ip", "ip address", "show ip address"),
             job("net.fixed", "Fixed or automatic address", "Goes back by itself if it fails", 1, "fixed ip address",
                 "static ip", "set a fixed ip", "change ip address to {ip}", "change my ip address", "automatic ip address",
@@ -506,7 +498,7 @@ NETWORKING = {
                 "restart network card"),
             job("net.restart", "Restart the network", "", 1, "restart the network", "restart networking"),
         ]),
-        sub("Server name", "Current \u00b7 Change \u00b7 Known names", ["what is the server name", "rename the server to shop-01"], [
+        sub("Server name", "Current \u00b7 Change \u00b7 Known names", [
             job("net.hostname", "Current name", "", 0, "server name", "what is the server name", "hostname"),
             job("net.rename", "Change the server name", "", 1, "rename the server", "rename server to {host}",
                 "change server name to {host}", "change hostname", "set hostname to {host}"),
@@ -515,7 +507,7 @@ NETWORKING = {
                 "add to hosts file"),
             job("hosts.remove", "Remove a name", "", 1, "remove a host name", "remove host {host}"),
         ]),
-        sub("DNS", "Look up \u00b7 Servers \u00b7 Change", ["look up debian.org", "which dns servers are used"], [
+        sub("DNS", "Look up \u00b7 Servers \u00b7 Change", [
             job("net.dns", "DNS servers in use", "", 0, "dns servers", "show dns", "which dns servers are used"),
             job("net.lookup", "Look up a name", "", 0, "look up a name", "look up {host}", "lookup {host}", "dns lookup",
                 "what is the address of {host}"),
@@ -523,7 +515,7 @@ NETWORKING = {
             job("net.testdns", "Test the DNS servers", "Do they answer, how fast", 0, "test dns", "is dns working"),
             job("net.flushdns", "Forget old answers", "", 0, "clear dns cache", "flush dns"),
         ]),
-        sub("Ports", "Which app uses it \u00b7 Open ports \u00b7 Test one", ["what is using port 80", "show open ports"], [
+        sub("Ports", "Which app uses it \u00b7 Open ports \u00b7 Test one", [
             job("net.ports", "Open ports", "And which app listens", 0, "show open ports", "show ports", "which ports are open",
                 "what is listening"),
             job("net.port", "Which app uses a port", "", 0, "what is using port", "what is using port {port}",
@@ -535,7 +527,7 @@ NETWORKING = {
             job("net.connected", "Who is connected now", "By address", 0, "who is connected", "show connections",
                 "network connections"),
         ]),
-        sub("Test a connection", "Ping \u00b7 Route \u00b7 Speed", ["ping debian.org", "how fast is the internet"], [
+        sub("Test a connection", "Ping \u00b7 Route \u00b7 Speed", [
             job("net.ping", "Ping", "Does it answer?", 0, "ping", "ping {host}", "check connection", "check connection to {host}",
                 "can i reach {host}"),
             job("net.route", "The way to a server", "Where does it stop?", 0, "trace route", "traceroute {host}",
@@ -546,7 +538,7 @@ NETWORKING = {
             job("net.all", "Check everything at once", "Card, gateway, DNS, internet", 0, "check my network",
                 "check the network", "is the internet working"),
         ]),
-        sub("Many servers", "Run on all \u00b7 Check all \u00b7 Update all \u00b7 Add", ["check all servers", "run uptime on all servers"], [
+        sub("Many servers", "Run on all \u00b7 Check all \u00b7 Update all \u00b7 Add", [
             job("servers.list", "All servers", "", 0, "show my servers", "list servers", "all servers"),
             job("servers.add", "Add a server", "", 1, "add a server", "add server {host}"),
             job("servers.check", "Check all", "Disk, memory, services, updates", 0, "check all servers", "health of all servers", "check server {server}",
@@ -577,9 +569,8 @@ SECURITY = {
     "num": 7, "name": "Security",
     "items": "Firewall \u00b7 Remote login \u00b7 Who logged in \u00b7 Break-in protection \u00b7 Security updates \u00b7 History \u00b7 Checks",
     "top": ["fw.open", "sec.failed", "fw.block", "updates.security", "audit.show"],
-    "asks": ["who logged in", "who tried to break in", "which ports are open in the firewall"],
     "subs": [
-        sub("Firewall", "Open or close a port \u00b7 Block an address \u00b7 On or off", ["show the firewall", "open port 443"], [
+        sub("Firewall", "Open or close a port \u00b7 Block an address \u00b7 On or off", [
             job("fw.show", "What the firewall lets in", "", 0, "show the firewall", "firewall status", "firewall rules",
                 "which ports are open in the firewall", "is the firewall on"),
             job("fw.open", "Open a port", "Like 443, or: website", 1, "open port {port} in the firewall", "allow {port} through the firewall", "allow port {port} in the firewall", "open a port", "open port {port}", "allow port {port}",
@@ -593,7 +584,7 @@ SECURITY = {
                 "turn off the firewall", "enable firewall", "disable firewall", "firewall on or off"),
             job("fw.log", "What was blocked", "", 0, "what did the firewall block", "firewall log", "blocked connections"),
         ]),
-        sub("Remote login", "Status \u00b7 Password login \u00b7 Who may log in", ["is ssh safe", "turn off password login"], [
+        sub("Remote login", "Status \u00b7 Password login \u00b7 Who may log in", [
             job("sec.ssh", "Status", "And what is allowed", 0, "ssh status", "remote login status", "is ssh safe", "ssh settings"),
             job("ssh.password", "Password login on or off", "", 1),
             job("ssh.root", "Login as root on or off", "", 1, "turn off root login", "turn on root login", "root login"),
@@ -605,7 +596,7 @@ SECURITY = {
             job("ssh.finger", "Fingerprint of this server", "To check it is the right one", 0, "ssh fingerprint",
                 "server fingerprint"),
         ]),
-        sub("Who logged in", "Now \u00b7 Recent \u00b7 Failed", ["who logged in", "who logged in yesterday"], [
+        sub("Who logged in", "Now \u00b7 Recent \u00b7 Failed", [
             job("users.who", "Logged in now", ""),
             job("sec.last", "Recent logins", "", 0, "show last logins", "who logged in", "recent logins", "who logged in yesterday",
                 "who logged in today", "login history", "last logins"),
@@ -615,7 +606,7 @@ SECURITY = {
             job("sec.attackers", "Who tries to break in", "By address", 0, "who tried to break in", "break in attempts",
                 "attacks"),
         ]),
-        sub("Break-in protection", "Status \u00b7 Blocked \u00b7 Unblock", ["who is blocked", "protect against break-ins"], [
+        sub("Break-in protection", "Status \u00b7 Blocked \u00b7 Unblock", [
             job("ban.status", "Status", "", 0, "break-in protection status", "fail2ban status", "is fail2ban running"),
             job("ban.install", "Turn it on", "Blocks after wrong passwords", 1, "protect against break-ins", "install fail2ban",
                 "turn on break-in protection", "block break-ins", "stop break-ins"),
@@ -624,7 +615,7 @@ SECURITY = {
             job("ban.rules", "How strict", "Tries and how long", 1, "how strict is break-in protection", "fail2ban settings"),
             job("ban.trust", "Never block an address", "Like your office", 1, "never block an address", "never block {ip}"),
         ]),
-        sub("Security updates", "Install now \u00b7 Automatic \u00b7 Waiting", ["install security updates", "are there security updates"], [
+        sub("Security updates", "Install now \u00b7 Automatic \u00b7 Waiting", [
             job("updates.secwait", "Security updates waiting", "", 0, "are there security updates", "security updates waiting",
                 "show security updates"),
             job("updates.security", "Install security updates now", "", 1, "install security updates", "security updates"),
@@ -634,7 +625,7 @@ SECURITY = {
             job("updates.history", "What was installed when", "", 0, "update history", "what was installed", "recently installed updates"),
             job("updates.reboot", "Is a restart needed?", "", 0, "is a restart needed", "do i need to reboot"),
         ]),
-        sub("History", "What was done \u00b7 By whom \u00b7 Undo", ["who changed what", "undo the last change"], [
+        sub("History", "What was done \u00b7 By whom \u00b7 Undo", [
             job("history.show", "What I did in j++", "With the real commands", 0, "show history", "history", "what did i do"),
             job("history.undo", "Undo the last change", "", 1, "undo", "undo the last change"),
             job("history.pick", "Undo an older change", "", 1, "undo an older change", "undo something else"),
@@ -645,7 +636,7 @@ SECURITY = {
             job("audit.save", "Save the log to a file", "For a report", 0, "save the audit log", "export audit log"),
             job("audit.send", "Send logs to a log server", "", 1, "send logs to a log server", "send logs to another server", "stop sending logs", "central logging", "syslog server"),
         ]),
-        sub("Checks", "Security check \u00b7 Open to everybody", ["is my server safe", "check security"], [
+        sub("Checks", "Security check \u00b7 Open to everybody", [
             job("check.all", "Security check", "The common weak spots", 0, "security check", "is my server safe", "check security"),
             job("check.open", "Files everybody can change", "", 0, "files everybody can change", "world writable files"),
             job("check.root", "Programs that run as admin", "For anybody (setuid)", 0, "setuid programs", "programs that run as admin"),
@@ -666,9 +657,8 @@ UPKEEP = {
     "items": "Services \u00b7 Processes \u00b7 Disks and swap \u00b7 Updates and sources \u00b7 Scheduled jobs \u00b7 Backups and snapshots "
              "\u00b7 Logs \u00b7 Alerts",
     "top": ["services.restart", "services.wrong", "disks.free", "updates.install", "backup.now"],
-    "asks": ["why is the disk full", "what is using the most memory", "show errors from today"],
     "subs": [
-        sub("Services", "Restart \u00b7 What's wrong? \u00b7 Logs \u00b7 All", ["restart nginx", "which services have failed"], [
+        sub("Services", "Restart \u00b7 What's wrong? \u00b7 Logs \u00b7 All", [
             job("services.all", "All services", "Pick one for its actions", 0, "show services", "list services", "all services",
                 "show service {service}", "status of {service}", "is {service} running"),
             job("services.restart", "Restart", "", 0, "restart a service", "restart {service}", "restart service {service}"),
@@ -689,7 +679,7 @@ UPKEEP = {
             job("services.slowboot", "What makes starting slow", "", 0, "why is starting slow", "slow boot", "boot time"),
             job("services.unmake", "Remove a service you made", "", 1, "remove a service", "remove service {service}"),
         ]),
-        sub("Processes", "Top by memory \u00b7 Top by CPU \u00b7 Close one", ["what is using the most memory", "what is using the most cpu"], [
+        sub("Processes", "Top by memory \u00b7 Top by CPU \u00b7 Close one", [
             job("proc.cpu", "Top by CPU", "", 0, "what is using the most cpu", "top cpu", "show processes by cpu", "cpu"),
             job("proc.mem", "Top by memory", "", 0, "what is using the most memory", "show memory", "top memory", "memory status",
                 "memory", "why is the memory full"),
@@ -705,7 +695,7 @@ UPKEEP = {
                 "who uses file {path}"),
             job("proc.tree", "Which program started which", "", 0, "process tree"),
         ]),
-        sub("Disks and swap", "Free space \u00b7 Biggest folders \u00b7 Add a disk", ["why is the disk full", "how much disk space is free"], [
+        sub("Disks and swap", "Free space \u00b7 Biggest folders \u00b7 Add a disk", [
             job("disks.free", "Free space per disk", "", 0, "how much space is left", "is there enough free space", "disk space", "free space", "show disk", "how much disk space is free",
                 "disk use"),
             job("disks.biggest", "Biggest folders", ""),
@@ -724,7 +714,7 @@ UPKEEP = {
             job("disks.busy", "How busy the disks are", "", 0, "how busy is the disk", "disk speed", "disk activity"),
             job("disks.inodes", "Room for more files", "Too many small files", 0, "too many files", "inodes"),
         ]),
-        sub("Updates and sources", "Install all \u00b7 Waiting \u00b7 Add software", ["are there updates", "install htop"], [
+        sub("Updates and sources", "Install all \u00b7 Waiting \u00b7 Add software", [
             job("updates.check", "Updates waiting", "Looks for new ones first", 0, "check updates", "show updates", "updates waiting",
                 "any updates", "are there updates"),
             job("updates.install", "Install all updates", "", 1, "install updates", "install all updates", "update everything",
@@ -748,7 +738,7 @@ UPKEEP = {
             job("updates.owner", "Which package a file is from", "", 0, "which package is {path} from", "which package has {path}", "package of a file"),
             job("updates.repair", "Repair broken packages", "", 1, "repair packages", "fix broken packages"),
         ]),
-        sub("Scheduled jobs", "Add \u00b7 Run now \u00b7 Last result", ["show jobs", "which jobs failed"], [
+        sub("Scheduled jobs", "Add \u00b7 Run now \u00b7 Last result", [
             job("jobs.list", "All jobs", "With the next and last run", 0, "show jobs", "show scheduled jobs", "scheduled jobs", "cron jobs", "timers",
                 "list cron jobs"),
             job("jobs.add", "Add a job", "What and when", 1, "add a job", "schedule a job", "add a cron job", "run {text} every night",
@@ -761,7 +751,7 @@ UPKEEP = {
             job("jobs.edit", "Change when a job runs", "", 1, "change a job", "change when job {job} runs"),
             job("jobs.remove", "Remove a job", "", 1, "remove a job", "delete job {job}"),
         ]),
-        sub("Backups and snapshots", "Back up now \u00b7 Restore \u00b7 Every night", ["show my backups", "when was the last backup"], [
+        sub("Backups and snapshots", "Back up now \u00b7 Restore \u00b7 Every night", [
             job("backup.new", "Set up a backup", "Folders \u00b7 When \u00b7 Where", 1, "set up a backup", "add a backup",
                 "back up every night", "back up {path} every night"),
             job("backup.now", "Back up now", "", 0, "back up now", "run a backup", "back up {path}", "back up the server"),
@@ -780,7 +770,7 @@ UPKEEP = {
             job("backup.remove", "Stop a backup", "Old files stay", 1, "remove a backup", "stop a backup"),
             job("backup.old", "Delete old backups", "", 2, "delete old backups", "clean up backups"),
         ]),
-        sub("Logs", "Errors today \u00b7 Search \u00b7 Live \u00b7 Report", ["show errors from today", "search the logs"], [
+        sub("Logs", "Errors today \u00b7 Search \u00b7 Live \u00b7 Report", [
             job("logs.errors", "Recent errors", "Without the harmless ones", 0, "recent errors", "show errors from today", "errors today",
                 "show error log"),
             job("logs.live", "Live log", "Ctrl+C to stop", 0, "live logs", "live log", "follow the log"),
@@ -795,7 +785,7 @@ UPKEEP = {
             job("logs.size", "Room used by logs", "And how long they stay", 1, "delete old logs", "log size", "how big are the logs", "clean up logs",
                 "how long are logs kept"),
         ]),
-        sub("Alerts", "Set up \u00b7 Now \u00b7 The last day", ["show alerts", "how was the server last night"], [
+        sub("Alerts", "Set up \u00b7 Now \u00b7 The last day", [
             job("alerts.current", "Alerts now", "", 0, "show alerts", "alerts", "current alerts"),
             job("alerts.setup", "Warn me when something is wrong", "By mail or in a chat", 1, "email me when the disk is full", "mail me when a service stops", "send me a mail when something is wrong", "tell me when something is wrong", "email me when a service stops", "set up alerts", "warn me",
                 "send me alerts", "alert me when the disk is full", "turn on monitoring", "alert me when a service stops",
