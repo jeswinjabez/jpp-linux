@@ -1628,9 +1628,12 @@ def a_new_disk():
     sh(f"umount /data1 /mnt/data1; sed -i '/j++/d' /etc/fstab; systemctl daemon-reload; wipefs -a {disk}1 {disk}; partprobe {disk}; rm -rf /data1 /mnt/data1", ok=False)
     has(do("show disks").text, os.path.basename(disk), "EMPTY")
     sh(f"udevadm control --stop-exec-queue; mkfs.ext4 -q -F {disk}")            # Linux itself doesn't notice this one
-    ui = do("disks.add", "?" + disk, "/data1", no=True)
-    sh(f"udevadm control --start-exec-queue; wipefs -a {disk}; udevadm settle")
-    has(ui.text, "There is something on it now", "ext4")
+    ui = Robot("look", ["?" + disk, "/data1"])
+    try:
+        ui.run_action("disks.add")
+    finally:
+        sh(f"udevadm control --start-exec-queue; wipefs -a {disk}; udevadm settle")
+    has("\n".join(ui.log), f"There is something on it now: {disk}", "ext4")
     do("add a new disk", "?" + disk, "/data1")
     assert works("mountpoint /data1") and "/data1 ext4" in open("/etc/fstab").read()
     open("/data1/f", "w").write("x\n")
