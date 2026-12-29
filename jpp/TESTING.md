@@ -60,14 +60,16 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again. There are 470 jobs now. For 0.4.1, all areas were done again in a container, with a double click wherever something is picked, and every menu that could be found was opened and each of its lines started once. The lines of the table that name 0.4.0 or older were not done again, because nothing changed there.
+Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 546 jobs now. For 0.5.0, all areas were done again in a container, and every one of the 546 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there.
 
 | Where | What |
 |---|---|
-| Debian 13 on a PC (amd64), in a container | All areas and all menus, except what needs a whole machine |
-| A clean Debian 13 with the finished package | The jobs behind the right-click menus, done for real. All 27 repairs of "What's wrong?": for 0.4.0 |
-| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1 |
-| PuTTY for Linux | The arrows, Esc and typing. For 0.4.0 also one click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button |
+| Debian 13 on a PC (amd64), in a container | The eight older areas and all menus, except what needs a whole machine |
+| Containers and whole virtual machines (amd64) | **Virtual machines:** make, start, stop, resize, snapshots, copies, screen, disks, networks, from a disc and from a disk image, with a small test system (CirrOS). Linux systems (LXC) with Debian |
+| Whole virtual machines (amd64) | **Local network:** addresses, names, blocked websites, internet sharing, ports sent on, web proxy and time, each with a second computer that uses them. VPN: WireGuard and OpenVPN with a second computer, the code for phones, and joining the VPN of somebody else. Shared folders for Linux (NFS) |
+| A clean Debian 13 with the finished package | The first start and one job of each new area. The jobs behind the right-click menus of the older areas and all 27 repairs of "What's wrong?": for 0.4.0 |
+| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1. The two new areas: not on ARM |
+| PuTTY for Linux | The new screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
 | Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
 | Company login | OpenLDAP: for 0.4.0. Active Directory with a Samba domain controller: only for 0.3.0 |
 | Certificates | With Let's Encrypt's own test server: for 0.4.0 |
@@ -76,6 +78,8 @@ Everything was tested on Debian 13, by a program that presses real keys on an 80
 Not tested, so please look at these first:
 
 - PuTTY on Windows
+- Virtual machines: "Debian 13, ready to use" and "Download a disc", and LXC with Ubuntu, Alpine, Fedora or Rocky. The test machines couldn't reach the websites these come from
+- A real phone in the VPN, and a server behind a router at home
 - The real Let's Encrypt with a real domain, and a Microsoft domain controller
 - Slack, Teams and mail providers for alerts: only a stand-in on the same machine
 

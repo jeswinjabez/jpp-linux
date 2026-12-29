@@ -8,7 +8,7 @@ import ipaddress
 import re
 
 from . import network, system
-from .steps import Put, Run, action, carry_out, guided, is_port, lines_of, need, q, read, table
+from .steps import Put, Run, action, carry_out, guided, is_port, lines_of, look, need, q, read, table
 from .things import Thing
 
 SCRIPT, UNIT, SYSCTL = "/etc/jpp/router.sh", "/etc/systemd/system/jpp-router.service", "/etc/sysctl.d/60-jpp-router.conf"
@@ -219,6 +219,16 @@ def allow(ui, *lines):
         return []
     have = fw_rules(ui)
     return [Run(f"ufw {ln}", undo=f"ufw delete {ln}") for ln in lines if ln not in have]
+
+
+def beside(ui):
+    """Steps that let the networks of virtual machines and small systems have their own name server. A dnsmasq with
+    Debian's settings takes port 53 of all networks, and then they can't start."""
+    if system.is_active("dnsmasq") != "active" or not re.search(r"(?m)^\S+\s+\S+\s+\S+\s+(?:0\.0\.0\.0|\*|\[::\]):53\s", look(ui, "ss", "-lnuH")[1]):
+        return []
+    again = "systemctl restart dnsmasq"
+    return [Put("/etc/dnsmasq.d/jpp-beside.conf", "# Written by j++: leaves room for the name servers of virtual machines and small systems.\nbind-dynamic\nexcept-interface=virbr0\nexcept-interface=lxcbr0\n", mode="644"),
+            Run(again, undo=again)]
 
 
 def close(ui, *lines):

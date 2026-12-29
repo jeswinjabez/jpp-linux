@@ -935,7 +935,7 @@ def local_network():
     do("share the internet", "out0", "lan0")
     share = thing("router.status", "share_net", "lan0")
     do("forward port 8088 to 192.168.78.2", "80", "TCP")
-    port = thing("forward.list", "forward", "8088/tcp")
+    port = thing("router.status", "forward", "8088/tcp")
     pick(port, "Test the other computer")
     pick(port, "Send another port on", "8090", "192.168.78.2", "80", "TCP")
     pick(port, "Stop sending it on")

@@ -82,7 +82,7 @@ def new(ui, w, target=None, **said):
     if how[1] == "download":
         how = [*how, "-a", "arm64" if platform.machine() == "aarch64" else "amd64"]
     from . import router
-    plan = [Run("systemctl enable -q --now lxc-net", fine=True), *router.let_inside(ui, "lxcbr0"), Run(["lxc-create", "-n", name, *how], undo=f"lxc-destroy -f -n {q(name)}", timeout=3600, explain=no_download),
+    plan = [*router.beside(ui), Run("systemctl enable -q --now lxc-net", fine=True), *router.let_inside(ui, "lxcbr0"), Run(["lxc-create", "-n", name, *how], undo=f"lxc-destroy -f -n {q(name)}", timeout=3600, explain=no_download),
             Run(set_line(name, "lxc.start.auto", "1" if auto else "0")), Run(f"lxc-start -n {q(name)}", undo=f"lxc-stop -n {q(name)}", explain=lambda out: reason(ui, name))]
     ui.say(f"Getting {words} ready. This takes a few minutes the first time...")
     carry_out(ui, f"Make the Linux system {name}?", plan, f"{name} is on. To go inside, type: go inside linux system {name}", [f"It gets {words}, straight from the internet. This takes a few minutes."],

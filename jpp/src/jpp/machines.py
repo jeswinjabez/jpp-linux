@@ -187,7 +187,7 @@ def error_line(out):
 def need_net(ui, net):
     """The network behind this server is off after the installation of libvirt."""
     from . import router
-    return [Run(NET[0], show="virsh net-start default"), *router.let_inside(ui, "virbr0")] if net == "network=default" else []
+    return [*router.beside(ui), Run(NET[0], show="virsh net-start default"), *router.let_inside(ui, "virbr0")] if net == "network=default" else []
 
 
 @action("vm.new")

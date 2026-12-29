@@ -73,7 +73,12 @@ def busy(ui):
 
 
 def dnsmasq(ui):
-    return need(ui, "dnsmasq", "dnsmasq gives out addresses and answers names. It is a small program from Debian.")
+    here = system.installed("dnsmasq")
+    if not need(ui, "dnsmasq", "dnsmasq gives out addresses and answers names. It is a small program from Debian.", "dnsmasq (service)"):
+        return False                # virtual machines bring the program along (dnsmasq-base), but not its service
+    if not here:                    # Debian starts it at once, for everybody. It waits until j++ has its settings.
+        ui.capture(["systemctl", "disable", "-q", "--now", "dnsmasq"], root=True)
+    return True
 
 
 def foreign(ui):
