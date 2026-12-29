@@ -107,6 +107,12 @@ class Forms(unittest.TestCase):
         self.assertEqual(done, [("anita", "", "", "made")])
         self.assertTrue(any("j++ makes a strong one" in f and "Are you sure?" in f for f in a.scr.frames))
 
+    def test_only_esc_goes_back(self):
+        done, left = [], [*"\x1b[D"]
+        a = run(person(done), [*left, "\x7f", *left, *"anita", *left, ENTER, *left, "\x7f", ENTER, *left, "\x7f", ENTER, ENTER, ENTER, *left, "y"])
+        self.assertEqual(done, [("anita", "", "", "made")])
+        self.assertEqual(len(a.ran), 1)
+
     def test_a_mistake_is_said_and_can_be_repaired(self):
         done = []
         a = run(person(done), [*"Anita", ENTER, "\x15", *"anita", ENTER, ENTER, ENTER, ENTER, ENTER, "y"])

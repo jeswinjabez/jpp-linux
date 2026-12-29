@@ -248,7 +248,7 @@ def show(ui, target=None):
         ui.say("There are no jobs yet. Type: add a job")
         return
     bad = sum(1 for j in jobs if j.good is False)
-    i = ui.choose("Scheduled jobs", lines_of([row(j) for j in jobs]), heads=heads, things=[job_thing(j) for j in jobs], hint="Name, state, when, next, last, person. Pick one for more", status=[(f"{bad} failed the last time" if bad else "All jobs are fine", "bad" if bad else "ok")])
+    i = ui.choose("Scheduled jobs", lines_of([row(j) for j in jobs]), heads=heads, things=[job_thing(j) for j in jobs], hint="Name, state, when, next, last, person", status=[(f"{bad} failed the last time" if bad else "All jobs are fine", "bad" if bad else "ok")])
     if i is None:
         return
     j = jobs[i]
@@ -386,7 +386,7 @@ def failed(ui, target=None):
     if not bad:
         ui.say("No job failed the last time it ran.")
         return
-    i = ui.choose("Jobs that failed", lines_of([row(j) for j in bad]), hint="Pick one to see why", things=[job_thing(j) for j in bad])
+    i = ui.choose("Jobs that failed", lines_of([row(j) for j in bad]), things=[job_thing(j) for j in bad])
     if i is not None:
         result_of(ui, bad[i])
 

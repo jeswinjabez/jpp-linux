@@ -132,7 +132,7 @@ def outcome(ui, title, results):
     texts, on_ = lines_of(rows), [Thing("server", s["name"], host=s["host"]) if s["host"] else None for s, _, _ in results]
     bad = sum(1 for r in rows if r[1] == "problem")
     while True:
-        i = ui.choose(title, texts, hint="Pick a server to read everything it said", things=on_,
+        i = ui.choose(title, texts, things=on_,
                       status=[(f"{len(rows) - bad} of {len(rows)} worked", "bad" if bad else "ok")])
         if i is None:
             return

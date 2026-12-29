@@ -43,10 +43,10 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.4.0_all.deb` from the Releases page, then:
+Download `jpp_0.4.1_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.4.0_all.deb
+sudo apt install ./jpp_0.4.1_all.deb
 j++
 ```
 
@@ -60,7 +60,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.4.0 is a test version. It is new that the mouse works like on a desktop, with a menu on the right button. Every option in the eight areas is there, and was tried on Debian 13, on a PC (amd64) and on ARM (arm64). `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.4.1 is a test version. New since 0.4.0: the mouse works like on a desktop, with a menu on the right button. New in 0.4.1: no more texts that pop up under the boxes, and only Esc goes back. Every option in the eight areas is there, and was tried on Debian 13, on a PC (amd64) and on ARM (arm64). `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 

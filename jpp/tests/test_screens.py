@@ -92,6 +92,25 @@ class Drawing(unittest.TestCase):
                                 if scr.sel:                     # the chosen card is on the screen
                                     self.assertIn(scr.sel, a.regions)
 
+    def test_moving_around_changes_no_text(self):
+        """Nothing pops up under the cards: whatever card is chosen, the screen says the same."""
+        for rows, cols in ((24, 80), (30, 100), (45, 160)):
+            a = make(rows, cols)
+            for scr in self.screens(a):
+                a.stack = [a.home()] + [scr] * (len(scr.crumbs) > 1)
+                seen = {}
+                for sel in range(len(scr.items)):
+                    a.stack[-1].sel, a.stack[-1].scroll = sel, 0
+                    a.draw()
+                    if not a.stack[-1].scroll:
+                        seen.setdefault(a.scr.text(), sel)
+                with self.subTest(size=(rows, cols), screen=scr.crumbs):
+                    self.assertEqual(len(seen), 1, "\n".join(seen))
+                    text = "".join(seen)
+                    self.assertNotIn("Enter opens", text)
+                    self.assertNotIn("all actions", text)
+                    self.assertEqual("plain English" in text, len(scr.crumbs) == 1)         # only Home says what the box is for
+
     def test_putty_default_size(self):
         a = make(24, 80)
         a.draw()
@@ -183,6 +202,16 @@ class Keys(unittest.TestCase):
         for key, sel in [("right", 2), ("down", 6), ("left", 5), ("up", 1), ("left", 1), ("up", 0), ("down", 1)]:
             a.move(key)
             self.assertEqual(a.stack[-1].sel, sel, key)
+
+
+    def test_the_box_is_empty_in_lists_and_pages(self):
+        a = make()
+        a.stack = [a.home(), a.area_screen(spec.AREAS[4])]
+        for show in (lambda: a.choose("Apps", ["one", "two"]), lambda: a.page("Logs", "one\ntwo")):
+            a.scr.keys = ["\x1b"]
+            with mock.patch.object(a.scr, "get_wch", side_effect=["\x1b", curses.error("nothing more")]):
+                show()
+            self.assertRegex(a.scr.text(), r"\u2502 > +\u2502")
 
 
 class Terminals(unittest.TestCase):

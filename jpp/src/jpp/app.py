@@ -175,28 +175,6 @@ class App(Ui):
         count = self.live.counts.get(item.num)
         return (count.card, count.tone) if count else (["\u2026"], "faint")
 
-    def strip(self, scr):
-        it = scr.items[scr.sel]
-        self.jobs = {}
-
-        def pills(options):
-            for o in options:
-                self.jobs[f" {o['label']} "] = self.jobs[f"[{o['label']}]"] = o["action"]
-            return [o["label"] for o in options]
-        if it.kind == "area":
-            return pills(spec.JOBS[a] for a in it.data["top"]), \
-                f"Enter opens {it.title}. A and Enter lists everything j++ can do."
-        if it.kind == "sub":
-            return pills(it.data[1]["options"]), ""
-        if it.kind == "more":
-            return pills(it.data), ""
-        if it.kind == "option":
-            text = it.title + (f": {it.body}" if it.body else "") + "."
-            return None, text + {1: " Asks first.", 2: " Can't be undone."}.get(it.data["level"], "")
-        if it.kind == "status":
-            return None, "Enter shows how to fix it." if not self.health()[0] else "Enter shows the details."
-        return None, ""
-
     def all_actions(self, here="", screen=""):
         """A: everything j++ can do, in plain words, grouped by the eight areas. Picking one starts it.
         here, screen: the area and screen to start at, usually the ones that are open."""
@@ -213,9 +191,9 @@ class App(Ui):
                 start = len(rows)
             rows.append((area, name, o))
         long, wide = max(len(o["label"]) for _, _, o in rows), max(len(n) for _, n, _ in rows)
-        i = self.choose("Everything j++ can do",
+        i = self.choose("Actions",
                         [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows],
-                        hint="Type a word to find a job, then Enter", heads=heads, start=start or 0,
+                        heads=heads, start=start or 0,
                         status=[(f"{len(spec.JOBS)} jobs in 8 areas", "plain")], things=[Thing("job", o["action"]) for _, _, o in rows])
         if i is not None:
             self.run_action(rows[i][2]["action"])
@@ -246,8 +224,7 @@ class App(Ui):
                 rows += [[], [("4  All colours    ", self.at("mauve" if not self.simple else "soft")),
                               ("5  Only simple colours, if the screen looks wrong", self.at("mauve" if self.simple else "soft"))]]
                 keys[3:3] = [("4 5", "colours")]
-            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=keys,
-                       hint="Type a number")
+            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=keys)
             k = self.getkey()
             if k in ("1", "2", "3", "4", "5", "esc", "enter", "^c"):
                 look = self.settings.setdefault("look", {}).setdefault(self.terminal.kind, {})
@@ -698,7 +675,7 @@ class App(Ui):
                 out.append(f"{it.num}  {it.title}" + (f": {it.body}" if it.body else ""))
         out += ["", "Press the number, or move with the arrows and press Enter.",
                 "Mouse: a double click opens, and the right button shows what you can do.",
-                "Esc, Backspace, or the left arrow in the first column goes back one level.",
+                "Esc goes back one level.",
                 "Type what you need in plain English, or any Linux command, and press Enter.",
                 "A and Enter lists everything j++ can do. For the whole guide, type help and press Enter."]
         self.page("Help for this screen", "\n".join(out))
@@ -883,19 +860,9 @@ class App(Ui):
                 continue
             self.last_key = time.monotonic()
             scr = self.stack[-1]
-            picked, self.picked = self.picked, None
             if k == "mouse":
                 y, x, what = self.pressed()
                 if isinstance(what, tuple):
-                    if what[0] == "job":                    # a pill under the cards
-                        self.buf, self.picked = "", what[1]
-                        if what[2] == "double":
-                            self.picked = None
-                            self.run_action(what[1])
-                        elif what[2] == "right":
-                            self.draw()
-                            self.safely(lambda: self.context(Thing("job", what[1])))
-                        continue
                     k = what[1] or ""
                     if k in LETTERS and k != "?":
                         self.safely(lambda: self.handle_text(k if k != "/" else "search"))
@@ -918,11 +885,9 @@ class App(Ui):
             if k == "enter":
                 if self.buf.strip():
                     self.safely(lambda: self.handle_text(self.buf))
-                elif picked:
-                    self.run_action(picked)
                 else:
                     self.safely(lambda: self.open_item(scr.sel))
-            elif k == "esc" or self.goes_back(k, self.buf) and (k == "backspace" or self.leftmost()) and len(self.stack) > 1:
+            elif k == "esc":
                 if self.buf:
                     self.buf = ""
                 else:
@@ -931,7 +896,7 @@ class App(Ui):
                 self.buf = ""
                 if k == "^c":
                     self.say("Cleared. Type exit to leave j++.")
-            elif k == "backspace" or (k == "left" and self.buf):
+            elif k == "backspace":
                 self.buf = self.buf[:-1]
             elif k in ("tab", "btab"):
                 scr.sel = (scr.sel + (1 if k == "tab" else -1)) % len(scr.items)
@@ -969,7 +934,7 @@ Arrows: move between the cards. Enter opens one.
 Mouse: one click chooses, a double click opens. The right button shows what you can do with the thing
   under it, like a site, a person or a service. Next to things, it shows the jobs of that screen. The
   last line, "More jobs", is the whole list of A. Esc closes the menu.
-Back: Esc goes up one level, and so do Backspace and the left arrow in the first column.
+Back: only Esc goes up one level. The arrows never leave the screen.
 Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, like "/logs".
   ? explains the screen you are on.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.

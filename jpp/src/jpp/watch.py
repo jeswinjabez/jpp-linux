@@ -374,7 +374,7 @@ def rules(ui, target=None, **said):
                    ("backups", "A backup doesn't work", "on" if r["backups"] else "off"), ("certificates", "A certificate runs out", f"{r['certificates']} days before" if r["certificates"] else "off"),
                    ("logins", "Many wrong passwords", f"from {r['logins']} in an hour" if r["logins"] else "off"), ("restart", "The server must restart after an update", "on" if r["restart"] else "off")]
         options += [(("site", u), f"{u} doesn't answer", "on") for u in r["websites"]] + [("add", "Watch another website", "")]
-        i = ui.choose("What to watch", lines_of([(b, c) for _, b, c in options]), hint="Pick one to change it")
+        i = ui.choose("What to watch", lines_of([(b, c) for _, b, c in options]))
         if i is None:
             return
         key = options[i][0]

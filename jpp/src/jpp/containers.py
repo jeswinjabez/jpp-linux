@@ -98,7 +98,7 @@ def show(ui, target=None):
     if not rows:
         ui.say("There are no apps yet. Type: start a new app")
         return
-    i = ui.choose("Apps", lines_of([(n, "running" if s == "running" else "stopped", st, i, ports_in_words(p)) for n, i, s, st, p in rows]), hint="Pick an app to see what you can do",
+    i = ui.choose("Apps", lines_of([(n, "running" if s == "running" else "stopped", st, i, ports_in_words(p)) for n, i, s, st, p in rows]),
                   things=[Thing("app", n, running=s == "running") for n, _, s, _, _ in rows])
     if i is None:
         return

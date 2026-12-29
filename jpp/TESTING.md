@@ -1,14 +1,14 @@
-# Testing j++ 0.4.0 in a Debian virtual machine
+# Testing j++ 0.4.1 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.4.0_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.4.1_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.4.0_all.deb
+       sudo apt install ./jpp_0.4.1_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -17,8 +17,8 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## The first look
 
-- One click on a box chooses it, a double click opens it. Esc, Backspace, the left arrow in the first column, and `back` go one level up. `exit` leaves j++.
-- `A` and Enter: everything j++ can do. Type a word to find something, Enter starts it.
+- One click on a box chooses it, a double click opens it. Only Esc, or typing `back`, goes one level up. The arrows never leave a screen. `exit` leaves j++.
+- `A` and Enter: the actions, which is everything j++ can do. Type a word to find something, Enter starts it.
 - `?` explains the screen you are on, also in the file list.
 - Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
 - In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.

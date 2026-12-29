@@ -191,6 +191,41 @@ class Popup(unittest.TestCase):
         self.assertEqual((b.getkey(), b.getclick()), ("mouse", (1, 70, "right")))
 
 
+LEFT, ERASE = list("\x1b[D"), ["\x7f"]
+
+
+class OnlyEsc(unittest.TestCase):
+    """The left arrow and Backspace never leave a screen."""
+
+    def test_cards(self):
+        a = app(keys=["5"] + LEFT * 3 + ERASE + ["1"] + LEFT * 3 + ERASE)
+        a.scr.ends = True
+        with self.assertRaises(SystemExit):
+            a.loop()
+        self.assertEqual(a.stack[-1].crumbs, ["j++", "Containers", "Running apps"])
+        self.assertEqual(a.stack[-1].sel, 1)
+        a.scr = Layers(24, 80, ["\x1b"])
+        a.scr.ends = True
+        with mock.patch.object(a, "_next", lambda: ""), self.assertRaises(SystemExit):
+            a.loop()
+        self.assertEqual(a.stack[-1].crumbs, ["j++", "Containers"])
+
+    def test_lists_questions_and_menus(self):
+        back = LEFT + ERASE + LEFT
+        self.assertEqual(app(keys=back + ["\n"]).choose("Pick", ["one", "two"]), 0)
+        self.assertEqual(app(keys=back + ["\n"]).popup(5, 5, "nginx", [("Start", ""), ("Stop", "")]), 0)
+        self.assertEqual(app(keys=back + ["a", "b"] + LEFT + ["\n"]).ask("Name?"), "ab")
+        self.assertTrue(app(keys=back + ["y"]).confirm("Go?", ["It starts."], 1))
+        a = app(keys=back + ["x", "\n"])
+        a.page("Logs", "one\ntwo")
+        self.assertEqual(a.pending, "x")
+
+    def test_folders(self):
+        from jpp import files
+        with mock.patch("curses.raw"), mock.patch("curses.noraw"), mock.patch("curses.cbreak"):
+            self.assertEqual(files.pick(app(keys=LEFT + ERASE + ["\n"]), "folder"), files.os.path.expanduser("~"))
+
+
 class Together(unittest.TestCase):
     def test_two_clicks_in_one_go(self):
         """Over a slow line ncurses reads both clicks at once, says so once, and gives the newest first."""
