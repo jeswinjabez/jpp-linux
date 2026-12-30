@@ -97,7 +97,8 @@ def websites():
     time.sleep(0.5)
     has(pick(site, "Errors today").text, "not-there")
     has(pick(site, "Site logs").text, "mshop")
-    # what visited
+    # what visited (the page is shown in part here, so only this site counts)
+    sh("for f in /var/log/nginx/*access.log; do [ $f = /var/log/nginx/mshop.access.log ] || : > $f; done")
     seen = thing("sitelogs.access", "visit", "127.0.0.1")
     has(pick(seen, "Show more from this visitor").text, "not-there")
     # its domain, and its certificate
@@ -954,7 +955,7 @@ def local_network():
     lacks(site, "Block it")
     pick(site, "Allow it again")
     do("remove the web proxy")
-    sh("sed -i '/far.example.com/d' /etc/hosts")
+    sh("sed '/far.example.com/d' /etc/hosts > /tmp/hosts; cat /tmp/hosts > /etc/hosts")
 
 
 @test(["wg", "qrencode"])
@@ -1333,4 +1334,7 @@ def directory_people():
 
 
 if __name__ == "__main__":
+    import sys
+    sys.modules["menus_test"] = sys.modules["__main__"]
+    import menus_deep  # noqa: F401
     at.main()

@@ -7,6 +7,7 @@ like {person}; a word in () may be left out.
 """
 
 from .spec_base import job, sub
+from .spec_deep import APPS, DNS_MORE, FIREWALL_MORE, HEAT, JOBS_MORE, KEEP, KEEP_MORE, LOGS_MORE, NET, NET_MORE, SAFETY, SERVICES_MORE
 from .spec_extra import BASES, DIRECTORY, FILE_JOBS, LIMITS, SHARED, SITES, WILDCARD
 from .spec_machines import MACHINES
 from .spec_mail import MAIL
@@ -480,7 +481,7 @@ CONTAINERS = {
             job("apps.details", "Details of an app", "Ports, folders, address", 0, "app details", "details of app {app}",
                 "show app {app}"),
             job("apps.use", "Memory and processor per app", "", 0, "which app uses the most memory", "app memory",
-                "container stats", "how busy are the apps"),
+                "container stats", "how busy are the apps", "how much memory do my apps use", "an app uses too much memory"),
             job("apps.shell", "Go inside an app", "Type exit to come back", 0, "open a shell in an app", "go inside app {app}",
                 "shell in container {app}"),
             job("apps.files", "Copy a file in or out", "", 0, "copy a file into an app", "copy a file out of an app"),
@@ -789,10 +790,6 @@ SECURITY = {
         ]),
     ],
     "more": [
-        job("look.toggle", "Look-only mode on or off", "Changes need the admin password", 1, "look-only mode", "look only mode",
-            "turn on look only mode", "turn off look only mode", "read only mode", "lock changes"),
-        job("look.minutes", "How long changes stay unlocked", "5, 15, 30 or 60 minutes", 1, "unlock time", "change unlock time",
-            "unlock for {n} minutes", "how long changes stay unlocked"),
     ],
 }
 
@@ -993,6 +990,13 @@ UPKEEP = {
             "change login message"),
     ],
 }
+
+for _area, _subs in ((CONTAINERS, APPS), (NETWORKING, NET), (SECURITY, SAFETY), (UPKEEP, KEEP), (MONITOR, HEAT)):
+    _area["subs"] += _subs
+for _area, _screen, _jobs in ((NETWORKING, "DNS", DNS_MORE), (SECURITY, "Firewall", FIREWALL_MORE), (UPKEEP, "Services", SERVICES_MORE), (UPKEEP, "Scheduled jobs", JOBS_MORE), (UPKEEP, "Logs", LOGS_MORE)):
+    next(s for s in _area["subs"] if s["name"] == _screen)["more"] += _jobs
+NETWORKING["more"] += NET_MORE
+UPKEEP["more"] += KEEP_MORE
 
 AREAS = [WEBSITES, DATABASES, FILES, USERS, CONTAINERS, NETWORKING, SECURITY, UPKEEP, MACHINES, SERVICES, MAIL, MONITOR]
 

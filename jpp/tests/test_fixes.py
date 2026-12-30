@@ -1,7 +1,11 @@
 """Small faults that were found on a real Debian 13, so they stay away."""
+import ast
+import glob
 import http.client
 import os
+import re
 import socket
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -47,6 +51,11 @@ class Fixes(unittest.TestCase):
                                ("/", False), ("data", False), ("/data-that-is-new", True), ("/home", False)):
                 self.assertEqual(steps.new_folder(path) is None, good, (path, steps.new_folder(path)))
 
+    def test_the_folder_of_a_disk_that_is_gone(self):
+        with mock.patch("builtins.open", mock.mock_open(read_data="UUID=1-2 / ext4 defaults 0 1\nUUID=3-4 /old-disk btrfs defaults,nofail 0 0\n# UUID=5 /unused ext4\n")):
+            self.assertIn("isn't connected now", steps.new_folder("/old-disk"))
+            self.assertIsNone(steps.new_folder("/unused"))
+
     def test_a_command_is_not_the_name_of_a_command(self):
         for line, text in (("run a command every day", None), ("run /srv/tidy.sh every night", "/srv/tidy.sh"), ("run something every week", None)):
             self.assertEqual(match.names_in(line, "jobs.add")[1].get("text"), text, line)
@@ -72,6 +81,12 @@ class Fixes(unittest.TestCase):
         for text, wanted in ((ONE_LINE, f"www.example.com; {line} root"), (USUAL, f"    server_name shop.example.com;\n    {line}\n    root")):
             with mock.patch.object(websites, "read", lambda ui, path, text=text: text):
                 self.assertIn(wanted, websites.included(None, ("shop", True, "/x")))
+
+    def test_the_newest_visit_of_all_sites_comes_last(self):
+        text = "\n".join(f'10.0.0.{n} - - [{day}:{clock} +0000] "GET /{n} HTTP/1.1" 200 5 "-" "curl"' for n, day, clock in
+                         [(3, "02/Jan/2027", "09:00:01"), (4, "02/Jan/2027", "09:00:05"), (1, "30/Dec/2026", "23:00:00"), (2, "02/Jan/2027", "08:59:59")])
+        with mock.patch.object(websites, "log_text", lambda ui, kind, n: text):
+            self.assertEqual([v[5] for v in websites.visits(None)], ["/1", "/2", "/3", "/4"])
 
     def test_what_did_not_answer(self):
         self.assertIn("isn't a web server", system.no_answer(http.client.BadStatusLine("SSH-2.0")))
@@ -118,6 +133,51 @@ class Fixes(unittest.TestCase):
         with mock.patch.object(steps.system, "have", lambda *a: False), mock.patch.object(steps.system, "installed", lambda *a: False):
             steps.need(ui, "krb5-user", "why")
         self.assertIn("DEBIAN_FRONTEND=noninteractive", ran[0])
+
+    def test_a_job_with_a_mark_asks_first(self):
+        """The mark behind a job says that it asks "Are you sure?" before it changes something."""
+        levels = {o["action"]: o["level"] for _, _, o in spec.every()}
+        for file in glob.glob(os.path.join(os.path.dirname(spec.__file__), "*.py")):
+            with open(file) as f:
+                parts = ast.parse(f.read()).body
+            for fn in parts:
+                jobs = [d.args[0].value for d in getattr(fn, "decorator_list", []) if isinstance(d, ast.Call) and getattr(d.func, "id", "") == "action"]
+                if not any(levels.get(j) for j in jobs) or re.search(r"\.(confirm|sure)\(", ast.unparse(fn)):
+                    continue
+                for c in ast.walk(fn):
+                    if isinstance(c, ast.Call) and getattr(c.func, "id", "") == "carry_out":
+                        self.assertNotIn(("ask", "False"), [(k.arg, ast.unparse(k.value)) for k in c.keywords], jobs)
+
+    def test_going_up_from_an_empty_path_ends(self):
+        """A form asks this before anything is filled in."""
+        import signal
+        from jpp import steps
+        signal.alarm(5)
+        try:
+            with mock.patch.object(steps.os, "geteuid", lambda: 1000):
+                steps.needs_admin("", "notes", "no/such/thing", "/no/such/thing")
+            self.assertEqual(steps.nearest("/no/such/thing"), "/")
+        finally:
+            signal.alarm(0)
+
+    @unittest.skipIf(sys.version_info < (3, 12), "an older Python finds these by itself")
+    def test_debian_12_can_read_the_program(self):
+        """Its Python 3.11 wants other quotes inside the {} of an f-string, and no backslash there."""
+        import tokenize
+        wrong = []
+        for file in sorted(glob.glob(os.path.join(os.path.dirname(match.__file__), "*.py"))):
+            around, brackets = [], []
+            with open(file, "rb") as f:
+                for t in tokenize.tokenize(f.readline):
+                    if t.type in (tokenize.STRING, tokenize.FSTRING_START, tokenize.FSTRING_MIDDLE):
+                        outside = around[:-1] if t.type == tokenize.FSTRING_MIDDLE else around          # the quotes of the texts this one stands in
+                        if any(q in t.string for q in outside) or outside and "\\" in t.line[t.start[1]:t.end[1]] and t.start[0] == t.end[0]:
+                            wrong.append(f"{os.path.basename(file)}:{t.start[0]} {t.string[:40]}")
+                    if t.type == tokenize.FSTRING_START:
+                        around.append(t.string.lstrip("rRbBfFuU")[:1] if not t.string.endswith(('\"\"\"', "\'\'\'")) else t.string[-3:])
+                    elif t.type == tokenize.FSTRING_END:
+                        around.pop()
+        self.assertEqual(wrong, [])
 
 
 if __name__ == "__main__":

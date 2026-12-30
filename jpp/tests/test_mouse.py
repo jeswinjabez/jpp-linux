@@ -55,6 +55,13 @@ def find(a, text):
 
 
 THINGS = {
+    "registry": Thing("registry", "10.0.0.5:5000"), "stored": Thing("stored", "shop/web", image="10.0.0.5:5000/shop/web:1"), "shopapp": Thing("shopapp", "jellyfin", here="films"), "netextra": Thing("netextra", "vlan30"),
+    "wifi": Thing("wifi", "Home", on=False), "capture": Thing("capture", "eth0-1.pcap"), "dynname": Thing("dynname", "anita.duckdns.org"), "sleeper": Thing("sleeper", "office"), "outrule": Thing("outrule", "deny out 25"),
+    "country": Thing("country", "cn", only=False), "locked": Thing("locked", "archive", open=True, own=False, auto=False, fresh=False), "virusfile": Thing("virusfile", "/srv/bad.exe", what="Eicar"),
+    "changedfile": Thing("changedfile", "/etc/passwd"), "owncert": Thing("owncert", "printer.home", days=20), "secret": Thing("secret", "router"), "armor": Thing("armor", "/usr/sbin/cupsd", mode="enforce"),
+    "usb": Thing("usb", "Keyboard", blocked=True), "kernel": Thing("kernel", "6.12.1-amd64", running=False, next=False), "tunable": Thing("tunable", "vm.swappiness", own=True), "module": Thing("module", "floppy", busy=False),
+    "raid": Thing("raid", "data"), "volgroup": Thing("volgroup", "store"), "lvolume": Thing("lvolume", "store/films", folder="/srv/films"), "pool": Thing("pool", "tank", fs="zfs", folder="/srv/tank"),
+    "vault": Thing("vault", "nightly"), "wholecopy": Thing("wholecopy", "/var/backups/whole/a.iso"), "logrule": Thing("logrule", "jpp-app", mine=True), "onfile": Thing("onfile", "inbox"),
     "webapp": Thing("webapp", "words.example.com", app="wordpress", url="http://words.example.com"), "gitsite": Thing("gitsite", "shop.example.com"), "apachesite": Thing("apachesite", "shop.example.com", on=True),
     "otherdb": Thing("otherdb", "mongo", running=True), "sync": Thing("sync", "pictures", folder="/srv/pictures"), "cloud": Thing("cloud", "store"), "iscsi": Thing("iscsi", "iqn.2026-01.test:vault", disk="sdb"),
     "iscsigiven": Thing("iscsigiven", "vault"), "ldapperson": Thing("ldapperson", "olga"), "ldapgroup": Thing("ldapgroup", "cooks"), "recording": Thing("recording", "1.cast", person="ravi"), "envvar": Thing("envvar", "LANG", whose="everybody"),

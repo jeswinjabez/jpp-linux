@@ -78,11 +78,19 @@ def undo():
     return ui
 
 
-def until_works(cmd, seconds=30):
-    """A slow machine needs a moment."""
+def soon(cmd, seconds=30):
+    """Does it work within this time?"""
     end = time.time() + seconds
-    while not works(cmd) and time.time() < end:
+    while not works(cmd):
+        if time.time() > end:
+            return False
         time.sleep(0.3)
+    return True
+
+
+def until_works(cmd, seconds=30):
+    """A slow machine needs a moment, but in the end it has to work."""
+    assert soon(cmd, seconds), f"after {seconds} seconds this still didn't work: {cmd}"
 
 
 def eq(a, b, note=""):

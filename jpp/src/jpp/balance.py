@@ -204,8 +204,6 @@ def remove(ui, w, target=None, **said):
     left = [x for x in rows if x is not g]
     plan = store(ui, left, [g]) if left else [Run("systemctl disable -q --now haproxy", undo="systemctl enable -q --now haproxy"), Run(f"mv {CONF} {CONF}.off && sed -i 's# *-f {CONF}##' {EXTRA}", undo=f"mv {CONF}.off {CONF} && {{ grep -q '^EXTRAOPTS=' {EXTRA} && sed -i 's#^EXTRAOPTS=\"\\(.*\\)\"#EXTRAOPTS=\"\\1 -f {CONF}\"#' {EXTRA} || echo 'EXTRAOPTS=\"-f {CONF}\"' >> {EXTRA}; }}"),
                                               *router.close(ui, f"allow {g.port}/tcp")]
-    if not left:
-        plan = plan[1:2] + plan[:1] + plan[2:]
     carry_out(ui, f"Stop sharing the visits of {g.name}?", plan, f"Port {g.port} of this server doesn't answer any more.", ["The servers themselves keep running. Visitors must reach them another way now."])
 
 

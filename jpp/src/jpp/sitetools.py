@@ -65,7 +65,7 @@ def clear(ui, target=None):
     if not os.path.isdir(ROOM):
         ui.say("No site keeps copies of pages. Type: turn on caching for a site")
         return
-    carry_out(ui, "Throw away all copies of pages?", [Run(f"find {ROOM} -type f -delete")], "The copies are gone. Everybody sees the newest pages.", ask=False, undoable=False)
+    carry_out(ui, "Throw away all copies of pages?", [Run(f"find {ROOM} -type f -delete")], "The copies are gone. Everybody sees the newest pages.", undoable=False)
 
 
 @action("sitefast.limit")

@@ -213,7 +213,7 @@ def run(ui, w, target=None, **said):
     here(ui)
     image = w.ask("Image", "Which image? Like nginx or postgres:17", given=said.get("image") or target, check=is_image)
     taken = [a["Name"] for a in services(ui)]
-    guess = re.sub(r"[:@].*", "", image).split("/")[-1]
+    guess = re.sub(r"[:@][^/]*$", "", image).split("/")[-1]
     name = w.ask("Name", "Name for the app:", guess if guess not in taken else "", check=lambda t: is_name(t) or (f"There's already an app called {t}." if t in taken else None))
     inner = w.ask("Port", "Which port does the app use inside? Like 80 for a website. Nothing when it has none.", "80" if re.match(r"(nginx|httpd|caddy)\b", image) else "", optional=True, check=is_port)
     outer = w.ask("Port outside", "Which port on the servers? Each server of the swarm answers there.", next((str(p) for p in range(8080, 8180) if port_free(ui, p)), "8080"), check=lambda t: is_port(t) or (None if port_free(ui, int(t)) else f"Port {t} is in use already.")) if inner else ""
@@ -259,7 +259,7 @@ def update(ui, w, target=None, **said):
 def restart(ui, w, target=None, **said):
     here(ui)
     a = pick(ui, w, said.get("name") or target)
-    carry_out(ui, f"Restart {a['Name']}?", [step(ui, f"service update --force {a['Name']}", timeout=300, explain=result)], f"{a['Name']} is restarted.", ask=False)
+    carry_out(ui, f"Restart {a['Name']}?", [step(ui, f"service update --force {a['Name']}", timeout=300, explain=result)], f"{a['Name']} is restarted.")
 
 
 @action("swarm.logs")

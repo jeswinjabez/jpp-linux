@@ -885,8 +885,15 @@ def show_logs(ui, title, kind, n, empty):
 VISIT = re.compile(r'^(\S+) \S+ \S+ \[(\d+)/(\w+)/(\d+):(\d+):[^\]]*\] "(?:\w+ )?(\S*)[^"]*" (\d{3})')
 
 
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+
 def visits(ui):
-    return [m.groups() for m in map(VISIT.match, log_text(ui, "access", 50000).splitlines()) if m]
+    """The visits of all sites, the newest last. Each site has a log of its own, so they are put in order here."""
+    def when(line):
+        d, mon, y, clock = re.search(r"\[(\d+)/(\w+)/(\d+):([\d:]+)", line).groups()
+        return y, MONTHS.index(mon) if mon in MONTHS else 0, int(d), clock
+    return [VISIT.match(ln).groups() for ln in sorted(filter(VISIT.match, log_text(ui, "access", 50000).splitlines()), key=when)]
 
 
 @action("sitelogs.access")
@@ -903,7 +910,7 @@ def one_visitor(ui, w, target=None, **said):
     ip = said.get("ip") or target or w.pick("Address", [a for a, _ in collections.Counter(v[0] for v in seen).most_common(40)], empty="No visits yet.")
     rows = [(f"{d} {mon} {h}h", code, page) for a, d, mon, _, h, page, code in seen if a == ip]
     wrong = sum(1 for r in rows if r[1] >= "400")
-    ui.page(f"Visits from {ip}", f"{system.many(len(rows), 'visit')}, {wrong} with an error.\n\n" +
+    ui.page(f"Visits from {ip} (newest last)", f"{system.many(len(rows), 'visit')}, {wrong} with an error.\n\n" +
             table(rows[-300:], ["When", "Answer", "Page"]) if rows else f"{ip} didn't visit a site here lately.", things=Thing("visit", ip, title=f"Visitor {ip}"))
 
 

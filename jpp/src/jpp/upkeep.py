@@ -883,7 +883,7 @@ def swap_toggle(ui, w, target=None, **said):
         carry_out(ui, f"Turn the swap {name} off?", [Run(f"swapoff {q(name)}", undo=f"swapon {q(name)}", timeout=1800)], f"The swap {name} is off until the next restart.",
                   [f"What is in it goes back to memory: {system.gigabytes(on[name][3])}.", "To remove it for good, type: resize swap, and give 0."])
     else:
-        carry_out(ui, f"Turn the swap {name} on", [Run(f"swapon {q(name)}", undo=f"swapoff {q(name)}")], f"The swap {name} is on.", ask=False)
+        carry_out(ui, f"Turn the swap {name} on?", [Run(f"swapon {q(name)}", undo=f"swapoff {q(name)}")], f"The swap {name} is on.")
 
 
 @action("disks.setswap")

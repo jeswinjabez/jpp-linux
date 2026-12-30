@@ -184,8 +184,7 @@ def a_web_proxy():
     until_works(get)
     eq(sh(get), "hello from far")
     do("block far.example.com in the proxy")
-    until_works(f"! {get} | grep -q '^hello'")
-    assert "hello from far" not in sh(get)
+    until_works(f"{get} | grep -qi denied")
     has(do("proxy status").text, "On", "192.168.77.0/24", "far.example.com", "from 1 computer")
     has(do("who visits what through the proxy").text, "www.far.example.com", "blocked", "192.168.77.2")
     has(do("most visited sites in the proxy").text, "www.far.example.com")
@@ -202,7 +201,7 @@ def a_web_proxy():
     until_works(get)
     eq(sh(get), "hello from far")
     do("remove the web proxy")
-    sh("sed -i '/far.example.com/d' /etc/hosts")
+    sh("sed '/far.example.com/d' /etc/hosts > /tmp/hosts; cat /tmp/hosts > /etc/hosts")
 
 
 # ---------- time ----------

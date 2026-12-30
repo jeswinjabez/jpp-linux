@@ -30,7 +30,7 @@ JOINED = [(re.compile(r"\bturn(?:ed)? off\b|\bswitch off\b"), "turnoff"), (re.co
           (re.compile(r"\bset(?:ting)? up\b"), "setup"), (re.compile(r"\bshut down\b"), "shutdown"),
           (re.compile(r"\bget rid of\b"), "remove"), (re.compile(r"\bput back\b"), "restore"),
           (re.compile(r"\bback[- ]up\b"), "backup"), (re.compile(r"\bwho's\b"), "who is"), (re.compile(r"\bwhat's\b"), "what is"),
-          (re.compile(r"\blook up\b"), "lookup"), (re.compile(r"\btimezone\b"), "time zone"),
+          (re.compile(r"\b(?:[Ww]i ?[Ff]i|[Ww][Ll][Aa][Nn])\b"), "wi-fi"), (re.compile(r"\blook up\b"), "lookup"), (re.compile(r"\btimezone\b"), "time zone"),
           (re.compile(r"\b(?:disk )?space (?:is )?left\b"), "free space")]
 POLITE = re.compile(r"^(?:(?:hi|hey|hello|ok|okay|so|and|then|please|pls|kindly|can you|could you|would you|will you|can i|could i|"
                     r"i want to|i want you to|i'd like to|i would like to|i need to|we need to|i have to|how do i|how can i|how to|"
@@ -134,11 +134,13 @@ class Sentence:
                         return r
                 return None
             typed, simple = tokens[i]
+            if name == "daemon":            # a service that everybody knows: "limit the memory of nginx" isn't about a person
+                return go(i + 1, j + 1, dict(found, service=typed.lower())) if typed.lower() in SERVICES else None
             if not re.fullmatch(SLOTS.get(name, _NAME), typed) or \
                     name not in OPEN_SLOTS and simple in known and not typed.isdigit() and name != "port" and \
                     not (name == "service" and typed.lower() in SERVICES | APPS or name in ("app", "site") and typed.lower() in SERVICES | APPS):
                 return None
-            if name == "server" and typed.lower() not in my_servers():
+            if name == "server" and typed.lower() not in my_servers() or name == "person" and typed.lower() in SERVICES - {"backup"}:
                 return None
             return go(i + 1, j + 1, dict(found, **{name: typed}))
         return go(0, 0, {})
@@ -157,7 +159,7 @@ _NAMING = {_s.action for _s in SENTENCES if _s.slots}           # jobs that a na
 KNOWN = {w for _s in SENTENCES for w in _s.literals} | STOP_WORDS | set(_CANON.values())
 _VOCAB = sorted({w for w in set(_CANON) | {w for _ps in spec.PHRASES.values() for _p in _ps
                                           for w in re.findall(r"(?<!\{)\b[a-z]{3,}\b(?!\})", _p.lower())} if len(w) > 2})
-_VOCAB_SET = set(_VOCAB)
+_VOCAB_SET = set(_VOCAB) | {w for _a in spec.AREAS for w in re.findall(r"[a-z]{3,}", _a["name"].lower())}          # "upkeep" isn't a typo of "keep"
 _RARE = {}
 KNOWN |= WHEN
 for _w in KNOWN:
@@ -237,7 +239,8 @@ def key_words(text):
     for w in [w for w in found if not NAME_LIKE.search(w)] or found:
         fw, fixed = fix_typo(w)
         if fixed:
-            fixes.append((w, fw))
+            if not fw.startswith(w) and not w.startswith(fw):             # "locks" for "lock" isn't worth a word
+                fixes.append((w, fw))
         out.append(canon(fw))
     return out, fixes
 
@@ -341,6 +344,8 @@ def match(text, limit=9):
 ALSO = {
     "Websites": "website web", "Databases": "database db sql mysql mariadb postgres postgresql", "Shared files": "files file folders", "Users": "user people persons accounts", "Containers": "container docker podman",
     "Networking": "network", "Security": "safety", "Upkeep": "maintenance", "Virtual machines": "vm vms", "Local network": "lan", "Mail server": "mail email", "Monitoring": "graphs",
+    "Wi-Fi": "wi-fi wifi wlan wireless", "RAID and volumes": "raid lvm zfs btrfs", "Kernel and Debian": "kernel kernels", "Encrypted disks": "encryption luks", "Viruses and changes": "virus viruses antivirus rootkits", "Passwords and keys": "safe",
+    "Locks": "apparmor usb", "Ready-made apps": "appstore", "Registry and scan": "registry", "Encrypted backups": "restic", "Heat and power": "temperature ups", "Traffic": "bandwidth", "Cards and routes": "vlan vlans routes",
     "HTTPS certificates": "https ssl tls certificate certificates", "IP address": "ip address", "Many servers": "servers", "Remote login": "ssh", "Break-in protection": "fail2ban", "Security updates": "",
     "Disks and swap": "disk disks swap", "Updates and sources": "updates", "Scheduled jobs": "cron jobs timers", "Backups and snapshots": "backup backups", "Processes": "programs", "Kubernetes": "k8s", "Network shares": "shares samba nfs",
     "Addresses (DHCP)": "dhcp", "Internet sharing": "router", "Web proxy": "proxy", "Printers": "printer cups", "Installation discs": "iso", "Linux systems": "lxc", "Login keys": "keys", "Company login": "ldap", "Domains": "domain",
@@ -509,10 +514,11 @@ def _guess(text, action_id):
         return path
     skip = STOP_WORDS | {"another", "other", "others", "else", "elsewhere", "always", "never"}
     for phrase in spec.PHRASES.get(action_id, []):
-        skip.update(re.findall(r"[a-z0-9']+", re.sub(r"\{\w+\}", " ", phrase.lower())))
+        plain = re.sub(r"\{\w+\}", " ", phrase.lower())
+        skip.update(re.findall(r"[a-z0-9']+", plain) + re.findall(r"[a-z0-9'-]+", plain))
     for syn in spec.SYNONYMS.values():
         skip.update(syn)
-    rest = [w for w in names if w.lower() not in skip and fix_typo(w.lower())[0] not in skip]
+    rest = [w for w in names if w.lower() not in skip and tidy(w.lower()) not in skip and fix_typo(w.lower())[0] not in skip]
     if len(rest) > 1:
         rest = [w for w in rest if w.lower() not in FILLER]
     kinds = {n for phrase in spec.PHRASES.get(action_id, []) for n in re.findall(r"\{(\w+)\}", phrase)}

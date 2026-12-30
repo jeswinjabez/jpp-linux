@@ -179,9 +179,13 @@ class Walk:
     def yes(self, name, question_yes, question_no="No"):
         return self.pick(name, [(True, question_yes), (False, question_no)])
 
-    def password(self, name="Password", least=8, who=""):
+    def password(self, name="Password", least=8, who="", own=""):
         """A new password, always hidden: typed, or made up by j++ when it is left empty. who: for whom.
-        Returns (password, was it made up)."""
+        own: the question, when j++ can't make one up because the person must remember it. Returns (password, was it made up)."""
+        if own:
+            word = self.ask(name, own, secret=True, check=lambda t: None if len(t) >= least else f"At least {least} letters, please. Four words are good, like: soup window green tractor")
+            self.ask(f"{name} again", "The same password again, to be sure.", secret=True, quiet=True, check=lambda t: None if t == word else "That isn't the same. Type it again.")
+            return word, False
         word = self.ask(name, f"The new password{' for ' * bool(who)}{who}. Leave it empty and j++ makes a strong one, shown once at the end.", secret=True, optional=True,
                         blank="j++ makes a strong one", check=lambda t: None if len(t) >= least else f"Use at least {least} characters, or leave it empty.")
         if not word:

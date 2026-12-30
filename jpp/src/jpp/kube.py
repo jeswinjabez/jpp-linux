@@ -450,7 +450,7 @@ def run(ui, w, target=None, **said):
     here(ui)
     image = w.ask("Image", "Which image? Like nginx or postgres:17", given=said.get("image") or target, check=is_image)
     taken = [a["name"] for a in apps(ui) if a["space"] == "default"]
-    guess = re.sub(r"[^a-z0-9-]", "-", re.sub(r"[:@].*", "", image).split("/")[-1].lower())
+    guess = re.sub(r"[^a-z0-9-]", "-", re.sub(r"[:@][^/]*$", "", image).split("/")[-1].lower())
     name = w.ask("Name", "Name for the app:", guess if guess not in taken else "", check=lambda t: is_app(t) or (f"There's already an app called {t}." if t in taken else None))
     port = w.ask("Port", "Which port does the app use inside? Like 80 for a website. Nothing when it has none.", "80" if re.match(r"(nginx|httpd|caddy)\b", image) else "", optional=True, check=is_port)
     way = value = ""
@@ -528,7 +528,7 @@ def back(ui, w, target=None, **said):
 def restart(ui, w, target=None, **said):
     here(ui)
     a = pick(ui, w, said.get("name") or target)
-    carry_out(ui, f"Restart {title(a)}?", [step(ui, f"rollout restart {ref(a)}"), ready_line(ui, a)], f"{title(a)} is restarted.", ask=False)
+    carry_out(ui, f"Restart {title(a)}?", [step(ui, f"rollout restart {ref(a)}"), ready_line(ui, a)], f"{title(a)} is restarted.")
 
 
 @action("kube.shell")

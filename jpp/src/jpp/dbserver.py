@@ -7,7 +7,7 @@ import time
 
 from . import containers, network, router, system
 from .databases import ask, engine, redis
-from .steps import Put, Run, action, carry_out, guided, is_address, is_number, look, need, q, read
+from .steps import Put, Run, action, carry_out, guided, is_address, is_number, look, nearest, need, q, read
 from .websites import CHECK, RELOAD, used_certificates
 
 
@@ -144,10 +144,7 @@ def fits(ui, old, new, size):
         return "Another folder, please, not inside the old one."
     if os.path.isdir(new) and os.listdir(new):
         return f"{new} has files in it already."
-    p = new
-    while not os.path.isdir(p):
-        p = os.path.dirname(p)
-    s = os.statvfs(p)
+    s = os.statvfs(nearest(new))
     free = s.f_bavail * s.f_frsize // 1048576
     return f"There are only {free} MB free. The data needs {size} MB." if free < size * 1.1 + 50 else None
 

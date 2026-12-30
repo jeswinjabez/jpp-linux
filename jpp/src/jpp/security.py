@@ -44,10 +44,15 @@ def fw_on(ui):
     return system.have("ufw") and bool(firewall_on())
 
 
-def fw_rules(ui):
-    """The rules somebody added, like "allow 443/tcp"."""
-    ok, out = look(ui, "ufw", "show", "added", root=True)
-    return [ln[4:].strip() for ln in out.splitlines() if ln.startswith("ufw ")] if ok else []
+def is_out(rule):
+    """Is this rule about what goes out? Those have a list of their own (fwmore.py)."""
+    return bool(re.match(r"(?:allow|deny|reject|limit) out\b", rule))
+
+
+def fw_rules(ui, out=False):
+    """The rules somebody added, like "allow 443/tcp". out: those for what goes out, instead of those for what comes in."""
+    ok, text = look(ui, "ufw", "show", "added", root=True)
+    return [r for r in (ln[4:].strip() for ln in text.splitlines() if ln.startswith("ufw ")) if is_out(r) == out] if ok else []
 
 
 def fw_off(ui):
@@ -99,6 +104,7 @@ def fw_show(ui, target=None):
         ui.fail("Couldn't ask the firewall", out)
         return
     on, rules, off = "Status: active" in out, fw_rules(ui), fw_off(ui)
+    goes_out = len(fw_rules(ui, out=True))
     m = re.search(r"Default: (\w+) \(incoming\)", out)
     rest = "blocked" if not m or m.group(1) in ("deny", "reject") else "let in"
     names = {p: n for n, (ps, _) in SERVICES.items() for p in ps.split(",")}
@@ -106,7 +112,8 @@ def fw_show(ui, target=None):
              (re.search(r"comment '(.*)'", r) or re.match(r"()", "")).group(1)) for r in rules + off]
     text = f"The firewall is {'on' if on else 'off, so everything is let in'}.\n\n"
     text += (f"{'It' if on else 'When it is on, it'}\n" + table(rows, of=[rule_thing(r, r not in off) for r in rules + off]) + "\n" if rows else "There are no rules yet.\n")
-    ui.page("Firewall", text + f"\nEverything else that comes in is {rest}. What this server sends out itself is let through.",
+    limited = "deny (outgoing)" in out or "reject (outgoing)" in out
+    ui.page("Firewall", text + f"\nEverything else that comes in is {rest}. " + ("Only some things may go out: what may go out" if limited else "What this server sends out itself is let through" + (f", except {system.many(goes_out, 'rule')}: what may go out" if goes_out else ".")),
             status=[("The firewall is on" if on else "The firewall is off", "ok" if on else "warn")])
 
 

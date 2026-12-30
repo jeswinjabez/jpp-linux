@@ -477,7 +477,10 @@ def add_server(ui, w, target=None, **said):
         rows.update({s["name"]: f"{'[' + s['host'] + ']' if ':' in s['host'] else s['host']}:9100" for s in good})
         if not carry_out(ui, "Watch them too", [listed(SERVERS, rows)], f"{', '.join(s['name'] for s in good)}: measured once a minute from now on.", ask=False, log=f"Watch {names}"):
             return
-    closed = [s["name"] for s in good if not metrics(s["host"])]
+    closed, until = [s["name"] for s in good if not metrics(s["host"])], time.monotonic() + 15
+    while closed and time.monotonic() < until:                     # a slow server needs a moment to start it
+        time.sleep(1)
+        closed = [s["name"] for s in good if s["name"] in closed and not metrics(s["host"])]
     if closed:
         ui.say(f"{' and '.join(closed)}: port 9100 is closed for this server. Something between them blocks it, maybe the firewall of the hoster.", bad=True)
     if len(good) < len(chosen):

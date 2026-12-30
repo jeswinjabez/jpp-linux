@@ -15,10 +15,10 @@ Everything is in twelve areas. Type `A` and Enter for the whole list in plain En
 | **Databases** | MariaDB, PostgreSQL and Redis: databases, people and their rights, back up, restore, copy, sizes, slow questions, live copies on a second server, encryption. MongoDB and CouchDB |
 | **Shared files** | Browse, copy, move, rename, trash, search, compare, zip, who may read what, shared folders for Windows and Linux, disk room, new and bigger disks, locked files, two folders that stay the same, storage in the cloud, network disks |
 | **Users** | People, groups, admins, roles (admin, operator, viewer), login keys, password rules, who logged in, two-step login, login hours, limits, company login (LDAP and Active Directory), and a directory of your own |
-| **Containers** | Docker apps: start, update, logs, limits, data and its backups, several apps together. Kubernetes and Docker Swarm, for apps on several servers |
-| **Networking** | Fixed or automatic address, DNS, server name, tests, ports in use, a list of your servers, and one job on many servers at once |
-| **Security** | Firewall, remote login, break-in protection, who changed what, look-only mode, a security check |
-| **Upkeep** | Services, updates (also by themselves), jobs on a schedule, backups and restore, snapshots, logs, alerts by mail or chat, clock, memory, restart |
+| **Containers** | Docker apps: start, update (also by themselves), logs, data and its backups, several apps together. Ready-made apps from a list. Change the ports, folders and limits of an app, health checks, private images, a registry of your own, a search for known security holes. Kubernetes and Docker Swarm, for apps on several servers |
+| **Networking** | Fixed or automatic address, second addresses, IPv6, Wi-Fi, VLAN, joined cards, bridges, routes, DNS, a name for a changing address, server name, tests, speed, which program uses the network, capture traffic, ports in use, wake a computer, a list of your servers, and one job on many servers at once |
+| **Security** | Firewall (also for what goes out, and by country), remote login, break-in protection, who changed what, look-only mode, a security check, encrypted disks, viruses and rootkits, an alarm when important files change, certificates of your own, a safe for passwords, AppArmor, USB devices, a password at the start |
+| **Upkeep** | Services and their limits, updates (also by themselves), a newer Debian, kernels, jobs on a schedule or when a file changes, backups and restore, encrypted backups to another server or the cloud, a copy of the whole server, snapshots, logs, alerts by mail or chat, RAID, volumes, Btrfs, ZFS, temperature, battery (UPS), clock, keyboard, memory, restart |
 | **Virtual machines** | Whole computers inside this server: make one with Debian or from a disc, its screen, memory, disks, snapshots. Also small Linux systems (LXC) |
 | **Local network** | What this server does for others: VPN for phones and laptops (WireGuard, OpenVPN), giving out addresses and names (DHCP, DNS), blocking websites, sharing the internet, sending ports on, web proxy, time, printers. Also sharing visits between servers, and a second server that takes over |
 | **Mail server** | Mailboxes, more addresses, spam, mail in the browser, what was sent and received, and what to enter at your domain so that others take your mail |
@@ -47,10 +47,10 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.7.0_all.deb` from the Releases page, then:
+Download `jpp_0.8.0_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.7.0_all.deb
+sudo apt install ./jpp_0.8.0_all.deb
 j++
 ```
 
@@ -64,7 +64,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.7.0 is a test version. New in 0.7.0: ready-made websites (WordPress, Nextcloud, Drupal), websites from Git, Apache, live copies of a database, MongoDB and CouchDB, folders that stay the same on two servers, storage in the cloud, network disks (iSCSI), locked files, two-step login, login hours, limits for people, and a directory of people of your own (LDAP). Every option was tried on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.8.0 is a test version. New in 0.8.0: about 170 jobs in Containers, Networking, Security and Upkeep, like ready-made apps, Wi-Fi, encrypted disks, a virus scan, a safe for passwords, RAID, encrypted backups, a copy of the whole server, and the move to a newer Debian. The new options were tried on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 
@@ -89,11 +89,11 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/menus.py`: the menus of the right mouse button, one for each kind of thing
 - `src/jpp/things.py`: what a line on the screen is about: a site, a person, a service
 - `src/jpp/theme.py`: colours, characters, and finding out which terminal this is
-- `src/jpp/spec.py`: the areas, their options and plain-English phrases (the newer areas in `spec_machines.py`, `spec_services.py`, `spec_mail.py` and `spec_monitor.py`)
+- `src/jpp/spec.py`: the areas, their options and plain-English phrases (the newer areas in `spec_machines.py`, `spec_services.py`, `spec_mail.py`, `spec_monitor.py`, `spec_extra.py` and `spec_deep.py`)
 - `src/jpp/match.py`: plain-English matching
 - `src/jpp/form.py`: finding all questions of a job, for its form
 - `src/jpp/steps.py`: checks for answers, and carrying out a plan with undo
-- `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`, `machines.py`, `systems.py`, `vpn.py`, `router.py`, `netserver.py`, `printers.py`, `balance.py`, `standby.py`, `mailserver.py`, `monitor.py`, `loghost.py`, `kube.py`, `swarm.py`: the jobs of the areas
+- `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`, `machines.py`, `systems.py`, `vpn.py`, `router.py`, `netserver.py`, `printers.py`, `balance.py`, `standby.py`, `mailserver.py`, `monitor.py`, `loghost.py`, `kube.py`, `swarm.py`, `webapps.py`, `sitetools.py`, `apache.py`, `dbserver.py`, `dbcopy.py`, `otherdb.py`, `filetools.py`, `sync.py`, `iscsi.py`, `limits.py`, `quotas.py`, `twostep.py`, `ldapserver.py`, `units.py`, `appmore.py`, `registry.py`, `appshop.py`, `netmore.py`, `wifi.py`, `nettools.py`, `storage.py`, `crypt.py`, `virus.py`, `ca.py`, `safe.py`, `locks.py`, `fwmore.py`, `kernel.py`, `vault.py`, `power.py`, `whole.py`, `upmore.py`: the jobs of the areas
 - `src/jpp/missing.py`: what j++ can't do yet, for an honest answer
 - `src/jpp/actions.py`: the jobs that were there first (services, sites, software)
 - `src/jpp/doctor.py`: What's wrong?

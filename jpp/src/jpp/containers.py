@@ -130,7 +130,7 @@ def new(ui, w, target=None, **said):
             ui.say(f"{image} couldn't be downloaded. Is the name right, and is there internet?", bad=True)
             return
     taken = [r[0] for r in apps(ui)]
-    guess = re.sub(r"[:@].*", "", image).split("/")[-1]
+    guess = re.sub(r"[:@][^/]*$", "", image).split("/")[-1]
     name = w.ask("Name", "Name for the app:", guess if guess not in taken else "", given=said.get("name"),
                  check=lambda t: is_name(t) or (f"There's already an app called {t}." if t in taken else None))
     inside = sorted(int(p.split("/")[0]) for p in ((info.get("Config") or {}).get("ExposedPorts") or {}) if p.split("/")[0].isdigit() and p.endswith("tcp"))
@@ -294,6 +294,12 @@ def run_args(ui, d, env_file):
     for k, v in (c.get("Labels") or {}).items():
         if (img.get("Labels") or {}).get(k) != v and not k.startswith("io.podman"):
             out.append(f"--label {q(f'{k}={v}')}")
+    check = c.get("Healthcheck") or {}
+    if check.get("Test") and check != (img.get("Healthcheck") or {}):
+        test = check["Test"]
+        out.append("--no-healthcheck" if test[0] == "NONE" else f"--health-cmd {q(test[1] if test[0] == 'CMD-SHELL' else ' '.join(map(q, test[1:])))}")
+        out += [f"--health-{k} {check[v] / 1e9:g}s" for k, v in (("interval", "Interval"), ("timeout", "Timeout"), ("start-period", "StartPeriod")) if check.get(v) and test[0] != "NONE"]
+        out += [f"--health-retries {check['Retries']}"] if check.get("Retries") and test[0] != "NONE" else []
     env = [e for e in c.get("Env") or [] if e not in (img.get("Env") or []) and not e.startswith(("container=", "HOSTNAME=", "HOME=", "TERM="))]
     if env:
         out.append(f"--env-file {env_file}")

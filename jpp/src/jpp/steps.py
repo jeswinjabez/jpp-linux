@@ -90,13 +90,19 @@ def absolute(text):
     return os.path.abspath(os.path.expanduser(text))
 
 
+def nearest(path):
+    """The path itself, or the first folder above it that is there. "" and "notes" too: just going up from those never ends."""
+    path = os.path.abspath(path)
+    while not os.path.lexists(path):
+        path = os.path.dirname(path)
+    return path
+
+
 def needs_admin(*paths, write=True):
     """Can only an admin change (or read) these? For something new, its folder counts."""
     if os.geteuid() == 0:
         return False
-    for p in paths:
-        while not os.path.lexists(p) and p != "/":
-            p = os.path.dirname(p)
+    for p in map(nearest, paths):
         if not os.access(p, (os.W_OK if write else os.R_OK) | (os.X_OK if os.path.isdir(p) else 0)):
             return True
     return False
@@ -116,6 +122,13 @@ def new_folder(text):
         return f"{text} isn't a folder. Choose a new one, like /data."
     if os.path.ismount(path):
         return "Something is connected there already."
+    try:
+        with open("/etc/fstab") as f:
+            taken = [ln.split()[1].replace("\\040", " ") for ln in f if len(ln.split()) > 1 and not ln.lstrip().startswith("#")]
+    except OSError:
+        taken = []
+    if path in taken:                      # Linux would look for that disk, find none, and say nothing: the files would end up on the system disk
+        return "That folder belongs to a disk that isn't connected now (/etc/fstab says so). Choose a new one, like /data2."
     return "That folder isn't empty. Choose a new one." if os.path.isdir(path) and os.access(path, os.R_OK) and os.listdir(path) else None
 
 

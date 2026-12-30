@@ -880,3 +880,163 @@ def recording(ui, t):
 def envvar(ui, t):
     s = {"name": t.name, **({"service": t.whose} if t.whose and t.whose != "everybody" else {"everybody": True})}
     return [Entry("Change it", "env.set", said=s), Entry("Remove it", "env.remove", said=s)]
+
+
+# ---------- registries, ready-made apps ----------
+
+@menu("registry", 5, "Registry and scan")
+def registry(ui, t):
+    from . import registry as r
+    own = t.name == r.own(ui)
+    return [Entry("Images in it", "registry.images", said={"host": t.name}), Entry("Send an image to it", "registry.push", said={"host": t.name}), Entry("Who may use it", "registry.person") if own else None, Entry("Log out", "registry.logout", t.name)]
+
+
+@menu("stored", 5, "Registry and scan")
+def stored(ui, t):
+    return [Entry("Start an app from it", "apps.new", said={"image": t.image}), Entry("Delete it from the registry", "registry.drop", t.name)]
+
+
+@menu("shopapp", 5, "Ready-made apps", opens="shop.new")
+def shopapp(ui, t):
+    if not t.here:
+        return [Entry("Start it", "shop.new", t.name)]
+    return [Entry("Details", "apps.details", t.here), Entry("Update to a new image", "apps.update", t.here), Entry("Change its ports or settings", "apps.change", t.here), Entry("Logs", "apps.logs", t.here), Entry("Remove the app", "apps.remove", t.here)]
+
+
+# ---------- more networks ----------
+
+@menu("netextra", 6, "Cards and routes")
+def netextra(ui, t):
+    return [Entry("Remove it", "net.dropextra", t.name)]
+
+
+@menu("wifi", 6, "Wi-Fi", opens="wifi.connect")
+def wifi(ui, t):
+    if t.on:
+        return [Entry("Is it working?", "net.all"), Entry("Forget it", "wifi.forget", t.name)]
+    return [Entry("Connect", "wifi.connect", t.name)]
+
+
+@menu("capture", 6, "Traffic", opens="cap.list")
+def capture(ui, t):
+    return [Entry("Look at it", "cap.list", t.name), Entry("Delete it", "cap.remove", t.name)]
+
+
+@menu("dynname", 6, "DNS")
+def dynname(ui, t):
+    return [Entry("Send the address now", "dyndns.now"), Entry("Look it up", "net.lookup", t.name), Entry("Stop following", "dyndns.remove", t.name)]
+
+
+@menu("sleeper", 6, "", opens="wake.up")
+def sleeper(ui, t):
+    return [Entry("Wake it", "wake.up", t.name), Entry("Forget it", "wake.forget", t.name)]
+
+
+# ---------- what goes out, countries, locks ----------
+
+@menu("outrule", 7, "Firewall")
+def outrule(ui, t):
+    return [Entry("Remove the rule", "fwout.remove", t.name)]
+
+
+@menu("country", 7, "Firewall")
+def country(ui, t):
+    return [Entry("Take it off the list" if t.only else "Let it in again", "fwland.free", t.name), Entry("Add another country", "fwland.block")]
+
+
+@menu("locked", 7, "Encrypted disks", opens="crypt.open")
+def encrypted(ui, t):
+    n = t.name
+    if t.fresh:
+        return [Entry("Erase it and make it free", "crypt.remove", n)]
+    return [Entry("Open it", "crypt.open", n) if not t.open else Entry("Lock it", "crypt.close", n) if not t.own else None, Entry("Change its password", "crypt.password", n), Entry("Only open it by hand" if t.auto else "Open it at every start", "crypt.auto", n) if not t.own else None,
+            Entry("Save its start", "crypt.header", n), Entry("Erase it", "crypt.remove", n) if not t.own else None]
+
+
+@menu("virusfile", 7, "Viruses and changes")
+def virusfile(ui, t):
+    return [Entry("Lock it away", "virus.lock", t.name), Entry("Copy its path", lambda ui: ui.copy_out(t.name))]
+
+
+@menu("changedfile", 7, "Viruses and changes")
+def changedfile(ui, t):
+    return [Entry("Copy its path", lambda ui: ui.copy_out(t.name)), Entry("The changes are right", "alarm.ok"), Entry("Who changed what in j++", "audit.show")]
+
+
+@menu("owncert", 7, "Own certificates")
+def owncert(ui, t):
+    n = t.name
+    return [Entry("Use it for a site", "ca.use", n), Entry("Get it as a file", "ca.get", n), Entry("Make a new one with this name", "ca.new", n) if t.days is not None and t.days < 60 else None, Entry("Delete it", "ca.remove", n)]
+
+
+@menu("secret", 7, "Passwords and keys", opens="safe.get")
+def secret(ui, t):
+    return [Entry("Show or copy it", "safe.get", t.name), Entry("Change it", "safe.add", t.name), Entry("Throw it out", "safe.remove", t.name)]
+
+
+@menu("armor", 7, "Locks")
+def armor(ui, t):
+    return [Entry("Lock it in, or let it out", "armor.mode", t.name), Entry("What was refused", "armor.refused", t.name)]
+
+
+@menu("usb", 7, "Locks")
+def usb(ui, t):
+    return [Entry("Allow it", "usb.allow", t.name) if t.blocked else None, Entry("Which USB devices work", "usb.block")]
+
+
+# ---------- kernels, RAID, volumes, backups, logs ----------
+
+@menu("kernel", 8, "Kernel and Debian")
+def kernel(ui, t):
+    return [Entry("Start with it next time", "kernel.choose", t.name) if not t.next else Entry("It starts next time: restart now", "sys.reboot") if not t.running else None, Entry("Remove it", "kernel.remove", t.name) if not t.running and not t.next else None,
+            Entry("Copy its name", lambda ui: ui.copy_out(t.name))]
+
+
+@menu("tunable", 8, "Kernel and Debian", opens="kernel.set")
+def tunable(ui, t):
+    return [Entry("Change it", "kernel.set", t.name), Entry("Take it back", "kernel.unset", t.name) if t.own else None]
+
+
+@menu("module", 8, "Kernel and Debian")
+def module(ui, t):
+    return [Entry("Unload it", "modules.unload", t.name) if not t.busy else None, Entry("Never load it", "modules.block", t.name)]
+
+
+@menu("raid", 8, "RAID and volumes")
+def raid(ui, t):
+    return [Entry("Replace or add a disk", "raid.replace", t.name), Entry("Check it", "raid.check", t.name), Entry("Take it apart", "raid.remove", t.name)]
+
+
+@menu("volgroup", 8, "RAID and volumes", opens="lvm.volume")
+def volgroup(ui, t):
+    return [Entry("Make a volume in it", "lvm.volume", t.name), Entry("Add a disk to it", "lvm.adddisk", t.name), Entry("Remove it", "lvm.remove", t.name)]
+
+
+@menu("lvolume", 8, "RAID and volumes")
+def lvolume(ui, t):
+    return [Entry("Open its folder", lambda ui: go_in(ui, type(t)("folder", t.folder))) if t.folder and t.folder.startswith("/") and t.folder != "/" else None, Entry("Make it bigger", "lvm.grow", t.name), Entry("Remove it", "lvm.remove", t.name)]
+
+
+@menu("pool", 8, "RAID and volumes")
+def pool(ui, t):
+    return [Entry("Take a snapshot", "pool.snap", t.name), Entry("Bring files back", "pool.back", t.name), Entry("Snapshots by themselves", "pool.auto", t.name), Entry("Look for broken data", "pool.check", t.name), Entry("Remove it", "pool.remove", t.name)]
+
+
+@menu("vault", 8, "Encrypted backups", opens="vault.copies")
+def vault(ui, t):
+    return [Entry("Run it now", "vault.now", t.name), Entry("What is saved", "vault.copies", t.name), Entry("Bring files back", "vault.back", t.name), Entry("Check it", "vault.check", t.name), Entry("Its password", "vault.password", t.name), Entry("Stop it", "vault.remove", t.name)]
+
+
+@menu("wholecopy", 8, "Encrypted backups")
+def wholecopy(ui, t):
+    return [Entry("How to bring the server back", "whole.help"), Entry("Copy its path", lambda ui: ui.copy_out(t.name)), Entry("Delete it", "whole.remove", t.name)]
+
+
+@menu("logrule", 8, "Logs", opens="logrot.change")
+def logrule(ui, t):
+    return [Entry("Change it", "logrot.change", t.name), Entry("Cut it now", "logrot.now", t.name), Entry("No longer cut it", "logrot.remove", t.name) if t.mine else None]
+
+
+@menu("onfile", 8, "Scheduled jobs")
+def onfile(ui, t):
+    return [Entry("Remove it", "onfile.remove", t.name)]

@@ -593,7 +593,7 @@ class Ui:
         n = len(self.stack[-1].items) - 1 if self.stack else 0
         home = len(self.stack) < 2
         last = max(self.stack[-1].items, key=lambda it: it.num or 0).key if n > 1 else ""
-        keys = [(f"1{'…' if last in "0-=" else '-'}{last}" if last not in ("", "1") else "Enter", "open"), ("A", "actions")]
+        keys = [("1" + ("…" if last in "0-=" else "-") + last if last not in ("", "1") else "Enter", "open"), ("A", "actions")]
         keys += [("/", "search", "find"), ("U", "undo"), ("?", "help"), ("L", "Linux shell", "Linux")]
         return keys + ([] if home else [("Esc", "back")]) + [("Q", "exit")]
 

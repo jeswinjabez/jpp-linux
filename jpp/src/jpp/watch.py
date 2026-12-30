@@ -111,8 +111,9 @@ def look_around(rules, numbers):
         why = website(url)
         if why:
             bad[f"website {url}"] = (f"{url} {why}.", 1)
-    from . import monitor
+    from . import monitor, power
     bad.update(monitor.troubles(rules))
+    bad.update(power.troubles())
     if rules["restart"] and os.path.exists("/run/reboot-required"):
         bad["restart"] = ("The server must restart to finish an update.", 1)
     return bad

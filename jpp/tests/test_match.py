@@ -96,7 +96,7 @@ class Menus(unittest.TestCase):
         self.assertEqual([a["num"] for a in spec.AREAS], list(range(1, len(spec.AREAS) + 1)))
         self.assertLessEqual(len(spec.AREAS), 12)               # so many fit on the home screen
         for a in spec.AREAS:
-            self.assertLessEqual(len(a["subs"]), 8)
+            self.assertLessEqual(len(a["subs"]), 12)               # and so many sections in an area
             for s in a["subs"]:
                 self.assertLessEqual(len(s["options"]), 8, s["name"])
                 for o in s["options"] + s["more"] + a["more"]:

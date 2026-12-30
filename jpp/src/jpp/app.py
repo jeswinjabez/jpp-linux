@@ -10,8 +10,9 @@ import sys
 import time
 
 from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, menus, missing, network, rights, roles, spec, system, theme, watch
-from . import (actions, apache, balance, containers, databases, dbcopy, dbserver, directory, filetools, iscsi, jobs, kube, ldapserver, limits, loghost,
-               machines, mailserver, monitor, netserver, otherdb, people, printers, quotas, router, security, servers, shares, sitetools, standby, swarm, sync, systems, upkeep, vpn, webapps, websites)  # noqa: F401 (their jobs)
+from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcopy, dbserver, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, locks, loghost,
+               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, servers, shares, sitetools, standby, storage, swarm, sync, systems,
+               upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .theme import S, asc
 from .things import Again, Thing
@@ -261,7 +262,7 @@ class App(Ui):
     def area_screen(self, a):
         items = [Item(i + 1, sub["name"], sub["items"], "sub", (a, sub)) for i, sub in enumerate(a["subs"])]
         if a["more"]:
-            items.append(Item(9, "More", " \u00b7 ".join(m["label"] for m in a["more"]), "more", a["more"]))
+            items.append(Item(max(9, len(items) + 1), "More", " \u00b7 ".join(m["label"] for m in a["more"]), "more", a["more"]))
         return Screen(["j++", a["name"]], "", items, status=a["num"])
 
     def sub_screen(self, a, sub):
@@ -1083,7 +1084,8 @@ def check():
 
 # What systemd, or an undo, starts without a screen.
 BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rights-save": rights.save, "--rights-restore": rights.restore,
-              "--dhcp-look": netserver.dhcp_look, "--snmp": monitor.background}
+              "--dhcp-look": netserver.dhcp_look, "--snmp": monitor.background, "--update-apps": appmore.background, "--dyndns": nettools.background, "--countries": fwmore.background,
+              "--scan-viruses": virus.background, "--watch-files": virus.file_background, "--encrypted-backup": vault.background, "--whole-copy": whole.background}
 
 
 def leave_shell():
