@@ -1,14 +1,14 @@
-# Testing j++ 0.8.0 in a Debian virtual machine
+# Testing j++ 0.8.1 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.8.0_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.8.1_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.8.0_all.deb
+       sudo apt install ./jpp_0.8.1_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -68,7 +68,7 @@ Everything was tested on Debian 13, by a program that does each job and then che
 | Where | What |
 |---|---|
 | Debian 13 on a PC (amd64), in a container | The eight older areas and all menus, except what needs a whole machine |
-| Containers and whole virtual machines (amd64) | **Virtual machines:** make, start, stop, resize, snapshots, copies, screen, disks, networks, from a disc and from a disk image, with a small test system (CirrOS). Linux systems (LXC) with Debian |
+| Containers and whole virtual machines (amd64) | **Virtual machines:** make, start, stop, resize, snapshots, copies, screen, disks, networks, from a disc and from a disk image, with a small test system (CirrOS). For 0.8.1 also "Debian 13, ready to use": downloaded, started, and logged in as its new admin; and the installation disc of Debian: downloaded and started, up to its first question. Linux systems (LXC) with Debian, and for 0.8.1 with Ubuntu 24.04, Alpine 3.25, Fedora 45 and Rocky Linux 9 |
 | Whole virtual machines (amd64) | **Local network:** addresses, names, blocked websites, internet sharing, ports sent on, web proxy and time, each with a second computer that uses them. VPN: WireGuard and OpenVPN with a second computer, the code for phones, and joining the VPN of somebody else. Shared folders for Linux (NFS) |
 | Containers (amd64), two of them as two servers | **Mail server:** sending and receiving with a second mail server, mailboxes, spam, mail in the browser, and what the domain needs, with a domain that exists only there. **Monitoring:** graphs with 40 days of numbers, websites, a second server, a switch (played by a program), Grafana, logs of a second server. **Sharing visits**, **a second server that takes over**, and **Docker Swarm** with two servers |
 | A whole virtual machine (amd64) | **Kubernetes** on one server. **Printers** with a program that plays a modern network printer. **Room per person** (quota), and **network disks** (iSCSI), where the machine gave a disk and used it itself |
@@ -90,7 +90,7 @@ Not tested, so please look at these first:
 - A real Wi-Fi card, a real battery (UPS), temperature sensors, a graphics card, and USB sticks on a real computer. The test machines have none
 - The lists of blocked countries, of viruses and of security holes from their real websites, because the test machines couldn't reach them. The same jobs were done with small lists of our own
 - The copy of the whole server with Secure Boot turned on, and on a server with RAID or volume groups
-- Virtual machines: "Debian 13, ready to use" and "Download a disc", and LXC with Ubuntu, Alpine, Fedora or Rocky. The test machines couldn't reach the websites these come from
+- Virtual machines on ARM with "Debian 13, ready to use", and a virtual machine with Windows
 - Kubernetes: the download of k3s, because the test machines couldn't reach its website. The program itself came from its official Docker image. Also a second server in Kubernetes
 - WordPress and Nextcloud: the download from their own websites, because the test machines couldn't reach them. The same files came from their official Docker images
 - Cloud drives of the real Google, Dropbox and Microsoft, and the DNS of Cloudflare, Amazon and Google for certificates. They need accounts

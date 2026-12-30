@@ -49,10 +49,10 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.8.0_all.deb` from the Releases page, then:
+Download `jpp_0.8.1_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.8.0_all.deb
+sudo apt install ./jpp_0.8.1_all.deb
 j++
 ```
 
@@ -66,7 +66,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.8.0 is a test version. New in 0.8.0: about 170 jobs in Containers, Networking, Security and Upkeep, like ready-made apps, Wi-Fi, encrypted disks, a virus scan, a safe for passwords, RAID, encrypted backups, a copy of the whole server, and the move to a newer Debian. The new options were tried on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.8.1 is a test version. 0.8.1 repairs virtual machines with Debian (they had no network) and small systems with Fedora. New in 0.8.0: about 170 jobs in Containers, Networking, Security and Upkeep, like ready-made apps, Wi-Fi, encrypted disks, a virus scan, a safe for passwords, RAID, encrypted backups, a copy of the whole server, and the move to a newer Debian. The new options were tried on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 

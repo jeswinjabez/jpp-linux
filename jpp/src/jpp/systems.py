@@ -1,6 +1,5 @@
 """Small Linux systems next to this one (LXC): they feel like a server of their own, but share the kernel of this
 one. So they start in a second and need little memory. For Windows or another kernel, see machines.py."""
-import os
 import platform
 import re
 
@@ -9,12 +8,14 @@ from .steps import Run, action, carry_out, guided, is_name, lines_of, look, need
 from .things import Thing
 
 HOME = "/var/lib/lxc"
+IMAGES = "https://images.linuxcontainers.org/meta/1.0/index-system"
+NEWEST = "newest"               # these versions live for about a year only, so j++ asks which one there is
 KINDS = {                       # name: (words, what lxc-create gets)
     "debian13": ("Debian 13", ["-t", "debian", "--", "-r", "trixie"]),
     "debian12": ("Debian 12", ["-t", "debian", "--", "-r", "bookworm"]),
     "ubuntu24": ("Ubuntu 24.04", ["-t", "download", "--", "-d", "ubuntu", "-r", "noble"]),
-    "alpine": ("Alpine, very small", ["-t", "download", "--", "-d", "alpine", "-r", "3.22"]),
-    "fedora": ("Fedora 42", ["-t", "download", "--", "-d", "fedora", "-r", "42"]),
+    "alpine": ("Alpine, very small", ["-t", "download", "--", "-d", "alpine", "-r", NEWEST]),
+    "fedora": ("Fedora, the newest", ["-t", "download", "--", "-d", "fedora", "-r", NEWEST]),
     "rocky9": ("Rocky Linux 9", ["-t", "download", "--", "-d", "rockylinux", "-r", "9"]),
 }
 
@@ -80,13 +81,32 @@ def new(ui, w, target=None, **said):
     ui.acted()
     words, how = KINDS[kind]
     if how[1] == "download":
-        how = [*how, "-a", "arm64" if platform.machine() == "aarch64" else "amd64"]
+        arch = "arm64" if platform.machine() == "aarch64" else "amd64"
+        if how[-1] == NEWEST:
+            version = newest(how[4], arch)
+            if not version:
+                ui.say(f"I couldn't ask which version of {words.split(',')[0]} is the newest. Is the internet reachable? Type: check my network", bad=True)
+                return
+            words, how = f"{words.split(',')[0]} {version}", [*how[:-1], version]
+        how = [*how, "-a", arch]
     from . import router
     plan = [*router.beside(ui), Run("systemctl enable -q --now lxc-net", fine=True), *router.let_inside(ui, "lxcbr0"), Run(["lxc-create", "-n", name, *how], undo=f"lxc-destroy -f -n {q(name)}", timeout=3600, explain=no_download),
             Run(set_line(name, "lxc.start.auto", "1" if auto else "0")), Run(f"lxc-start -n {q(name)}", undo=f"lxc-stop -n {q(name)}", explain=lambda out: reason(ui, name))]
     ui.say(f"Getting {words} ready. This takes a few minutes the first time...")
     carry_out(ui, f"Make the Linux system {name}?", plan, f"{name} is on. To go inside, type: go inside linux system {name}", [f"It gets {words}, straight from the internet. This takes a few minutes."],
               undo_what=f"Delete {name}, with everything in it", log=f"Made the Linux system {name}")
+
+
+def newest(system_name, arch):
+    """The newest version of a system that the image server has now, or None."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(IMAGES, timeout=10) as r:
+            rows = [ln.split(";") for ln in r.read().decode(errors="replace").splitlines()]
+    except (OSError, ValueError):
+        return None
+    there = [c[1] for c in rows if len(c) > 3 and c[0] == system_name and c[2] == arch and c[3] == "default" and re.fullmatch(r"\d+(\.\d+)*", c[1])]
+    return max(there, key=lambda v: [int(n) for n in v.split(".")], default=None)
 
 
 def no_download(out):

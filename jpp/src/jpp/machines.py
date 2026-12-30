@@ -9,7 +9,7 @@ import re
 import shutil
 
 from . import history, system
-from .steps import Run, Stop, action, carry_out, guided, is_name, is_number, is_person, is_url, lines_of, look, need, q, table
+from .steps import Run, action, carry_out, guided, is_name, is_number, is_person, is_url, lines_of, look, need, q, table
 from .things import Thing
 
 ROOM = "/var/lib/libvirt/images"            # disks and installation discs
@@ -167,9 +167,15 @@ def first_start(person, word, name):
             f"    lock_passwd: false\n    passwd: \"{code}\"\n    sudo: \"ALL=(ALL) ALL\"\n")
 
 
-def install_line(name, memory, cpus, net, *more):
+LINUX = r"debian|ubuntu|mint|fedora|rocky|alma|centos|rhel|alpine|arch|suse|kali|proxmox|nixos|cirros"
+
+
+def install_line(name, memory, cpus, net, *more, runs=""):
+    """runs: the file it starts from. Without a hint, virt-install gives a system that it doesn't know a disk and a network
+    card from the year 2000. The small Debian for virtual machines has no driver for those, and has no network then."""
+    known = "detect=on,name=linux2022" if re.search(LINUX, os.path.basename(runs), re.I) else "detect=on,require=off"
     parts = ["virt-install", "--connect", "qemu:///system", "--name", name, "--memory", str(memory), "--vcpus", str(cpus), "--network", net,
-             "--osinfo", "detect=on,require=off", "--graphics", "vnc,listen=127.0.0.1", "--noautoconsole", "--virt-type", "kvm" if kvm() else "qemu"]
+             "--osinfo", known, "--graphics", "vnc,listen=127.0.0.1", "--noautoconsole", "--virt-type", "kvm" if kvm() else "qemu"]
     if not kvm():
         parts += ["--cpu", "mode=maximum"]
     return " ".join(p if re.fullmatch(r"[\w./:=,+-]+", p) else q(p) for p in [*parts, *more])
@@ -228,15 +234,15 @@ def new(ui, w, target=None, **said):
         start = f"/run/jpp-{name}.yaml"
         plan += [Run(f"cp --reflink=auto {q(image)} {q(disk)} && qemu-img resize -q {q(disk)} {size}G", undo=f"rm -f {q(disk)}"),
                  Run(f"umask 077; cat > {q(start)}", data=first_start(person, word, name), show=f"write {start}   (with the password in it, only until the machine is made)", undo=f"rm -f {q(start)}"),
-                 Run(install_line(name, memory, cpus, net, "--import", "--disk", f"path={disk}", "--cloud-init", f"user-data={start},disable=on") + f"; code=$?; rm -f {q(start)}; exit $code", undo=remove_line(name), explain=error_line)]
+                 Run(install_line(name, memory, cpus, net, "--import", "--disk", f"path={disk}", "--cloud-init", f"user-data={start},disable=on", runs=image) + f"; code=$?; rm -f {q(start)}; exit $code", undo=remove_line(name), explain=error_line)]
         text = f"{name} is on. The first start takes a minute or two. Then log in as {person}. Type: open vm {name}"
     elif how == "disc":
-        plan += [Run(install_line(name, memory, cpus, net, "--cdrom", source, "--disk", f"path={disk},size={size},format=qcow2") + " --wait 0", undo=[f"rm -f {q(disk)}", remove_line(name)], explain=error_line)]
+        plan += [Run(install_line(name, memory, cpus, net, "--cdrom", source, "--disk", f"path={disk},size={size},format=qcow2", runs=source) + " --wait 0", undo=[f"rm -f {q(disk)}", remove_line(name)], explain=error_line)]
         text = f"{name} is on and starts from the disc. Now install it on its screen. Type: graphical screen of vm {name}"
     else:
         plan += [Run(f"qemu-img convert -O qcow2 {q(source)} {q(disk)}", undo=f"rm -f {q(disk)}", timeout=7200),
                  Run(f"[ $(qemu-img info --output=json {q(disk)} | grep -m1 virtual-size | tr -dc 0-9) -ge {int(size) * 1024 ** 3} ] || qemu-img resize -q {q(disk)} {size}G"),
-                 Run(install_line(name, memory, cpus, net, "--import", "--disk", f"path={disk}"), undo=remove_line(name), explain=error_line)]
+                 Run(install_line(name, memory, cpus, net, "--import", "--disk", f"path={disk}", runs=source), undo=remove_line(name), explain=error_line)]
         text = f"{name} is on. To see its screen, type: open vm {name}"
     if carry_out(ui, f"Make the virtual machine {name}?", plan + after, text, notes, undo_what=f"Delete the virtual machine {name}", log=f"Made the virtual machine {name}") and made:
         ui.page(f"{name} is on", f"Log in as: {person}\nPassword:  {word}\n\nThis is the only time the password is shown.\nThe first start takes a minute or two. Then type: open vm {name}")

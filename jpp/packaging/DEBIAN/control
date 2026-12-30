@@ -1,5 +1,5 @@
 Package: jpp
-Version: 0.8.0
+Version: 0.8.1
 Section: admin
 Priority: optional
 Architecture: all
@@ -13,4 +13,4 @@ Description: j++, a plain-English home screen for Debian servers
  Virtual machines, Local network, Mail server and Monitoring). Type a
  number, plain English or any Linux command. The key L and Enter opens the
  normal Linux shell, and typing j++ comes back.
- This is test version 0.8.0.
+ This is test version 0.8.1.

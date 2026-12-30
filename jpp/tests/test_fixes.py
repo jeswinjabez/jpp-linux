@@ -56,6 +56,18 @@ class Fixes(unittest.TestCase):
             self.assertIn("isn't connected now", steps.new_folder("/old-disk"))
             self.assertIsNone(steps.new_folder("/unused"))
 
+    def test_a_machine_with_linux_gets_a_modern_network_card(self):
+        from jpp import machines
+        for file, modern in (("/var/lib/libvirt/images/jpp-debian-13-genericcloud-amd64.qcow2", True), ("/iso/ubuntu-24.04.5-live-server-amd64.iso", True), ("/iso/Win11_25H2_x64.iso", False), ("/debian/web.img", False), ("", False)):
+            self.assertEqual("name=linux2022" in machines.install_line("web2", 1024, 1, "network=default", runs=file), modern, file)
+
+    def test_the_newest_version_of_a_small_system(self):
+        import io
+        from jpp import systems
+        there = b"alpine;3.9;amd64;default;1;/a\nalpine;3.25;amd64;default;1;/a\nalpine;edge;amd64;default;1;/a\nalpine;3.26;arm64;default;1;/a\nfedora;45;amd64;cloud;1;/f\nfedora;44;amd64;default;1;/f\n"
+        with mock.patch("urllib.request.urlopen", side_effect=lambda *a, **k: io.BytesIO(there)):
+            self.assertEqual([systems.newest("alpine", "amd64"), systems.newest("alpine", "arm64"), systems.newest("fedora", "amd64"), systems.newest("fedora", "arm64")], ["3.25", "3.26", "44", None])
+
     def test_a_command_is_not_the_name_of_a_command(self):
         for line, text in (("run a command every day", None), ("run /srv/tidy.sh every night", "/srv/tidy.sh"), ("run something every week", None)):
             self.assertEqual(match.names_in(line, "jobs.add")[1].get("text"), text, line)
