@@ -88,7 +88,7 @@ Everything was tested on Debian 13, by a program that does each job and then che
 
 Not tested, so please look at these first:
 
-- The page for `apt install j++` on GitHub itself. The same page, with a key only for the test, was tried from a computer next to it: a new install and an update on Debian 13 and 12
+- The page for `apt install j++` on GitHub itself. The same page, with a key only for the test, was tried from a computer next to it: a new install on Debian 13 and an update on Debian 12
 - PuTTY on Windows
 - A real Wi-Fi card, a real battery (UPS), temperature sensors, a graphics card, and USB sticks on a real computer. The test machines have none
 - The lists of blocked countries, of viruses and of security holes from their real websites, because the test machines couldn't reach them. The same jobs were done with small lists of our own
