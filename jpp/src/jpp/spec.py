@@ -15,7 +15,7 @@ from .spec_monitor import MONITOR
 from .spec_services import SERVICES
 
 WEBSITES = {
-    "num": 1, "name": "Websites",
+    "name": "Websites",
     "items": "Sites \u00b7 HTTPS certificates \u00b7 WordPress \u00b7 From Git \u00b7 Domains \u00b7 Site logs",
     "top": ["sites.add", "web.restart", "sites.https", "web.errorlog", "sites.test"],
     "subs": [
@@ -148,7 +148,7 @@ WEBSITES = {
 }
 
 DATABASES = {
-    "num": 2, "name": "Databases",
+    "name": "Databases",
     "items": "Databases \u00b7 Access \u00b7 Backups \u00b7 Speed \u00b7 Copy on a second server",
     "top": ["db.backup", "db.create", "dbuser.give", "db.restart", "db.running"],
     "subs": [
@@ -253,7 +253,7 @@ DATABASES = {
 }
 
 FILES = {
-    "num": 3, "name": "Shared files",
+    "name": "Shared files",
     "items": "Browse files \u00b7 Permissions \u00b7 Trash \u00b7 Network shares \u00b7 Compress",
     "top": ["files.open", "files.find", "perm.give", "shares.add", "zip.make"],
     "subs": [
@@ -348,7 +348,7 @@ FILES = {
 }
 
 USERS = {
-    "num": 4, "name": "Users",
+    "name": "Users",
     "items": "People \u00b7 Groups \u00b7 Admin rights \u00b7 Passwords \u00b7 Login keys \u00b7 Company login \u00b7 Roles",
     "top": ["pass.reset", "users.add", "users.lock", "admin.give", "keys.add"],
     "subs": [
@@ -469,8 +469,8 @@ USERS = {
 }
 
 CONTAINERS = {
-    "num": 5, "name": "Containers",
-    "items": "Running apps \u00b7 Start and stop \u00b7 App logs \u00b7 Images \u00b7 App groups \u00b7 App data \u00b7 Kubernetes \u00b7 Swarm",
+    "name": "Containers",
+    "items": "Running apps \u00b7 Start and stop \u00b7 App logs \u00b7 Images \u00b7 App groups \u00b7 App data \u00b7 Swarm",
     "top": ["apps.restart", "apps.logs", "apps.new", "apps.update", "apps.use"],
     "subs": [
         sub("Running apps", "All apps \u00b7 Start a new app \u00b7 Details", [
@@ -594,7 +594,7 @@ CONTAINERS = {
 }
 
 NETWORKING = {
-    "num": 6, "name": "Networking",
+    "name": "Networking",
     "items": "IP address \u00b7 Server name \u00b7 DNS \u00b7 Ports \u00b7 Test a connection \u00b7 Many servers",
     "top": ["net.port", "net.ip", "net.ping", "net.fixed", "servers.run"],
     "subs": [
@@ -694,7 +694,7 @@ NETWORKING = {
 }
 
 SECURITY = {
-    "num": 7, "name": "Security",
+    "name": "Security",
     "items": "Firewall \u00b7 Remote login \u00b7 Who logged in \u00b7 Break-in protection \u00b7 Security updates \u00b7 History \u00b7 Checks",
     "top": ["fw.open", "sec.failed", "fw.block", "updates.security", "audit.show"],
     "subs": [
@@ -794,7 +794,7 @@ SECURITY = {
 }
 
 UPKEEP = {
-    "num": 8, "name": "Upkeep",
+    "name": "Upkeep",
     "items": "Services \u00b7 Processes \u00b7 Disks and swap \u00b7 Updates and sources \u00b7 Scheduled jobs \u00b7 Backups and snapshots "
              "\u00b7 Logs \u00b7 Alerts",
     "top": ["services.restart", "services.wrong", "disks.free", "updates.install", "backup.now"],
@@ -998,7 +998,70 @@ for _area, _screen, _jobs in ((NETWORKING, "DNS", DNS_MORE), (SECURITY, "Firewal
 NETWORKING["more"] += NET_MORE
 UPKEEP["more"] += KEEP_MORE
 
-AREAS = [WEBSITES, DATABASES, FILES, USERS, CONTAINERS, NETWORKING, SECURITY, UPKEEP, MACHINES, SERVICES, MAIL, MONITOR]
+
+# ---------- the home screen: seven boxes, and Favorites (favorites.py) ----------
+# A box holds screens and topics. A topic is an area with screens of its own, like Websites in "Apps and websites".
+
+def pull(area, *names):
+    """Take these screens out of a list, to put them in a box."""
+    found = [next(s for s in area["subs"] if s["name"] == n) for n in names]
+    area["subs"] = [s for s in area["subs"] if s not in found]
+    return found
+
+
+def loose(area, *actions):
+    """Take these jobs out of the More of an area."""
+    found = [next(o for o in area["more"] if o["action"] == a) for a in actions]
+    area["more"] = [o for o in area["more"] if o not in found]
+    return found
+
+
+def box(name, items, top, cards, more=()):
+    """cards: screens and topics, in the order of the screen."""
+    for topic in cards:
+        if "subs" in topic:
+            topic["inside"] = name
+    return {"name": name, "items": items, "top": top, "cards": cards, "subs": [c for c in cards if "options" in c], "more": list(more)}
+
+
+next(s for s in WEBSITES["subs"] if s["name"] == "Web server")["more"] += loose(WEBSITES, "php.versions", "php.install")
+MAIL["subs"].append(sub("Sending only", "Let this server send mail \u00b7 Test \u00b7 Waiting", loose(WEBSITES, "mail.setup", "mail.test", "mail.queue", "mail.retry", "mail.clear")))
+next(s for s in DATABASES["subs"] if s["name"] == "Database server")["options"] += loose(DATABASES, "db.remove")
+BASICS = sub("Server basics", "Restart \u00b7 Shut down \u00b7 Time \u00b7 Language",
+             loose(UPKEEP, "sys.reboot", "sys.poweroff", "sys.cancel", "sys.time", "sys.zone", "sys.hardware", "sys.kernel", "sys.language"), UPKEEP["more"])
+UPKEEP["more"] = []
+
+BOXES = [
+    box("Keep it running", "Services \u00b7 Logs \u00b7 Updates \u00b7 Jobs \u00b7 Alerts \u00b7 Monitoring",
+        ["logs.errors", "services.restart", "services.wrong", "updates.install", "sys.reboot"],
+        pull(UPKEEP, "Services", "Logs", "Processes", "Updates and sources", "Scheduled jobs", "Alerts") + [MONITOR, BASICS] + pull(UPKEEP, "Kernel and Debian")),
+    box("People and access", "People \u00b7 Groups \u00b7 Admin rights \u00b7 Passwords \u00b7 Login keys \u00b7 Roles", USERS["top"], USERS["subs"], USERS["more"]),
+    box("Apps and websites", "Websites \u00b7 Databases \u00b7 Containers \u00b7 Kubernetes \u00b7 Mail", ["sites.add", "db.create", "apps.new", "web.restart", "db.backupall"],
+        [WEBSITES, DATABASES, CONTAINERS] + pull(CONTAINERS, "Kubernetes") + [MAIL]),
+    box("Files and storage", "Files \u00b7 Shares \u00b7 Disks \u00b7 Backups \u00b7 Snapshots", ["files.open", "disks.free", "backup.now", "shares.add", "files.find"],
+        pull(FILES, "Browse files", "Permissions", "Trash", "Network shares", "Compress", "Sync and cloud") + pull(UPKEEP, "Disks and swap", "Backups and snapshots", "Encrypted backups", "RAID and volumes") + FILES["subs"], FILES["more"]),
+    box("Network", "Address \u00b7 DNS \u00b7 Ports \u00b7 Wi-Fi \u00b7 VPN \u00b7 Local network", NETWORKING["top"],
+        pull(NETWORKING, "IP address", "Server name", "DNS", "Ports", "Test a connection", "Wi-Fi", "Cards and routes", "Traffic") + pull(SERVICES, "VPN") + [SERVICES], NETWORKING["more"]),
+    box("Security", SECURITY["items"], SECURITY["top"], SECURITY["subs"], SECURITY["more"]),
+    box("Machines", "Virtual machines \u00b7 Small Linux systems \u00b7 Many servers", MACHINES["top"], MACHINES["subs"] + pull(NETWORKING, "Many servers"), MACHINES["more"]),
+]
+assert not UPKEEP["subs"] + NETWORKING["subs"], "every screen has a box"
+
+AREAS = []                      # the boxes, each with its topics after it
+for _box in BOXES:
+    AREAS.append(_box)
+    for _topic in _box["cards"]:
+        if "subs" in _topic:
+            _topic["cards"] = _topic["subs"]
+            AREAS.append(_topic)
+for _area in AREAS:
+    _area.setdefault("inside", "")
+BY_NAME = {a["name"]: a for a in AREAS}
+
+
+def belongs(area, name):
+    """Is this area the one with that name, or a topic in that box?"""
+    return name in (area["name"], area["inside"])
 
 
 def every():

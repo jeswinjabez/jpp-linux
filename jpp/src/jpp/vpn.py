@@ -182,7 +182,7 @@ def setup(ui, w, target=None, **said):
     server = str(ipaddress.ip_network(net)[1])
     known = f"#: address {address}\n#: port {port}\n#: proto {proto}\n#: net {net}\n#: reach {reach}\n"
     if which == "wireguard":
-        plan = [Run(f"install -d -m 700 {DEVICES}"), Put(CONF, f"# Written by j++. To change it: j++, Local network, VPN.\n{known}[Interface]\nAddress = {server}/24\nListenPort = {port}\nPrivateKey = {private_key()}\n", mode="600", secret=True)]
+        plan = [Run(f"install -d -m 700 {DEVICES}"), Put(CONF, f"# Written by j++. To change it: j++, Network, VPN.\n{known}[Interface]\nAddress = {server}/24\nListenPort = {port}\nPrivateKey = {private_key()}\n", mode="600", secret=True)]
     else:
         plan = openvpn_plan(ui, known, net, port, proto, reach)
     rows = [r for r in router.rules(ui) if r[0] != "vpn"] + [("vpn", CARD, net, reach)]
@@ -216,7 +216,7 @@ def pushes(ui, reach):
 
 def openvpn_plan(ui, known, net, port, proto, reach):
     n = ipaddress.ip_network(net)
-    conf = (f"# Written by j++. To change it: j++, Local network, VPN.\n{known}port {port}\nproto {proto}\ndev {CARD}\ndev-type tun\ntopology subnet\nserver {n.network_address} {n.netmask}\n"
+    conf = (f"# Written by j++. To change it: j++, Network, VPN.\n{known}port {port}\nproto {proto}\ndev {CARD}\ndev-type tun\ntopology subnet\nserver {n.network_address} {n.netmask}\n"
             f"ca {PKI}/ca.crt\ncert {PKI}/issued/server.crt\nkey {PKI}/private/server.key\ndh none\ntls-crypt {PKI}/ta.key\ncrl-verify {PKI}/crl.pem\n"
             f"keepalive 10 60\npersist-tun\nverb 3\n" + ("explicit-exit-notify 1\n" if proto == "udp" else "") + pushes(ui, reach))
     return [Run(f"{RSA} init-pki && {RSA} build-ca nopass && {RSA} build-server-full server nopass && {RSA} gen-crl && openvpn --genkey tls-crypt {PKI}/ta.key", undo=f"rm -rf {PKI}", show=f"make the keys of the server in {PKI} (easy-rsa)"),

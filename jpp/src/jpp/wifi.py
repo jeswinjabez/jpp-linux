@@ -1,4 +1,4 @@
-"""Networking: Wi-Fi. With NetworkManager when it is there, else with wpa_supplicant and Debian's own settings."""
+"""Network: Wi-Fi. With NetworkManager when it is there, else with wpa_supplicant and Debian's own settings."""
 import glob
 import os
 import re

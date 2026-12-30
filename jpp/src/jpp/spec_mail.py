@@ -1,8 +1,8 @@
-"""The map of area 11: a mail server with mailboxes."""
+"""The map of Mail server: a mail server with mailboxes."""
 from .spec_base import job, sub
 
 MAIL = {
-    "num": 11, "name": "Mail server",
+    "name": "Mail server",
     "items": "Mailboxes \u00b7 More addresses \u00b7 Spam \u00b7 What went in and out",
     "top": ["mailbox.add", "mailserver.status", "mailbox.password", "mailname.add", "mailflow.search"],
     "subs": [

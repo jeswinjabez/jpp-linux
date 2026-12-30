@@ -1,0 +1,69 @@
+# Makes the page for "apt install j++" (jpp/repo) out of the files of all releases, and puts it on GitHub Pages.
+# It runs when a release is published, and with the button "Run workflow". How to set it up once: jpp/repo/SETUP.md
+name: apt install page
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: apt-page
+  cancel-in-progress: false
+
+jobs:
+  # A release belongs to a tag, and Pages only takes pages from the main branch. So a release starts this again on main.
+  from-release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run apt.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  page:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Get the packages of all releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/debs"
+          gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' | while read -r tag; do
+            gh release download "$tag" --pattern 'jpp_*_all.deb' --dir "$RUNNER_TEMP/debs" --skip-existing < /dev/null || echo "$tag has no package."
+          done
+          ls -l "$RUNNER_TEMP/debs"
+      - name: Make and sign the page
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          if [ -z "$APT_SIGNING_KEY" ]; then
+            echo "::error::There is no secret called APT_SIGNING_KEY yet. jpp/repo/SETUP.md shows how to make it."
+            exit 1
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --quiet --import
+          sh jpp/repo/make.sh "$RUNNER_TEMP/debs" "$RUNNER_TEMP/page" "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+          gpgconf --kill all
+          rm -rf "$GNUPGHOME"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/page
+      - uses: actions/deploy-pages@v5
+        id: deploy

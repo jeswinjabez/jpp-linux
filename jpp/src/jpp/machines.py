@@ -534,7 +534,7 @@ def add_disk(ui, w, target=None, **said):
     how = "--config" + (" --live" if m["state"] != "off" else "")
     carry_out(ui, f"Add a disk of {gb} GB to {name}?", [Run(f"qemu-img create -q -f qcow2 {q(path)} {gb}G", undo=f"rm -f {q(path)}"),
               Run(f"{VIRSH} attach-disk {q(name)} {q(path)} {inside} --driver qemu --subdriver qcow2 {how}", undo=f"{VIRSH} detach-disk {q(name)} {inside} {how}")],
-              f"{name} has a new, empty disk of {gb} GB.", ["Inside the machine it still has to be prepared, like any new disk. With j++ there: Upkeep, Disks and swap, Add a disk."], undo_what=f"Delete the new disk of {name}, with all that is on it by then")
+              f"{name} has a new, empty disk of {gb} GB.", ["Inside the machine it still has to be prepared, like any new disk. With j++ there: Files and storage, Disks and swap, Add a disk."], undo_what=f"Delete the new disk of {name}, with all that is on it by then")
 
 
 @action("vm.cd")

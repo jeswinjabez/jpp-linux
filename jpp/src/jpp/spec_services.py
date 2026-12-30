@@ -1,9 +1,9 @@
-"""The map of area 10: what this server does for other computers in the network."""
+"""The map of Local network and VPN: what this server does for other computers in the network."""
 from .spec_base import job, sub
 
 SERVICES = {
-    "num": 10, "name": "Local network",
-    "items": "VPN \u00b7 Addresses (DHCP) \u00b7 Names (DNS) \u00b7 Internet sharing \u00b7 Web proxy \u00b7 Time \u00b7 Printers \u00b7 Load balancing",
+    "name": "Local network",
+    "items": "Addresses (DHCP) \u00b7 Names (DNS) \u00b7 Internet sharing \u00b7 Web proxy \u00b7 Time \u00b7 Printers \u00b7 Load balancing",
     "top": ["vpn.add", "vpn.status", "forward.add", "dhcp.status", "names.add"],
     "subs": [
         sub("VPN", "Set up \u00b7 Add a laptop or phone \u00b7 Who's connected", [

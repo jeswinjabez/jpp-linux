@@ -1,4 +1,4 @@
-"""Networking: addresses, name, DNS, ports and tests.
+"""Network: addresses, name, DNS, ports and tests.
 
 A change of the address could cut you off, so it goes back by itself: the server waits three
 minutes for a "keep it" from somebody who really got in with the new address.

@@ -1,12 +1,12 @@
-"""The map of area 9: virtual machines, and small Linux systems next to this one (LXC)."""
+"""The map of Machines: virtual machines, and small Linux systems next to this one (LXC)."""
 from .spec_base import job, sub
 
 MACHINES = {
-    "num": 9, "name": "Virtual machines",
+    "name": "Virtual machines",
     "items": "Machines \u00b7 Size and parts \u00b7 Snapshots \u00b7 Installation discs \u00b7 Linux systems",
     "top": ["vm.new", "vm.start", "vm.stop", "vm.console", "vmsnap.make"],
     "subs": [
-        sub("Machines", "All \u00b7 Make one \u00b7 Start \u00b7 Stop \u00b7 Its screen", [
+        sub("Virtual machines", "All \u00b7 Make one \u00b7 Start \u00b7 Stop \u00b7 Its screen", [
             job("vm.list", "All virtual machines", "Running or not", 0, "show virtual machines", "all virtual machines", "list vms", "which virtual machines are running"),
             job("vm.new", "Make a virtual machine", "Debian, or any system from a disc", 1, "create a virtual machine", "new virtual machine {vm}",
                 "make a virtual machine called {vm}", "create a vm", "new vm", "add a virtual machine"),

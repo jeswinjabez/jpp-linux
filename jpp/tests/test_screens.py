@@ -44,7 +44,7 @@ class Paper:
         return lambda *a, **k: None
 
 
-COUNTS = {n: live.Count("1 running", "nginx running \u00b7 1 site, 1 on", card=["1 site running"]) for n in range(1, len(spec.AREAS) + 1)}
+COUNTS = {n: live.Count("1 running", "nginx running \u00b7 1 site, 1 on", card=["1 site running"]) for n in spec.BY_NAME}
 GOOD = (True, [], 41, 12)
 BAD = (False, [{"kind": "service", "name": "nginx", "text": "nginx stopped"}], 97, 12)
 SIZES = [(24, 80), (18, 50), (18, 60), (20, 72), (24, 76), (30, 100), (36, 120), (45, 160), (60, 240), (24, 132)]
@@ -110,23 +110,60 @@ class Drawing(unittest.TestCase):
                     text = "".join(seen)
                     self.assertNotIn("Enter opens", text)
                     self.assertNotIn("all actions", text)
-                    self.assertEqual("plain English" in text, len(scr.crumbs) == 1)         # only Home says what the box is for
+                    self.assertRegex(text, r"[\u2502|] > +[\u2502|]")             # and nothing stands in the search box
 
     def test_putty_default_size(self):
         a = make(24, 80)
         a.draw()
         text = a.scr.text()
-        for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux", "exit", "1 running"] + \
-                [w for x in spec.AREAS for w in x["name"].split()]:                     # a long name takes two lines
+        for word in ["Disk", "Memory", "CPU", "Linux", "exit", "1 running", "Favorites"] + \
+                [w for x in spec.BOXES for w in x["name"].split()]:                     # a long name takes two lines
             self.assertIn(word, text)
-        self.assertEqual(text.count("\u256d"), len(spec.AREAS) + 2)       # the cards, the status panel and the input box
+        self.assertEqual(text.count("\u256d"), len(spec.BOXES) + 3)       # the cards, Favorites, the status panel and the input box
         for area in spec.AREAS:                            # no scrolling needed, and Esc and L are on the key bar
             a.stack = [a.home(), a.area_screen(area)]
             a.draw()
             self.assertEqual(len(a.regions), len(a.stack[-1].items), area["name"])
+            self.assertEqual(a.scr.text().count("\u2570"), len(a.stack[-1].items) + 1, area["name"])     # every card is whole
             last = a.scr.lines()[-1]
             self.assertIn("Esc", last)
             self.assertIn(" L ", last)
+
+    def test_the_search_box_stands_right_above_the_keys(self):
+        for rows, cols in SIZES:
+            a = make(rows, cols)
+            for scr in self.screens(a):
+                a.stack = [a.home()] + [scr] * (len(scr.crumbs) > 1)
+                a.draw()
+                self.assertRegex(a.scr.lines()[-3], r"^ *[\u2502|] > +[\u2502|]", (rows, cols, scr.crumbs))
+
+    def test_only_an_alert_has_a_dot_and_it_is_red(self):
+        for size in ((24, 80), (20, 60)):
+            tones = []
+            for health in (GOOD, BAD):
+                a = make(*size, health=health)
+                a.at = lambda fg="text", bg="base", bold=False: fg
+                rows = a.status_rows("health", size[1] - 2, bars=size[0] > 22)
+                self.assertNotIn("looks good", str(rows))
+                tones.append([tone for row in rows for text, tone in row if theme.S["on"] in text])
+            self.assertEqual(tones, [[], ["red"]], size)
+
+    def test_pitch_black(self):
+        """Number 16 is #000000. What is chosen still stands out."""
+        self.assertEqual((theme.FULL["base"], theme.FULL["panel"]), (16, 16))
+        self.assertNotEqual(theme.FULL["lift"], 16)
+
+    def test_red_starts_above_80_percent(self):
+        for percent, tone in ((80, "green"), (81, "red"), (100, "red")):
+            a = make()
+            a.at = lambda fg="text", bg="base", bold=False: fg
+            a.meters = lambda: [("CPU", percent)]
+            self.assertIn(tone, [t for text, t in a.bars(76) if theme.S["full"] in text])
+
+    def test_esc_on_the_home_screen_says_nothing(self):
+        a = make()
+        a.go_back()
+        self.assertEqual((a.msg, len(a.stack)), ("", 1))
 
     def test_long_messages_and_names(self):
         for rows, cols in SIZES:
@@ -207,7 +244,7 @@ class Keys(unittest.TestCase):
 
     def test_the_box_is_empty_in_lists_and_pages(self):
         a = make()
-        a.stack = [a.home(), a.area_screen(spec.AREAS[4])]
+        a.stack = [a.home(), a.area_screen(spec.BY_NAME["Containers"])]
         for show in (lambda: a.choose("Apps", ["one", "two"]), lambda: a.page("Logs", "one\ntwo")):
             a.scr.keys = ["\x1b"]
             with mock.patch.object(a.scr, "get_wch", side_effect=["\x1b", curses.error("nothing more")]):
@@ -240,7 +277,7 @@ class Terminals(unittest.TestCase):
         self.assertEqual(done, ["L", "history.undo", "A", "L", "history.undo", "A", ("search", None), ("search", "logs"), ("run", "/usr/bin/id")])
 
     def test_no_example_searches(self):
-        """The input box says what it is for. No screen tells people what they could type."""
+        """No screen tells people what they could type."""
         for rows, cols in ((24, 80), (45, 160)):
             a = make(rows, cols)
             for scr in Drawing.screens(None, a):

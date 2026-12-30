@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from jpp import app, doctor, match, servers, spec  # noqa: F401
+from jpp import app, doctor, favorites, match, servers, spec  # noqa: F401
 from jpp.steps import ACTIONS
 
 NAMES = dict(person="anita", group="developers", site="shop", domain="shop.example.com", database="shopdb", dbuser="anitadb", app="grafana",
@@ -328,6 +328,8 @@ class Sentences(unittest.TestCase):
                     continue
                 with self.subTest(hint, file=os.path.basename(f)):
                     found, _ = match.match(hint)
+                    if favorites.PUT.match(hint):
+                        continue
                     self.assertTrue(match.route(hint) == "trouble" or found and match.sure(found), found[:3])
 
 

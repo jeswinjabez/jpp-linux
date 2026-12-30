@@ -58,7 +58,7 @@ def databases():
 def files():
     u = shutil.disk_usage("/")
     return Count(f"{system.gigabytes(u.free)} free",
-                 f"{system.gigabytes(u.free)} free of {system.gigabytes(u.total)}", ok=u.free > u.total * 0.05)
+                 f"{system.gigabytes(u.free)} free of {system.gigabytes(u.total)}", ok=(system.disk_percent() or 0) <= system.BUSY)
 
 
 def people():
@@ -167,7 +167,9 @@ def monitoring():
 class Live:
     """Refreshes the counts in the background. Read them from .counts."""
 
-    AREAS = {1: websites, 2: databases, 3: files, 4: people, 5: containers, 6: network, 9: machines, 10: services, 11: mail, 12: monitoring}
+    AREAS = {"Websites": websites, "Databases": databases, "Containers": containers, "Mail server": mail, "Monitoring": monitoring, "Local network": services,
+             "People and access": people, "Files and storage": files, "Network": network, "Machines": machines}
+    TOGETHER = {"Websites": ("site", None), "Databases": ("database", None), "Containers": ("app", None), "Mail server": ("mailbox", "mailboxes")}
 
     def __init__(self):
         self.counts, self.version = {}, 0
@@ -180,9 +182,9 @@ class Live:
     def refresh(self):
         self._wake.set()
 
-    def _set(self, num, count):
-        old = self.counts.get(num)
-        self.counts[num] = count
+    def _set(self, name, count):
+        old = self.counts.get(name)
+        self.counts[name] = count
         if not old or (old.short, old.long, old.ok) != (count.short, count.long, count.ok):
             self.version += 1
 
@@ -198,28 +200,44 @@ class Live:
             self._wake.clear()
 
     def look(self):
-        for num, fn in self.AREAS.items():
+        for name, fn in self.AREAS.items():
             try:
-                self._set(num, fn())
+                self._set(name, fn())
             except Exception:       # a count is never worth an error on the screen
-                self.counts.pop(num, None)
+                self.counts.pop(name, None)
+        self._set("Apps and websites", self._together())
         try:
             self._security_and_upkeep()
         except Exception:
             pass
+
+    def _together(self):
+        """The box Apps and websites: what runs in its topics, or the first one that should and doesn't."""
+        found = {name: self.counts[name] for name in self.TOGETHER if name in self.counts}
+        for name, count in found.items():
+            if not count.ok:
+                return Count(count.short, f"{name}: {count.long}", ok=False, card=[f"{name}: {count.short}"])
+        parts, total = [], 0
+        for name, count in found.items():
+            n = int(count.short.split()[0]) if count.short.split()[0].isdigit() else count.short == "running"
+            total += n
+            parts += [_plural(int(n), *self.TOGETHER[name])] if n else []
+        if not parts:
+            return Count("none yet", "No websites or apps yet")
+        return Count(f"{total} running", " \u00b7 ".join(parts), card=[" \u00b7 ".join(parts[:n]) for n in range(len(parts), 1, -1)])
 
     def _security_and_upkeep(self):
         on = firewall_on()
         total, security = self.updates()
         fw = f"Firewall {'on' if on else 'off'}"
         ssh = system.is_active(system.ssh_service()) == "active"
-        self._set(7, Count(fw.lower(), f"{fw} \u00b7 {_plural(security, 'security update')} waiting", ok=True,
+        self._set("Security", Count(fw.lower(), f"{fw} \u00b7 {_plural(security, 'security update')} waiting", ok=True,
                            card=[f"{fw} \u00b7 SSH open"] if ssh else [], tone="green" if on else "yellow"))
         failed = system.failed_services()
         if failed:
-            self._set(8, Count(f"{len(failed)} stopped", f"{', '.join(failed)} stopped", ok=False))
+            self._set("Keep it running", Count(f"{len(failed)} stopped", f"{', '.join(failed)} stopped", ok=False))
         else:
-            self._set(8, Count(_plural(total, "update") if total else "up to date",
+            self._set("Keep it running", Count(_plural(total, "update") if total else "up to date",
                                f"{_plural(total, 'update')} waiting" if total else "Everything is up to date",
                                card=[f"{_plural(total, 'update')} waiting"] if total else []))
 

@@ -1,4 +1,4 @@
-"""Upkeep: services, processes, disks, software, logs and the server itself. Services that already
+"""Keep it running, and disks: services, processes, disks, software, logs and the server itself. Services that already
 worked in the first versions are in actions.py; jobs, backups and alerts have files of their own."""
 import collections
 import glob

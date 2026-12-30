@@ -1,14 +1,14 @@
-# Testing j++ 0.8.1 in a Debian virtual machine
+# Testing j++ 0.9.1 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.8.1_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.9.1_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.8.1_all.deb
+       sudo apt install ./jpp_0.9.1_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -17,13 +17,15 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## The first look
 
-- Open Networking, then IP address, and type `address`: only the options of that section come. `create a database` isn't there, and a sentence says so. `open databases` or `vpn` takes you there at once. On the home screen, everything is searched.
+- The home screen has seven boxes, and Favorites as the eighth. Open Network, then IP address, and type `address`: only the options of that section come. `create a database` isn't there, and a sentence says so. `open databases` or `vpn` takes you there at once. On the home screen, everything is searched.
 - One click on a box chooses it, a double click opens it. Only Esc, or typing `back`, goes one level up. The arrows never leave a screen. In what you typed, Left and Right move the pointer, and only Backspace deletes. `exit` leaves j++.
 - `A` and Enter: the actions, which is everything j++ can do. Type a word to find something, Enter starts it.
 - `?` explains the screen you are on, also in the file list.
 - Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
 - In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
-- `L` and Enter: the Linux shell. `j++` or `exit` comes back to where you were.
+- Open box 8, Favorites, and type `mailbox`: a click on a line pins it, and a check mark shows it. Nothing else opens or changes. Esc, and it is on the screen: a double click takes you there. Remove it with the right mouse button, with `A` and Enter, or type `remove mailbox from favorites`.
+- Something is wrong only when there is a red dot at the top. Try it: `sudo systemctl kill -s KILL nginx`. The disk, the memory and the processor turn red above 80%.
+- `L` and Enter: the Linux shell. It shows the Linux commands that j++ ran, and starts in the folder you opened last. `j++` or `exit` comes back to where you were, also after `sudo -i`, `bash` or `su` in there.
 
 ## Things to try, area by area
 
@@ -31,12 +33,12 @@ Type these as they are. j++ shows a short form for the rest, then all your answe
 
 - **Websites:** `install nginx`, `add a website`, `test a site`, `show a back soon page`, `delete a site`. `set up wordpress`, `get a site from git`, `set up php for a site`, `who visits my sites`
 - **Databases:** `install a database`, `create a database`, `back up all databases`, `restore a database`. `a web page to manage databases`, `slow queries`, `live copy of a database`, `install mongodb`
-- **Shared files:** `/tmp` (opens the folder), then Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+R (rename), Del (trash). `folder size`, `share a folder`, `who can open /srv`. `keep two folders the same`, `connect a cloud drive`, `limit how much room a person has`, `give a disk over the network`
-- **Users:** `add a user called anita`, `create a group`, `give anita the role operator`, `add a login key`. `add many users from a list`, `record what a person types`, `end the account of anita on 2027-03-01`
+- **Files and storage:** `/tmp` (opens the folder), then Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+R (rename), Del (trash). `folder size`, `share a folder`, `who can open /srv`. `keep two folders the same`, `connect a cloud drive`, `limit how much room a person has`, `give a disk over the network`
+- **People and access:** `add a user called anita`, `create a group`, `give anita the role operator`, `add a login key`. `add many users from a list`, `record what a person types`, `end the account of anita on 2027-03-01`
 - **Containers:** `install docker`, `start a new app`, `show my apps`, `logs of an app`. New: `ready-made apps`, `limit the memory of an app`, `change the port of an app`, `scan an image for security holes`, `update apps every night`. For several servers: `install kubernetes` or `set up a swarm`, then `run an app in kubernetes`
-- **Networking:** `show network cards`, `set a fixed ip address` (if you don't say "keep it" within 3 minutes, the old address comes back), `add a server`, `run uptime on all servers`. New: `connect to wifi`, `add a second ip address`, `which program uses the network`, `capture traffic`, `wake a computer`, `measure the speed to another server`
+- **Network:** `show network cards`, `set a fixed ip address` (if you don't say "keep it" within 3 minutes, the old address comes back), `add a server`, `run uptime on all servers`. New: `connect to wifi`, `add a second ip address`, `which program uses the network`, `capture traffic`, `wake a computer`, `measure the speed to another server`
 - **Security:** `turn on the firewall`, `open port 443`, `protect against break-ins`, `who changed what`, `check my security`. New: `scan for viruses`, `warn me when important files change`, `put a password in the safe`, `make my own certificate`, `block visitors from germany`, `encrypt a disk` (only an empty one)
-- **Upkeep:** `make a backup every night`, `run a command every day`, `take a snapshot`, `warn me when the disk is full`, `install updates every night`, `recent errors`. New: `encrypted backup`, `copy the whole server`, `show the kernels`, `change the keyboard`, `make a raid`, `limit the memory of a service`, `run a command when a file changes`, `move to a newer debian` (make a snapshot of the virtual machine first)
+- **Keep it running, and backups:** `make a backup every night`, `run a command every day`, `take a snapshot`, `warn me when the disk is full`, `install updates every night`, `recent errors`. New: `encrypted backup`, `copy the whole server`, `show the kernels`, `change the keyboard`, `make a raid`, `limit the memory of a service`, `run a command when a file changes`, `move to a newer debian` (make a snapshot of the virtual machine first)
 - **Virtual machines:** `can this server run virtual machines`, `new virtual machine web2`, `new linux system test1` (small and quick), `take a snapshot of a virtual machine`
 - **Local network:** `set up a vpn`, `add a phone to the vpn` (shows a code to scan), `share the internet`, `forward port 8080 to 192.168.1.20`, `block a website`, `add a printer`, `share visits between servers`, `let a second server take over` (needs a second server)
 - **Mail server:** `set up a mail server` (needs a domain of your own), `add a mailbox`, `mail dns settings` (what to enter at the domain, and is it right), `show sent and received mail`
@@ -63,7 +65,7 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 910 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there.
+Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 910 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
 
 | Where | What |
 |---|---|
@@ -86,6 +88,7 @@ Everything was tested on Debian 13, by a program that does each job and then che
 
 Not tested, so please look at these first:
 
+- The page for `apt install j++` on GitHub itself. The same page, with a key only for the test, was tried from a computer next to it: a new install on Debian 13 and an update on Debian 12
 - PuTTY on Windows
 - A real Wi-Fi card, a real battery (UPS), temperature sensors, a graphics card, and USB sticks on a real computer. The test machines have none
 - The lists of blocked countries, of viruses and of security holes from their real websites, because the test machines couldn't reach them. The same jobs were done with small lists of our own
