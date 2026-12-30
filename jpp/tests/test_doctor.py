@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-import helpers  # noqa: F401
+import helpers
 from jpp import doctor
 
 
@@ -80,6 +80,12 @@ class Messages(unittest.TestCase):
         with mock.patch.object(look, "read", return_value="port 6379\nfoo  1\n"), mock.patch("jpp.configs.files_of", return_value=["/etc/redis/redis.conf"]):
             f = doctor.bad_config(look, said)
         self.assertIn("/etc/redis/redis.conf on line 2: the option \"foo\" doesn't exist", f.cause)
+
+    def test_without_admin_rights_it_says_so(self):
+        for root, word in ((True, "found nothing I know"), (False, "Without admin rights")):
+            ui = helpers.QuietApp()
+            doctor.nothing_found(ui, None, "the server", "", root)
+            self.assertIn(word, ui.stack[-1].status[0][0])
 
     def test_looking_never_changes_anything(self):
         with self.assertRaises(ValueError):

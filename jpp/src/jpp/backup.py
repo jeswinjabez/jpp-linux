@@ -44,6 +44,14 @@ def sets():
     return found
 
 
+def stamp_of(name):
+    """When the note about the last run was written, so a new one can be told from an old one."""
+    try:
+        return os.stat(f"{STATUS}/{name}.json").st_mtime_ns
+    except OSError:
+        return 0
+
+
 def status(name):
     """How the last run went: {"time", "ok", "message", "size", "took"}, or {}."""
     try:
@@ -172,9 +180,10 @@ def background(argv):
     os.makedirs(STATUS, mode=0o755, exist_ok=True)
     old = status(name)
     note["good"] = start if note["ok"] else old.get("good", 0)
-    with open(f"{STATUS}/{name}.json", "w") as f:
+    with open(f"{STATUS}/{name}.new", "w") as f:
         json.dump(note, f)
-    os.chmod(f"{STATUS}/{name}.json", 0o644)
+    os.chmod(f"{STATUS}/{name}.new", 0o644)
+    os.replace(f"{STATUS}/{name}.new", f"{STATUS}/{name}.json")        # whole at once: j++ may be reading it
     print(note["message"])
     return 0 if note["ok"] else 1
 
@@ -383,7 +392,7 @@ def unfile(ui, w, target=None, **said):
 
 def run_now(ui, name, label=""):
     """Start a backup and wait for it, for as long as somebody likes to watch."""
-    unit = f"jpp-backup-{name}"
+    unit, before = f"jpp-backup-{name}", stamp_of(name)
     if name == "snapshots" or not system.unit_exists(unit):
         unit = f"jpp-backup-now-{name}"
         ui.capture(["systemctl", "reset-failed", unit], root=True)
@@ -396,8 +405,8 @@ def run_now(ui, name, label=""):
     start = time.time()
     while True:
         time.sleep(0.5)
-        st = status(name)
-        if st.get("time", 0) >= start - 1:
+        st = status(name) if stamp_of(name) != before else {}       # the backup of a second ago isn't this one
+        if st:
             history.add(f"Made a backup of {name}", f"{SELF} --backup {name}", root=True)
             if st["ok"]:
                 ui.say(f"The {'snapshot' if name == 'snapshots' else f'backup {name}'} is ready: {st['message']}.")

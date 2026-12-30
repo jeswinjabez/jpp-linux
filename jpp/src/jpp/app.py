@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from . import __version__, backup, doctor, favorites, files, guard, history, live, lookonly, match, menus, missing, network, query, rights, roles, spec, system, theme, watch
+from . import __version__, backup, doctor, favorites, files, guard, history, live, lookonly, lookup, match, menus, missing, network, query, rights, roles, spec, system, theme, watch
 from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcopy, dbserver, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, locks, loghost,
                machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, servers, shares, sitetools, standby, storage, swarm, sync, systems,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
@@ -17,7 +17,7 @@ from .steps import ACTIONS, Back, Stop
 from .report import redact
 from .theme import ACCENTS, S, asc
 from .things import Again, Thing
-from .ui import LETTERS, Item, Place, Screen, Ui, clean
+from .ui import LETTERS, Here, Item, Place, Screen, Ui, clean
 
 apache.join()
 
@@ -210,12 +210,23 @@ class App(Ui):
                 start = len(rows)
             rows.append((area, name, o))
         long, wide = max(len(o["label"]) for _, _, o in rows), max(len(n) for _, n, _ in rows)
-        i = self.choose("Actions",
-                        [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows],
-                        heads=heads, start=start or 0,
-                        status=[(f"{len({o['action'] for _, _, o in rows})} jobs in {only[1] or only[0]}" if only[0] else f"{len(spec.JOBS)} jobs", "plain")], things=[Thing("job", o["action"]) for _, _, o in rows])
-        if i is not None:
-            self.run_action(rows[i][2]["action"])
+        self.pick("Actions", [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows], [lambda a=o["action"]: self.run_action(a) for _, _, o in rows],
+                  f"{len({o['action'] for _, _, o in rows})} jobs in {only[1] or only[0]}" if only[0] else f"{len(spec.JOBS)} jobs", heads=heads, start=start or 0, things=[Thing("job", o["action"]) for _, _, o in rows])
+
+    def pick(self, title, lines, does, note="", start=0, **more):
+        """A list to start something from, like what a search found. Afterwards the list is there again, with what the job
+        said above it, so nothing is lost when a job has nothing to show yet. Esc goes back."""
+        while True:
+            i = self.choose(title, lines, start=start, status=[(note, "plain")], **more)
+            if i is None:
+                if not self.pending:
+                    self.msg, self.details = "", None               # it was read above the list
+                return
+            start, before, deep = i, self.stack, len(self.stack)
+            self.msg, self.details = "", None
+            does[i]()
+            if self.pending or self.stack is not before or len(before) != deep:        # on to something else, or to another screen
+                return
 
     # ---------- how j++ looks ----------
     def dress(self):
@@ -441,6 +452,8 @@ class App(Ui):
                 return 1, self.refused
             else:
                 cmd = ["sudo", "-n"] + cmd
+        if not look and not self.wait_for_apt(cmd, lambda text: (self.say(text), self.draw())):
+            return 130, "Stopped."
         code, out = system.run(cmd, timeout=timeout, input_text=input_text)
         if code != 0 and not look:
             often = system.started_too_often(" ".join(cmd))
@@ -448,6 +461,22 @@ class App(Ui):
                 system.run((["sudo", "-n"] if cmd[0] == "sudo" else []) + ["systemctl", "reset-failed", *often])
                 code, out = system.run(cmd, timeout=timeout, input_text=input_text)
         return code, out
+
+    def wait_for_apt(self, cmd, tell, longest=900):
+        """Debian installs its own updates every day, and soon after the server starts. A second apt gives up at once then, so
+        j++ waits until it is done. False when somebody pressed Ctrl+C."""
+        if not system.uses_apt(cmd):
+            return True
+        end, told = time.monotonic() + longest, False
+        try:
+            while system.apt_busy() and time.monotonic() < end:
+                if not told:
+                    tell("Debian is installing or checking updates by itself right now. j++ waits until that is done, and then goes on. Ctrl+C stops the waiting.")
+                    told = True
+                time.sleep(1)
+        except KeyboardInterrupt:
+            return False
+        return True
 
     def interactive(self, cmd, root=False, wait=True, note=""):
         self.refused = None
@@ -465,7 +494,7 @@ class App(Ui):
         print(f"\n$ {shown}")
         if note:
             print(note)
-        code = self.in_terminal(full)
+        code = self.in_terminal(full) if self.wait_for_apt(cmd, print) else 130
         if wait:
             self.press_enter("\nPress Enter to go back to j++ ")
         self.come_back()
@@ -562,9 +591,12 @@ class App(Ui):
     def meanwhile(self, fn, title="", at=0):
         """Do another job while a list or page is open. When it changed something, the list is made again."""
         before = self.form, self.walk, self.purpose, self.typed, self.warned, self.changed, self.renewed, self.running
+        was, deep = self.stack, len(self.stack)
         self.form = self.walk = None
         self.msg, self.details, self.typed = "", None, ""
         self.safely(fn)
+        if not self.pending and (self.stack is not was or len(was) > deep):
+            self.pending = Here()
         now = self.changed
         self.form, self.walk, self.purpose, self.typed, self.warned, self.changed, self.renewed, self.running = before
         if now and title and self.running and not self.changed and not (self.form and self.form.acted) and not self.pending:
@@ -814,17 +846,27 @@ class App(Ui):
         words = words or self.ask(f"Search in {screen or area} for:" if area else "Search everything j++ can do for:")
         if not words:
             return
-        found = match.find(words, area, screen)
+        found = match.find(words, area, screen, places=not area)
         if area and not found:
             self.not_here(words, screen or area)
             return
-        if not found:
+        rows = [] if area else self.by_name(words)[0]
+        rows += [(label, where, lambda a=a: self.run_action(a), None) for _, a, label, where in found]
+        if not rows:
             self.say(f"Nothing matches {words}. Try A and Enter: that lists everything j++ can do.")
             return
-        long = max(len(label) for _, _, label, _ in found)
-        i = self.choose(f"Search: {words}" + (f" in {screen or area}" if area else ""), [f"{label:<{long}}  {where}" for _, _, label, where in found])
-        if i is not None:
-            self.run_action(found[i][1])
+        self.pick_found(f"Search: {words}" + (f" in {screen or area}" if area else ""), rows, f"{system.many(len(rows), 'line')}")
+
+    def by_name(self, line, own=False):
+        """What on this server has this name: ([(name, what it is, how to open it, Thing)], is it the whole name?)."""
+        name, kinds = lookup.asked(line)
+        found, whole = lookup.things(self, name, kinds, own) if name else ([], False)
+        return [(called, what, lambda t=t: self.open_thing(t), t) for called, what, t in found], whole
+
+    def pick_found(self, title, rows, note):
+        """rows: [(name, where, what to do, Thing or None)]"""
+        long = max(len(r[0]) for r in rows)
+        self.pick(title, [f"{r[0]:<{long}}  {r[1]}".rstrip() for r in rows], [r[2] for r in rows], note, things=[r[3] for r in rows])
 
     def open_path(self, path):
         """A path typed on its own: a folder opens, a text file is shown. False when it is a program."""
@@ -988,18 +1030,15 @@ class App(Ui):
             return True
         fixes = match.key_words(line)[1]
         note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". " if fixes else ""
-        i = 0
         if not clearly:
-            long = max(len(r[2]) for r in rows)
-            i = self.choose(f'"{line}" in {screen or area}', [f"{label:<{long}}  {'' if screen else where.removeprefix(area).strip(' ' + chr(0x203a))}".rstrip() for _, _, label, where in rows] + ([f"Go to {jump[3:].split('/')[-1]}"] if jump else []),
-                            status=[(note + (f"{len(rows)} options fit. Pick a number." if rows[1:] else "This one fits."), "plain")])
-        if i == len(rows):
-            self.run_action(jump)
-        elif i is not None:
-            self.msg = note
-            self.run_action(rows[i][1], *match.names_in(line, rows[i][1]))
-            if note and not self.msg.startswith("I read"):
-                self.msg = note + self.msg
+            lines = [(label, "" if screen else where.removeprefix(area).strip(" \u203a"), lambda a=a: self.run_action(a, *match.names_in(line, a)), None) for _, a, label, where in rows]
+            lines += [(f"Go to {jump[3:].split('/')[-1]}", "", lambda: self.run_action(jump), None)] if jump else []
+            self.pick_found(f'"{line}" in {screen or area}', lines, note + (f"{len(rows)} options fit. Pick a number." if rows[1:] else "This one fits."))
+            return True
+        self.msg = note
+        self.run_action(rows[0][1], *match.names_in(line, rows[0][1]))
+        if note and not self.msg.startswith("I read"):
+            self.msg = note + self.msg
         return True
 
     def handle_request(self, line):
@@ -1016,25 +1055,43 @@ class App(Ui):
         note = ""
         if fixes:
             note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". "
-        if not results or results[0][0] < 0.15:
+        self.search_home(line, results, note)
+
+    def search_home(self, line, results, note):
+        """Home searches everything: the jobs, the areas and sections, and the names of what is on this server."""
+        def start(job):
+            self.msg = note
+            self.run_action(job, *match.names_in(line, job))
+            if note and not self.msg.startswith("I read"):
+                self.msg = note + self.msg
+        single, sure, jump = len(line.split()) == 1, match.sure(results), match.place(line)[0]
+        if sure and not single and match.understand(line):
+            start(results[0][1])
+            return
+        mine, whole = self.by_name(line, own=True)
+        if sure and not single and not whole:                       # with the name it is about that one: "user anita"
+            start(results[0][1])
+            return
+        if single and not whole and (sure or jump):
+            start(results[0][1] if sure and (match.only_shows(results[0][1]) or not jump) else jump)     # "printer" and "backup": that section
+            return
+        if not whole:
+            mine, whole = self.by_name(line)
+        if whole and len(mine) == 1 and (not single or not results or match.strange(line)):              # "user anita", or just "anita"
+            mine[0][2]()
+            return
+        if not mine and (not results or results[0][0] < 0.15):
             self.say(note + "I didn't find that. Try other words, a number, or type help. "
                             "If something is broken, type: what's wrong", bad=True)
             return
-        top = results[0]
-        if match.sure(results):
-            self.msg = note
-            self.run_action(top[1], *match.names_in(line, top[1]))
-            if note and not self.msg.startswith("I read"):
-                self.msg = note + self.msg
-            return
         odd = match.strange(line)
-        if odd and results[0][0] < 0.75:
+        if odd and not mine and results[0][0] < 0.75:
             note += f'I don\'t know what "{odd[0]}" is. '
-        long = max(len(r[2]) for r in results)
-        i = self.choose(f'"{line}"', [f"{label:<{long}}  {where}" for _, _, label, where in results],
-                        status=[(note + "Which one did you mean? Pick a number.", "plain")])
-        if i is not None:
-            self.run_action(results[i][1], *match.names_in(line, results[i][1]))
+        rows = mine + [(label, where, lambda a=a: self.run_action(a, *match.names_in(line, a)), None) for _, a, label, where in results]
+        low = line.lower()
+        if single and match.is_program(low):
+            rows.append((f"Run {low}", "Linux", lambda: self.run_linux(low), None))
+        self.pick_found(f'"{line}"', rows, note + ("Which one did you mean? Pick a number." if rows[1:] else "This one fits."))
 
     # ---------- the main loop ----------
     def loop(self):
@@ -1043,7 +1100,8 @@ class App(Ui):
                 line, self.pending = self.pending, None
                 if isinstance(line, Place):
                     self.typed_in = None
-                    self.go_to(line.crumbs)
+                    if not isinstance(line, Here):
+                        self.go_to(line.crumbs)
                     continue
                 self.safely(lambda: self.handle_text(line))
                 self.typed_in = None

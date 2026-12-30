@@ -73,6 +73,11 @@ FOREACH line IN ARRAY coalesce(todo, '{}') LOOP EXECUTE line; END LOOP;
 END $$;"""
 
 
+def units(db):
+    """What to start and stop, so that systemctl waits until it is really done."""
+    return " ".join(system.with_parts(db.service))
+
+
 class Postgres:
     kind, client = "postgres", "psql"
 
@@ -872,7 +877,7 @@ def remote(ui, w, target=None, **said):
             plan.append(Put(hba, (read(ui, hba) or "").rstrip("\n") + f"\nhost all all {net} scram-sha-256   # j++\n"))
         if system.have("ufw"):
             plan.append(Run(f"ufw allow from {where} to any port {port} proto tcp", undo=f"ufw delete allow from {where} to any port {port} proto tcp"))
-    plan.append(Run(f"systemctl restart {db.service}", undo=f"systemctl restart {db.service}"))
+    plan.append(Run(f"systemctl restart {units(db)}", undo=f"systemctl restart {units(db)}", timeout=300))
     note = ["The database server restarts, so programs lose their connection for a moment."]
     if on and db.kind == "mysql":
         note.append("Database users can log in from this server only, until you make one for the other server too.")

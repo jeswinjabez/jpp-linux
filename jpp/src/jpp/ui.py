@@ -8,6 +8,7 @@ import curses
 import getpass
 import os
 import re
+import signal
 import socket
 import sys
 import textwrap
@@ -111,6 +112,13 @@ class Place(str):
         return place
 
 
+class Here(Place):
+    """A job on a list or page opened a screen of its own, like "What's wrong?". What lies above that screen closes."""
+
+    def __new__(cls):
+        return super().__new__(cls, [])
+
+
 class Ui:
     """Drawing, keys and questions. App adds what the choices do."""
 
@@ -127,6 +135,8 @@ class Ui:
         self.walk = None             # what it asks them with
         self.purpose = ""            # what somebody just said yes to
         self.went_back = False       # the last question was left with Esc, not with a no
+        self.hushed = False           # while j++ only looks for names (lookup.quietly), nothing is drawn
+        self.patient = False         # may a timer say that it takes a moment? Only on a real screen
         self.acted_at = 0            # when a number did something at once
         self.regions, self.hot, self.spots, self.left = {}, [], [], 1
         self.aim = None              # the arrows are on the line at the top: which name of self.spots is chosen
@@ -148,6 +158,8 @@ class Ui:
         self.start_colours()
         self.set_mouse(self.mouse)
         self.scr.timeout(1000)
+        signal.signal(signal.SIGALRM, self.still_busy)
+        self.patient = True
         self.plain_keypad()
 
     def plain_keypad(self):
@@ -178,8 +190,31 @@ class Ui:
         except curses.error:
             pass
 
+    def soon(self, seconds=0.0):
+        """When nothing new is on the screen after so many seconds, say that it goes on (still_busy). 0: never mind."""
+        if self.patient:
+            signal.setitimer(signal.ITIMER_REAL, seconds)
+
+    def still_busy(self, *_):
+        """In the box where somebody types, so nobody thinks that Enter did nothing."""
+        try:
+            if not curses.isendwin():
+                H, W = self.scr.getmaxyx()
+                room = min(W - 2 - self.left * 2, WIDEST) - 6
+                self.put(H - 3, self.left + 4, shorten(asc("One moment\u2026"), room).ljust(room), self.at("soft", "panel"))
+                self.scr.refresh()
+        except curses.error:
+            pass
+
     def getkey(self):
         """A key as text: "a", "up", "enter", "esc", "^c"... None when a second passed without one."""
+        self.soon()
+        k = self.next_key()
+        if k:
+            self.soon(0.4)
+        return k
+
+    def next_key(self):
         if self.waiting:
             self.clicked = self.waiting.pop(0)
             return "mouse"
@@ -490,6 +525,7 @@ class Ui:
         body: rows, or a function (width, height) that gives rows. cards: a screen with cards. The input box is
         always right above the keys. buttons: [(key, text, colour)] instead of it, right under the question.
         cursor: a function that says where in the body somebody types, as (row, column)."""
+        self.soon()
         self.scr.erase()
         H, W = self.scr.getmaxyx()
         self.hot = []
@@ -732,6 +768,8 @@ class Ui:
         return left, lines, border, right
 
     def draw(self, prompt=None, buf=None, color=None, keys=None, hint=""):
+        if self.hushed:
+            return
         scr = self.stack[-1]
         if self.backdrop:                    # a folder is open: keep it on the screen
             crumbs, rows, status, side = self.backdrop
