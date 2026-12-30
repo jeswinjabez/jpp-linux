@@ -35,7 +35,7 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 - **Undo:** `undo` takes back the last change, and Security › History the ones before. If something can't be undone, j++ says so first and you type its name to go ahead.
 - **Plain English:** synonyms ("stop", "pause", "turn off"), typos and partial words all work. When a sentence fits several things, j++ shows a short numbered choice.
 - **Search where you are:** the home screen searches everything. Inside an area, what you type is searched only there, and inside a section, like IP address, only in the options of that section, so one word is enough: "backup" in Databases is about its backups. The names of the areas and sections work everywhere: "databases", "logs", "open vpn" or "go to firewall" takes you there at once.
-- **SQL, if you like it:** ask the server itself, on any screen: `select name from people where admin = yes`, `files from /var/log where size is over 100 MB`, `processes where memory > 500 order by memory`. It doesn't have to be proper SQL, and small mistakes are corrected; you always see what was understood. It only reads, and it never looks into your databases. `delete` deletes nothing: j++ says so and shows the normal job for it. `select * from tables` shows what you can ask. Inside Databases, open a database first ("What's in a database"): SQL that you type there goes to that database exactly as you typed it. What only reads runs at once. What changes something is asked first, and the whole database is saved before it.
+- **SQL, if you like it:** ask the server itself, on any screen: `select name from people where admin = yes`, `files from /var/log where size is over 100 MB`, `processes where memory > 500 order by memory`. Broken SQL works too: `select users where permission = 'admin'`, `select process where runtime > 2 mins` or `display services where (select service status like 'off')`. What j++ made of it stands above the answer, and a filter that it can't understand is never left out: it says so instead. It only reads, and it never looks into your databases. `delete` deletes nothing: j++ says so and shows the normal job for it. `select * from tables` shows what you can ask. Inside Databases, open a database first ("What's in a database"): SQL that you type there goes to that database exactly as you typed it. What only reads runs at once. What changes something is asked first, and the whole database is saved before it.
 - **Honest:** when you ask for something that j++ can't do yet, it says so, and names the Linux tools that people use for it, instead of starting something else.
 - **Linux passthrough:** any real Linux command runs directly. Only clearly destructive ones (like `rm -r` or `mkfs`) ask you to type yes.
 - **What's wrong?** Type "nginx won't start", "what's wrong", or paste an error message. j++ looks at the machine, explains the cause in plain words and offers a fix. It knows about 30 common problems: disk full, port in use, permission denied, out of memory, DNS, certificates, broken installs and more. Messages that every healthy server writes are left out.
@@ -48,10 +48,10 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.10.0_all.deb` from the Releases page, then:
+Download `jpp_0.10.1_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.10.0_all.deb
+sudo apt install ./jpp_0.10.1_all.deb
 j++
 ```
 
@@ -65,7 +65,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.10.0 is a test version. New since 0.8.1: questions in SQL to the server itself, a line at the top that takes you to every screen above, a home screen with seven boxes and your own Favorites, a pitch black background, green instead of purple, the search box right above the keys on every screen, alerts at the top in red, and the Linux shell shows what j++ ran. Everything that 0.8.1 could do is still there, all 910 jobs: only their places are new, and the old names of the areas still take you there. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.10.1 is a test version. New since 0.8.1: questions in SQL, also broken SQL, to the server itself, a line at the top that takes you to every screen above, a home screen with seven boxes and your own Favorites, a pitch black background, green instead of purple, the search box right above the keys on every screen, alerts at the top in red, and the Linux shell shows what j++ ran. Everything that 0.8.1 could do is still there, all 910 jobs: only their places are new, and the old names of the areas still take you there. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 

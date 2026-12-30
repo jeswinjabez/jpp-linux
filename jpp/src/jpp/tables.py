@@ -5,6 +5,7 @@ import glob
 import json
 import os
 import pwd
+import re
 import stat
 import time
 
@@ -19,13 +20,37 @@ NOT_FILES = ("/proc", "/sys", "/dev", "/run")
 LEVELS = ("emergency", "alert", "critical", "error", "warning", "notice", "info", "debug")
 
 
+# {table: {column: {value: other words for it}}}, for columns that have only a few values.
+VALUES = {
+    "people": {"permission": {"admin": "admins administrator administrators sudo root superuser", "normal": "user standard regular ordinary"}, "password": {"set": "", "locked": "blocked"}},
+    "services": {"state": {"running": "on active up started alive working", "off": "stopped inactive dead down", "done": "exited finished", "failed": "broken crashed error errors failing", "starting": "", "stopping": "", "crashing": ""},
+                 "at_start": {"yes": "enabled", "no": "disabled"}},
+    "processes": {"state": {"running": "on active up alive", "stopped": "off paused", "zombie": "dead defunct"}},
+    "containers": {"state": {"running": "on active up started", "stopped": "off exited down dead created paused inactive"}},
+    "logs": {"level": {"emergency": "emerg panic", "alert": "alerts", "critical": "crit fatal", "error": "err errors", "warning": "warn warnings", "notice": "notices", "info": "information", "debug": ""}},
+    "files": {"kind": {"file": "files", "folder": "dir directory directories folders", "link": "links symlink symlinks shortcut shortcuts", "other": ""}},
+    "sites": {"active": {"yes": "on enabled running up", "no": "off disabled stopped down paused"}},
+    "jobs": {"worked": {"no": "failed failing", "yes": "succeeded"}, "active": {"yes": "on enabled", "no": "off disabled paused"}},
+    "logins": {"worked": {"no": "failed wrong refused", "yes": "successful succeeded"}},
+    "updates": {"security": {"yes": "", "no": ""}},
+    "ports": {"kind": {"tcp": "", "udp": ""}},
+    "machines": {"kind": {"server": "", "virtual": "vm vms"}, "state": {"running": "on active up started", "off": "stopped down inactive", "paused": ""}},
+}
+
+
 class Table:
-    """columns: "name:type said, said too". Types: text, size, number, percent, time, yes. usual: the columns without a
+    """columns: "name:type said, said too". Types: text, size, number, percent, time, span, yes. usual: the columns without a
     SELECT. home: the job whose place on the screen fits. jobs: the jobs that change it."""
 
     def __init__(self, name, said, columns, usual, home, fill, **jobs_):
         self.name, self.said, self.usual, self.home, self.fill, self.jobs = name, {name, *said.split()}, usual.split(), home, fill, {k: v.split() for k, v in jobs_.items()}
         self.types, self.words = {}, {}
+        self.meanings = {c: {said: value for value, words in values.items() for said in [value, *words.split()]} for c, values in VALUES.get(name, {}).items()}
+        self.known = {}                 # {a word that says it all, like "failed": (column, value)}
+        for c, meant in self.meanings.items():
+            for said_, value in meant.items():
+                if said_ not in self.said and said_ not in ("root", "user"):
+                    self.known.setdefault(said_, (c, value))
         for line in columns.strip().split("\n"):
             head, _, also = line.strip().partition(" ")
             column, kind = head.split(":")
@@ -36,6 +61,9 @@ class Table:
         """The column that was meant, or None."""
         from .query import near
         return self.words.get(word.lower()) if exact else near(word, self.words, 3)
+
+    def said_values(self):
+        return {w for meant in self.meanings.values() for w in meant}
 
     def load(self, ui, q, notes):
         """([{column: value}], [Thing or None])"""
@@ -52,13 +80,13 @@ def yes(value):
 def _people(ui, q, notes, want):
     last = people.last_logins(ui) if "last_login" in want else {}
     state = people.shadow(ui) if "password" in want else {}
-    admins = system.admins() if "admin" in want else ()
+    admins = system.admins() if want & {"admin", "permission"} else ()
     for name, full, home, shell in people.people():
         try:
             number = pwd.getpwnam(name).pw_uid
         except KeyError:
             number = None
-        yield {"name": name, "full_name": full, "admin": yes(name in admins), "last_login": last.get(name), "home": home, "shell": shell, "number": number,
+        yield {"name": name, "full_name": full, "admin": yes(name in admins), "last_login": last.get(name), "home": home, "shell": shell, "number": number, "permission": "admin" if name in admins else "normal",
                "password": people.password_state(state.get(name)) if state else None,
                "groups": " ".join(g for g in people.groups_of(name) if g != name) if "groups" in want else None}, \
             Thing("person", name, locked=people.locked(state.get(name)) if state else None)
@@ -83,24 +111,38 @@ def _logins(ui, q, notes, want):
 
 def _services(ui, q, notes, want):
     from .actions import DOING
-    boot, memory = {}, {}
+    boot, memory, since = {}, {}, {}
     if "at_start" in want:
         _, out = system.run(["systemctl", "list-unit-files", "--type=service", "--no-legend", "--no-pager"], plain=True)
         boot = {ln.split()[0].removesuffix(".service"): ln.split()[1] for ln in out.splitlines() if len(ln.split()) > 1}
-    if "memory" in want:
-        _, out = system.run(["systemctl", "show", "--type=service", "--state=active", "-p", "Id", "-p", "MemoryCurrent", "*.service"], plain=True)
+    if want & {"memory", "runtime"}:
+        _, out = system.run(["systemctl", "show", "--type=service", "--state=active", "-p", "Id", "-p", "MemoryCurrent", "-p", "ActiveEnterTimestampMonotonic", "*.service"], plain=True)
         for part in out.split("\n\n"):
             p = dict(ln.split("=", 1) for ln in part.splitlines() if "=" in ln)
             if p.get("MemoryCurrent", "").isdigit() and int(p["MemoryCurrent"]) < 2 ** 60:
                 memory[p.get("Id", "").removesuffix(".service")] = int(p["MemoryCurrent"])
+            if p.get("ActiveEnterTimestampMonotonic", "0").isdigit() and int(p.get("ActiveEnterTimestampMonotonic", "0")):
+                since[p.get("Id", "").removesuffix(".service")] = time.monotonic() - int(p["ActiveEnterTimestampMonotonic"]) / 1e6
     for name, state, words in system.list_services():
-        yield {"name": name, "state": DOING.get(state, state), "at_start": yes(boot.get(name, "").startswith("enabled")) if boot else None, "memory": memory.get(name), "description": words}, \
+        yield {"name": name, "state": DOING.get(state, state), "at_start": yes(boot.get(name, "").startswith("enabled")) if boot else None, "memory": memory.get(name), "runtime": since.get(name), "description": words}, \
             Thing("service", name, state=state)
+
+
+def _started(pid):
+    """(when a program started, how long it runs, what it does) from the kernel."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            rest = f.read().rsplit(")", 1)[1].split()
+        age = time.clock_gettime(time.CLOCK_BOOTTIME) - int(rest[19]) / os.sysconf("SC_CLK_TCK")
+        return time.time() - age, age, {"T": "stopped", "t": "stopped", "Z": "zombie"}.get(rest[0], "running")
+    except (OSError, ValueError, IndexError):
+        return None, None, None
 
 
 def _processes(ui, q, notes, want):
     for cpu, memory, pid, who, name, command, unit in sorted(upkeep.measure(0.5), key=lambda r: -r[1]):
-        yield {"name": name, "number": pid, "person": who, "cpu": round(cpu, 1), "memory": memory, "service": unit, "command": command}, \
+        started, runtime, state = _started(pid) if want & {"started", "runtime", "state"} else (None, None, None)
+        yield {"name": name, "number": pid, "person": who, "cpu": round(cpu, 1), "memory": memory, "service": unit, "command": command, "started": started, "runtime": runtime, "state": state}, \
             Thing("process", str(pid), title=f"{name} (number {pid})", program=name, unit=unit)
 
 
@@ -163,13 +205,22 @@ def _sites(ui, q, notes, want):
             yield {"name": s["name"], "active": yes(s["on"]), "domains": " ".join(dict.fromkeys(s["domains"])), "folder": s["root"], "https": yes(s["https"]), "server": "Apache"}, Thing("apachesite", s["name"], on=s["on"])
 
 
+def _up(words):
+    """The seconds in what Docker says, like "Up 2 hours" or "Up About an hour (healthy)"."""
+    from .query import Wrong, span_of
+    try:
+        return span_of(re.sub(r"\(.*|about|less than", "", words.lower().partition("up ")[2]))[0] if words.startswith("Up ") else None
+    except Wrong:
+        return None
+
+
 def _containers(ui, q, notes, want):
     from . import containers
     if not (system.have("docker") or system.have("podman")):
         notes.append("There is no Docker and no Podman on this server.")
         return
     for name, image, state, words, ports in containers.apps(ui):
-        yield {"name": name, "state": "running" if state == "running" else "stopped", "image": image, "ports": containers.ports_in_words(ports), "since": words}, Thing("app", name, running=state == "running")
+        yield {"name": name, "state": "running" if state == "running" else "stopped", "image": image, "ports": containers.ports_in_words(ports), "since": words, "runtime": _up(words)}, Thing("app", name, running=state == "running")
 
 
 # ---------- files and disks ----------
@@ -266,15 +317,16 @@ def _history(ui, q, notes, want):
 
 TABLES = {t.name: t for t in (
     Table("people", "person users user accounts account persons", """
-        name:text login username user person
+        name:text login username user person user_name
         full_name:text fullname realname
-        admin:yes admins sudo administrator is_admin
-        last_login:time lastlogin login_time seen
+        permission:text permissions perms rights role roles access level privilege privileges type rank
+        admin:yes admins is_admin
+        last_login:time lastlogin login_time seen last_seen logged_in
         password:text
         home:text folder
         groups:text group
         shell:text
-        number:number uid id""", "name full_name admin last_login", "users.list", _people, delete="users.remove users.lock", insert="users.add users.many", update="users.edit users.rename users.lock"),
+        number:number uid id""", "name full_name permission groups", "users.list", _people, delete="users.remove users.lock", insert="users.add users.many", update="users.edit users.rename users.lock"),
     Table("groups", "group teams", """
         name:text group
         people:text users persons
@@ -288,31 +340,35 @@ TABLES = {t.name: t for t in (
         worked:yes ok success succeeded""", "time person address how", "sec.last", _logins),
     Table("services", "service daemons daemon units", """
         name:text service unit
-        state:text status running
-        at_start:yes enabled boot autostart starts
+        state:text status condition
+        at_start:yes boot autostart starts startup
         memory:size ram mem
+        runtime:span uptime run_time running_time duration age
         description:text about title""", "name state description", "services.all", _services, delete="services.stop services.unmake", insert="services.make", update="services.restart services.start services.stop services.boot"),
     Table("processes", "process programs program tasks", """
         name:text program process
         memory:size mem ram size
-        cpu:percent processor
-        person:text user owner who
+        cpu:percent processor load
+        runtime:span uptime run_time running_time duration age elapsed etime time
+        started:time start start_time since
+        state:text status
+        person:text user owner who username
         number:number pid id
         service:text unit
         command:text cmd""", "name memory cpu person number", "proc.mem", _processes, delete="proc.close proc.kill", update="proc.nice"),
     Table("logs", "log journal messages loglines", """
         time:time when date
         service:text unit
-        level:text priority severity
+        level:text priority severity type
         text:text message msg line
         program:text name""", "time service level text", "logs.search", _logs),
     Table("jobs", "job timers timer cron crons schedules", """
         name:text job
-        active:yes on enabled
+        active:yes status state
         plan:text when schedule every
         next:time next_run next_time
         last:time last_run last_time
-        worked:yes ok success
+        worked:yes ok success result
         person:text user owner who
         command:text cmd
         made_by:text kind""", "name plan next last worked", "jobs.list", _jobs, delete="jobs.remove", insert="jobs.add", update="jobs.edit jobs.toggle"),
@@ -333,30 +389,31 @@ TABLES = {t.name: t for t in (
         description:text about summary""", "name version size description", "updates.installed", _packages, delete="updates.remove", insert="updates.add", update="updates.install"),
     Table("sites", "site websites website pages", """
         name:text site
-        active:yes on enabled running
+        active:yes status state
         domains:text domain address url
         folder:text root path
         https:yes ssl tls certificate
         server:text webserver""", "name active domains https", "sites.all", _sites, delete="sites.remove", insert="sites.add", update="sites.settings sites.toggle"),
     Table("containers", "container apps app", """
         name:text app container
-        state:text running
+        state:text status
         image:text
         ports:text port
-        since:text status""", "name state image ports", "apps.list", _containers, delete="apps.remove", insert="apps.new", update="apps.change apps.restart apps.stop apps.start"),
+        runtime:span uptime running_time duration age
+        since:text started""", "name state image ports", "apps.list", _containers, delete="apps.remove", insert="apps.new", update="apps.change apps.restart apps.stop apps.start"),
     Files("files", "file documents folders folder", """
         name:text file filename
-        size:size room bytes
+        size:size room bytes filesize length
         changed:time modified date time mtime updated
         person:text owner user who
         kind:text type
         ending:text extension ext suffix
-        rights:text permissions mode
+        rights:text permissions permission mode perms
         folder:text directory dir
         path:text""", "path size changed person", "files.find", _files, delete="files.trash", insert="files.new", update="files.rename files.move files.edit"),
     Table("disks", "disk filesystems drives storage", """
         folder:text name mountpoint mount path
-        full:percent percent used_percent
+        full:percent percent used_percent usage use
         free:size available
         used:size
         size:size total
@@ -373,7 +430,7 @@ TABLES = {t.name: t for t in (
         name:text machine server host
         kind:text type
         address:text ip
-        state:text status running
+        state:text status
         memory:size ram
         person:text user login
         port:number

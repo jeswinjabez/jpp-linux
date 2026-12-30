@@ -15,13 +15,179 @@ from jpp.things import Thing
 NOW = time.time()
 DAY = 86400
 FAKE = {
-    "people": [({"name": "anita", "full_name": "Anita B", "admin": "yes", "last_login": NOW - 3600, "shell": "/bin/bash", "password": "set"}, Thing("person", "anita")),
-               ({"name": "ben", "full_name": "Ben C", "admin": "no", "last_login": NOW - 40 * DAY, "shell": "/bin/sh", "password": "locked"}, Thing("person", "ben")),
-               ({"name": "carla", "full_name": "", "admin": "no", "last_login": None, "shell": "/bin/bash", "password": "set"}, Thing("person", "carla"))],
+    "people": [({"name": "anita", "full_name": "Anita B", "admin": "yes", "permission": "admin", "last_login": NOW - 3600, "shell": "/bin/bash", "password": "set"}, Thing("person", "anita")),
+               ({"name": "ben", "full_name": "Ben C", "admin": "no", "permission": "normal", "last_login": NOW - 40 * DAY, "shell": "/bin/sh", "password": "locked"}, Thing("person", "ben")),
+               ({"name": "carla", "full_name": "", "admin": "no", "permission": "normal", "last_login": None, "shell": "/bin/bash", "password": "set"}, Thing("person", "carla"))],
     "logins": [({"time": NOW - 3600, "person": "anita", "address": "10.0.0.5", "how": "ssh", "worked": "yes"}, None), ({"time": NOW - 7200, "person": "anita", "address": "10.0.0.6", "how": "ssh", "worked": "no"}, None),
                ({"time": NOW - 40 * DAY, "person": "ben", "address": "10.0.0.7", "how": "ssh", "worked": "yes"}, None)],
-    "processes": [({"name": n, "memory": m * 10 ** 6, "cpu": c, "person": "root", "number": i}, Thing("process", str(i))) for i, (n, m, c) in enumerate((("mariadbd", 900, 3.5), ("nginx", 40, 0.1), ("java", 1500, 88)), 1)],
-    "services": [({"name": n, "state": s, "at_start": b, "description": d}, Thing("service", n)) for n, s, b, d in (("ssh", "running", "yes", "Remote login"), ("web", "failed", "yes", "Shop"), ("old", "stopped", "no", "Not used"))],
+    "processes": [({"name": n, "memory": m * 10 ** 6, "cpu": c, "person": "root", "number": i, "runtime": r, "started": NOW - r}, Thing("process", str(i))) for i, (n, m, c, r) in enumerate((("mariadbd", 900, 3.5, 7200), ("nginx", 40, 0.1, 30), ("java", 1500, 88, 3 * DAY)), 1)],
+    "services": [({"name": n, "state": s, "at_start": b, "description": d}, Thing("service", n)) for n, s, b, d in (("ssh", "running", "yes", "Remote login"), ("web", "failed", "yes", "Shop"), ("old", "off", "no", "Not used"))],
+}
+
+# Typed like this, understood like that. Read by a person, line by line.
+BROKEN = {
+    "select users where permission = ‘admin’": "people where permission = admin",
+    "select process where runtime > 2 mins": "processes where runtime > 2 mins",
+    "display services where (select service status like ‘off’)": "services where (state like off)",
+    "select * from people ben": "select * from people where name contains ben",
+    "select * from logs today": "select * from logs where time = today",
+    "select * from services failed": "select * from services where state = failed",
+    "select users where permission = normal shell like bash": "people where permission = normal and shell like bash",
+    "select * users": "select * from people",
+    "select from users": "select name, full_name, permission, groups from people",
+    "select name, from users": "select name from people",
+    "from users select name": "select name from people",
+    "select name in users where admin = yes": "select name from people where admin = yes",
+    "users where permission admin": "people where permission = admin",
+    "select users permission = admin": "people where permission = admin",
+    "select process memory where cpu > 5": "select memory from processes where cpu > 5",
+    "select process runtime > 2 mins": "processes where runtime > 2 mins",
+    "select services status off": "services where state = off",
+    "select services failed": "services where state = failed",
+    "services where failed": "services where state = failed",
+    "services where not running": "services where not state = running",
+    "select users where name = 'ben": 'people where name = ben',
+    "select users where name = ben'": 'people where name = ben',
+    "select users where (admin = yes": "people where (admin = yes)",
+    "select users where admin = yes)": "people where admin = yes",
+    "select users where admin = yes and": "people where admin = yes",
+    "select process order memory desc": "processes order by memory desc",
+    "select process sort by memory": "processes order by memory",
+    "select process where memory => 100": "processes where memory >= 100 MB",
+    "select process where memory = > 100": "processes where memory >= 100 MB",
+    "select users where admin = yes && name like a": "people where admin = yes and name like a",
+    "select users where admin = yes || name = ben": "people where admin = yes or name = ben",
+    "select count users": "select count(*) from people",
+    "select count(users)": "select count(*) from people",
+    "count users": "select count(*) from people",
+    "count users where admin = yes": "select count(*) from people where admin = yes",
+    "select user name from users": "select name from people",
+    "select users.name where users.permission = admin": "select name from people where permission = admin",
+    "select services where status = active": "services where state = running",
+    "select services where status != on": "services where state <> running",
+    "select services where status = runing": "services where state = running",
+    "select name where permission = admin": "select name from people where permission = admin",
+    "select users with permission admin": "people where permission = admin",
+    "select user whose name is ben": "people where name = ben",
+    "select process where runtime > 2": "processes where runtime > 2 minutes",
+    "select process where runtime > 1h30m": "processes where runtime > 1h30m",
+    "select process where started > 1 hour ago": "processes where started > 1 hour ago",
+    "select process where status = running": "processes where state = running",
+    "selct proces wher memry > 100mb ordr by memry": "processes where memory > 100mb order by memory",
+    'SELECT * FORM users WHER permission = "admin" ODER BY name': 'select * from people where permission = admin order by name',
+    "select logs error today": "logs where level = error and time = today",
+    "select logs where level = err": "logs where level = error",
+    "fetch users where permission = admin": "people where permission = admin",
+    "i want users where permission = admin": "people where permission = admin",
+    "select * from users where where admin = yes": "select * from people where admin = yes",
+    "select * from from users": "select * from people",
+    "select * from users users where admin = yes": "select * from people where admin = yes",
+    "select * from the users where the permission is admin": "select * from people where permission = admin",
+    "select * from (select * from users where permission = admin)": "select * from people where (permission = admin)",
+    "select files bigger than 100 mb": "files where size > 100 mb",
+    "select files where size bigger 100 mb": "files where size > 100 mb",
+    "select files larger than 1 gb in /var": "files from /var where size > 1 gb",
+    "select users where permission = admin;;": "people where permission = admin",
+    "select, users, where, permission = admin": "people where permission = admin",
+    "(select users where permission = admin)": "people where permission = admin",
+    "select users where last_login = today or yesterday": "people where last_login = today or last_login = yesterday",
+    "select services where state in failed, stopped": "services where state in (failed, off)",
+    "select process where memory > 100 mb, cpu > 1": "processes where memory > 100 mb and cpu > 1",
+    "select top5 process by memory": "processes order by memory desc limit 5",
+    "select process limit = 5": "select name, memory, cpu, person, number from processes limit 5",
+    "select name, permission users": "select name, permission from people",
+    "select users where name = ben or name = anita and": "people where name = ben or name = anita",
+    "select users where permission is not admin": "people where permission <> admin",
+    "select users where permission != admin": "people where permission <> admin",
+    "select users where not admin": "people where not admin = yes",
+    "select process where user = root and runtime longer than 1 hour": "processes where person = root and runtime > 1 hour",
+    "select process where user root": "processes where person = root",
+    "select process older than 2 days": "processes where started older than 2 days",
+    "select logs from ssh today": "logs where service = ssh and time = today",
+    "select logs where service ssh and level error": "logs where service = ssh and level = error",
+    "select logs where text like failed": "logs where text like failed",
+    "select logs contains failed": "logs where text contains failed",
+    'select logs where message contains "failed password" limit 10': "logs where text contains 'failed password' limit 10",
+    "select file where extension = log and size > 10mb": "files where ending = log and size > 10mb",
+    "select files in /etc where name like conf": "files from /etc where name like conf",
+    "select files modified today": "files where changed = today",
+    "select files where modified < 2 days ago": "files where changed < 2 days ago",
+    "select disks full > 80": "disks where full > 80",
+    "select disk where usage > 80%": "disks where full > 80%",
+    "select port 22": "ports where port = 22",
+    "select port where port 22": "ports where port = 22",
+    "select ports open": "ports where others = yes",
+    "select containers stopped": "containers where state = stopped",
+    "select sites where ssl = false": "sites where https = no",
+    "select site where status off": "sites where active = no",
+    "select jobs failed": "jobs where worked = no",
+    "select packages nginx": "packages where name contains nginx",
+    "select packages where name nginx": "packages where name = nginx",
+    "select updates where security": "updates where security = yes",
+    "select average(memory) from process": "select avg(memory) from processes",
+    "select sum memory from process": "select sum(memory) from processes",
+    "select max cpu process": "select max(cpu) from processes",
+    "select count(*) process group user": "select count(*) from processes group by person",
+    "select user, count(*) from process group user": "select person, count(*) from processes group by person",
+    "select users order by last login newest first": "people order by last_login desc",
+    "show me the top 5 processes by memory where user = root": "processes where person = root order by memory desc limit 5",
+    "get all services where status = running order name": "services where state = running order by name",
+    "give me users with admin permission": "people where permission = admin",
+    "find process where name = nginx": "processes where name = nginx",
+    "search logs where text = error": "logs where text = error",
+    "select everything from services": "select * from services",
+    "select services name status": "select name, state from services",
+    "select services.name, services.status": "select name, state from services",
+    "SELECT NAME STATUS FROM SERVICES WHERE STATUS=RUNNING": "select name, state from services where state = RUNNING",
+    "select name from services where (status = running or status = failed": "select name from services where (state = running or state = failed)",
+    "select process where memory > 100 mb and < 1 gb": "processes where memory > 100 mb and memory < 1 gb",
+    "select process where memory between 10 and 100": "processes where memory between 10 MB and 100 MB",
+    "select users where last login > 7 days": "people where last_login older than 7 days",
+    "select users where last login < 7 days": "people where last_login newer than 7 days",
+    "select users where last login is null": "people where last_login is empty",
+    "select users where login = never": "people where last_login is never",
+    "select users where lastlogin yesterday": "people where last_login = yesterday",
+    "select [name] from [users]": "select name from people",
+    "select `name` from `users`;": "select name from people",
+    'select users where name == "ben";': 'people where name = ben',
+    "select users where name === ben": "people where name = ben",
+    "select users where name equals ben": "people where name = ben",
+    "select users where name is equal to ben": "people where name = ben",
+    "select process where name=nginx": "processes where name = nginx",
+    "select process where memory>50mb": "processes where memory > 50mb",
+    "select process where memory > 1,000 mb": "processes where memory > 1000 mb",
+    "select service where memory > 50mb": "services where memory > 50mb",
+    "select services where runtime > 1 hour": "services where runtime > 1 hour",
+    "select machines where state = running": "machines where state = running",
+    "select history where undone = no": "history where undone = no",
+    "select alerts": "select text, kind, name from alerts",
+    "select users limit 2": "select name, full_name, permission, groups from people limit 2",
+    "select user": "select name, full_name, permission, groups from people",
+    "select process where pid = 1": "processes where number = 1",
+    "select process whose user is mysql": "processes where person = mysql",
+    "SELECT TOP 10 * FROM process ORDER BY cpu": "select * from processes order by cpu desc limit 10",
+    "select distinct user from process": "select distinct person from processes",
+    "select unique user process": "select distinct person from processes",
+    "select process where cpu > 0.5": "processes where cpu > 0.5",
+    "select process where cpu is highest": "processes order by cpu desc",
+    "select the biggest files in /var/log": "files from /var/log order by size desc",
+    "select biggest files": "files order by size desc",
+    "select newest files in /etc": "files from /etc order by changed desc",
+    "select logs where time > yesterday and level in (err, warn)": "logs where time > yesterday and level in (error, warning)",
+    "select logs last hour": "logs where time newer than 1 hour",
+    "select logs last 2 hours": "logs where time newer than 2 hours",
+    "select users where login = never": "people where last_login is never",
+    "select users where login > 30 days": "people where last_login older than 30 days",
+    "top 1 process by memory": "processes order by memory desc limit 1",
+    "top 5 processes by memory": "processes order by memory desc limit 5",
+    "give me users with admin permission": "people where permission = admin",
+    "users whose name is ben": "people where name = ben",
+    "show users with permission admin": "people where permission = admin",
+    "select process where runtime > 2 mins order by runtime desc": "processes where runtime > 2 mins order by runtime desc",
+    "display process where (select process runtime > 2 mins)": "processes where (runtime > 2 mins)",
+    "display users where (select users permission = 'admin')": 'people where (permission = admin)',
+    "display services where (select status from service where status like 'off')": 'services where (state like off)',
+    "select users where permission = 'admin' and (select last login < 7 days)": 'people where permission = admin and (last_login newer than 7 days)',
 }
 
 
@@ -117,13 +283,12 @@ class Asks(unittest.TestCase):
     def test_no_columns_typed(self):
         self.assertEqual(query.read("processes wher memry over 40 order by memory desc").shown, "processes where memory > 40 MB order by memory desc")
         self.assertEqual(query.read("files from /var/log where size over 1 gb").shown, "files from /var/log where size > 1 gb")
-        self.assertEqual(query.read("select people").shown, "select name, full_name, admin, last_login from people")
+        self.assertEqual(query.read("select people").shown, "select name, full_name, permission, groups from people")
 
     def test_wrong_ones_say_why(self):
-        for line, why in {"select name from people where": "missing at the end", "select foo from people": "has no \"foo\"", "select * from customers": "no table \"customers\"", "files where size > lots": "no size",
-                          "people where last_login > soon": "no time", "people where admin = maybe": "yes or no", "select name from people where (admin = yes": "missing", "processes where cpu > x": "is a number",
-                          "select name from people where name = 'ben": "quote", "select name from people; select name from groups": "One question", "select name from people limit many": "limit 10",
-                          "select name from people where name between 1": "two values", "select name from people order by": "comes a column", "select count(name from people": ")"}.items():
+        for line, why in {"select * from customers": "no table \"customers\"", "files where size > lots": "no size", "people where last_login > soon": "no time", "people where admin = maybe": "yes or no",
+                          "processes where cpu > x": "is a number", "processes where runtime > long": "length of time", "select name from people; select name from groups": "One question",
+                          "select name from people where name between 1": "two values", "select users where foo = 1": "has no \"foo\"", "select users where last_login": "What about last_login", "select * where memory > 500": "which table"}.items():
             with self.subTest(line), self.assertRaises(query.Wrong) as e:
                 query.read(line)
             self.assertIn(why, str(e.exception), line)
@@ -158,6 +323,44 @@ class Asks(unittest.TestCase):
         """Questions that need the admin password are asked only when their column is."""
         self.names("select name from people where admin = yes")
         self.assertEqual(self.filled, [("people", {"name", "admin"})])
+
+    # ---------- broken SQL ----------
+    def test_broken_ones_work(self):
+        """What nobody would call SQL any more. The right question stands above the answer."""
+        for line, there in BROKEN.items():
+            with self.subTest(line):
+                self.assertTrue(query.is_query(line), line)
+                q = query.read(line)
+                self.assertEqual(q.short, there)
+                query.answer(q, {n: [] for n in q.tables})
+                again = query.read(q.shown)                         # and it is a good one now
+                self.assertEqual((again.shown, again.left), (q.shown, []), line)
+
+    def test_the_answers_of_broken_ones(self):
+        for line, there in {"select users where permission = ‘admin’": ["anita"], "display services where (select service status like ‘off’)": ["old"], "select process where runtime > 2 mins": ["mariadbd", "java"],
+                            "select services failed": ["web"], "select users where permission = normal shell like bash": ["carla"], "select users ben": ["ben"], "count services where status = on": [1],
+                            "select users where name in (select person logins where worked = no)": ["anita"], "select * where cpu > 50": ["java"], "top 1 process by memory": ["java"]}.items():
+            with self.subTest(line):
+                self.assertEqual(self.names(line), there)
+
+    def test_no_password_for_what_nobody_asked(self):
+        """Only the last login needs admin rights, so it isn't among the columns that show by themselves."""
+        self.assertNotIn("last_login", query.read("select users where permission = 'admin'").used["people"])
+        self.assertIn("last_login", query.read("select users where last login < 7 days").used["people"])
+
+    def test_a_filter_is_never_lost(self):
+        """Words that mean nothing are left out and named. A filter that means nothing is an error, never an answer."""
+        self.assertEqual(query.read("select foo, name from users").left, ["foo"])
+        for line in ("select users where colour = red", "select process where memory > 5 and foo > 3", "display services where (select foo like 'off')", "select users where name = ben and shoe size > 40"):
+            with self.subTest(line), self.assertRaises(query.Wrong):
+                self.fail(query.read(line).shown)
+
+    def test_proper_sql_is_not_touched(self):
+        from jpp import mend
+        with mock.patch.object(mend, "read", lambda *a: self.fail("it was mended")):
+            for line in ("select name from people", "SELECT p.name, l.time FROM people p JOIN logins l ON p.name = l.person WHERE l.time > '2026-01-01' ORDER BY l.time DESC LIMIT 5", "select person, count(*) as n from logins group by person having n > 1",
+                         "select name from people where name in (select person from logins) and not admin = 'yes'"):
+                query.read(line)
 
     # ---------- on the screen ----------
     def ask(self, line, *answers):
@@ -199,9 +402,9 @@ class Asks(unittest.TestCase):
     def test_short_answers(self):
         self.assertIn("count: 3", self.ask("select count(*) from people")[0].said[-1])
         self.assertIn("2.4 GB", self.ask("select sum(memory) from processes")[0].said[-1])
-        nothing = self.ask("services where state = broken")[0].said[-1]
+        nothing = self.ask("services where state = sleeping")[0].said[-1]
         self.assertIn("Nothing fits", nothing)
-        self.assertIn("In state there is: failed, running, stopped", nothing)
+        self.assertIn("In state there is: failed, off, running", nothing)
 
     def test_changing_words_change_nothing(self):
         done = []

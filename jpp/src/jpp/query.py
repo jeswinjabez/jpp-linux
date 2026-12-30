@@ -4,7 +4,9 @@ filled for one question and thrown away after it. A real database on the server 
 in Databases, after opening one.
 
 read() makes a proper question of what was typed. Small mistakes in the words, the tables and the columns are
-corrected and told. A value is never changed. answer() runs it with SQLite, in memory."""
+corrected and told. What isn't SQL at all, like "select users where permission = admin", goes through mend.py first. A
+value is never guessed: only words for the same thing are known, like "active" for "running", and that is told too.
+answer() runs it with SQLite, in memory."""
 import datetime
 import os
 import re
@@ -16,11 +18,12 @@ from .form import Stop
 from .theme import S
 from .things import Thing
 
-QUOTES = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00ab": '"', "\u00bb": '"', "\u2264": "<=", "\u2265": ">=", "\u2260": "<>", "\u00a0": " "}
+QUOTES = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00ab": '"', "\u00bb": '"', "\u2264": "<=", "\u2265": ">=", "\u2260": "<>", "\u00a0": " ", "&gt;": ">", "&lt;": "<", "\u2032": "'", "\u00b4": "'"}
 TOKEN = re.compile(r"""\s*(?:(?P<text>'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`)|(?P<op><=|>=|<>|!=|==|=|<|>)|(?P<mark>[(),;])|(?P<word>[^\s'"`<>=!(),;]+)|(?P<odd>\S))""")
 UNITS = {"b": 1, "byte": 1, "bytes": 1, "k": 1e3, "kb": 1e3, "m": 1e6, "mb": 1e6, "megabyte": 1e6, "megabytes": 1e6, "g": 1e9, "gb": 1e9,
          "gigabyte": 1e9, "gigabytes": 1e9, "t": 1e12, "tb": 1e12, "kilobyte": 1e3, "kilobytes": 1e3, "terabyte": 1e12, "terabytes": 1e12, "kib": 1024, "mib": 1024 ** 2, "gib": 1024 ** 3}
-SPANS = {"second": 1, "minute": 60, "min": 60, "hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30 * 86400, "year": 365 * 86400}
+SPANS = {word: n for words, n in (("s sec second", 1), ("m min minute", 60), ("h hr hour", 3600), ("d day", 86400), ("w wk week", 7 * 86400), ("mon mth month", 30 * 86400), ("y yr year", 365 * 86400)) for word in words.split()}
+ONE_SPAN = r"((?<![a-z])an?(?=\s)|\d+(?:\.\d+)?)\s*(" + "|".join(sorted(SPANS, key=len, reverse=True)) + r")s?(?![a-z])"
 FUNCTIONS = ("count", "sum", "avg", "min", "max", "lower", "upper", "length", "round", "abs", "coalesce", "total", "group_concat", "trim")
 SAME_TYPE = ("sum", "avg", "min", "max", "total", "round", "abs")
 # What people say, and what it is. The longest first.
@@ -29,19 +32,21 @@ OPERATORS = [(tuple(said.split()), op) for op, all_ in {
     "not like": "is not like|not like|does not contain|doesn't contain|not contains|does not have|without", "contains": "contains|contain|includes|include|has|have|with",
     "like": "is like|like|matches", "starts": "starts with|begins with|start with|starting with", "ends": "ends with|end with|ends in|ending with|ending in",
     ">=": ">=|is at least|at least|is from|or more than", "<=": "<=|is at most|at most|up to|is up to",
-    "older": "is older than|older than", "newer": "is newer than|newer than|in the last|within the last|within|in last",
-    ">": ">|is >|is more than|is over|is above|is bigger than|is larger than|is greater than|is higher than|is after|more than|over|above|bigger than|larger than|greater than|higher than|after|since|is since",
-    "<": "<|is <|is less than|is under|is below|is smaller than|is lower than|is before|less than|under|below|smaller than|lower than|before",
+    "older": "is older than|older than|is older|older", "newer": "is newer than|newer than|is younger than|younger than|is newer|newer|in the last|within the last|within|in last",
+    ">": ">|is >|is more than|is over|is above|is bigger than|is larger than|is greater than|is higher than|is longer than|is after|more than|over|above|bigger than|larger than|greater than|higher than|longer than|bigger|larger|greater|higher|longer|more|exceeds|after|since|is since",
+    "<": "<|is <|is less than|is under|is below|is smaller than|is lower than|is shorter than|is before|less than|under|below|smaller than|lower than|shorter than|smaller|lower|shorter|less|before",
     "<>": "<>|!=|is not equal to|is not|isn't|does not equal|not equal to|not =|not", "=": "=|==|is equal to|equals|equal to|is equal|equal|is|are|was",
 }.items() for said in all_.split("|")]
 OPERATORS.sort(key=lambda o: -len(o[0]))
+YES = ("yes", "true", "on", "1", "y", "active", "enabled", "running", "up", "ok", "good", "worked", "success", "successful")
+NO = ("no", "false", "off", "0", "n", "inactive", "disabled", "stopped", "down", "failed", "bad", "paused")
 DAYS = ("today", "yesterday", "last")
 NOTHING = ("null", "empty", "nothing", "never", "none")
 FIRST = {"biggest": "DESC", "largest": "DESC", "highest": "DESC", "newest": "DESC", "latest": "DESC", "most": "DESC", "smallest": "ASC", "lowest": "ASC", "oldest": "ASC", "least": "ASC"}
 ORDER = {"asc": "ASC", "ascending": "ASC", "up": "ASC", "desc": "DESC", "descending": "DESC", "down": "DESC"}
 CHANGES = {"delete": "delete", "remove": "delete", "drop": "delete", "truncate": "delete", "insert": "insert", "update": "update", "replace": "update"}
 SMALL = ("the", "all", "me", "show", "list", "find", "get", "give", "please", "every")
-COLUMNS = {"last_login", "full_name", "at_start", "made_by", "new_version", "old_version", "last_run", "next_run", "can_undo"}      # with two words
+COLUMNS = {"last_login", "last_seen", "run_time", "running_time", "start_time", "user_name", "full_name", "at_start", "made_by", "new_version", "old_version", "last_run", "next_run", "can_undo"}      # with two words
 MOST = 2000                 # rows on the screen
 TOO_LONG = 5                # seconds for one question
 
@@ -49,9 +54,9 @@ TOO_LONG = 5                # seconds for one question
 class Wrong(Exception):
     """The question can't be answered as it stands. table: the name nobody knows, when it was that."""
 
-    def __init__(self, text, table=None):
+    def __init__(self, text, table=None, fits=None):
         super().__init__(text)
-        self.table = table
+        self.table, self.fits = table, fits
 
 
 class Token:
@@ -63,9 +68,14 @@ class Token:
         return self.raw
 
 
+def word_token(text):
+    return Token("word", str(text), str(text))
+
+
 def split(line):
     for odd, plain in QUOTES.items():
         line = line.replace(odd, plain)
+    line = re.sub(r"([<>=]\s*|\b(?:than|over|under|above|below)\s+)(\d{1,3}(?:,\d{3})+)(?![\d,])", lambda m: m.group(1) + m.group(2).replace(",", ""), line)       # > 1,000 MB
     line = re.sub(r"(\w)'(s|t)\b", "\\1\x01\\2", line)                 # anita's, isn't: no quotes
     out = []
     for m in TOKEN.finditer(line.strip()):
@@ -120,16 +130,29 @@ def is_word(token, *words):
 def is_query(line):
     """SQL, or the same in loose words. Everything else stays what it was: a job, a search or a Linux command."""
     from .tables import table_called
+    from . import mend
     tokens = split(line)
-    if len(tokens) < 2 or any(t.kind == "odd" for t in tokens) and not is_word(tokens[0], "select") or re.search(r"[|&]{2}|\$\(|\s[|&]\s", line):
+    if tokens and tokens[0].raw in ("(", ","):
+        tokens = mend.signs(tokens)
+    if len(tokens) < 2 or re.search(r"\$\(|\s[|&]\s", line):
         return False
+    sql = is_word(tokens[0], "select") or any(is_word(t, "where") for t in tokens[1:])
+    if not sql and (any(t.kind == "odd" for t in tokens) or re.search(r"[|&]{2}", line)):
+        return False
+    return plain_query(line, tokens) or mend.is_broken_query(tokens)
+
+
+def plain_query(line, tokens):
+    from .tables import table_called
     first, words = tokens[0], [t for t in tokens if t.low not in SMALL]
     names = [table_called(t.low) for t in tokens]
     if first.low == "select" or first.kind == "word" and first.low[0] == "s" and len(first.low) > 3 and apart(first.low, "select") <= 2:
         after = [t for t in tokens[1:] if t.low not in SMALL and t.raw != "*"]
         names_only = [t for t in after if t.raw != "," and not t.text.isdigit() and t.low not in ("top", "first", "and")]
-        table = next((table_called(t.low) for t in names_only if table_called(t.low)), None)
-        if table and all(table_called(t.low) or table.column(t.low) for t in names_only):                       # "select name people"
+        table = next((table_called(t.low.split(".")[0]) for t in names_only if table_called(t.low.split(".")[0])), None)
+        if table:                                                               # "select name people", "select users permission = admin"
+            return True
+        if any(is_word(t, "where") for t in tokens[1:-1]) and any(t.kind == "op" for t in after):
             return True
         return any(is_word(t, "from") and t.low != "form" for t in tokens[1:-1]) or any(t.low == "form" and names[n + 1] for n, t in enumerate(tokens[:-1])) or \
             bool(after and table_called(after[0].low)) and (first.low == "select" or len(after) > 1 and is_word(after[1], "where", "were", "order"))
@@ -173,6 +196,11 @@ def change_of(tokens):
     has = [t.low for t in rest]
     plainly = first.raw.isupper() or rest[-1].raw == ";"            # DELETE FROM customers: SQL, also when nobody knows the table
     rest = [t for t in rest if t.raw != ";"]
+    where = next((n for n, t in enumerate(rest) if is_word(t, "where")), None)
+    if where and word != "insert":                                  # delete users where ..., without FROM
+        named = next((t for t in rest[:where] if table_called(t.low)), None)
+        if named:
+            return ("update" if word in ("update", "replace") else "delete"), named
     if word == "delete":
         at = next((n for n, t in enumerate(rest) if is_word(t, "from") or t.low == "form"), None)
         if at not in (0, 1) or at + 1 >= len(rest) or at == 1 and rest[0].raw != "*":
@@ -230,9 +258,9 @@ def time_of(words, now=None):
     if low in ("today", "yesterday"):
         start = midnight if low == "today" else midnight - day
         return start.timestamp(), (start + day).timestamp()
-    m = re.fullmatch(r"(?:(?:the )?last )?(an?|\d+(?:\.\d+)?)?\s*(second|minute|min|hour|day|week|month|year)s?( ago)?", low)
+    m = re.fullmatch(r"(?:(?:the )?last )?(?:" + ONE_SPAN.replace("((", "((?<=last )|(", 1) + r")( ago)?", low)
     if m:
-        n = 1 if m.group(1) in (None, "a", "an") else float(m.group(1))
+        n = 1 if m.group(1) in ("", "a", "an") else float(m.group(1))
         return now - n * SPANS[m.group(2)], now - n * SPANS[m.group(2)]
     m = re.fullmatch(r"(?:(\d{4})-(\d\d?)-(\d\d?))?[t ]*(?:(\d\d?):(\d\d)(?::(\d\d))?)?", low)
     if m and low:
@@ -245,6 +273,17 @@ def time_of(words, now=None):
         except ValueError:
             pass
     raise Wrong(f"\"{words}\" is no time. Write it like today, yesterday, 2026-12-29, 2026-12-29 14:30 or 7 days ago.")
+
+
+def span_of(words):
+    """(seconds, how it is said) of "2 mins", "1h30m" or "a day". A number alone: minutes."""
+    low = words.lower().strip()
+    if re.fullmatch(r"\d+(\.\d+)?", low):
+        return float(low) * 60, f"{low} minutes"
+    parts = re.findall(ONE_SPAN, low)
+    if not parts or re.sub(ONE_SPAN + r"|[\s,]|\band\b", "", low):
+        raise Wrong(f"\"{words}\" is no length of time. Write it like 2 minutes, 3 hours or 1 day.")
+    return sum((1 if n[0] == "a" else float(n)) * SPANS[unit] for n, unit in parts), words
 
 
 def lit(value):
@@ -263,6 +302,8 @@ class Question:
 
     def __init__(self):
         self.sql, self.shown, self.tables, self.used, self.heads, self.whole, self.fixed, self.folder = "", "", {}, {}, [], True, [], None
+        self.left = []                  # words of a broken question that mean nothing here
+        self.short = ""                 # the same for people, without the columns that nobody typed
 
 
 class Reader:
@@ -273,6 +314,8 @@ class Reader:
         self.around = {}                # the same of the question that this one stands in
         self.made = set()               # names given with AS
         self.top = False                # "top 10": the biggest first
+        self.bare = False               # nobody typed the columns
+        self.typed = ""                 # the last column, as it was typed
 
     # ---------- small steps ----------
     def peek(self, more=0):
@@ -302,7 +345,7 @@ class Reader:
         if t.kind == "end" or t.raw == ";" or inside and t.raw == ")":
             return True
         follows = self.peek(1)
-        return t.low in ("where", "having", "limit", "union", "group", "order") and (t.low not in ("group", "order") or follows.low == "by") or \
+        return t.low in ("where", "having", "limit", "union", "group", "order") and (t.low not in ("group", "order") or follows.low == "by" or bool(self.column_name(follows, True))) or \
             is_word(t, "order", "group") and follows.low == "by" or is_word(t, "limit") and follows.text.isdigit() or is_word(t, "where") and bool(self.column_name(follows))
 
     # ---------- names ----------
@@ -337,9 +380,10 @@ class Reader:
         if not found:
             return None
         self.n += 1
+        self.typed = token.text
         whole, shown, kind, t, name, word = found
         self.q.used[t.name].add(name)
-        if word != name:
+        if word not in t.words:
             self.fix(Token("word", word, word), name)
         return whole, shown, kind
 
@@ -375,7 +419,7 @@ class Reader:
         self.sql += body[0]
         self.out += body[1]
         self.put("FROM " + tables[0], "from " + tables[1])
-        grouped = False
+        grouped, bare = False, not inside and self.bare
         while not (self.peek().kind == "end" or inside and self.peek().raw == ")"):
             word = self.keyword("where", "were", "having", "group", "order", "limit", "union")
             if self.peek(-1).low == "were" and word:
@@ -412,6 +456,13 @@ class Reader:
                 raise Wrong("One question at a time, please." if t.raw == ";" else f"I don't understand \"{t.raw}\" at that place. A question looks like: select name from people where admin = yes")
         if limit is not None:
             self.put(f"LIMIT {limit}", f"limit {limit}".lower())
+        if bare and not grouped and len(self.names) == 1:       # nobody typed the columns: also show what was compared
+            t = next(iter(self.names.values()))
+            more = [c for c in t.types if c in self.q.used[t.name] and c not in t.usual]
+            heads += [(c, t.types[c]) for c in more]
+            self.sql[place + len(body[0]) - 1] += "".join(f", {c}" for c in more)
+            self.out[place + len(body[0]) - 1] += "".join(f", {c}" for c in more)
+            self.bare = "select " + self.out[place + len(body[0]) - 1] + " from "
         if not inside and self.q.whole:
             self.q.whole = plain and not distinct and not grouped and len(self.names) == 1
             if self.q.whole:                                    # which person, file or service every row is
@@ -479,7 +530,8 @@ class Reader:
             if self.peek().low == "as" and self.peek(1).kind == "word":
                 self.n += 1
                 alias, self.n = self.peek().low, self.n + 1
-            elif self.peek().kind == "word" and re.fullmatch(r"[a-z]\w{0,2}", self.peek().low) and self.peek().low not in ("on", "by", "in", "or", "and", "asc"):
+            elif self.peek().kind == "word" and re.fullmatch(r"[a-z]\w{0,2}", self.peek().low) and self.peek().low not in ("on", "by", "in", "or", "and", "asc") and \
+                    (len(self.peek().low) == 1 or any(k.low.startswith(self.peek().low + ".") for k in self.t)):        # "people ben" is a filter, no short name
                 alias, self.n = self.peek().low, self.n + 1
             self.names[alias] = self.q.tables[table.name] = table
             self.q.used.setdefault(table.name, set())
@@ -523,6 +575,10 @@ class Reader:
             if t.raw == "," or t.low in ("and", "with") or t.low in SMALL and t.low != "all":
                 self.n += 1
                 continue
+            again = self.column_name(t, True)
+            if again and sep and self.peek(-1).raw != "," and again[0].split(".")[-1] in [h[0] for h in heads]:       # "user name"
+                self.n += 1
+                continue
             if sep:
                 self.put(",")
             sep = True
@@ -544,6 +600,7 @@ class Reader:
                 self.put(f'AS "{name}"', f"as {shown_text(name)}")
                 head = (name, head[1])
             heads.append(head[:2])
+        self.bare = not heads
         if not heads:                                           # "files where size > 1 MB"
             table = next(iter(self.names.values()))
             self.q.used[table.name] |= set(table.usual)
@@ -700,6 +757,10 @@ class Reader:
             t = self.peek()
             if t.raw in (")", ",", ";") or t.kind == "end" or words and (self.ends(inside) or self.next_join()):
                 break
+            if t.kind == "op" or words and t.low in ("sort", "sorted", "ordered") and (self.peek(1).low == "by" or self.column_name(self.peek(1), True)):
+                raise Wrong(f"I don't understand \"{t.raw}\" at that place. Between two conditions comes and, or or.")
+            if words and operator_at(self.t, self.n + 1)[0] in ("like", "not like", "contains", "between", "starts", "ends") and self.column_name(t, True):
+                raise Wrong(f"Between two conditions comes and, or or: put one before \"{t.raw}\".")
             if words and t.kind == "word" and (t.low in ("and", "or") or is_word(t, "and", "or") and self.column_name(self.peek(1)) and operator_at(self.t, self.n + 2)[0]):
                 break
             if t.kind == "text":
@@ -712,6 +773,28 @@ class Reader:
             if one:
                 break
         return " ".join(words), False
+
+    def meant(self, text, column, whole=False):
+        """The value that a word stands for in a column with a few known values: "active" is "running" for a service."""
+        t = next((tb for tb in self.q.tables.values() if column.split(".")[-1] in tb.meanings), None)
+        known = t.meanings[column.split(".")[-1]] if t else {}
+        value = known.get(text.lower()) or (None if whole else near(text, known))
+        if not value or value == text.lower():
+            return text
+        self.fix(Token("word", text, text), value)
+        return value
+
+    def time_instead(self, column, low, op):
+        """"login = never": a name is never "never", so the time of the last login is meant. The column, or None."""
+        t = next((tb for tb in self.names.values() if column.split(".")[-1] in tb.types), None)
+        times = [c for c, kind in t.types.items() if kind == "time"] if t else []
+        if len(times) != 1 or not (low == "never" and op in ("=", "<>") or op in ("<", ">", "<=", ">=", "older", "newer") and re.fullmatch(ONE_SPAN + "( ago)?", low)):
+            return None
+        whole = column[:len(column) - len(column.split(".")[-1])] + times[0]
+        self.q.used.setdefault(t.name, set()).add(times[0])
+        typed = self.typed or column
+        self.fix(Token("word", typed, typed), times[0])
+        return whole, whole
 
     def compare(self, left, op, inside):
         name, shown, kind = left
@@ -769,11 +852,18 @@ class Reader:
         if not text and not quoted:
             raise Wrong(f"What should {shown} be? Write it like: {shown} {op if op in ('=', '<', '>', '<>', '<=', '>=', 'like', 'contains') else '='} something")
         low = text.lower()
+        when = self.time_instead(name, low, op) if kind == "text" and not quoted else None
+        if when:                                                # login = never, login > 7 days
+            (name, shown), kind = when, "time"
         if not quoted and op in ("=", "<>") and low in NOTHING + ("not null", "not empty") and (kind != "text" or low != "none"):
             empty = (op == "=") != low.startswith("not ")
             self.put(f"({name} IS NULL OR {name} = '')" if empty else f"({name} IS NOT NULL AND {name} <> '')", f"{shown} is {'' if empty else 'not '}{'never' if kind == 'time' and 'never' in low else 'empty'}")
             return
+        if kind == "text" and op in ("=", "<>", "like", "not like", "contains", "starts", "ends"):
+            text = self.meant(text, name, op not in ("=", "<>"))
         said = shown_text(text) if quoted or kind in ("text", "yes") else text
+        if kind == "span" and op in ("older", "newer"):
+            op = ">" if op == "older" else "<"
         if op in ("contains", "like", "not like", "starts", "ends"):
             pattern = text.replace("*", "%") if op in ("like", "not like") else re.sub(r"([%_^])", r"^\1", text)
             exact = "%" in pattern and op in ("like", "not like")
@@ -783,6 +873,8 @@ class Reader:
             return
         if kind == "time":
             start, end = time_of(re.sub(r"^(on|at|since|from) ", "", low))
+            if op in ("<", ">", "<=", ">=") and re.fullmatch(ONE_SPAN, low):        # last_login > 7 days: longer ago than that
+                op = "older" if op[0] == ">" else "newer"
             if op in ("older", "newer") or op in ("=", "<") and re.match(r"(the )?last ", low):
                 newer = op != "older"
                 self.put(f"{name} {'>=' if newer else '<'} {start}", f"{shown} {'newer' if newer else 'older'} than {re.sub('^(the )?last ', '', text)}")
@@ -802,13 +894,18 @@ class Reader:
     def plain(self, value, kind, name):
         """(what SQLite gets, what people see) of a value."""
         text, _ = value
+        if kind == "text":
+            text = self.meant(text, name)
+        if kind == "span":
+            n, said = span_of(text)
+            return lit(n), said
         if kind == "size":
             n, said = size_of(text)
             return lit(n), said
         if kind in ("number", "percent"):
             return lit(number_of(text, name)), text
         if kind == "yes":
-            word = {"yes": "yes", "true": "yes", "on": "yes", "1": "yes", "y": "yes", "no": "no", "false": "no", "off": "no", "0": "no", "n": "no"}.get(text.lower())
+            word = "yes" if text.lower() in YES else "no" if text.lower() in NO else None
             if not word:
                 raise Wrong(f"{name} is yes or no, and not \"{text}\".")
             return lit(word), word
@@ -820,6 +917,16 @@ class Reader:
 def read(line):
     """What was typed, as a Question. Raises Wrong with a reason that people understand."""
     tokens = split(line)
+    try:
+        return strict(tokens)
+    except Wrong as e:
+        first = e
+    from . import mend
+    return mend.read(tokens, first)
+
+
+def strict(tokens):
+    """A question that is in the right order. Only words, tables and columns can have small mistakes."""
     odd = next((t for t in tokens if t.kind == "odd"), None)
     if odd:
         raise Wrong("There is a quote missing." if odd.raw in "'\"`" else f"I don't understand \"{odd.raw}\" here.")
@@ -828,10 +935,9 @@ def read(line):
     q = reader.q
     q.sql = " ".join(p for p in reader.sql if p)
     q.shown = re.sub(r"\( ", "(", re.sub(r" ([,)])", r"\1", re.sub(r"\s+", " ", " ".join(p for p in reader.out if p))))
-    table = next(iter(q.tables.values()))
-    usual = f"select {', '.join(table.usual)} from "                # nobody typed the columns: the rest says more
-    if tokens[0].low != "select" and q.shown.startswith(usual) and re.search(r" (where|order by) ", q.shown) and not any(is_word(t, "select") for t in tokens):
-        q.shown = q.shown[len(usual):]
+    q.short = q.shown[len(reader.bare):] if isinstance(reader.bare, str) and q.shown.startswith(reader.bare) and re.search(r" (where|order by) ", q.shown) else q.shown
+    if not is_word(tokens[0], "select"):
+        q.shown = q.short
     return q
 
 
@@ -875,6 +981,15 @@ def in_words(value, kind):
         return system.gigabytes(value)
     if kind == "time" and isinstance(value, (int, float)):
         return time.strftime("%Y-%m-%d %H:%M", time.localtime(value))
+    if kind == "span":
+        left, out = int(value), []
+        for name, n in (("days", 86400), ("h", 3600), ("min", 60), ("s", 1)):
+            if left >= n and len(out) < 2 or name == "s" and not out:
+                out.append(f"{left // n} {name if left // n != 1 or name != 'days' else 'day'}")
+                left %= n
+            elif out:
+                break
+        return " ".join(out)
     if isinstance(value, float):
         value = int(value) if value == int(value) else round(value, 1)
     return f"{value}%" if kind == "percent" else " ".join(str(value).split())
@@ -925,17 +1040,19 @@ def ask(ui, line):
         return
     except Wrong as e:
         if e.table is not None:
-            which_table(ui, e.table)
+            which_table(ui, e.table, e.fits, line)
         else:
             ui.say(str(e), bad=True)
         return
     ui.msg = ""
     note = corrected(q)
+    if q.left:
+        note += f"I don't know {' and '.join(chr(34) + w + chr(34) for w in q.left[:4])} here, so I left that out. "
     if not found and not any(rows.values()) and "files" not in rows:
         ui.say(f"{note}There is nothing in {' and '.join(rows)} on this server. {' '.join(notes)}".strip())
         return
     if not found:
-        ui.say(f"{note}Nothing fits: {q.shown}. {hints(q, rows)} {' '.join(notes)}".strip())
+        ui.say(f"{note}Nothing fits: {q.short}. {hints(q, rows)} {' '.join(notes)}".strip())
         return
     if len(found) == 1 and len(q.heads) == 1 and not q.whole:
         ui.say(f"{note}{q.heads[0][0]}: {in_words(found[0][0][0], q.heads[0][1])}   ({q.shown})")
@@ -947,7 +1064,7 @@ def ask(ui, line):
     count = f"The first {MOST} lines" if more else system.many(len(found), "line")
     start = 0
     while True:
-        i = ui.choose(TITLE, lines[1:], hint=q.shown, heads={0: "      " + lines[0]}, things=about, start=start, status=[(" ".join([f"{note}{count}{'.' if notes else ''}", *notes]), "ok")])
+        i = ui.choose(TITLE, lines[1:], hint=q.shown if len(q.shown) < ui.scr.getmaxyx()[1] - 2 else q.short, heads={0: "      " + lines[0]}, things=about, start=start, status=[(" ".join([f"{note}{count}{'.' if notes else ''}", *notes]), "ok")])
         if i is None:
             return
         start = i
@@ -969,7 +1086,7 @@ def fitting(rows, names, width):
     return [[t if len(t) <= w else dots + t[len(dots) - w:] if name in ("path", "folder", "home") else t[:w - len(dots)] + dots for t, w, name in zip(r, wide, names)] for r in rows]
 
 
-KINDS = {"text": "text", "size": "a size, like 100 MB", "number": "a number", "percent": "a number", "time": "a time, like today or 7 days ago", "yes": "yes or no"}
+KINDS = {"text": "text", "size": "a size, like 100 MB", "number": "a number", "percent": "a number", "span": "a length of time, like 2 minutes", "time": "a time, like today or 7 days ago", "yes": "yes or no"}
 
 
 def about_table(ui, name):
@@ -981,20 +1098,27 @@ def about_table(ui, name):
     ui.page(f"What {t.name} has", columns([(c, KINDS[k]) for c, k in t.types.items()], ["Name", "What it is"]) + f"\n\nAsk it like: select {t.usual[0]} from {t.name} where {t.usual[-1]} = something")
 
 
-def which_table(ui, name):
-    """Nobody knows this table: show the ones there are."""
+def which_table(ui, name, fits=None, line=""):
+    """Nobody knows this table: show the ones there are. fits: the ones that have all the columns of this line."""
     from .steps import lines_of
     from .tables import TABLES
     from .databases import here
     every = list(TABLES.values())
     texts = lines_of([(t.name, ", ".join(t.types)) for t in every])
     said = f"The search has no table \"{name}\". These are the ones it has." if name.lower() not in ("table", "tables") else "These are the tables that you can ask."
+    if not name:
+        said = "Which one do you mean?"
+        every = [t for t in every if t.name in fits] if fits else every
+        texts = lines_of([(t.name, ", ".join(t.types)) for t in every])
     real = [(said + (" For a table in your own database, open that database first." if here() else ""), "plain")]
     i = ui.choose("Tables", texts + (["Open a database"] if here() else []), status=real)
     if i is None:
         return
     if i == len(every):
         ui.run_action("db.tables")
+    elif not name and fits:
+        first, _, rest = re.sub(r"\s+", " ", line.strip()).partition(re.search(r"\bwhere\b|$", line, re.I).group() or "\0")
+        ask(ui, f"{first} from {every[i].name} where {rest}" if rest else f"{line} from {every[i].name}")
     else:
         ask(ui, f"select * from {every[i].name}")
 

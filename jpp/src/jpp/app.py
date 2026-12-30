@@ -1148,9 +1148,9 @@ Favorites: box 8 has what you pin there, and nothing else. Open it, type a word,
   button on a card. To remove one: the right mouse button, A and Enter in Favorites, or type "remove
   mailboxes from favorites".
 SQL: ask the server itself, on any screen, like "select name from people where admin = yes" or "files
-  from /var/log where size is over 100 MB". It doesn't have to be perfect SQL: small mistakes are
-  corrected, and you see what was understood. It only reads, and never looks into your databases. To see
-  what you can ask, type "select * from tables".
+  from /var/log where size is over 100 MB". Broken SQL works too, like "select process where runtime > 2
+  mins": what was understood stands above the answer. It only reads, and never looks into your
+  databases. To see what you can ask, type "select * from tables".
 SQL in a database: open it first, in Databases, "What's in a database". SQL that you type there goes to
   that database, exactly as you typed it.
 Alerts: the box at the top says "Everything looks good", or in red what is wrong. The disk, the memory
