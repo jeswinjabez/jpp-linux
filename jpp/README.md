@@ -27,7 +27,7 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Features
 
-- **Made for PuTTY:** everything is text, in 256 soft colours, and fits PuTTY's standard 80 x 24 window. The number pad, Home and End work. Without UTF-8 or colours j++ falls back to plain characters.
+- **Made for PuTTY:** everything is text, in soft colours on pitch black, and fits PuTTY's standard 80 x 24 window. The number pad, Home and End work. Without UTF-8 or colours j++ falls back to plain characters.
 - **Mouse:** one click chooses, a double click opens, and the right button shows a short menu with only the jobs that fit what is under it: a service that is stopped has Start, not Stop. Next to things, it shows the jobs of that screen. The last line, "More jobs", is the whole list. Everything works with the keyboard alone too.
 - **One form per job:** a job shows all its questions together, suggests an answer where it can, and keeps what you typed when you go back with Esc. Passwords are always hidden. Then you see all your answers once more, what will run, and which files change, before you say yes.
 - **All or nothing:** when a step fails, j++ puts back what the earlier steps did.
@@ -48,10 +48,10 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.9.0_all.deb` from the Releases page, then:
+Download `jpp_0.9.1_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.9.0_all.deb
+sudo apt install ./jpp_0.9.1_all.deb
 j++
 ```
 
@@ -65,7 +65,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.9.0 is a test version. New: a home screen with seven boxes and your own Favorites, green instead of purple, the search box right above the keys on every screen, only real alerts at the top, in red, and the Linux shell shows what j++ ran. Everything that 0.8.1 could do is still there, all 910 jobs: only their places are new, and the old names of the areas still take you there. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.9.1 is a test version. New since 0.8.1: a home screen with seven boxes and your own Favorites, a pitch black background, green instead of purple, the search box right above the keys on every screen, only real alerts at the top, in red, and the Linux shell shows what j++ ran. Everything that 0.8.1 could do is still there, all 910 jobs: only their places are new, and the old names of the areas still take you there. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 

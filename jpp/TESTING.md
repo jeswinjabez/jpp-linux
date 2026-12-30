@@ -1,14 +1,14 @@
-# Testing j++ 0.9.0 in a Debian virtual machine
+# Testing j++ 0.9.1 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.9.0_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.9.1_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.9.0_all.deb
+       sudo apt install ./jpp_0.9.1_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -25,7 +25,7 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 - In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
 - Open box 8, Favorites, and type `mailbox`: a click on a line pins it, and a check mark shows it. Nothing else opens or changes. Esc, and it is on the screen: a double click takes you there. Remove it with the right mouse button, with `A` and Enter, or type `remove mailbox from favorites`.
 - Something is wrong only when there is a red dot at the top. Try it: `sudo systemctl kill -s KILL nginx`. The disk, the memory and the processor turn red above 80%.
-- `L` and Enter: the Linux shell. It shows the Linux commands that j++ ran, and starts in the folder you opened last. `j++` or `exit` comes back to where you were.
+- `L` and Enter: the Linux shell. It shows the Linux commands that j++ ran, and starts in the folder you opened last. `j++` or `exit` comes back to where you were, also after `sudo -i`, `bash` or `su` in there.
 
 ## Things to try, area by area
 
@@ -65,7 +65,7 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 910 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9.0, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9.0 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
+Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 910 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
 
 | Where | What |
 |---|---|

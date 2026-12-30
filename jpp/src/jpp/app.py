@@ -701,6 +701,8 @@ class App(Ui):
                     'unalias j++ jpp 2>/dev/null\n'
                     'function j++ { exit 0; }\nfunction jpp { exit 0; }\n'      # j++() is an error with bash-completion
                     'PS1="(L) ${PS1:-\\u@\\h:\\w\\$ }"\n'
+                    # j++ typed as somebody else (su, sudo -u) may only end the shell of that person. Then this one goes too.
+                    'jpp_back() { local e=$?; [ $e = 129 ] && exit 0; return $e; }\nPROMPT_COMMAND="jpp_back;$PROMPT_COMMAND"\n'
                     f'JPP_LEFT={shlex.quote(left)}\n'
                     '[ -n "$(trap -p EXIT)" ] || trap \'pwd > "$JPP_LEFT"\' EXIT\n'
                     'echo "Linux shell. Type exit, press Ctrl+D or type j++ to go back to j++."\n')
@@ -1136,11 +1138,12 @@ BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rig
 
 def leave_shell():
     """j++ typed in the Linux shell that j++ opened (also after sudo -i or bash there): go back to it."""
-    pid, chain = os.getpid(), []
+    pid, chain, name = os.getpid(), [], {}
     while pid > 1:
         try:
             with open(f"/proc/{pid}/stat") as f:
-                parent = int(f.read().rsplit(")", 1)[1].split()[1])
+                text = f.read()
+            name[pid], parent = text[text.index("(") + 1:text.rindex(")")], int(text.rsplit(")", 1)[1].split()[1])
             with open(f"/proc/{parent}/cmdline", "rb") as f:
                 command = f.read().split(b"\0")
         except (OSError, ValueError, IndexError):
@@ -1152,10 +1155,15 @@ def leave_shell():
     else:
         return False
     print("Back to j++.")
-    try:
-        for shell in chain[:0:-1]:                          # from the outside in, but not this program itself
+    kept = 0
+    for shell in chain[:0:-1]:                              # from the outside in, but not this program itself
+        try:
             os.kill(shell, signal.SIGHUP)
-    except PermissionError:
+        except PermissionError:                             # it belongs to somebody else
+            kept += name[shell] in ("bash", "sh", "dash", "zsh", "fish")
+        except ProcessLookupError:
+            pass
+    if kept > 1:                                            # the one that j++ opened goes by itself
         print("Type exit until you see j++ again.")
     return True
 

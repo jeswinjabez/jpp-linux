@@ -148,6 +148,11 @@ class Drawing(unittest.TestCase):
                 tones.append([tone for row in rows for text, tone in row if theme.S["on"] in text])
             self.assertEqual(tones, [[], ["red"]], size)
 
+    def test_pitch_black(self):
+        """Number 16 is #000000. What is chosen still stands out."""
+        self.assertEqual((theme.FULL["base"], theme.FULL["panel"]), (16, 16))
+        self.assertNotEqual(theme.FULL["lift"], 16)
+
     def test_red_starts_above_80_percent(self):
         for percent, tone in ((80, "green"), (81, "red"), (100, "red")):
             a = make()

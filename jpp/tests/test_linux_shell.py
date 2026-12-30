@@ -49,6 +49,13 @@ class LinuxShell(unittest.TestCase):
         a.folder = self.home + "/gone"
         self.shell(a, "exit\n")                                     # no crash
 
+    def test_back_from_the_shell_of_somebody_else(self):
+        """There, j++ can only end that shell. Then the one that j++ opened ends too, but not after any other error."""
+        a = make()
+        self.shell(a, "bash -c 'exit 3'\necho code $?\nbash -c 'kill -HUP $$'\necho still here\n")
+        self.assertIn("code 3\n", self.bash.stdout)
+        self.assertNotIn("still here", self.bash.stdout)
+
     def test_it_shows_what_ran(self):
         a = make()
         self.assertEqual(self.shell(a, "exit\n").strip(), "")

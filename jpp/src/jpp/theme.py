@@ -124,8 +124,8 @@ def better_term(term):
 
 # ---------- colours ----------
 
-# 256-colour numbers, close to the Catppuccin Mocha palette.
-FULL = dict(base=234, panel=235, lift=236, chip=237, cap=239, text=189, soft=146, faint=103, line=60, track=240,
+# 256-colour numbers, close to the Catppuccin Mocha palette, on pitch black. Only what is chosen has a grey ground.
+FULL = dict(base=16, panel=16, lift=236, chip=237, cap=239, text=189, soft=146, faint=103, line=60, track=240,
             dark=233, blue=111, peach=216, yellow=222, teal=116, green=150, red=196, white=231,
             sky=117, coral=209, lime=192)
 # The 8 standard colours: (number, bold). Plain dark blue can't be read on black, so it is never used for text.
