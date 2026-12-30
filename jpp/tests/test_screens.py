@@ -116,7 +116,7 @@ class Drawing(unittest.TestCase):
         a = make(24, 80)
         a.draw()
         text = a.scr.text()
-        for word in ["Disk", "Memory", "CPU", "Linux", "exit", "1 running", "Favorites"] + \
+        for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux", "exit", "1 running", "Favorites"] + \
                 [w for x in spec.BOXES for w in x["name"].split()]:                     # a long name takes two lines
             self.assertIn(word, text)
         self.assertEqual(text.count("\u256d"), len(spec.BOXES) + 3)       # the cards, Favorites, the status panel and the input box
@@ -137,16 +137,15 @@ class Drawing(unittest.TestCase):
                 a.draw()
                 self.assertRegex(a.scr.lines()[-3], r"^ *[\u2502|] > +[\u2502|]", (rows, cols, scr.crumbs))
 
-    def test_only_an_alert_has_a_dot_and_it_is_red(self):
+    def test_the_dot_is_green_when_all_is_well_and_red_for_an_alert(self):
         for size in ((24, 80), (20, 60)):
             tones = []
             for health in (GOOD, BAD):
                 a = make(*size, health=health)
                 a.at = lambda fg="text", bg="base", bold=False: fg
                 rows = a.status_rows("health", size[1] - 2, bars=size[0] > 22)
-                self.assertNotIn("looks good", str(rows))
                 tones.append([tone for row in rows for text, tone in row if theme.S["on"] in text])
-            self.assertEqual(tones, [[], ["red"]], size)
+            self.assertEqual(tones, [["green"], ["red"]], size)
 
     def test_pitch_black(self):
         """Number 16 is #000000. What is chosen still stands out."""

@@ -404,8 +404,7 @@ class Ui:
         return row
 
     def status_rows(self, status, w, selected=False, most=6, bars=True):
-        """The status panel. One line when there is nothing more to say, a box when there is. A dot at its start is always
-        an alert, and always red."""
+        """The status panel. One line when there is nothing more to say, a box when there is."""
         base = self.status_base(status) or [("", "plain")]
         (head, mood), rest = base[0], base[1:]
         lines = []
@@ -435,10 +434,13 @@ class Ui:
                 rows[-1:] = self.wrap(rows[-1] + " Type details to read it all.", w - 4)
             lines += [[(ln, attr)] for ln in rows]
         border = self.at("green" if selected else "red" if bad else "line", bold=selected)
-        dot = [(f" {S['on']}", self.at("red", bold=True))] if head and mood == "bad" else []
-        left = dot + [(f" {head} ", self.at("red" if mood == "bad" else "yellow" if mood == "warn" else "text", bold=True))] if head else []
-        for text, tone in short:                              # a small window has no room for the bars
-            left += [(f"{S['dot']} " if left else " ", self.at("faint")), (f"{text} ", self.at(tone, bold=tone == "red"))]
+        tone = {"ok": "green", "bad": "red", "warn": "yellow"}.get(mood, "blue")
+        dot = [(f" {S[mood] if mood in ('ok', 'bad') else S['on']} ", self.at(tone, bold=True))] if head else []
+        left = dot + [(head + " ", self.at("red" if mood == "bad" else "text", bold=True))] if dot else []
+        for text, tint in short:                              # a small window has no room for the bars
+            piece = [(f"{S['dot']} " if left else " ", self.at("faint")), (f"{text} ", self.at(tint, bold=tint == "red"))]
+            if sum(len(t) for t, _ in left + piece) <= w - 4:
+                left += piece
         up = system.uptime()
         side = [(f" up {up} ", self.at("faint"))] if up and not isinstance(status, list) else []
         if bars and mood == "bad" and not isinstance(status, list):

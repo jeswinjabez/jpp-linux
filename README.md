@@ -30,7 +30,7 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 - **One form per job:** a job shows all its questions together, suggests an answer where it can, and keeps what you typed when you go back with Esc. Passwords are always hidden. Then you see all your answers once more, what will run, and which files change, before you say yes.
 - **All or nothing:** when a step fails, j++ puts back what the earlier steps did.
 - **Favorites:** open box 8, type a word and click on what you want to have there. Or type "pin mailboxes" anywhere. A click on it takes you there. Remove it with the right mouse button, with `A`, or by typing "remove mailboxes from favorites".
-- **Alerts:** a red dot at the top says what is wrong, and `fix` takes you to the repair. No red dot means no alert. The disk, the memory and the processor turn red above 80%.
+- **Alerts:** the box at the top says "Everything looks good", or in red what is wrong. Then `fix` takes you to the repair. The disk, the memory and the processor turn red above 80%.
 - **Undo:** `undo` takes back the last change, and Security › History the ones before. If something can't be undone, j++ says so first and you type its name to go ahead.
 - **Plain English:** synonyms ("stop", "pause", "turn off"), typos and partial words all work. When a sentence fits several things, j++ shows a short numbered choice.
 - **Search where you are:** the home screen searches everything. Inside an area, what you type is searched only there, and inside a section, like IP address, only in the options of that section, so one word is enough: "backup" in Databases is about its backups. The names of the areas and sections work everywhere: "databases", "logs", "open vpn" or "go to firewall" takes you there at once.
@@ -46,10 +46,10 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.9.1_all.deb` from the Releases page, then:
+Download `jpp_0.9.2_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.9.1_all.deb
+sudo apt install ./jpp_0.9.2_all.deb
 j++
 ```
 
@@ -63,7 +63,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.9.1 is a test version. New since 0.8.1: a home screen with seven boxes and your own Favorites, a pitch black background, green instead of purple, the search box right above the keys on every screen, only real alerts at the top, in red, and the Linux shell shows what j++ ran. Everything that 0.8.1 could do is still there, all 910 jobs: only their places are new, and the old names of the areas still take you there. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.9.2 is a test version. New since 0.8.1: a home screen with seven boxes and your own Favorites, a pitch black background, green instead of purple, the search box right above the keys on every screen, alerts at the top in red, and the Linux shell shows what j++ ran. Everything that 0.8.1 could do is still there, all 910 jobs: only their places are new, and the old names of the areas still take you there. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 

@@ -1,14 +1,14 @@
-# Testing j++ 0.9.1 in a Debian virtual machine
+# Testing j++ 0.9.2 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.9.1_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.9.2_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.9.1_all.deb
+       sudo apt install ./jpp_0.9.2_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -24,7 +24,7 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 - Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
 - In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
 - Open box 8, Favorites, and type `mailbox`: a click on a line pins it, and a check mark shows it. Nothing else opens or changes. Esc, and it is on the screen: a double click takes you there. Remove it with the right mouse button, with `A` and Enter, or type `remove mailbox from favorites`.
-- Something is wrong only when there is a red dot at the top. Try it: `sudo systemctl kill -s KILL nginx`. The disk, the memory and the processor turn red above 80%.
+- The box at the top says "Everything looks good", or in red what is wrong. Try it: `sudo systemctl kill -s KILL nginx`. The disk, the memory and the processor turn red above 80%.
 - `L` and Enter: the Linux shell. It shows the Linux commands that j++ ran, and starts in the folder you opened last. `j++` or `exit` comes back to where you were, also after `sudo -i`, `bash` or `su` in there.
 
 ## Things to try, area by area

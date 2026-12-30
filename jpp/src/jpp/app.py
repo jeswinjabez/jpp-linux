@@ -152,11 +152,12 @@ class App(Ui):
 
     def health_line(self):
         ok, problems, disk, mem = self.health()
-        loud = [] if ok else watch.loud(problems)
-        if not loud:                    # nothing to say, or somebody has seen it already
-            return "", "plain"
-        more = f" (+{len(loud) - 1} more)" if len(loud) > 1 else ""
-        return loud[0]["text"] + more, "bad"
+        if ok:
+            return "Everything looks good", "ok"
+        loud = watch.loud(problems)
+        first = loud or problems
+        more = f" (+{len(first) - 1} more)" if len(first) > 1 else ""
+        return ("" if loud else "Seen: ") + first[0]["text"] + more, "bad" if loud else "warn"
 
     def meters(self):
         _, _, disk, mem = self.health()
@@ -171,10 +172,10 @@ class App(Ui):
             return status
         health = self.health_line()
         count = self.live.counts.get(status) if status != "health" else None
-        if not count or status == "Keep it running" and health[0]:
+        if not count or status == "Keep it running" and health[1] != "ok":
             return [health]
-        rows = [(count.long, "bad" if count.tone == "red" else "plain")]
-        return [health] + rows if health[0] else rows       # an alert comes first
+        rows = [(count.long, {"red": "bad", "yellow": "warn"}.get(count.tone, "ok"))]
+        return [health] + rows if health[1] == "bad" else rows       # an alert comes first
 
     def badge(self):
         if not self.lock.on:
@@ -506,7 +507,7 @@ class App(Ui):
     def show_health(self):
         ok, problems, disk, mem = self.health(force=True)
         if ok:
-            self.page("Status", f"No alerts.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
+            self.page("Status", f"Everything looks good.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
                                 f"Running for {system.uptime()}.\nNo services have failed.")
         else:
             self.open_fixes(problems)
@@ -649,6 +650,7 @@ class App(Ui):
             return
         if tokens and tokens[0] in ("j++", "jpp"):
             self.stack = [self.stack[0]]
+            self.say("You're in j++. This is the home screen.")
             return
         self.warned = None
         if self.lock.locked and line in ("top", "htop"):
@@ -721,6 +723,7 @@ class App(Ui):
         except OSError:
             pass
         self.come_back()
+        self.say("Back in j++, where you left off.")
 
     # ---------- help and search ----------
     def show_help(self):
@@ -1072,7 +1075,7 @@ Favorites: box 8 has what you pin there, and nothing else. Open it, type a word,
   want: a check mark shows that it is pinned. Or type "pin mailboxes" anywhere, or use the right mouse
   button on a card. To remove one: the right mouse button, A and Enter in Favorites, or type "remove
   mailboxes from favorites".
-Alerts: a red dot at the top says what is wrong. Without one there is no alert. The disk, the memory
+Alerts: the box at the top says "Everything looks good", or in red what is wrong. The disk, the memory
   and the processor turn red above 80%.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
   Only Backspace deletes.
