@@ -1,4 +1,5 @@
 """The line at the top, like Home > Security > Security updates: it shows the whole address, and a click on a name goes there."""
+import curses
 import unittest
 from unittest import mock
 
@@ -145,6 +146,68 @@ class Address(unittest.TestCase):
         """The right-click menu closes, and the same click goes on."""
         a = self.job(lambda ui: ui.choose("Waiting", ["one", "two"]), ("right", "Home"), ("click", "Home"))
         self.assertEqual(a.stack[-1].crumbs, ["j++"])
+
+    # ---------- with the arrows ----------
+    def test_the_arrows_from_every_screen(self):
+        """Up until the line at the top, then to a name, then Enter."""
+        for size in SIZES:
+            for place in ("go:Security/Security updates", "go:Databases/Databases"):
+                names = make(*size).way_to(place)
+                for n, scr in enumerate(names[:-1]):
+                    a = self.go([curses.KEY_UP] * 12 + [curses.KEY_RIGHT] * n + ["\n"], start=place, size=size)
+                    self.assertEqual((a.stack[-1].crumbs, a.aim), (scr.crumbs, None), (size, place))
+
+    def test_the_way_up_goes_past_the_box(self):
+        """From a card to the box with the disk and the memory, and from there to Home."""
+        seen = []
+
+        def look(a):
+            def see():
+                seen.append((a.stack[-1].sel, a.aim))
+            see.wants_app = False
+            return see
+        look.wants_app = True
+        steps = [step for _ in range(12) for step in ([curses.KEY_UP], look)]
+        self.go(*steps, start="go:Security/Security updates")
+        self.assertIn((0, None), seen)
+        self.assertEqual(seen[-1], (0, 0))
+        self.assertLess(seen.index((0, None)), seen.index((0, 0)))
+
+    def test_down_and_other_keys_leave_the_line(self):
+        up = [curses.KEY_UP] * 12
+        a = self.go(up + [curses.KEY_DOWN], start="go:Security")
+        self.assertEqual((a.aim, a.stack[-1].crumbs, a.stack[-1].sel), (None, ["j++", "Security"], 0))
+        a = self.go(up + ["x"], start="go:Security")
+        self.assertEqual((a.aim, a.buf), (None, "x"))
+        a = self.go(up + [curses.KEY_LEFT] * 3 + [curses.KEY_RIGHT] * 9, start="go:Security")
+        self.assertEqual((a.aim, a.stack[-1].crumbs), (1, ["j++", "Security"]))
+
+    def test_the_arrows_out_of_everything(self):
+        up = [curses.KEY_UP]
+        jobs = {"page": lambda ui: ui.page("Waiting", "text"), "list": lambda ui: ui.choose("Waiting", ["one", "two"]), "ask": lambda ui: ui.ask("Which one?"),
+                "long": lambda ui: ui.page("Waiting", "text\n" * 90)}
+        for name, fn in jobs.items():
+            for right, there in ((0, ["j++"]), (1, ["j++", "Security"])):
+                a = self.job(fn, up + [curses.KEY_RIGHT] * right + ["\n"])
+                self.assertEqual((a.stack[-1].crumbs, a.msg, a.pending, a.aim), (there, "", None, None), name)
+        a = self.go("add a person\n", up + ["\n"])
+        self.assertEqual((a.stack[-1].crumbs, a.form, a.aim), (["j++"], None, None))
+        with mock.patch("curses.raw"), mock.patch("curses.noraw"), mock.patch("curses.cbreak"):
+            a = self.go("/usr/share\n", up * 3 + [curses.KEY_RIGHT, "\n"], size=(24, 100))
+        self.assertEqual((a.stack[-1].crumbs, a.backdrop, a.aim), (["j++", "Files and storage"], None, None))
+
+    def test_the_line_shows_what_is_chosen(self):
+        a = self.go([curses.KEY_UP] * 12 + [curses.KEY_RIGHT], lambda: None, start="go:Security/Security updates")
+        a.draw()
+        lines = a.scr.lines()
+        self.assertRegex(lines[1], "Home . Security . Security updates")
+        self.assertIn("go there", lines[-2] + lines[-1] + lines[-3])
+        a.aim = None
+
+    def test_a_yes_or_no_keeps_enter(self):
+        """On a question before a change, Enter means yes. So the arrows stay out of the line there."""
+        a = self.job(lambda ui: self.assertFalse(ui.sure("Go on?", ["now"], 1)), [curses.KEY_UP] * 4, lambda: None, "\x1b")
+        self.assertIsNone(a.aim)
 
     def test_no_name_twice(self):
         a = self.job(lambda ui: ui.page("Security updates", "text"), lambda: None, ("click", "Security updates"))

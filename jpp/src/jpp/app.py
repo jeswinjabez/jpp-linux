@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from . import __version__, backup, doctor, favorites, files, guard, history, live, lookonly, match, menus, missing, network, rights, roles, spec, system, theme, watch
+from . import __version__, backup, doctor, favorites, files, guard, history, live, lookonly, match, menus, missing, network, query, rights, roles, spec, system, theme, watch
 from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcopy, dbserver, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, locks, loghost,
                machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, servers, shares, sitetools, standby, storage, swarm, sync, systems,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
@@ -914,6 +914,9 @@ class App(Ui):
         low = line.lower()
         if low != "details":
             self.msg, self.msg_bad, self.details = "", False, None
+        if query.is_query(line):
+            self.ask_server(line)
+            return
         scr = self.stack[-1]
         if len(self.stack) > 1:         # the name of something on this very screen, like "Restart" or "Status"
             here = [i for i, it in enumerate(scr.items) if it.title.lower() == low]
@@ -950,6 +953,14 @@ class App(Ui):
             self.say("You wrote \"not\", so I didn't run anything. Tell me what you'd like instead.")
             return
         self.handle_request(line)
+
+    def ask_server(self, line):
+        """A question in SQL, or in words like it, about the server itself. It only reads."""
+        before = self.running
+        self.safely(lambda: query.ask(self, line))
+        if self.pending and not self.typed_in and self.running in menus.PLACE:
+            self.typed_in = menus.PLACE[self.running]
+        self.running = before
 
     def handle_window(self, line):
         """Something typed inside an area: only the jobs of the window that is open are searched. On a list that came from
@@ -1045,7 +1056,13 @@ class App(Ui):
                     raise SystemExit(0)                     # log out people who do nothing, also from j++
                 continue
             self.last_key = time.monotonic()
-            scr = self.stack[-1]
+            scr, k = self.stack[-1], self.climb(k)
+            if isinstance(k, Place):
+                self.msg, self.details = "", None
+                self.go_to(k.crumbs)
+                continue
+            if not k:
+                continue
             if k == "mouse":
                 y, x, what = self.pressed()
                 if isinstance(what, tuple) and what[0] == "place":
@@ -1089,6 +1106,8 @@ class App(Ui):
                 self.buf = self.after_key(k, self.buf)
             elif k in ("tab", "btab"):
                 scr.sel = (scr.sel + (1 if k == "tab" else -1)) % len(scr.items)
+            elif k == "up" and not scr.sel:
+                self.look_up()                              # above the box with the disk and the memory
             elif k in ("up", "down", "left", "right"):
                 self.move(k)
             elif k == "pgdn":
@@ -1128,6 +1147,12 @@ Favorites: box 8 has what you pin there, and nothing else. Open it, type a word,
   want: a check mark shows that it is pinned. Or type "pin mailboxes" anywhere, or use the right mouse
   button on a card. To remove one: the right mouse button, A and Enter in Favorites, or type "remove
   mailboxes from favorites".
+SQL: ask the server itself, on any screen, like "select name from people where admin = yes" or "files
+  from /var/log where size is over 100 MB". It doesn't have to be perfect SQL: small mistakes are
+  corrected, and you see what was understood. It only reads, and never looks into your databases. To see
+  what you can ask, type "select * from tables".
+SQL in a database: open it first, in Databases, "What's in a database". SQL that you type there goes to
+  that database, exactly as you typed it.
 Alerts: the box at the top says "Everything looks good", or in red what is wrong. The disk, the memory
   and the processor turn red above 80%.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
@@ -1136,7 +1161,7 @@ Mouse: one click chooses, a double click opens. The right button shows what you 
   under it, like a site, a person or a service. Next to things, it shows the jobs of that screen. The
   last line, "More jobs", is the whole list of A. Esc closes the menu.
   The line at the top, like Home > Security > Security updates, says where you are. One click on a
-  name in it goes there.
+  name in it goes there. Or with the arrows: up, over the box at the top, then left or right, and Enter.
 Back: only Esc goes up one level. The arrows never leave the screen.
 Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, like "/logs".
   ? explains the screen you are on.

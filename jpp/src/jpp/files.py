@@ -505,6 +505,8 @@ def _browse(ui, folder, choosing=None):
                 return chosen
         elif k == "down":
             sel += 1
+        elif k == "up" and sel <= 0:
+            ui.look_up()
         elif k == "up":
             sel = max(0, sel - 1)
         elif k == "pgdn":

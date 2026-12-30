@@ -129,6 +129,7 @@ class Ui:
         self.went_back = False       # the last question was left with Esc, not with a no
         self.acted_at = 0            # when a number did something at once
         self.regions, self.hot, self.spots, self.left = {}, [], [], 1
+        self.aim = None              # the arrows are on the line at the top: which name of self.spots is chosen
         self.lines = []              # which line of a list each row on the screen is
         self.stack = []
         self.mouse = True
@@ -383,7 +384,7 @@ class Ui:
 
     def path(self, crumbs, w, right, accent):
         """Home > Upkeep > Services, with something short on the right. A click on a name goes there: self.spots says
-        where the names stand, as (from, to, crumbs)."""
+        where the names stand, as (from, to, crumbs). self.aim: the one that the arrows chose."""
         parts = [(clean(n), list(crumbs[:i + 1])) for i, n in enumerate(["Home"] + list(crumbs[1:]))]
         gap = f" {S['sep']} "
         while len(parts) > 2 and len(gap.join(n for n, _ in parts)) > w:       # Home stays, the names after it make room
@@ -400,8 +401,12 @@ class Ui:
         last = shorten(names[-1], max(5, w - len(text)))
         room = w - len(text) - len(last) - 2
         side = next((t for t in map(clean, right) if len(t) <= room), "")
-        return [(text, self.at("faint")), (last, self.at(accent, bold=True)),
-                (" " * (room + 2 - len(side)), 0), (side, self.at("faint"))]
+        row = [(text, self.at("faint")), (last, self.at(accent, bold=True))]
+        if self.aim is not None and self.spots:
+            self.aim = min(self.aim, len(self.spots) - 1)
+            a, b, whole = *self.spots[self.aim][:2], text + last
+            row = [(whole[:a], self.at("faint")), (whole[a:b], self.at("text", "lift", True)), (whole[b:], self.at("faint"))]
+        return row + [(" " * (room + 2 - len(side)), 0), (side, self.at("faint"))]
 
     def status_base(self, status):
         """[(text, "ok" | "warn" | "bad" | "plain")] for the status panel. App fills this in."""
@@ -488,6 +493,8 @@ class Ui:
         self.scr.erase()
         H, W = self.scr.getmaxyx()
         self.hot = []
+        if self.aim is not None:                             # the arrows are on the line at the top
+            keys = [("\u2190\u2192", "choose"), ("Enter", "go there"), ("\u2193", "down again", "down"), ("Esc", "back")]
         if H < SMALLEST[0] or W < SMALLEST[1]:
             self.put(0, 0, "Make the window a bit bigger for j++ (at least 50 x 18).")
             self.scr.refresh()
@@ -544,7 +551,7 @@ class Ui:
         if typing:
             at = (top + typing[0] - scroll, x + typing[1])
         try:
-            curses.curs_set(0 if hidden or buttons and not typing else 1)
+            curses.curs_set(0 if hidden or self.aim is not None or buttons and not typing else 1)
             self.scr.move(*at)
         except curses.error:
             pass
@@ -785,6 +792,25 @@ class Ui:
         here = self.where()
         return here if len(here) > 1 and here[-1] == title else here + [title]      # never the same name twice
 
+    def look_up(self):
+        """The Up arrow at the very top: on to the line with Home > Security > ..., and first to Home."""
+        self.aim = 0 if len(self.spots) > 1 else None        # on the home screen there is nowhere to go
+
+    def climb(self, k):
+        """A key while the arrows are on the line at the top. Gives back "" when it was for that line, the Place where
+        somebody wants to go, or the key itself. Every other key leaves the line and does what it always does."""
+        if self.aim is None or k in (None, "", "resize"):
+            return k
+        if k in ("left", "right"):
+            self.aim = max(0, min(len(self.spots) - 1, self.aim + (1 if k == "right" else -1)))
+            return ""
+        if k == "up":
+            return ""
+        chosen, self.aim = self.aim, None
+        if k == "down":
+            return ""
+        return Place(self.spots[chosen][2]) if k == "enter" and chosen < len(self.spots) else k
+
     def leaving(self):
         """Somebody clicked on a name in the line at the top, but the job had another list or question. It counts as Esc.
         A yes or no before a change is still asked, and a text is still shown."""
@@ -793,6 +819,10 @@ class Ui:
     def _mouse_key(self, k):
         """(key, row, what): a click on a key at the bottom or on a button counts as that key. "place": somebody clicked
         on a name in the line at the top, so what is open has to close. The main loop then goes there."""
+        k = self.climb(k)
+        if isinstance(k, Place):
+            self.pending, self.msg, self.details = k, "", None
+            return "place", 0, None
         if k != "mouse":
             return k, 0, None
         y, _, what = self.pressed()
@@ -873,6 +903,8 @@ class Ui:
                 buf = ""
             elif k == "down":
                 top += 1
+            elif k == "up" and not top:
+                self.look_up()
             elif k == "up":
                 top = max(0, top - 1)
             elif k == "pgdn" or (k == " " and not buf):
@@ -1077,7 +1109,7 @@ class Ui:
             at = self.lines.index(sel) if sel in self.lines else 0
             above = at - 1 if at and self.lines[at - 1] is None else at
             keys = [("\u2191\u2193", "move"), ("Enter", "add or remove" if toggle else "pick"), ("PgUp PgDn", "page")]
-            keys += [("Tab", "next group")] if heads else []
+            keys += [("Tab", "next group")] if heads and len(heads) > 1 else []
             scroll, top, view = self.frame(
                 self._crumbs(title), rows, hint, status, buf=buf, scroll=scroll, focus=(above, at),
                 keys=keys + [("?", "help"), ("Esc", "back")])
@@ -1117,6 +1149,8 @@ class Ui:
                     return None
                 elif shown:
                     return shown[sel]
+            elif k == "up" and sel <= 0:
+                self.look_up()
             elif k in MOVES:
                 sel = self.moved(k, sel, len(shown), view)
             elif k in ("tab", "btab") and heads and shown:
@@ -1247,6 +1281,8 @@ class Ui:
                     move(-1)
                 elif k == "esc":
                     return False
+                elif k == "up":
+                    self.look_up()
             elif k == "tab" and not pick and not buf and field.default:
                 buf, self.back = field.default, 0
             elif k in ("enter", "tab") or k == "down" and not pick:
@@ -1399,6 +1435,8 @@ class Ui:
                 return (buf if secret else typed) or default
             if k == "^u":
                 buf = ""
+            elif k == "up":
+                self.look_up()
             elif k == "tab" and not buf and not secret:
                 buf, self.back = default, 0
             else:
@@ -1431,7 +1469,7 @@ class Ui:
         buf, scroll = "", 0
         red = level >= 2
         tone = "red" if red else "yellow"
-        mark = f"{S['ddag']} Can't be undone: " if red else ""
+        mark = "" if not red else f"{S['ddag']} Can't be undone: " if not any("Undo puts all of it back" in ln for ln in lines) else f"{S['ddag']} Careful: "
         since, wide = time.monotonic(), max([len(clean(n)) for n, _ in told] + [0])
         returns = bool(told) and self.form is not None
         while True:
