@@ -1,4 +1,4 @@
-"""j++: the home screen, the eight areas, plain-English input and Linux passthrough."""
+"""j++: the home screen, the areas, plain-English input and Linux passthrough."""
 import curses
 import json
 import os
@@ -9,12 +9,16 @@ import subprocess
 import sys
 import time
 
-from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, menus, network, rights, roles, spec, system, theme, watch
-from . import (actions, containers, databases, directory, jobs, people, security, servers, shares, upkeep, websites)  # noqa: F401 (their jobs)
+from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, menus, missing, network, rights, roles, spec, system, theme, watch
+from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcopy, dbserver, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, locks, loghost,
+               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, servers, shares, sitetools, standby, storage, swarm, sync, systems,
+               upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .theme import S, asc
 from .things import Again, Thing
 from .ui import LETTERS, Item, Screen, Ui
+
+apache.join()
 
 SETTINGS = os.path.expanduser("~/.config/jpp/settings.json")
 
@@ -61,6 +65,12 @@ class MachineFacts(guard.Facts):
         self.ssh_ports = system.ssh_ports()
         self.client_ip = system.client_ip()
         self.ssh_installed = system.have("sshd")
+
+    def client_card(self):
+        if not self.client_ip:
+            return None
+        m = re.search(r" dev (\S+)", system.run(["ip", "-o", "route", "get", self.client_ip])[1])
+        return m.group(1) if m else None
 
     def _ask(self, *cmd):
         code, out = self.ui.capture(list(cmd), root=True)
@@ -120,6 +130,7 @@ class App(Ui):
         self.refused = None             # why the last command wasn't even tried
         self.typed = ""                 # the sentence that started a job, or "" for one from a list
         self.running = None             # the job that runs now
+        self.typed_in = None            # (area, screen) of a list or page that something was typed in
         self.must_ask = False           # this job comes from a menu that says it asks first
         self.renewed = False            # a list was made again, because a job from its menu changed something
         self.aimed = None               # the card of the last click, for a double click
@@ -175,48 +186,29 @@ class App(Ui):
         count = self.live.counts.get(item.num)
         return (count.card, count.tone) if count else (["\u2026"], "faint")
 
-    def strip(self, scr):
-        it = scr.items[scr.sel]
-        self.jobs = {}
-
-        def pills(options):
-            for o in options:
-                self.jobs[f" {o['label']} "] = self.jobs[f"[{o['label']}]"] = o["action"]
-            return [o["label"] for o in options]
-        if it.kind == "area":
-            return pills(spec.JOBS[a] for a in it.data["top"]), \
-                f"Enter opens {it.title}. A and Enter lists everything j++ can do."
-        if it.kind == "sub":
-            return pills(it.data[1]["options"]), ""
-        if it.kind == "more":
-            return pills(it.data), ""
-        if it.kind == "option":
-            text = it.title + (f": {it.body}" if it.body else "") + "."
-            return None, text + {1: " Asks first.", 2: " Can't be undone."}.get(it.data["level"], "")
-        if it.kind == "status":
-            return None, "Enter shows how to fix it." if not self.health()[0] else "Enter shows the details."
-        return None, ""
-
     def all_actions(self, here="", screen=""):
-        """A: everything j++ can do, in plain words, grouped by the eight areas. Picking one starts it.
-        here, screen: the area and screen to start at, usually the ones that are open."""
+        """A: everything j++ can do, in plain words, grouped by area. Picking one starts it. Inside an area it is only
+        about the window that is open.
+        here, screen: the area and screen to start at, for the last line of a menu."""
         scr = self.stack[-1]
         it = scr.items[scr.sel]
-        if not here:
-            here = scr.crumbs[1] if len(scr.crumbs) > 1 else it.title if it.kind == "area" else ""
-            screen = scr.crumbs[2] if len(scr.crumbs) > 2 else it.title if it.kind == "sub" else ""
+        only = (here, "") if here else self.window()
+        if not here and not only[0]:
+            here = it.title if it.kind == "area" else ""
         rows, heads, start = [], {}, None
         for area, name, o in spec.every():
+            if only[0] and (area["name"] != only[0] or only[1] and name != only[1]):
+                continue
             if not rows or rows[-1][0] is not area:
                 heads[len(rows)] = f"{area['num']} {area['name']}"
             if area["name"] == here and (start is None or name == screen and rows[start][1] != screen):
                 start = len(rows)
             rows.append((area, name, o))
         long, wide = max(len(o["label"]) for _, _, o in rows), max(len(n) for _, n, _ in rows)
-        i = self.choose("Everything j++ can do",
+        i = self.choose("Actions",
                         [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows],
-                        hint="Type a word to find a job, then Enter", heads=heads, start=start or 0,
-                        status=[(f"{len(spec.JOBS)} jobs in 8 areas", "plain")], things=[Thing("job", o["action"]) for _, _, o in rows])
+                        heads=heads, start=start or 0,
+                        status=[(f"{len({o['action'] for _, _, o in rows})} jobs in {only[1] or only[0]}" if only[0] else f"{len(spec.JOBS)} jobs in {len(spec.AREAS)} areas", "plain")], things=[Thing("job", o["action"]) for _, _, o in rows])
         if i is not None:
             self.run_action(rows[i][2]["action"])
 
@@ -246,8 +238,7 @@ class App(Ui):
                 rows += [[], [("4  All colours    ", self.at("mauve" if not self.simple else "soft")),
                               ("5  Only simple colours, if the screen looks wrong", self.at("mauve" if self.simple else "soft"))]]
                 keys[3:3] = [("4 5", "colours")]
-            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=keys,
-                       hint="Type a number")
+            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=keys)
             k = self.getkey()
             if k in ("1", "2", "3", "4", "5", "esc", "enter", "^c"):
                 look = self.settings.setdefault("look", {}).setdefault(self.terminal.kind, {})
@@ -271,7 +262,7 @@ class App(Ui):
     def area_screen(self, a):
         items = [Item(i + 1, sub["name"], sub["items"], "sub", (a, sub)) for i, sub in enumerate(a["subs"])]
         if a["more"]:
-            items.append(Item(9, "More", " \u00b7 ".join(m["label"] for m in a["more"]), "more", a["more"]))
+            items.append(Item(max(9, len(items) + 1), "More", " \u00b7 ".join(m["label"] for m in a["more"]), "more", a["more"]))
         return Screen(["j++", a["name"]], "", items, status=a["num"])
 
     def sub_screen(self, a, sub):
@@ -569,6 +560,9 @@ class App(Ui):
             before, self.running = self.running, action_id
             self.safely(lambda: ACTIONS[action_id](self, target, **(said or {})))
             self.running = before
+            if self.pending and not self.typed_in and action_id in menus.PLACE:         # typed on a list or page of this job
+                num, screen = menus.PLACE[action_id]
+                self.typed_in = spec.AREAS[num - 1]["name"], screen
 
     def safely(self, fn):
         """Do something and keep j++ open if it breaks."""
@@ -690,25 +684,43 @@ class App(Ui):
         scr = self.stack[-1]
         out = []
         if len(scr.crumbs) == 1:
-            out = ["This is the home screen. It shows how the server is doing, and eight areas.", ""]
-            out += [f"{a['num']}  {a['name']}: {a['items']}" for a in spec.AREAS]
+            out = ["This is the home screen. It shows how the server is doing, and the areas.", ""]
+            out += [f"{it.key}  {it.title}: {it.body}" for it in scr.items[1:]]
         else:
             out = ["This is " + " \u203a ".join(scr.crumbs[1:]) + ".", ""]
             for it in scr.items[1:]:
-                out.append(f"{it.num}  {it.title}" + (f": {it.body}" if it.body else ""))
+                out.append(f"{it.key}  {it.title}" + (f": {it.body}" if it.body else ""))
         out += ["", "Press the number, or move with the arrows and press Enter.",
                 "Mouse: a double click opens, and the right button shows what you can do.",
-                "Esc, Backspace, or the left arrow in the first column goes back one level.",
-                "Type what you need in plain English, or any Linux command, and press Enter.",
-                "A and Enter lists everything j++ can do. For the whole guide, type help and press Enter."]
+                "Esc goes back one level.",
+                *(["Type what you need in plain English, or any Linux command, and press Enter.",
+                   "A and Enter lists everything j++ can do. For the whole guide, type help and press Enter."] if len(scr.crumbs) == 1 else
+                  ["Type a word and press Enter to search here. Only the options of this screen are searched.",
+                   "The name of another area or section takes you there at once, like databases or vpn.",
+                   "Any Linux command works too. For the whole guide, type help and press Enter."])]
         self.page("Help for this screen", "\n".join(out))
 
+    def window(self):
+        """(area, screen) that is open: ("Networking", "IP address"), ("Networking", ""), or ("", "") on the home screen.
+        What is typed there is searched only in it."""
+        crumbs = self.stack[-1].crumbs
+        if len(crumbs) < 2 or not any(a["name"] == crumbs[1] for a in spec.AREAS):
+            return "", ""
+        subs = [s["name"] for a in spec.AREAS if a["name"] == crumbs[1] for s in a["subs"]]
+        return crumbs[1], crumbs[2] if len(crumbs) > 2 and crumbs[2] in subs else ""
+
+    def not_here(self, words, place):
+        self.say(f'"{words}" isn\'t in {place}. Here you can only search its own options. Press Esc to go back, or type a place, like: open databases', bad=True)
+
     def search(self, words=None):
-        words = words or self.ask("Search everything j++ can do for:")
+        area, screen = self.window()
+        words = words or self.ask(f"Search in {screen or area} for:" if area else "Search everything j++ can do for:")
         if not words:
             return
         found, wl = [], words.lower().split()
         for a, name, o in spec.every():
+            if area and (a["name"] != area or screen and name != screen):
+                continue
             hay = f"{o['label']} {o['desc']} {name} {a['name']} {' '.join(o['say'])}".lower()
             score = sum(1 for w in wl if w in hay or match.fix_typo(w)[0] in hay) + \
                 sum(0.5 for w in wl if w in o["label"].lower())
@@ -716,11 +728,14 @@ class App(Ui):
                 found.append((score, o, f"{a['name']} \u203a {name}"))
         found.sort(key=lambda r: -r[0])
         found = [f for f in found if f[0] >= found[0][0] - 1]
+        if area and not found:
+            self.not_here(words, screen or area)
+            return
         if not found:
             self.say(f"Nothing matches {words}. Try A and Enter: that lists everything j++ can do.")
             return
         long = max(len(o["label"]) for _, o, _ in found)
-        i = self.choose(f"Search: {words}", [f"{o['label']:<{long}}  {where}" for _, o, where in found])
+        i = self.choose(f"Search: {words}" + (f" in {screen or area}" if area else ""), [f"{o['label']:<{long}}  {where}" for _, o, where in found])
         if i is not None:
             self.run_action(found[i][1]["action"])
 
@@ -821,10 +836,10 @@ class App(Ui):
                 return
         if self.handle_word(low, line):
             return
-        if low.isdigit():
+        if low.isdigit() or low in ("-", "="):
             scr = self.stack[-1]
             for i, it in enumerate(scr.items):
-                if it.num == int(low):
+                if low in (it.key, str(it.num)):
                     scr.sel = i
                     self.open_item(i)
                     return
@@ -832,6 +847,10 @@ class App(Ui):
             return
         if low.startswith("l ") and len(line) > 2:
             self.run_linux(line[2:])
+            return
+        jump, asked = match.place(line, self.window()[0])
+        if asked:                       # "open databases" and "go to vpn" work in every window
+            self.run_action(jump)
             return
         kind = match.route(line)
         if kind == "trouble":
@@ -845,8 +864,54 @@ class App(Ui):
             return
         self.handle_request(line)
 
+    def handle_window(self, line):
+        """Something typed inside an area: only the jobs of the window that is open are searched. On a list that came from
+        the home screen, the jobs of that list come first, and then all others. True when it was handled."""
+        area, screen = self.window()
+        only = bool(area)
+        area, screen = (area, screen) if only else self.typed_in or ("", "")
+        if not area:
+            return False
+        rows, clearly = match.within(line, area, screen)
+        jump, _ = match.place(line, area)
+        if jump in (f"go:{area}", f"go:{area}/{screen}"):
+            jump = None                                     # there already
+        if only and jump and (not rows or rows[0][0] < (1.2 if len(match.key_words(line)[0]) > 1 else 0.2)):     # no option here has that name
+            self.run_action(jump)
+            return True
+        if rows and rows[0][0] < 1.5 and missing.asked_for(line) or not only and not clearly:
+            return False
+        if not clearly:
+            anywhere, _ = match.match(line)
+            if match.sure(anywhere) and anywhere[0][1] in match.hints(self.heard):         # j++ itself said to type this
+                return False
+        if not rows:
+            self.not_here(line, screen or area)
+            return True
+        fixes = match.key_words(line)[1]
+        note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". " if fixes else ""
+        i = 0
+        if not clearly:
+            long = max(len(r[2]) for r in rows)
+            i = self.choose(f'"{line}" in {screen or area}', [f"{label:<{long}}  {'' if screen else where.split(chr(0x203a))[-1].strip()}".rstrip() for _, _, label, where in rows] + ([f"Go to {jump[3:].split('/')[-1]}"] if jump else []),
+                            status=[(note + (f"{len(rows)} options fit. Pick a number." if rows[1:] else "This one fits."), "plain")])
+        if i == len(rows):
+            self.run_action(jump)
+        elif i is not None:
+            self.msg = note
+            self.run_action(rows[i][1], *match.names_in(line, rows[i][1]))
+            if note and not self.msg.startswith("I read"):
+                self.msg = note + self.msg
+        return True
+
     def handle_request(self, line):
+        if self.handle_window(line):
+            return
         results, fixes = match.match(line)
+        away = missing.asked_for(line)
+        if away:
+            self.say(f"j++ can't do that yet: {away[0]}. In Linux it goes with {away[1]}. For the Linux shell, type L.", bad=True)
+            return
         note = ""
         if fixes:
             note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". "
@@ -861,6 +926,9 @@ class App(Ui):
             if note and not self.msg.startswith("I read"):
                 self.msg = note + self.msg
             return
+        odd = match.strange(line)
+        if odd and results[0][0] < 0.75:
+            note += f'I don\'t know what "{odd[0]}" is. '
         long = max(len(r[2]) for r in results)
         i = self.choose(f'"{line}"', [f"{label:<{long}}  {where}" for _, _, label, where in results],
                         status=[(note + "Which one did you mean? Pick a number.", "plain")])
@@ -873,6 +941,7 @@ class App(Ui):
             if self.pending:
                 line, self.pending = self.pending, None
                 self.safely(lambda: self.handle_text(line))
+                self.typed_in = None
                 continue
             self.draw()
             k = self.getkey()
@@ -883,19 +952,9 @@ class App(Ui):
                 continue
             self.last_key = time.monotonic()
             scr = self.stack[-1]
-            picked, self.picked = self.picked, None
             if k == "mouse":
                 y, x, what = self.pressed()
                 if isinstance(what, tuple):
-                    if what[0] == "job":                    # a pill under the cards
-                        self.buf, self.picked = "", what[1]
-                        if what[2] == "double":
-                            self.picked = None
-                            self.run_action(what[1])
-                        elif what[2] == "right":
-                            self.draw()
-                            self.safely(lambda: self.context(Thing("job", what[1])))
-                        continue
                     k = what[1] or ""
                     if k in LETTERS and k != "?":
                         self.safely(lambda: self.handle_text(k if k != "/" else "search"))
@@ -918,11 +977,9 @@ class App(Ui):
             if k == "enter":
                 if self.buf.strip():
                     self.safely(lambda: self.handle_text(self.buf))
-                elif picked:
-                    self.run_action(picked)
                 else:
                     self.safely(lambda: self.open_item(scr.sel))
-            elif k == "esc" or self.goes_back(k, self.buf) and (k == "backspace" or self.leftmost()) and len(self.stack) > 1:
+            elif k == "esc":
                 if self.buf:
                     self.buf = ""
                 else:
@@ -931,8 +988,8 @@ class App(Ui):
                 self.buf = ""
                 if k == "^c":
                     self.say("Cleared. Type exit to leave j++.")
-            elif k == "backspace" or (k == "left" and self.buf):
-                self.buf = self.buf[:-1]
+            elif k == "backspace" or k in ("left", "right") and self.buf:
+                self.buf = self.after_key(k, self.buf)
             elif k in ("tab", "btab"):
                 scr.sel = (scr.sel + (1 if k == "tab" else -1)) % len(scr.items)
             elif k in ("up", "down", "left", "right"):
@@ -946,11 +1003,11 @@ class App(Ui):
                 self.msg = ""
             elif k == "f1" or k == "?" and not self.buf:
                 self.safely(self.help_for_screen)
-            elif k.isdigit() and not self.buf and k != "0":
+            elif not self.buf and k in [it.key for it in scr.items if it.num is not None]:
                 self.acted_at = time.monotonic()
                 self.safely(lambda: self.handle_text(k))
-            elif len(k) == 1 and k.isprintable():
-                self.buf += k
+            else:
+                self.buf = self.after_key(k, self.buf)
 
 
 HELP = asc("""How to use j++
@@ -958,18 +1015,24 @@ HELP = asc("""How to use j++
 Say it: type what you need in plain English and press Enter, like "add a user called anita" or
   "why is the disk full". Small typos are fixed. If more than one thing fits, you get a list.
   If you write "not" or "don't", j++ runs nothing.
+Search: on the home screen, what you type is searched in everything. Inside an area only in that area,
+  and inside a section, like IP address, only in the options of that section. One word is enough
+  there: in Databases, "backup" shows the jobs for its backups. Esc goes back, to search more.
+Places: the name of an area or a section works everywhere and takes you there at once, without Esc.
+  Like "databases", "open vpn" or "go to firewall".
 Forms: a job shows all its questions together in one short form. Enter goes to the next one, Esc one
   back. Then you see all your answers and exactly what will happen. Esc there goes back to the form.
   Nothing changes before you say yes.
-Actions: type A and press Enter for everything j++ can do, in plain English, in eight
-  groups. Type a word there to find something, and pick a line to start.
-Numbers: press 1 to 9 to open a card. Inside an area, 9 is More. In a list, type the number and
-  press Enter.
-Arrows: move between the cards. Enter opens one.
+Actions: type A and press Enter for everything j++ can do, in plain English, area by area. Inside an
+  area it shows only what is there. Type a word to find something, and pick a line to start.
+Numbers: press the number on a card to open it, on the home screen 0 for the tenth. Inside an area,
+  9 is More. In a list, type the number and press Enter.
+Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
+  Only Backspace deletes.
 Mouse: one click chooses, a double click opens. The right button shows what you can do with the thing
   under it, like a site, a person or a service. Next to things, it shows the jobs of that screen. The
   last line, "More jobs", is the whole list of A. Esc closes the menu.
-Back: Esc goes up one level, and so do Backspace and the left arrow in the first column.
+Back: only Esc goes up one level. The arrows never leave the screen.
 Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, like "/logs".
   ? explains the screen you are on.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
@@ -1020,7 +1083,9 @@ def check():
 
 
 # What systemd, or an undo, starts without a screen.
-BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rights-save": rights.save, "--rights-restore": rights.restore}
+BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rights-save": rights.save, "--rights-restore": rights.restore,
+              "--dhcp-look": netserver.dhcp_look, "--snmp": monitor.background, "--update-apps": appmore.background, "--dyndns": nettools.background, "--countries": fwmore.background,
+              "--scan-viruses": virus.background, "--watch-files": virus.file_background, "--encrypted-backup": vault.background, "--whole-copy": whole.background}
 
 
 def leave_shell():

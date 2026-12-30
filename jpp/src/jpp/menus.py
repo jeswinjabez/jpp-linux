@@ -1,7 +1,7 @@
 """The menus of the right mouse button: what can be done with the thing under the mouse.
 
 Each kind of thing (things.py) has a function here that gives its jobs, the ones used most first, and
-only those that work for it right now. The jobs themselves live in the files of the eight areas. The
+only those that work for it right now. The jobs themselves live in the files of the areas. The
 last line of every menu is "More jobs...", which opens the same list as A.
 """
 import os
@@ -72,6 +72,10 @@ EMPTY = {
     6: ["net.ping", "sites.test", "net.lookup", "net.ports"],
     7: ["fw.open", "fw.block", ("Who logged in", "sec.last"), ("Run security checks", "check.all")],
     8: [("Health now", lambda ui: ui.show_health()), "updates.add", "updates.check", "backup.now", "logs.errors"],
+    9: ["vm.new", ("All virtual machines", "vm.list"), "lxc.new", ("All small Linux systems", "lxc.list"), "iso.get"],
+    10: ["vpn.add", ("VPN: who's connected", "vpn.status"), ("Who has which address", "dhcp.status"), "forward.add", "names.add"],
+    11: ["mailbox.add", ("All mailboxes", "mailbox.list"), "mailname.add", "mailflow.search", ("Status of the mail server", "mailserver.status")],
+    12: ["graph.show", ("All servers", "graph.all"), "monitored.server", "monitored.web", ("How often reachable", "monitored.uptime"), "loghost.search"],
 }
 
 
@@ -339,6 +343,10 @@ def locked(ui, t):
 def person(ui, t):
     from .people import sessions
     name, shut = t.name, locked(ui, t)
+    first = {"twostep": [Entry("Two-step login", "twostep.on", name)], "hours": [Entry("Login hours", "hours.set", name)], "limits": [Entry("Limit memory and processor", "limits.set", name)],
+             "quota": [Entry("Limit the disk room", "quota.set", name)], "sftp": [Entry("Allow normal login again", "sftp.free", name)]}.get(t.about)
+    if first:                                               # from a list that is about one thing
+        return [*first, Entry("Details of this person", "users.details", name), Entry("Reset password", "pass.reset", name), Entry("Lock or unlock" if shut is None else "Unlock" if shut else "Lock", "users.lock", name), Entry("Remove the person", "users.remove", name)]
     return [Entry("Reset password", "pass.reset", name), Entry("Lock or unlock" if shut is None else "Unlock" if shut else "Lock", "users.lock", name), Entry("Add to a group", "groups.join", name),
             Entry("Take admin away", "admin.take", name) if name in system.admins() else Entry("Make admin", "admin.give", name), Entry("Add a login key", "keys.add", name), Entry("Last logins", "sec.person", name),
             Entry("Log them out", "users.logout", name) if any(r[0] == name for r in sessions(ui)) else None, Entry("Remove the person", "users.remove", name)]
@@ -623,3 +631,412 @@ def alert(ui, t):
     from .watch import key_of
     key = key_of({"kind": t.what, "name": t.name})
     return [Entry("Fix it", lambda ui: ui.open_fixes(system.health()[1])), Entry("What's wrong?", "services.wrong", t.name if t.what == "service" else None), Entry("Mark as seen", "alerts.seen", key), Entry("Mute it for an hour", "alerts.mute", key)]
+
+
+# ---------- 9 virtual machines ----------
+
+@menu("vm", 9, "Machines", opens="vm.details")
+def vm(ui, t):
+    on = t.state != "off" if t.state else t.on
+    return [Entry("Its text screen", "vm.console", t.name) if on else Entry("Start it", "vm.start", t.name), Entry("Its graphical screen", "vm.vnc", t.name) if on else None, Entry("Stop it", "vm.stop", t.name) if on else None,
+            Entry("Restart it", "vm.restart", t.name) if on else None, Entry("Details", "vm.details", t.name), Entry("Make a snapshot", "vmsnap.make", t.name), Entry("Memory and processors", "vm.size", t.name),
+            None if on else Entry("Copy it", "vm.copy", t.name), None if on else Entry("Rename it", "vm.rename", t.name), Entry("Delete it", "vm.remove", t.name)]
+
+
+@menu("vmsnap", 9, "Snapshots", opens="vmsnap.back")
+def vmsnap(ui, t):
+    said = {"vm": t.vm}
+    return [Entry("Go back to it", "vmsnap.back", t.name, said=said), Entry(f"Make a new one of {t.vm}", "vmsnap.make", t.vm), Entry("Delete it", "vmsnap.remove", t.name, said=said)]
+
+
+@menu("iso", 9, "Installation discs")
+def iso(ui, t):
+    return [Entry("Make a virtual machine", "vm.new"), Entry("Delete it", "iso.remove", t.path)]
+
+
+@menu("lxc", 9, "Linux systems", opens="lxc.details")
+def lxc(ui, t):
+    return [Entry("Go inside", "lxc.shell", t.name) if t.on else Entry("Start it", "lxc.start", t.name), Entry("Stop it", "lxc.stop", t.name) if t.on else None, Entry("Details", "lxc.details", t.name),
+            Entry("Start with the server on or off", "lxc.boot", t.name), Entry("Limit its memory", "lxc.limit", t.name), None if t.on else Entry("Copy it", "lxc.copy", t.name), Entry("Delete it", "lxc.remove", t.name)]
+
+
+# ---------- 10 local network ----------
+
+@menu("vpndevice", 10, "VPN", opens="vpn.show")
+def vpndevice(ui, t):
+    return [Entry("Show its settings", "vpn.show", t.name), Entry("Remove it", "vpn.drop", t.name), Entry("Add another device", "vpn.add")]
+
+
+@menu("lease", 10, "Addresses (DHCP)")
+def lease(ui, t):
+    return [Entry("Stop its fixed address", "dhcp.unfix", t.name) if t.on else Entry("Always give it this address", "dhcp.fixed", t.name, said={"ip": t.ip}), Entry("Test the connection", "net.ping", t.ip),
+            Entry("Block it in the firewall", "fw.block", t.ip), Entry("Add a name for it", "names.add", said={"ip": t.ip})]
+
+
+@menu("dnsname", 10, "Names (DNS)")
+def dnsname(ui, t):
+    return [Entry("Look it up", "net.lookup", t.name), Entry("Remove it", "names.drop", t.name), Entry("Add another name", "names.add")]
+
+
+@menu("blockedsite", 10, "Names (DNS)")
+def blockedsite(ui, t):
+    return [Entry("Allow it again", "names.unblock", t.name), Entry("Block another website", "names.block")]
+
+
+@menu("share_net", 10, "Internet sharing")
+def share_net(ui, t):
+    return [Entry("Stop sharing", "router.stop", t.name)]
+
+
+@menu("forward", 10, "Internet sharing")
+def forward(ui, t):
+    return [Entry("Test the other computer", "net.ping", t.ip), Entry("Stop sending it on", "forward.remove", t.name), Entry("Send another port on", "forward.add")]
+
+
+@menu("proxysite", 10, "Web proxy")
+def proxysite(ui, t):
+    from .netserver import proxy_blocked
+    off = any(t.name == b or t.name.endswith("." + b) for b in proxy_blocked(ui))
+    return [Entry("Allow it again", "proxy.unblock", next((b for b in proxy_blocked(ui) if t.name == b or t.name.endswith("." + b)), t.name)) if off else Entry("Block it", "proxy.block", t.name)]
+
+
+# ---------- 11 mail server ----------
+
+@menu("mailbox", 11, "Mailboxes", opens="mailbox.size")
+def mailbox(ui, t):
+    return [Entry("New password", "mailbox.password", t.name), Entry("Away message", "mailbox.away", t.name), Entry("How big it may get", "mailbox.size", t.name), Entry("Another address for it", "mailname.add"),
+            Entry("Its last mails", "mailflow.search", t.name), Entry("Settings for its phone", "mailserver.program", t.name), Entry("Lock it" if t.on is not False else "Unlock it", "mailbox.lock", t.name), Entry("Remove it", "mailbox.remove", t.name)]
+
+
+@menu("mailname", 11, "More addresses")
+def mailname(ui, t):
+    rest = t.name.startswith("@")
+    return [Entry("Change where it goes", "mailname.rest", t.name[1:]) if rest else Entry("Change where it goes", "mailname.add", t.name), None if rest else Entry("Its last mails", "mailflow.search", t.name),
+            Entry("Remove it", "mailname.remove", t.name)]
+
+
+@menu("mailsender", 11, "Spam")
+def mailsender(ui, t):
+    return [Entry("Take it off the list", "spam.forget", t.name), Entry("Block another sender", "spam.block")]
+
+
+@menu("mail", 11, "In and out", opens="mailflow.search")
+def mail(ui, t):
+    real = "@" in t.name
+    return [Entry("What happened to it", "mailflow.search", t.name) if real else None, Entry("Block this sender", "spam.block", t.name) if real else None, Entry("Never treat it as spam", "spam.allow", t.name) if real else None,
+            Entry("Refused and returned mail", "mailflow.refused")]
+
+
+# ---------- 12 monitoring ----------
+
+@menu("watched", 12, "Servers and websites", opens="graph.show")
+def watched(ui, t):
+    from . import monitor, servers
+    here = t.name == monitor.here()
+    known = any(s["name"] == t.name for s in servers.load())
+    return [Entry("Show its graphs", "graph.show", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("Log in there", "servers.login", t.name) if known else None, Entry("Its logs", "loghost.show", t.name) if known else None,
+            None if here else Entry("Stop watching it", "monitored.remove", t.name)]
+
+
+@menu("watchedweb", 12, "Servers and websites", opens="monitored.speed")
+def watchedweb(ui, t):
+    return [Entry("How fast it answered", "monitored.speed", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("Test it now", "sites.test", t.name.split("/")[0]), Entry("Stop watching it", "monitored.remove", t.name)]
+
+
+@menu("watcheddevice", 12, "Routers and switches", opens="monitored.ports")
+def watcheddevice(ui, t):
+    return [Entry("Its traffic", "monitored.ports", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("Stop watching it", "monitored.remove", t.name)]
+
+
+@menu("farlog", 12, "Logs of other servers", opens="loghost.show")
+def farlog(ui, t):
+    return [Entry("Read its logs", "loghost.show", t.name), Entry("Search in all logs", "loghost.search"), Entry("Take no logs from it any more", "loghost.stop", t.name)]
+
+
+# ---------- 10 printers, load balancing, takeover ----------
+
+@menu("printer", 10, "Printers", opens="printer.why")
+def printer(ui, t):
+    return [Entry("Print a test page", "printer.test", t.name), Entry("What's waiting", "printer.queue"), Entry("Pause it" if t.on is not False else "Let it go on", "printer.toggle", t.name), Entry("Why doesn't it print?", "printer.why", t.name),
+            Entry("Paper and two sides", "printer.options", t.name), Entry("For the whole network, or not", "printer.share", t.name), Entry("Make it the usual printer", "printer.default", t.name), Entry("Remove it", "printer.remove", t.name)]
+
+
+@menu("printjob", 10, "Printers")
+def printjob(ui, t):
+    return [Entry("Delete it", "printer.cancel", t.name), Entry("Why doesn't it print?", "printer.why", t.printer) if t.printer else None]
+
+
+@menu("balanced", 10, "Load balancing")
+def balanced(ui, t):
+    here = {"group": t.group}
+    return [Entry("Take it out for now" if t.on is not False else "Put it back", "balance.pause", t.name, said=here), Entry("Add another server", "balance.server", t.group), Entry("Remove it from the sharing", "balance.unserver", t.name, said=here)]
+
+
+@menu("standby", 10, "Load balancing")
+def standby(ui, t):
+    from . import servers
+    known = any(s["name"] == t.name for s in servers.load())
+    return [Entry("Move the shared address", "standby.move"), Entry("Log in there", "servers.login", t.name) if known else None, Entry("What must work", "standby.watch"), Entry("Stop taking over", "standby.remove")]
+
+
+# ---------- 5 Kubernetes and swarm ----------
+
+@menu("node", 5, "Kubernetes", opens="kube.events")
+def node(ui, t):
+    return [Entry("Let apps run here again" if t.paused else "Pause it, its apps move away", "kube.pause", t.name), Entry("What's wrong in Kubernetes", "kube.events"), Entry("Add another server", "kube.invite"), Entry("Take it out", "kube.drop", t.name)]
+
+
+@menu("kubeapp", 5, "Kubernetes", opens="kube.logs")
+def kubeapp(ui, t):
+    return [Entry("Its log", "kube.logs", t.name), Entry("More or fewer copies", "kube.scale", t.name) if t.app != "DaemonSet" else None, Entry("New version", "kube.update", t.name), Entry("Restart it", "kube.restart", t.name, ask=True),
+            Entry("Go back to the version before", "kube.back", t.name), Entry("Go inside", "kube.shell", t.name), Entry("Remove it", "kube.remove", t.name)]
+
+
+@menu("swarmnode", 5, "Swarm")
+def swarmnode(ui, t):
+    return [Entry("Let apps run here again" if t.paused else "Pause it, its apps move away", "swarm.pause", t.name), Entry("Add another server", "swarm.invite"), Entry("Take it out", "swarm.drop", t.name)]
+
+
+@menu("swarmapp", 5, "Swarm", opens="swarm.logs")
+def swarmapp(ui, t):
+    return [Entry("Its log", "swarm.logs", t.name), Entry("More or fewer copies", "swarm.scale", t.name), Entry("New version", "swarm.update", t.name), Entry("Restart it", "swarm.restart", t.name, ask=True), Entry("Remove it", "swarm.remove", t.name)]
+
+
+# ---------- ready-made sites, sites from Git and on Apache ----------
+
+@menu("webapp", 1, "Ready-made sites")
+def webapp(ui, t):
+    n = t.name
+    return [Entry("Copy its address", lambda ui: ui.copy_out(t.url)) if t.url else None, Entry("New password", "webapp.password", n) if t.app == "wordpress" else None, Entry("PHP settings", "php.settings"),
+            *([Entry("Get a free certificate", "sites.https", n), Entry("Keep copies of pages", "sitefast.cache", n), Entry("Limit visits per second", "sitefast.limit", n)] if system.web_server() == "nginx" else []), Entry("Remove it", "webapp.remove", n)]
+
+
+@menu("gitsite", 1, "Ready-made sites", opens="gitsite.back")
+def gitsite(ui, t):
+    n = t.name
+    return [Entry("Get the newest version now", "gitsite.update", n), Entry("Show an older version", "gitsite.back", n), Entry("How often it follows Git", "gitsite.auto", n), Entry("Key for the repository", "gitsite.key", n),
+            Entry("Get a free certificate", "sites.https", n), Entry("Take it offline", "gitsite.remove", n)]
+
+
+@menu("apachesite", 1, "Apache", opens="apache.logs")
+def apachesite(ui, t):
+    n = t.name
+    return [Entry("Turn it on" if t.on is False else "Turn it off", "apache.toggle", n), Entry("Get a free certificate", "apache.https", n), Entry("Domains", "apache.domain", n), Entry("Ask for a password", "apache.protect", n),
+            Entry("Send it to an app", "apache.proxy", n), Entry("Edit settings", "apache.edit", n), Entry("Logs", "apache.logs", n), Entry("Remove it", "apache.remove", n)]
+
+
+# ---------- other databases ----------
+
+@menu("otherdb", 2, "More databases", opens="apps.logs")
+def otherdb(ui, t):
+    n = t.name
+    on = t.running
+    return [Entry("Ask it yourself", "otherdb.console", n) if on else None, Entry("Restart", "apps.restart", n) if on else Entry("Start", "apps.start", n), Entry("Stop", "apps.stop", n) if on else None, Entry("Back it up", "otherdb.backup", n) if on else None,
+            Entry("Bring a backup back", "otherdb.restore", n) if on else None, Entry("Logs", "apps.logs", n), Entry("CPU and memory", "apps.use", n) if on else None, Entry("Remove it", "otherdb.remove", n)]
+
+
+# ---------- synced folders, the cloud, network disks ----------
+
+@menu("sync", 3, "Sync and cloud")
+def synced(ui, t):
+    return [Entry("Make them the same now", "sync.now", t.name), Entry("Open the first folder", lambda ui: go_in(ui, type(t)("folder", t.folder))) if t.folder else None, Entry("Stop keeping them the same", "sync.remove", t.name)]
+
+
+@menu("cloud", 3, "Sync and cloud", opens="cloud.files")
+def cloud(ui, t):
+    n = t.name
+    return [Entry("What is in it", "cloud.files", n), Entry("Bring something back", "cloud.get", n), Entry("Copy something there", "cloud.send"), Entry("Folder here: on or off", "cloud.mount", n), Entry("Disconnect it", "cloud.remove", n)]
+
+
+@menu("iscsi", 3, "Network disks")
+def iscsi(ui, t):
+    return [Entry("Use it as a folder", "disks.mount", t.disk) if t.disk else None, Entry("Copy its name", lambda ui: ui.copy_out(t.name)), Entry("Forget it" if t.off else "Disconnect it", "iscsi.disconnect", t.name)]
+
+
+@menu("iscsigiven", 3, "Network disks")
+def iscsigiven(ui, t):
+    return [Entry("Stop giving it", "iscsi.take", t.name)]
+
+
+# ---------- the directory, recordings, variables ----------
+
+@menu("ldapperson", 4, "Company login")
+def ldapperson(ui, t):
+    n = t.name
+    return [Entry("New password", "ldapserver.password", n), Entry("Put in a group, or take out", "ldapserver.member", n), Entry("Remove this person", "ldapserver.remove", n)]
+
+
+@menu("ldapgroup", 4, "Company login")
+def ldapgroup(ui, t):
+    return [Entry("Put somebody in, or take out", "ldapserver.member", said={"group": t.name})]
+
+
+@menu("recording", 4, "Limits and sessions", opens="record.play")
+def recording(ui, t):
+    return [Entry("Play it", "record.play", t.name), Entry(f"Stop recording {t.person}"[:40], "record.off", t.person) if t.person else None]
+
+
+@menu("envvar", 4, "Limits and sessions")
+def envvar(ui, t):
+    s = {"name": t.name, **({"service": t.whose} if t.whose and t.whose != "everybody" else {"everybody": True})}
+    return [Entry("Change it", "env.set", said=s), Entry("Remove it", "env.remove", said=s)]
+
+
+# ---------- registries, ready-made apps ----------
+
+@menu("registry", 5, "Registry and scan")
+def registry(ui, t):
+    from . import registry as r
+    own = t.name == r.own(ui)
+    return [Entry("Images in it", "registry.images", said={"host": t.name}), Entry("Send an image to it", "registry.push", said={"host": t.name}), Entry("Who may use it", "registry.person") if own else None, Entry("Log out", "registry.logout", t.name)]
+
+
+@menu("stored", 5, "Registry and scan")
+def stored(ui, t):
+    return [Entry("Start an app from it", "apps.new", said={"image": t.image}), Entry("Delete it from the registry", "registry.drop", t.name)]
+
+
+@menu("shopapp", 5, "Ready-made apps", opens="shop.new")
+def shopapp(ui, t):
+    if not t.here:
+        return [Entry("Start it", "shop.new", t.name)]
+    return [Entry("Details", "apps.details", t.here), Entry("Update to a new image", "apps.update", t.here), Entry("Change its ports or settings", "apps.change", t.here), Entry("Logs", "apps.logs", t.here), Entry("Remove the app", "apps.remove", t.here)]
+
+
+# ---------- more networks ----------
+
+@menu("netextra", 6, "Cards and routes")
+def netextra(ui, t):
+    return [Entry("Remove it", "net.dropextra", t.name)]
+
+
+@menu("wifi", 6, "Wi-Fi", opens="wifi.connect")
+def wifi(ui, t):
+    if t.on:
+        return [Entry("Is it working?", "net.all"), Entry("Forget it", "wifi.forget", t.name)]
+    return [Entry("Connect", "wifi.connect", t.name)]
+
+
+@menu("capture", 6, "Traffic", opens="cap.list")
+def capture(ui, t):
+    return [Entry("Look at it", "cap.list", t.name), Entry("Delete it", "cap.remove", t.name)]
+
+
+@menu("dynname", 6, "DNS")
+def dynname(ui, t):
+    return [Entry("Send the address now", "dyndns.now"), Entry("Look it up", "net.lookup", t.name), Entry("Stop following", "dyndns.remove", t.name)]
+
+
+@menu("sleeper", 6, "", opens="wake.up")
+def sleeper(ui, t):
+    return [Entry("Wake it", "wake.up", t.name), Entry("Forget it", "wake.forget", t.name)]
+
+
+# ---------- what goes out, countries, locks ----------
+
+@menu("outrule", 7, "Firewall")
+def outrule(ui, t):
+    return [Entry("Remove the rule", "fwout.remove", t.name)]
+
+
+@menu("country", 7, "Firewall")
+def country(ui, t):
+    return [Entry("Take it off the list" if t.only else "Let it in again", "fwland.free", t.name), Entry("Add another country", "fwland.block")]
+
+
+@menu("locked", 7, "Encrypted disks", opens="crypt.open")
+def encrypted(ui, t):
+    n = t.name
+    if t.fresh:
+        return [Entry("Erase it and make it free", "crypt.remove", n)]
+    return [Entry("Open it", "crypt.open", n) if not t.open else Entry("Lock it", "crypt.close", n) if not t.own else None, Entry("Change its password", "crypt.password", n), Entry("Only open it by hand" if t.auto else "Open it at every start", "crypt.auto", n) if not t.own else None,
+            Entry("Save its start", "crypt.header", n), Entry("Erase it", "crypt.remove", n) if not t.own else None]
+
+
+@menu("virusfile", 7, "Viruses and changes")
+def virusfile(ui, t):
+    return [Entry("Lock it away", "virus.lock", t.name), Entry("Copy its path", lambda ui: ui.copy_out(t.name))]
+
+
+@menu("changedfile", 7, "Viruses and changes")
+def changedfile(ui, t):
+    return [Entry("Copy its path", lambda ui: ui.copy_out(t.name)), Entry("The changes are right", "alarm.ok"), Entry("Who changed what in j++", "audit.show")]
+
+
+@menu("owncert", 7, "Own certificates")
+def owncert(ui, t):
+    n = t.name
+    return [Entry("Use it for a site", "ca.use", n), Entry("Get it as a file", "ca.get", n), Entry("Make a new one with this name", "ca.new", n) if t.days is not None and t.days < 60 else None, Entry("Delete it", "ca.remove", n)]
+
+
+@menu("secret", 7, "Passwords and keys", opens="safe.get")
+def secret(ui, t):
+    return [Entry("Show or copy it", "safe.get", t.name), Entry("Change it", "safe.add", t.name), Entry("Throw it out", "safe.remove", t.name)]
+
+
+@menu("armor", 7, "Locks")
+def armor(ui, t):
+    return [Entry("Lock it in, or let it out", "armor.mode", t.name), Entry("What was refused", "armor.refused", t.name)]
+
+
+@menu("usb", 7, "Locks")
+def usb(ui, t):
+    return [Entry("Allow it", "usb.allow", t.name) if t.blocked else None, Entry("Which USB devices work", "usb.block")]
+
+
+# ---------- kernels, RAID, volumes, backups, logs ----------
+
+@menu("kernel", 8, "Kernel and Debian")
+def kernel(ui, t):
+    return [Entry("Start with it next time", "kernel.choose", t.name) if not t.next else Entry("It starts next time: restart now", "sys.reboot") if not t.running else None, Entry("Remove it", "kernel.remove", t.name) if not t.running and not t.next else None,
+            Entry("Copy its name", lambda ui: ui.copy_out(t.name))]
+
+
+@menu("tunable", 8, "Kernel and Debian", opens="kernel.set")
+def tunable(ui, t):
+    return [Entry("Change it", "kernel.set", t.name), Entry("Take it back", "kernel.unset", t.name) if t.own else None]
+
+
+@menu("module", 8, "Kernel and Debian")
+def module(ui, t):
+    return [Entry("Unload it", "modules.unload", t.name) if not t.busy else None, Entry("Never load it", "modules.block", t.name)]
+
+
+@menu("raid", 8, "RAID and volumes")
+def raid(ui, t):
+    return [Entry("Replace or add a disk", "raid.replace", t.name), Entry("Check it", "raid.check", t.name), Entry("Take it apart", "raid.remove", t.name)]
+
+
+@menu("volgroup", 8, "RAID and volumes", opens="lvm.volume")
+def volgroup(ui, t):
+    return [Entry("Make a volume in it", "lvm.volume", t.name), Entry("Add a disk to it", "lvm.adddisk", t.name), Entry("Remove it", "lvm.remove", t.name)]
+
+
+@menu("lvolume", 8, "RAID and volumes")
+def lvolume(ui, t):
+    return [Entry("Open its folder", lambda ui: go_in(ui, type(t)("folder", t.folder))) if t.folder and t.folder.startswith("/") and t.folder != "/" else None, Entry("Make it bigger", "lvm.grow", t.name), Entry("Remove it", "lvm.remove", t.name)]
+
+
+@menu("pool", 8, "RAID and volumes")
+def pool(ui, t):
+    return [Entry("Take a snapshot", "pool.snap", t.name), Entry("Bring files back", "pool.back", t.name), Entry("Snapshots by themselves", "pool.auto", t.name), Entry("Look for broken data", "pool.check", t.name), Entry("Remove it", "pool.remove", t.name)]
+
+
+@menu("vault", 8, "Encrypted backups", opens="vault.copies")
+def vault(ui, t):
+    return [Entry("Run it now", "vault.now", t.name), Entry("What is saved", "vault.copies", t.name), Entry("Bring files back", "vault.back", t.name), Entry("Check it", "vault.check", t.name), Entry("Its password", "vault.password", t.name), Entry("Stop it", "vault.remove", t.name)]
+
+
+@menu("wholecopy", 8, "Encrypted backups")
+def wholecopy(ui, t):
+    return [Entry("How to bring the server back", "whole.help"), Entry("Copy its path", lambda ui: ui.copy_out(t.name)), Entry("Delete it", "whole.remove", t.name)]
+
+
+@menu("logrule", 8, "Logs", opens="logrot.change")
+def logrule(ui, t):
+    return [Entry("Change it", "logrot.change", t.name), Entry("Cut it now", "logrot.now", t.name), Entry("No longer cut it", "logrot.remove", t.name) if t.mine else None]
+
+
+@menu("onfile", 8, "Scheduled jobs")
+def onfile(ui, t):
+    return [Entry("Remove it", "onfile.remove", t.name)]

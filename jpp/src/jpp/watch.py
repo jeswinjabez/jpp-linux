@@ -111,6 +111,9 @@ def look_around(rules, numbers):
         why = website(url)
         if why:
             bad[f"website {url}"] = (f"{url} {why}.", 1)
+    from . import monitor, power
+    bad.update(monitor.troubles(rules))
+    bad.update(power.troubles())
     if rules["restart"] and os.path.exists("/run/reboot-required"):
         bad["restart"] = ("The server must restart to finish an update.", 1)
     return bad
@@ -185,7 +188,7 @@ def background(argv):
 def fine(key):
     kind, _, name = key.partition(" ")
     return {"disk": f"The disk {name} has room again.", "memory": "The memory has room again.", "cpu": "The processor isn't busy any more.", "service": f"{name.removeprefix('jpp-job-')} works again.",
-            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "restart": "The server restarted."}.get(kind, f"{key}: fine again.")
+            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "watched": f"{name} answers again.", "farfull": f"The disk of {name} has room again.", "restart": "The server restarted."}.get(kind, f"{key}: fine again.")
 
 
 def minutes(seconds):
@@ -374,7 +377,7 @@ def rules(ui, target=None, **said):
                    ("backups", "A backup doesn't work", "on" if r["backups"] else "off"), ("certificates", "A certificate runs out", f"{r['certificates']} days before" if r["certificates"] else "off"),
                    ("logins", "Many wrong passwords", f"from {r['logins']} in an hour" if r["logins"] else "off"), ("restart", "The server must restart after an update", "on" if r["restart"] else "off")]
         options += [(("site", u), f"{u} doesn't answer", "on") for u in r["websites"]] + [("add", "Watch another website", "")]
-        i = ui.choose("What to watch", lines_of([(b, c) for _, b, c in options]), hint="Pick one to change it")
+        i = ui.choose("What to watch", lines_of([(b, c) for _, b, c in options]))
         if i is None:
             return
         key = options[i][0]

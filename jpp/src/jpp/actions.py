@@ -55,7 +55,7 @@ def _pick_service(ui, title, target=None, only=None):
         ui.say("I found no services to pick from.")
         return None
     items = [f"{n:<28} {DOING.get(a, a):<9} {d}" for n, a, d in rows]
-    i = ui.choose(title, items, hint="Type a number or part of a name.", things=[Thing("service", n, state=a) for n, a, _ in rows])
+    i = ui.choose(title, items, things=[Thing("service", n, state=a) for n, a, _ in rows])
     return None if i is None else rows[i][0]
 
 
@@ -138,7 +138,7 @@ def services_failed(ui, target=None):
     if not names:
         ui.say("No services have failed.")
         return
-    i = ui.choose("Failed services", names, hint="Pick one to find out what's wrong", things=[Thing("service", n, state="failed") for n in names])
+    i = ui.choose("Failed services", names, things=[Thing("service", n, state="failed") for n in names])
     if i is not None:
         services_wrong(ui, names[i])
 
@@ -355,7 +355,7 @@ def _need_nginx(ui):
     if ws == "nginx":
         return True
     if ws == "apache2":
-        ui.say("This server uses Apache. j++ can start, stop and check it, but changes sites only on nginx.", bad=True)
+        ui.say("This server uses Apache, and this job works only with nginx. For what works here, type: show apache sites", bad=True)
         return False
     return need(ui, "nginx", "No web server is installed yet. nginx is the one that j++ works with.", "nginx")
 

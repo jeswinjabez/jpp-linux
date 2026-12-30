@@ -1,5 +1,6 @@
 """Draws every screen at many window sizes, without a terminal."""
 import curses
+import re
 import unittest
 from unittest import mock
 
@@ -43,7 +44,7 @@ class Paper:
         return lambda *a, **k: None
 
 
-COUNTS = {n: live.Count("1 running", "nginx running \u00b7 1 site, 1 on", card=["1 site running"]) for n in range(1, 9)}
+COUNTS = {n: live.Count("1 running", "nginx running \u00b7 1 site, 1 on", card=["1 site running"]) for n in range(1, len(spec.AREAS) + 1)}
 GOOD = (True, [], 41, 12)
 BAD = (False, [{"kind": "service", "name": "nginx", "text": "nginx stopped"}], 97, 12)
 SIZES = [(24, 80), (18, 50), (18, 60), (20, 72), (24, 76), (30, 100), (36, 120), (45, 160), (60, 240), (24, 132)]
@@ -92,14 +93,33 @@ class Drawing(unittest.TestCase):
                                 if scr.sel:                     # the chosen card is on the screen
                                     self.assertIn(scr.sel, a.regions)
 
+    def test_moving_around_changes_no_text(self):
+        """Nothing pops up under the cards: whatever card is chosen, the screen says the same."""
+        for rows, cols in ((24, 80), (30, 100), (45, 160)):
+            a = make(rows, cols)
+            for scr in self.screens(a):
+                a.stack = [a.home()] + [scr] * (len(scr.crumbs) > 1)
+                seen = {}
+                for sel in range(len(scr.items)):
+                    a.stack[-1].sel, a.stack[-1].scroll = sel, 0
+                    a.draw()
+                    if not a.stack[-1].scroll:
+                        seen.setdefault(re.sub(r"\d\d:\d\d|up \d+ \w+ *|(CPU|Memory|Disk) \S+ *\d+% *", "", a.scr.text()), sel)         # the clock may go on meanwhile
+                with self.subTest(size=(rows, cols), screen=scr.crumbs):
+                    self.assertEqual(len(seen), 1, "\n".join(seen))
+                    text = "".join(seen)
+                    self.assertNotIn("Enter opens", text)
+                    self.assertNotIn("all actions", text)
+                    self.assertEqual("plain English" in text, len(scr.crumbs) == 1)         # only Home says what the box is for
+
     def test_putty_default_size(self):
         a = make(24, 80)
         a.draw()
         text = a.scr.text()
         for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux", "exit", "1 running"] + \
-                [x["name"] for x in spec.AREAS]:
+                [w for x in spec.AREAS for w in x["name"].split()]:                     # a long name takes two lines
             self.assertIn(word, text)
-        self.assertEqual(text.count("\u256d"), 10)       # eight cards, the status panel and the input box
+        self.assertEqual(text.count("\u256d"), len(spec.AREAS) + 2)       # the cards, the status panel and the input box
         for area in spec.AREAS:                            # no scrolling needed, and Esc and L are on the key bar
             a.stack = [a.home(), a.area_screen(area)]
             a.draw()
@@ -183,6 +203,16 @@ class Keys(unittest.TestCase):
         for key, sel in [("right", 2), ("down", 6), ("left", 5), ("up", 1), ("left", 1), ("up", 0), ("down", 1)]:
             a.move(key)
             self.assertEqual(a.stack[-1].sel, sel, key)
+
+
+    def test_the_box_is_empty_in_lists_and_pages(self):
+        a = make()
+        a.stack = [a.home(), a.area_screen(spec.AREAS[4])]
+        for show in (lambda: a.choose("Apps", ["one", "two"]), lambda: a.page("Logs", "one\ntwo")):
+            a.scr.keys = ["\x1b"]
+            with mock.patch.object(a.scr, "get_wch", side_effect=["\x1b", curses.error("nothing more")]):
+                show()
+            self.assertRegex(a.scr.text(), r"\u2502 > +\u2502")
 
 
 class Terminals(unittest.TestCase):

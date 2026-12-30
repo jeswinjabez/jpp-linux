@@ -1,14 +1,14 @@
-# Testing j++ 0.4.0 in a Debian virtual machine
+# Testing j++ 0.8.1 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.4.0_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.8.1_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.4.0_all.deb
+       sudo apt install ./jpp_0.8.1_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -17,8 +17,9 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## The first look
 
-- One click on a box chooses it, a double click opens it. Esc, Backspace, the left arrow in the first column, and `back` go one level up. `exit` leaves j++.
-- `A` and Enter: everything j++ can do. Type a word to find something, Enter starts it.
+- Open Networking, then IP address, and type `address`: only the options of that section come. `create a database` isn't there, and a sentence says so. `open databases` or `vpn` takes you there at once. On the home screen, everything is searched.
+- One click on a box chooses it, a double click opens it. Only Esc, or typing `back`, goes one level up. The arrows never leave a screen. In what you typed, Left and Right move the pointer, and only Backspace deletes. `exit` leaves j++.
+- `A` and Enter: the actions, which is everything j++ can do. Type a word to find something, Enter starts it.
 - `?` explains the screen you are on, also in the file list.
 - Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
 - In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
@@ -28,14 +29,22 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 Type these as they are. j++ shows a short form for the rest, then all your answers and what will happen, before you say yes. After each one, `undo` takes it back.
 
-- **Websites:** `install nginx`, `add a website`, `test a site`, `show a back soon page`, `delete a site`
-- **Databases:** `install a database`, `create a database`, `back up all databases`, `restore a database`
-- **Shared files:** `/tmp` (opens the folder), then Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+R (rename), Del (trash). `folder size`, `share a folder`, `who can open /srv`
-- **Users:** `add a user called anita`, `create a group`, `give anita the role operator`, `add a login key`
-- **Containers:** `install docker`, `start a new app`, `show my apps`, `logs of an app`
-- **Networking:** `show network cards`, `set a fixed ip address` (if you don't say "keep it" within 3 minutes, the old address comes back), `add a server`, `run uptime on all servers`
-- **Security:** `turn on the firewall`, `open port 443`, `protect against break-ins`, `who changed what`, `check my security`
-- **Upkeep:** `make a backup every night`, `run a command every day`, `take a snapshot`, `warn me when the disk is full`, `install updates every night`, `recent errors`
+- **Websites:** `install nginx`, `add a website`, `test a site`, `show a back soon page`, `delete a site`. `set up wordpress`, `get a site from git`, `set up php for a site`, `who visits my sites`
+- **Databases:** `install a database`, `create a database`, `back up all databases`, `restore a database`. `a web page to manage databases`, `slow queries`, `live copy of a database`, `install mongodb`
+- **Shared files:** `/tmp` (opens the folder), then Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+R (rename), Del (trash). `folder size`, `share a folder`, `who can open /srv`. `keep two folders the same`, `connect a cloud drive`, `limit how much room a person has`, `give a disk over the network`
+- **Users:** `add a user called anita`, `create a group`, `give anita the role operator`, `add a login key`. `add many users from a list`, `record what a person types`, `end the account of anita on 2027-03-01`
+- **Containers:** `install docker`, `start a new app`, `show my apps`, `logs of an app`. New: `ready-made apps`, `limit the memory of an app`, `change the port of an app`, `scan an image for security holes`, `update apps every night`. For several servers: `install kubernetes` or `set up a swarm`, then `run an app in kubernetes`
+- **Networking:** `show network cards`, `set a fixed ip address` (if you don't say "keep it" within 3 minutes, the old address comes back), `add a server`, `run uptime on all servers`. New: `connect to wifi`, `add a second ip address`, `which program uses the network`, `capture traffic`, `wake a computer`, `measure the speed to another server`
+- **Security:** `turn on the firewall`, `open port 443`, `protect against break-ins`, `who changed what`, `check my security`. New: `scan for viruses`, `warn me when important files change`, `put a password in the safe`, `make my own certificate`, `block visitors from germany`, `encrypt a disk` (only an empty one)
+- **Upkeep:** `make a backup every night`, `run a command every day`, `take a snapshot`, `warn me when the disk is full`, `install updates every night`, `recent errors`. New: `encrypted backup`, `copy the whole server`, `show the kernels`, `change the keyboard`, `make a raid`, `limit the memory of a service`, `run a command when a file changes`, `move to a newer debian` (make a snapshot of the virtual machine first)
+- **Virtual machines:** `can this server run virtual machines`, `new virtual machine web2`, `new linux system test1` (small and quick), `take a snapshot of a virtual machine`
+- **Local network:** `set up a vpn`, `add a phone to the vpn` (shows a code to scan), `share the internet`, `forward port 8080 to 192.168.1.20`, `block a website`, `add a printer`, `share visits between servers`, `let a second server take over` (needs a second server)
+- **Mail server:** `set up a mail server` (needs a domain of your own), `add a mailbox`, `mail dns settings` (what to enter at the domain, and is it right), `show sent and received mail`
+- **Monitoring:** `set up monitoring`, `show graphs`, `monitor website example.com`, `watch another server`, `collect the logs of all servers here`
+
+Careful with `give out addresses`: in a network at home, your router does that already, and two at once cause trouble. j++ looks for the other one and warns.
+
+Also try to ask for something that j++ can't do, like `make a wi-fi hotspot` or `telephone system`. It says so, instead of starting something else.
 
 ## Things that must be refused, or asked twice
 
@@ -54,22 +63,42 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that presses real keys on an 80 x 24 screen and then checks the result with ordinary Linux commands. Nearly all changes were also undone again. There are 470 jobs now. For 0.4.0, all areas were done again, with a double click wherever something is picked. The jobs behind the lines of the right-click menus were done for real too, and every menu that could be found was opened and each of its lines started once.
+Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 910 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there.
 
 | Where | What |
 |---|---|
-| Debian 13 on a PC (amd64), in a container | All areas and all menus, except what needs a whole machine |
-| A clean Debian 13 with the finished package | All 27 repairs of "What's wrong?", and all areas once more |
-| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders. All areas were done here for 0.3.1 |
-| PuTTY for Linux | One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button |
+| Debian 13 on a PC (amd64), in a container | The eight older areas and all menus, except what needs a whole machine |
+| Containers and whole virtual machines (amd64) | **Virtual machines:** make, start, stop, resize, snapshots, copies, screen, disks, networks, from a disc and from a disk image, with a small test system (CirrOS). For 0.8.1 also "Debian 13, ready to use": downloaded, started, and logged in as its new admin; and the installation disc of Debian: downloaded and started, up to its first question. Linux systems (LXC) with Debian, and for 0.8.1 with Ubuntu 24.04, Alpine 3.25, Fedora 45 and Rocky Linux 9 |
+| Whole virtual machines (amd64) | **Local network:** addresses, names, blocked websites, internet sharing, ports sent on, web proxy and time, each with a second computer that uses them. VPN: WireGuard and OpenVPN with a second computer, the code for phones, and joining the VPN of somebody else. Shared folders for Linux (NFS) |
+| Containers (amd64), two of them as two servers | **Mail server:** sending and receiving with a second mail server, mailboxes, spam, mail in the browser, and what the domain needs, with a domain that exists only there. **Monitoring:** graphs with 40 days of numbers, websites, a second server, a switch (played by a program), Grafana, logs of a second server. **Sharing visits**, **a second server that takes over**, and **Docker Swarm** with two servers |
+| A whole virtual machine (amd64) | **Kubernetes** on one server. **Printers** with a program that plays a modern network printer. **Room per person** (quota), and **network disks** (iSCSI), where the machine gave a disk and used it itself |
+| Containers (amd64), two of them as two servers | The new jobs of 0.7.0. **Websites:** WordPress, Nextcloud and other ready-made apps, sites from git, several versions of PHP, Apache, statistics, a certificate for all names of a domain (with Let's Encrypt's test server and a real DNS server). **Databases:** a live copy on the second server, and the copy as the new main one, slow questions, MongoDB and CouchDB. **Shared files:** folders that stay the same on two servers, cloud drives (with a stand-in for Amazon S3), versions of files. **Users:** lists of people, recordings, an own directory (OpenLDAP) |
+| Containers (amd64), some with a second server | The new jobs of 0.8.0. **Containers:** change and limit an app, health checks, an own registry, ready-made apps, updates by themselves, a scan for security holes. **Networking:** a second address, VLAN, joined cards, bridges and routes with four ways of setting up a network (Debian's own, systemd-networkd, Netplan, NetworkManager), capture traffic, wake a computer, a name for a changing address, a web proxy. **Security:** viruses (with the harmless EICAR test file), rootkits, an alarm for changed files, own certificates, the safe for passwords, rules for what goes out, and blocked countries. **Upkeep:** encrypted backups here, on a second server and in a cloud (WebDAV), log files, limits for a service, a job when a file changes, keyboard, a battery (played by a program) |
+| Whole virtual machines (amd64) | The new jobs of 0.8.0 that need one: Wi-Fi (with two pretend Wi-Fi cards), which program uses the network, speed and a speed limit, encrypted disks, AppArmor, USB devices (with a pretend keyboard that was plugged in and out), kernels and their modules, RAID with a disk that breaks, volume groups, Btrfs, ZFS, and a password at the start of the server. **Copy of the whole server:** made, then brought back on an empty and bigger disk of another machine. All 37,000 files were the same, except the few that belong to the way back itself. The same with a server that starts with UEFI. The older jobs with **printers**, **network disks** and **Docker Swarm** were done once more here |
+| Debian 12 | The move from Debian 12 to 13, done by j++ on a small system, three times. All 910 jobs were also opened on Debian 12, without a crash. 0.6.0 and 0.7.0 don't start on Debian 12; 0.8.0 does again |
+| A clean Debian 13 with the finished package | The first start and one job of each new area. The jobs behind the right-click menus of the older areas and all 27 repairs of "What's wrong?": for 0.4.0 |
+| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1. For 0.8.0: every job was opened, and 15 groups of new jobs were done for real (Debian's own network setup, VLAN and routes, which program uses the network, encrypted disks, kernels and their modules, own certificates, the safe, what goes out, the alarm for changed files, encrypted backups, log files, limits, a job when a file changes, keyboard). The copy of the whole server doesn't work on ARM, because Debian has no program for it there; j++ says so. What came with 0.5.0, 0.6.0 and 0.7.0: not on ARM |
+| PuTTY for Linux | The new screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
 | Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
-| Company login | OpenLDAP. Active Directory with a Samba domain controller: only for 0.3.0 |
-| Certificates | With Let's Encrypt's own test server |
+| Company login | OpenLDAP: for 0.4.0. Active Directory with a Samba domain controller: only for 0.3.0 |
+| Certificates | With Let's Encrypt's own test server: for 0.4.0 |
 | Screens | From 50 x 18 to large ones |
 
 Not tested, so please look at these first:
 
 - PuTTY on Windows
+- A real Wi-Fi card, a real battery (UPS), temperature sensors, a graphics card, and USB sticks on a real computer. The test machines have none
+- The lists of blocked countries, of viruses and of security holes from their real websites, because the test machines couldn't reach them. The same jobs were done with small lists of our own
+- The copy of the whole server with Secure Boot turned on, and on a server with RAID or volume groups
+- Virtual machines on ARM with "Debian 13, ready to use", and a virtual machine with Windows
+- Kubernetes: the download of k3s, because the test machines couldn't reach its website. The program itself came from its official Docker image. Also a second server in Kubernetes
+- WordPress and Nextcloud: the download from their own websites, because the test machines couldn't reach them. The same files came from their official Docker images
+- Cloud drives of the real Google, Dropbox and Microsoft, and the DNS of Cloudflare, Amazon and Google for certificates. They need accounts
+- A network disk (iSCSI) between two real servers
+- Moving a database to a newer version, because Debian 13 has only one version of each
+- A mail server on the real internet, with a real domain and a certificate from Let's Encrypt
+- A real printer on paper, a USB printer, and a real router or switch
+- A real phone in the VPN, and a server behind a router at home
 - The real Let's Encrypt with a real domain, and a Microsoft domain controller
 - Slack, Teams and mail providers for alerts: only a stand-in on the same machine
 
@@ -77,13 +106,17 @@ Not tested, so please look at these first:
 
     cd tests && python3 -m unittest                                       quick, changes nothing
     sudo JPP_BREAK_THIS_MACHINE=yes python3 areas_test.py                  does the jobs of every area for real
+                                                                          (the other areas_*.py belong to it)
     sudo JPP_BREAK_THIS_MACHINE=yes python3 menus_test.py                  does the jobs of the right-click menus for real
     sudo JPP_BREAK_THIS_MACHINE=yes python3 machine_test.py                breaks things and lets j++ repair them
 
 The last three are only for a machine you throw away afterwards. Tests for programs that aren't there are skipped. A few need something extra, and are skipped without it:
 
 - `JPP_DISK=/dev/vdb`: an empty disk. `JPP_ADDRESS=ADDRESS/24,ADDRESS/24,GATEWAY`: two free addresses. `JPP_RESTART=yes`: may install all updates. These work only on a whole (virtual) machine.
+- `/root/cirros.img`: a small disk image for the tests of virtual machines. CirrOS is good for that.
+- `JPP_PEER=ADDRESS`: a second server that you can throw away too. Root of this one must be able to log in there with a key.
 - `JPP_AD=Administrator:PASSWORD`: a machine that can find the domain `firm.test`.
+- `/opt/webapps/wordpress.tar.gz` and `/opt/webapps/nextcloud.tar.bz2`, with their checksum files: for the tests of ready-made web apps, where the internet isn't reachable.
 - `/opt/pebble/pebble` and `/opt/pebble/pebble-challtestsrv`: Let's Encrypt's test server, for free certificates.
 - `python3 robot.py look` opens every job and never says yes. `python3 robot.py esc` presses Esc everywhere. `python3 robot.py menus` opens the right-click menu of everything it can find and starts each line, also without ever saying yes. In all three, every command that changes something is stopped.
 

@@ -116,7 +116,7 @@ def paste(ui, folder):
         else:
             i = ui.choose(f"{name} already exists in {folder}",
                           [f"Keep both: the new one becomes {other}", f"Replace the old {name} (undo brings it back)",
-                           "Stop"], hint="Type a number")
+                           "Stop"])
             if i in (None, 2):
                 ui.say("Stopped. Nothing was changed.")
                 return None
@@ -166,7 +166,7 @@ def paste_many(ui, mode, sources, folder):
     replace = False
     if double and not home:
         i = ui.choose(f"{len(double)} of them {'is' if len(double) == 1 else 'are'} already in {folder}",
-                      ["Keep both: the new ones get another name", "Replace the old ones (undo brings them back)", "Stop"], hint="Type a number")
+                      ["Keep both: the new ones get another name", "Replace the old ones (undo brings them back)", "Stop"])
         if i in (None, 2):
             ui.say("Stopped. Nothing was changed.")
             return None
@@ -241,7 +241,7 @@ def view(ui, path):
 
 HELP = """This screen shows a folder.
 
-Enter or Right: open a folder or read a file. Left: one folder up. Esc: back to where you were.
+Enter or Right: open a folder or read a file. The line .. is one folder up. Esc: back to where you were.
 One click chooses a line, a double click opens it. The right button shows what you can do with it, and next to
 the names it shows what you can do with the folder, like Paste. Ctrl+A chooses everything here.
 
@@ -373,12 +373,12 @@ def _browse(ui, folder, choosing=None):
         crumbs = ["j++", "Shared files", "Browse files", os.path.basename(folder) or "/"]
         drawn = ui.pick_rows(shown, texts, sel, lambda i: "yellow" if entries[i][0] in many else "blue" if entries[i][1] else None)
         ui.backdrop = (crumbs, drawn, status, [folder, ""])
-        keys = [("Enter", "open"), ("\u2190", "folder up"), ("?", "help"), ("Esc", "back")]
+        keys = [("Enter", "open"), ("?", "help"), ("Esc", "back")]
         if not choosing:
             keys = [("Enter", "open"), ("^C", "copy"), ("^X", "cut"), ("^V", "paste"), ("^R", "rename"), ("Del", "trash"),
                     ("^N", "new"), ("?", "help"), ("Esc", "back")]
         scroll, top, fits = ui.frame(
-            crumbs, drawn, "", status, buf=buf, hint="Part of a name, a path like /srv, or a command", scroll=scroll,
+            crumbs, drawn, "", status, buf=buf, scroll=scroll,
             focus=(sel, sel), right=[folder, ""], keys=keys)
         picked = entries[shown[sel]] if shown else None
         if wants:                                        # the menu of the right button, with its line chosen
@@ -499,17 +499,10 @@ def _browse(ui, folder, choosing=None):
                 return None
             else:
                 do(ui.handle_text, text)
-        elif k in ("enter", "right") and picked:
+        elif (k == "enter" or k == "right" and not buf) and picked:
             chosen = open_entry(picked)
             if chosen:
                 return chosen
-        elif k == "left" and not buf or k == "backspace" and ui.goes_back(k, buf):
-            if folder != "/":
-                go(os.path.dirname(folder))
-            elif k == "backspace":
-                return None
-        elif k in ("backspace", "left"):
-            buf = buf[:-1]
         elif k == "down":
             sel += 1
         elif k == "up":
@@ -539,8 +532,8 @@ def _browse(ui, folder, choosing=None):
                 if what == "right" and not choosing:
                     wants = "line" if on is not None and entries[shown[on]][0] not in ("..", THIS) else "empty"
                 aimed = on if what == "click" else None
-        elif len(k) == 1 and k.isprintable():
-            buf += k
+        else:
+            buf = ui.after_key(k, buf)
         if ui.pending:                                  # typed on a file or a list that was open
             text = ui.pending.strip()
             if choosing or text.lower() in ("menu", "home", "exit", "quit"):
@@ -769,7 +762,7 @@ def trash_list(ui, target=None):
             ui.say("The Trash is empty.")
             return
         try:
-            i = ui.choose("Trash", _trash_lines(rows), hint="Pick one to put it back or delete it",
+            i = ui.choose("Trash", _trash_lines(rows),
                           things=[Thing("trashed", os.path.basename(r[0]), row=r) for r in rows])
         except Again:
             continue
@@ -844,7 +837,7 @@ def found_menu(ui, title, paths, texts=None, empty="Nothing found."):
         paths, texts = [p for p, x in zip(paths, thrown) if not x], [t for t, x in zip(texts, thrown) if not x]
     while paths and not ui.pending:
         try:
-            i = ui.choose(title, texts, hint="Pick one to see what you can do with it", things=[file_thing(p) for p in paths])
+            i = ui.choose(title, texts, things=[file_thing(p) for p in paths])
         except Again:
             texts = [t for p, t in zip(paths, texts) if os.path.lexists(p)]
             paths = [p for p in paths if os.path.lexists(p)]
@@ -940,7 +933,7 @@ def biggest(ui, target=None, **said):
         texts = lines_of([(system.gigabytes(s), (S["full"] * max(1, round(20 * s / whole))).ljust(20),
                            (os.path.basename(p) or p) + ("/" if os.path.isdir(p) else "")) for s, p in rows])
         try:
-            i = ui.choose(f"Size of {folder}", texts, hint="Pick a folder to look inside, or type one, like /var",
+            i = ui.choose(f"Size of {folder}", texts,
                           status=[(f"{folder} takes {system.gigabytes(whole)}", "ok")], things=[file_thing(p) for _, p in rows])
         except Again:
             continue

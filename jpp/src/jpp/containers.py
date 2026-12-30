@@ -98,7 +98,7 @@ def show(ui, target=None):
     if not rows:
         ui.say("There are no apps yet. Type: start a new app")
         return
-    i = ui.choose("Apps", lines_of([(n, "running" if s == "running" else "stopped", st, i, ports_in_words(p)) for n, i, s, st, p in rows]), hint="Pick an app to see what you can do",
+    i = ui.choose("Apps", lines_of([(n, "running" if s == "running" else "stopped", st, i, ports_in_words(p)) for n, i, s, st, p in rows]),
                   things=[Thing("app", n, running=s == "running") for n, _, s, _, _ in rows])
     if i is None:
         return
@@ -130,7 +130,7 @@ def new(ui, w, target=None, **said):
             ui.say(f"{image} couldn't be downloaded. Is the name right, and is there internet?", bad=True)
             return
     taken = [r[0] for r in apps(ui)]
-    guess = re.sub(r"[:@].*", "", image).split("/")[-1]
+    guess = re.sub(r"[:@][^/]*$", "", image).split("/")[-1]
     name = w.ask("Name", "Name for the app:", guess if guess not in taken else "", given=said.get("name"),
                  check=lambda t: is_name(t) or (f"There's already an app called {t}." if t in taken else None))
     inside = sorted(int(p.split("/")[0]) for p in ((info.get("Config") or {}).get("ExposedPorts") or {}) if p.split("/")[0].isdigit() and p.endswith("tcp"))
@@ -294,6 +294,12 @@ def run_args(ui, d, env_file):
     for k, v in (c.get("Labels") or {}).items():
         if (img.get("Labels") or {}).get(k) != v and not k.startswith("io.podman"):
             out.append(f"--label {q(f'{k}={v}')}")
+    check = c.get("Healthcheck") or {}
+    if check.get("Test") and check != (img.get("Healthcheck") or {}):
+        test = check["Test"]
+        out.append("--no-healthcheck" if test[0] == "NONE" else f"--health-cmd {q(test[1] if test[0] == 'CMD-SHELL' else ' '.join(map(q, test[1:])))}")
+        out += [f"--health-{k} {check[v] / 1e9:g}s" for k, v in (("interval", "Interval"), ("timeout", "Timeout"), ("start-period", "StartPeriod")) if check.get(v) and test[0] != "NONE"]
+        out += [f"--health-retries {check['Retries']}"] if check.get("Retries") and test[0] != "NONE" else []
     env = [e for e in c.get("Env") or [] if e not in (img.get("Env") or []) and not e.startswith(("container=", "HOSTNAME=", "HOME=", "TERM="))]
     if env:
         out.append(f"--env-file {env_file}")
@@ -384,6 +390,18 @@ def install(ui, w, target=None, **said):
         there_.remove("docker-compose")
     if need(ui, " ".join(there_ or wish[:1]), f"{kind.capitalize()} runs apps in containers: each with everything it needs, apart from the rest of the server.", kind):
         ui.say(f"{kind.capitalize()} is installed. Next: start a new app")
+
+
+def docker_here(ui, why):
+    """Is Docker there and running? For jobs that need Docker itself; offers to install it."""
+    if not system.have("docker"):
+        there_ = [p for p in ("docker.io", "docker-cli", "docker-compose") if re.search(r"Candidate: (?!\(none\))", look(ui, "apt-cache", "policy", p)[1])]
+        if not need(ui, " ".join(there_ or ["docker.io"]), why, "docker"):
+            return False
+    if system.unit_exists("docker") and system.is_active("docker") != "active":
+        ui.say("Docker is installed but not running. Type: restart docker", bad=True)
+        return False
+    return True
 
 
 # ---------- start and stop ----------

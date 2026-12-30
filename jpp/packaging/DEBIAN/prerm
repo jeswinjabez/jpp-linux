@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+# Python keeps faster copies of the programs there. dpkg doesn't know them, so the folder would stay behind.
+case "$1" in
+    remove|upgrade) find /usr/lib/jpp -depth -name __pycache__ -type d -exec rm -rf {} \; ;;
+esac

@@ -11,7 +11,7 @@ import shutil
 import time
 
 import areas_test as at
-from areas_test import do, eq, fresh, gone, has, person, sh, sql, test, undo, until_works, works
+from areas_test import do, eq, fresh, gone, has, person, read_text, sh, sql, test, undo, until_works, works
 from robot import Robot
 from jpp import menus
 
@@ -97,7 +97,8 @@ def websites():
     time.sleep(0.5)
     has(pick(site, "Errors today").text, "not-there")
     has(pick(site, "Site logs").text, "mshop")
-    # what visited
+    # what visited (the page is shown in part here, so only this site counts)
+    sh("for f in /var/log/nginx/*access.log; do [ $f = /var/log/nginx/mshop.access.log ] || : > $f; done")
     seen = thing("sitelogs.access", "visit", "127.0.0.1")
     has(pick(seen, "Show more from this visitor").text, "not-there")
     # its domain, and its certificate
@@ -835,5 +836,505 @@ def the_clock():
     pick(t, "Time servers used", fails=not works("systemctl is-active systemd-timesyncd"))
 
 
+# ---------- virtual machines ----------
+
+@test("virt-install")
+def machines():
+    v, room = "virsh -c qemu:///system ", "/var/lib/libvirt/images"
+    if not os.path.exists("/root/cirros.img"):
+        return
+    for n in ("mweb", "mweb2", "mweb3"):
+        sh(f"{v} destroy {n}; {v} undefine {n} --snapshots-metadata; rm -f {room}/{n}.qcow2", ok=False)
+    do("new virtual machine mweb", "disk image", "/root/cirros.img", "0.25", "1", "1", "?Behind this server", "No")
+    vm = thing("vm.list", "vm", "mweb")
+    lacks(vm, "Start it", "Copy it", "Rename it")
+    has(pick(vm, "Its graphical screen").text, "localhost:59")
+    has(pick(vm, "Details").text, "mweb.qcow2")
+    pick(vm, "Restart it", "At once")
+    pick(vm, "Make a snapshot", "first")
+    snap = thing("vmsnap.list", "vmsnap", "first")
+    pick(snap, "Make a new one of mweb", "second")
+    pick(snap, "Go back to it", "Forget it")
+    for n in ("first", "second"):
+        pick(thing("vmsnap.list", "vmsnap", n), "Delete it")
+    pick(vm, "Stop it", "Pull the plug")
+    vm = thing("vm.list", "vm", "mweb")
+    lacks(vm, "Its text screen", "Stop it", "Restart it")
+    pick(vm, "Memory and processors", "0.3", "1")
+    pick(vm, "Copy it", "mweb2")
+    pick(thing("vm.list", "vm", "mweb2"), "Rename it", "mweb3")
+    pick(vm, "Start it")
+    has(sh(v + "domstate mweb"), "running")
+    for n in ("mweb", "mweb3"):
+        pick(thing("vm.list", "vm", n), "Delete it", "Delete them too")
+    assert not sh(v + "list --all --name").strip() and not os.path.exists(f"{room}/mweb2.qcow2")
+    sh(f"cp /etc/hostname {room}/mdisc.iso")
+    disc = thing("iso.list", "iso", "mdisc.iso")
+    pick(disc, "Delete it")
+    assert not os.path.exists(f"{room}/mdisc.iso")
+
+
+@test("lxc-create")
+def linux_systems():
+    if not works("ip link show lxcbr0") and not works("systemctl start lxc-net"):
+        return
+    sh("lxc-destroy -f -n msys; lxc-destroy -f -n msys2", ok=False)
+    do("new linux system msys", "Debian 13", "No")
+    system = thing("lxc.list", "lxc", "msys")
+    lacks(system, "Start it", "Copy it")
+    has(pick(system, "Details").text, "/var/lib/lxc/msys")
+    pick(system, "Go inside")
+    pick(system, "Limit its memory", "300M")
+    pick(system, "Start with the server on or off")
+    has(read_text("/var/lib/lxc/msys/config"), "lxc.start.auto = 1", "memory.max = 300M")
+    pick(system, "Stop it")
+    system = thing("lxc.list", "lxc", "msys")
+    pick(system, "Copy it", "msys2")
+    pick(system, "Start it")
+    for n in ("msys", "msys2"):
+        pick(thing("lxc.list", "lxc", n), "Delete it")
+    assert not works("test -e /var/lib/lxc/msys")
+
+
+# ---------- local network ----------
+
+@test(["dnsmasq", "iptables", "squid"])
+def local_network():
+    import areas_network as net
+    from areas_network import LAN
+    net.dns_clean()
+    net.clean("squid")
+    net.nets()
+    do("set up a dhcp server", "lan0", "", "", "this server itself", "Quad9")
+    do("set up a dns server", "lan0", "Quad9")
+    with open("/var/lib/misc/dnsmasq.leases", "w") as f:
+        f.write(f"{int(time.time()) + 9000} 02:00:00:00:77:05 192.168.77.120 mtablet *\n")
+    lease = thing("dhcp.status", "lease", "02:00:00:00:77:05")
+    pick(lease, "Test the connection", fails=True)
+    pick(lease, "Always give it this address", "?192.168.77.120", "?mtablet")
+    has(read_text("/etc/dnsmasq.d/jpp.conf"), "dhcp-host=02:00:00:00:77:05,192.168.77.120")
+    lease = thing("dhcp.status", "lease", "02:00:00:00:77:05")
+    pick(lease, "Stop its fixed address")
+    pick(lease, "Add a name for it", "mtablet.home", "?192.168.77.120")
+    pick(lease, "Block it in the firewall")
+    undo()
+    name = thing("names.list", "dnsname", "mtablet.home")
+    pick(name, "Look it up", fails=True)
+    pick(name, "Add another name", "mprinter.home", "192.168.77.9")
+    pick(name, "Remove it")
+    assert "mtablet.home" not in read_text("/etc/dnsmasq.d/jpp.conf")
+    do("block website example.com")
+    site = thing("names.list", "blockedsite", "example.com")
+    pick(site, "Block another website", "example.org")
+    pick(site, "Allow it again")
+    text = read_text("/etc/dnsmasq.d/jpp.conf")
+    has(text, "example.org")
+    assert "example.com" not in text
+    do("stop giving out addresses")
+    do("stop the dns server")
+    # sharing
+    do("share the internet", "out0", "lan0")
+    share = thing("router.status", "share_net", "lan0")
+    do("forward port 8088 to 192.168.78.2", "80", "TCP")
+    port = thing("router.status", "forward", "8088/tcp")
+    pick(port, "Test the other computer")
+    pick(port, "Send another port on", "8090", "192.168.78.2", "80", "TCP")
+    pick(port, "Stop sending it on")
+    pick(share, "Stop sharing")
+    do("stop forwarding port 8090")
+    assert not works("iptables -S JPP-FORWARD | grep -q 'lan0\\|dport'")
+    # web proxy
+    sh("grep -q far.example.com /etc/hosts || echo '192.168.78.2 far.example.com' >> /etc/hosts; rm -f /etc/squid/conf.d/jpp.conf /etc/squid/jpp-blocked.txt; : > /var/log/squid/access.log")
+    do("set up a web proxy", "lan0")
+    get = LAN + "curl -s -m 8 -x http://192.168.77.1:3128 http://far.example.com/"
+    until_works(get)
+    time.sleep(1)
+    site = thing("proxy.top", "proxysite", "far.example.com")
+    pick(site, "Block it")
+    has(read_text("/etc/squid/jpp-blocked.txt"), "far.example.com")
+    lacks(site, "Block it")
+    pick(site, "Allow it again")
+    do("remove the web proxy")
+    sh("sed '/far.example.com/d' /etc/hosts > /tmp/hosts; cat /tmp/hosts > /etc/hosts")
+
+
+@test(["wg", "qrencode"])
+def vpn_devices():
+    import areas_network as net
+    if not net.kernel_has("wireguard"):
+        return
+    net.vpn_clean()
+    net.nets()
+    do("set up wireguard", "192.168.77.1", "", "This server and the network")
+    do("add a phone to the vpn", "mphone", "A phone")
+    device = thing("vpn.status", "vpndevice", "mphone")
+    has(pick(device, "Show its settings", "?A phone").text, "mphone")
+    pick(device, "Add another device", "mlaptop", "A laptop")
+    pick(device, "Remove it")
+    assert "mphone" not in read_text("/etc/wireguard/vpn0.conf")
+    has(read_text("/etc/wireguard/vpn0.conf"), "mlaptop")
+    do("remove the vpn")
+    sh("rm -f ~/vpn-mlaptop.conf")
+
+
+# ---------- the areas of 0.6.0 ----------
+
+@test("doveadm")
+def mail_server():
+    import areas_mail as mail
+    from areas_mail import WORD
+    mail.world()
+    if not works("systemctl is-active -q dovecot"):
+        do("set up a mail server", "firma.test", "", "anita@firma.test", WORD, WORD)
+    if "mben@firma.test" not in do("show mailboxes").text:
+        do("mailbox.add", "mben", WORD, WORD, "200M")
+    box = thing("mailbox.list", "mailbox", "mben@firma.test")
+    pick(box, "New password", WORD + "2", WORD + "2")
+    assert mail.may_log_in("mben@firma.test", WORD + "2")
+    pick(box, "How big it may get", "300M")
+    has(do("show mailboxes").text, "of 300M")
+    pick(box, "Away message", "I am at the sea")
+    do("stop the away message of mben@firma.test")
+    pick(box, "Another address for it", "msales@firma.test", "mben@firma.test")
+    has(pick(box, "Settings for its phone").text, "993")
+    has(mail.outside("carl@far.test", "msales@firma.test", "for sales"), "250 taken")
+    assert mail.soon(lambda: "for sales" in mail.subjects("mben@firma.test", word=WORD + "2"))
+    has(pick(box, "Its last mails").text, "carl@far.test")
+    pick(box, "Lock it")
+    box = thing("mailbox.list", "mailbox", "mben@firma.test")
+    lacks(box, "Lock it")
+    pick(box, "Unlock it")
+
+    name = thing("mailname.list", "mailname", "msales@firma.test")
+    pick(name, "Its last mails")
+    pick(name, "Change where it goes", "-")
+    pick(name, "Remove it")
+    has(mail.outside("carl@far.test", "msales@firma.test", "again"), "550")
+
+    one = thing("mailflow.log", "mail", "carl@far.test")
+    has(pick(one, "What happened to it").text, "carl@far.test")
+    pick(one, "Refused and returned mail")
+    pick(one, "Never treat it as spam")
+    pick(one, "Block this sender")
+    blocked = thing("spam.status", "mailsender", "carl@far.test")
+    pick(blocked, "Block another sender", "mean@far.test")
+    pick(blocked, "Take it off the list")
+    pick(thing("spam.status", "mailsender", "mean@far.test"), "Take it off the list")
+    pick(box, "Remove it", "?elete")
+    assert "mben@firma.test" not in do("show mailboxes").text
+
+
+@test("prometheus")
+def monitoring():
+    from areas_monitor import quick, soon
+    if not works("systemctl is-active -q prometheus && systemctl is-enabled -q prometheus"):
+        do("set up monitoring", "1 year")
+    quick()
+    until_works("curl -s http://127.0.0.1:9090/-/ready | grep -q Ready", 40)
+    mine = sh("hostname")
+    server = thing("monitored.list", "watched", mine)
+    lacks(server, "Stop watching it")
+    assert soon(f'node_load1{{name="{mine}"}}')
+    has(pick(server, "Show its graphs", "?The last day").text, "Memory")
+    pick(server, "How often it could be reached")
+    if works("systemctl is-active -q nginx"):
+        do("monitored.web", "http://127.0.0.1/")
+        assert soon("probe_success == 1")
+        site = thing("monitored.list", "watchedweb", "127.0.0.1")
+        has(pick(site, "How fast it answered", "?The last day").text, "Time until it answered")
+        pick(site, "How often it could be reached")
+        pick(site, "Stop watching it")
+        assert "127.0.0.1" not in read_text("/etc/prometheus/jpp/websites.json")
+    if works("command -v snmpd"):
+        import areas_monitor
+        areas_monitor.a_switch()
+        if "mlab" in do("show what is watched").text:
+            do("monitored.remove", "mlab")
+        do("watch a router or switch", "mlab", "127.0.0.1", "community", "Geheim-7")
+        device = thing("monitored.list", "watcheddevice", "mlab")
+        pick(device, "Its traffic", "?The last day", fails=True)
+        pick(device, "How often it could be reached")
+        pick(device, "Stop watching it")
+
+
+@test("apt:cups")
+def printers():
+    import areas_cluster as cluster
+    cluster.lab_printer()
+    if works("lpinfo --timeout 8 -v | grep -q LabPrinter"):
+        do("add a printer", "LabPrinter", "Moffice", "only this server")
+    else:
+        do("add a printer", "at an address", "127.0.0.1:8631", "2012", "Moffice", "only this server")
+    printer = thing("printer.list", "printer", "Moffice")
+    pick(printer, "Print a test page")
+    until_works("[ -z \"$(lpstat -o)\" ]", 90)
+    pick(printer, "Pause it")
+    printer = thing("printer.list", "printer", "Moffice")
+    lacks(printer, "Pause it")
+    sh("echo hello | lp -d Moffice")
+    has(pick(printer, "What's waiting").text, "Moffice")
+    job = thing("printer.queue", "printjob", None)
+    has(pick(job, "Why doesn't it print?").text, "stopped")
+    pick(job, "Delete it")
+    has(do("show the print queue").text, "Nothing waits")
+    pick(printer, "Let it go on")
+    pick(printer, "Paper and two sides", "A4", "?One side", "?as now")
+    pick(printer, "For the whole network, or not")
+    pick(printer, "Make it the usual printer")
+    pick(printer, "Why doesn't it print?")
+    pick(printer, "Remove it")
+    assert not works("lpstat -p Moffice")
+
+
+@test("apt:haproxy")
+def shared_visits():
+    sh("for n in 1 2 3; do mkdir -p /tmp/m$n; echo m$n > /tmp/m$n/index.html; systemctl stop mw$n; systemctl reset-failed mw$n; systemd-run -q --unit mw$n python3 -m http.server 910$n -d /tmp/m$n; done; sleep 1", ok=False)
+    if "mshop" in (read_text("/etc/haproxy/jpp.cfg") or ""):
+        do("stop sharing visits")
+    do("set up a load balancer", "mshop", "9180", "website", "127.0.0.1:9101 127.0.0.1:9102", "In turn")
+    one = thing("balance.status", "balanced", "127.0.0.1:9101")
+    pick(one, "Add another server", "127.0.0.1:9103")
+    pick(one, "Take it out for now")
+    one = thing("balance.status", "balanced", "127.0.0.1:9101")
+    lacks(one, "Take it out for now")
+    pick(one, "Put it back")
+    pick(one, "Remove it from the sharing")
+    assert "9101" not in read_text("/etc/haproxy/jpp.cfg")
+    until_works("curl -s http://127.0.0.1:9180/ | grep -q m3", 20)
+    do("stop sharing visits")
+    sh("systemctl stop mw1 mw2 mw3", ok=False)
+
+
+@test("apt:keepalived")
+def shared_address():
+    import areas_cluster as cluster
+    if not cluster.PEER:
+        return
+    cluster.peer()
+    shared = sh(f"ip -o route get {cluster.PEER} | sed 's/.*src \\([^ ]*\\).*/\\1/'").rsplit(".", 1)[0] + ".198"
+    do("set up failover", "?peer1", shared, "Only the server itself")
+    other = thing("standby.status", "standby", "peer1")
+    has(labels(other)[1], "Log in there")
+    pick(other, "Move the shared address")
+    pick(other, "What must work", "ssh")
+    pick(other, "Stop taking over")
+    assert not works(f"ip -o addr | grep -qF ' {shared}/'")
+
+
+@test("docker")
+def swarm():
+    sh("docker swarm leave --force", ok=False)
+    do("set up a swarm", "?" + sh("hostname -I").split()[0])
+    server = thing("swarm.status", "swarmnode", sh("docker node ls -q"))
+    pick(server, labels(server)[0])
+    assert "drain" in sh("docker node ls --format '{{.Availability}}'").lower()
+    server = thing("swarm.status", "swarmnode", sh("docker node ls -q"))
+    pick(server, labels(server)[0])
+    do("run an app in the swarm", "nginx:alpine", "mweb", "80", "9190", "", "1", "")
+    app = thing("swarm.apps", "swarmapp", "mweb")
+    pick(app, "Its log")
+    pick(app, "More or fewer copies", "2")
+    has(sh("docker service ls"), "2/2")
+    pick(app, "Restart it")
+    pick(app, "New version", "nginx:alpine")
+    pick(app, "Remove it")
+    do("leave the swarm")
+
+
+@test()
+def kubernetes():
+    if not works("systemctl is-active k3s"):
+        if not os.path.exists("/usr/local/bin/k3s") and not works("curl -fsS -m 10 -o /dev/null https://update.k3s.io/v1-release/channels/stable"):
+            print("   (k3s can't be downloaded here, so this is left out)")
+            return
+        do("install kubernetes", "?takes the ports 80")
+    kube = "k3s kubectl "
+    mine = sh(kube + "get nodes -o jsonpath='{.items[0].metadata.name}'")
+    server = thing("kube.status", "node", mine)
+    if len(sh(kube + "get nodes --no-headers").splitlines()) == 1:
+        has(pick(server, "Pause it", fails=True).text, "only server")
+    else:
+        pick(server, "Pause it")
+        server = thing("kube.status", "node", mine)
+        lacks(server, "Pause it")
+        pick(server, "Let apps run here again")
+    pick(server, "What's wrong in Kubernetes")
+    do("run an app in kubernetes", "nginx:alpine", "mweb", "80", "Only other apps", "", "1", "")
+    app = thing("kube.apps", "kubeapp", "mweb")
+    pick(app, "Its log")
+    pick(app, "More or fewer copies", "2")
+    pick(app, "Restart it")
+    pick(app, "New version", "nginx:latest")
+    pick(app, "Go back to the version before")
+    until_works(kube + "get deploy mweb -o jsonpath='{.spec.template.spec.containers[0].image}' | grep -q alpine")
+    pick(app, "Remove it")
+    assert not works(kube + "get deploy mweb")
+
+
+# ---------- what came in 0.7.0 ----------
+
+@test("nginx")
+def git_sites():
+    import areas_data as d
+    sh("systemctl disable --now jpp-git-mgit.test.timer; rm -rf /etc/jpp/git/mgit.test* /srv/git-sites/mgit.test /etc/nginx/sites-*/mgit.test /srv/mrepo; mkdir -p /srv/mrepo", ok=False)
+    commit = "git -C /srv/mrepo -c user.name=t -c user.email=t@t.test"
+    sh(f"git config --system --replace-all safe.directory '*'; git init -q -b main /srv/mrepo; echo one > /srv/mrepo/index.html; {commit} add -A; {commit} commit -qm first; chmod -R a+rX /srv/mrepo")
+    do("put a website online from git", "file:///srv/mrepo", "main", "mgit.test", ".", "", "Only when")
+    s = thing("gitsite.list", "gitsite", "mgit.test")
+    sh(f"echo two > /srv/mrepo/index.html; {commit} commit -qam second; chmod -R a+rX /srv/mrepo")
+    pick(s, "Get the newest version now")
+    has(d.get("mgit.test"), "two")
+    pick(s, "Show an older version", "first")
+    has(d.get("mgit.test"), "one")
+    pick(s, "How often it follows Git", "Every hour")
+    has(pick(s, "Key for the repository").text, "needs no key")
+    pick(s, "Take it offline")
+    assert "one" not in d.get("mgit.test")
+
+
+@test("nginx")
+def ready_made():
+    if not os.path.exists("/opt/webapps/wordpress.tar.gz"):
+        print("           needs /opt/webapps/wordpress.tar.gz")
+        return
+    import areas_data as d
+    d.no_app("mwords.test")
+    d.shop_window()
+    do("install wordpress on mwords.test", "Soup", "anita", "Soup-1234-x", "Soup-1234-x", "anita@mwords.test", "No, not yet")
+    s = thing("webapp.list", "webapp", "mwords.test")
+    assert s.url == "http://mwords.test"
+    pick(s, "Copy its address")
+    pick(s, "New password", "anita", "Other-1234-x", "Other-1234-x")
+    pick(s, "Keep copies of pages", "5")
+    has(d.get("mwords.test") + d.get("mwords.test"), "X-Cache: HIT")
+    pick(s, "Limit visits per second", "30")
+    pick(s, "Remove it")
+    assert not os.path.exists("/var/www/mwords.test")
+
+
+@test("apache2ctl")
+def apache_sites():
+    if works("command -v nginx"):
+        return
+    import areas_data as d
+    sh("a2dissite -q msoup.test; rm -rf /etc/apache2/sites-*/msoup.test* /etc/apache2/jpp/msoup.test /var/www/msoup.test; systemctl restart apache2", ok=False)
+    do("add a site", "msoup.test", "msoup.test", "/var/www/msoup.test")
+    s = thing("sites.all", "apachesite", "msoup.test")
+    until_works("curl -s -H 'Host: msoup.test' http://127.0.0.1/ | grep -q 'msoup.test works'")
+    pick(s, "Turn it off")
+    s = thing("apache.list", "apachesite", "msoup.test")
+    lacks(s, "Turn it off")
+    pick(s, "Turn it on")
+    pick(s, "Domains", "msoup.test m.msoup.test")
+    has(d.get("m.msoup.test"), "msoup.test works")
+    pick(s, "Ask for a password", "anita", "Soup-1234-x", "Soup-1234-x")
+    has(d.get("msoup.test"), "401")
+    pick(s, "Send it to an app", "8732")
+    pick(s, "Logs", "Visits")
+    pick(s, "Remove it", "?Keep")
+
+
+@test("docker")
+def other_dbs():
+    if not works("docker image inspect couchdb:3"):
+        print("           needs the image couchdb:3")
+        return
+    sh("docker rm -f mcouch; docker volume rm mcouch-data; rm -f /var/backups/jpp/databases/mcouch-*", ok=False)
+    do("install couchdb", "mcouch", "5994", "Only programs", "Soup-1234-x", "Soup-1234-x")
+    s = thing("otherdb.list", "otherdb", "mcouch")
+    lacks(s, "Start")
+    pick(s, "Back it up")
+    until_works("curl -sf http://admin:Soup-1234-x@127.0.0.1:5994/_all_dbs")
+    pick(s, "Bring a backup back")
+    has(pick(s, "Logs").text, "mcouch")
+    pick(s, "CPU and memory")
+    pick(s, "Stop")
+    s = thing("otherdb.list", "otherdb", "mcouch")
+    lacks(s, "Stop", "Back it up")
+    pick(s, "Start")
+    pick(s, "Remove it", "Delete it for good")
+    assert not works("docker inspect mcouch")
+
+
+@test("apt:rclone")
+def synced_and_cloud():
+    if not works("command -v rclone"):
+        sh("DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends rclone fuse3 >/dev/null 2>&1")
+    sh("systemctl disable --now jpp-sync-mpics.timer; rm -rf /etc/jpp/sync /etc/jpp/rclone.conf /srv/mpics /srv/mcopy /srv/mdav; mkdir -p /srv/mpics /srv/mdav; echo one > /srv/mpics/1; systemctl stop mdav; systemctl reset-failed mdav", ok=False)
+    do("keep /srv/mpics and /srv/mcopy the same", "The second follows", "Every day", "", "mpics", "No, wait")
+    s = thing("sync.list", "sync", "mpics")
+    pick(s, "Make them the same now")
+    assert os.path.exists("/srv/mcopy/1")
+    pick(s, "Open the first folder")
+    pick(s, "Stop keeping them the same")
+    sh("systemd-run -q --unit=mdav rclone serve webdav /srv/mdav --addr 127.0.0.1:8735 --user anita --pass Soup-1234; sleep 1")
+    do("cloud.add", "Nextcloud, or another", "mstore", "http://127.0.0.1:8735", "anita", "Soup-1234")
+    c = thing("cloud.list", "cloud", "mstore")
+    pick(c, "Copy something there", "/srv/mpics", "?mstore", "copies")
+    has(pick(c, "What is in it", "copies/mpics").text, "1")
+    pick(c, "Bring something back", "copies/mpics", "/srv/mback")
+    pick(c, "Disconnect it")
+    has(do("show my cloud storage").text, "connect cloud storage")
+    sh("systemctl stop mdav; rm -rf /srv/mback")
+
+
+@test()
+def about_people():
+    """The menu of a person fits the list it comes from."""
+    gone("mravi")
+    person("mravi")
+    do("limit the memory of mravi", "300M", "0", "0")
+    p = thing("limits.list", "person", "mravi")
+    assert labels(p)[0] == "Limit memory and processor", labels(p)
+    pick(p, "Limit memory and processor", "0", "0", "0")
+    do("limit the login hours of mravi", "Every day", "8:00", "18:00")
+    p = thing("hours.list", "person", "mravi")
+    pick(p, "Login hours", "Always again")
+    do("env.set", "Everybody", "MSOUP", "hot")
+    v = thing("env.list", "envvar", "MSOUP")
+    pick(v, "Change it", "cold")
+    has(read_text("/etc/environment"), "MSOUP=cold")
+    pick(v, "Remove it")
+    assert "MSOUP" not in read_text("/etc/environment")
+    do("env.set", "One service", "cron", "MWORD", "x")
+    v = thing("env.list", "envvar", "MWORD")
+    pick(v, "Change it", "y")
+    has(sh("systemctl show cron -p Environment"), "MWORD=y")
+    pick(v, "Remove it")
+    gone("mravi")
+
+
+@test("sshd")
+def recorded_people():
+    import areas_data as d
+    gone("mravi")
+    person("mravi")
+    do("record the sessions of mravi")
+    assert d.login("mravi", "Old-Word-7") == "in"
+    until_works("grep -l 'echo in' /var/log/sessions/*-$(id -u mravi).cast")        # it is written when the session has ended
+    r = thing("record.list", "recording", None, person="mravi")
+    has(pick(r, "Play it", "As text").text, "echo in")
+    pick(r, "Stop recording")
+    gone("mravi")
+
+
+@test("apt:slapd")
+def directory_people():
+    sh("DEBIAN_FRONTEND=noninteractive apt-get purge -yq slapd >/dev/null 2>&1; rm -rf /etc/ldap/slapd.d /var/lib/ldap /etc/jpp/ldap-server /etc/ldap/jpp", ok=False)
+    do("set up a user directory", "mkitchen.test")
+    do("add a person to the directory", "molga", "Olga", "", "Soup-1234-x", "Soup-1234-x")
+    p = thing("ldapserver.list", "ldapperson", "molga")
+    pick(p, "Put in a group", "?A new group", "mcooks")
+    pick(p, "New password", "Other-1234-x", "Other-1234-x")
+    g = thing("ldapserver.list", "ldapgroup", "mcooks")
+    pick(g, "Put somebody in")
+    assert "in mcooks" not in do("people in the directory").text
+    pick(p, "Remove this person")
+    do("remove the user directory")
+
+
 if __name__ == "__main__":
+    import sys
+    sys.modules["menus_test"] = sys.modules["__main__"]
+    import menus_deep  # noqa: F401
     at.main()

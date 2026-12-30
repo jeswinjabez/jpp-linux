@@ -339,7 +339,7 @@ def programs(ui, title, rows, note=""):
         ui.say("No program matches.")
         return
     shown = rows[:200]
-    i = ui.choose(title, lines_of([(name, f"{cpu:.0f}%", system.gigabytes(mem), who, unit or "-", command[:60]) for cpu, mem, _, who, name, command, unit in shown]), hint=note or "Name, CPU, memory, person, service. Pick one for more",
+    i = ui.choose(title, lines_of([(name, f"{cpu:.0f}%", system.gigabytes(mem), who, unit or "-", command[:60]) for cpu, mem, _, who, name, command, unit in shown]), hint=note or "Name, CPU, memory, person, service",
                   status="health", things=[Thing("process", str(pid), title=f"{name} (number {pid})", program=name, unit=unit) for _, _, pid, _, name, _, unit in shown])
     if i is None:
         return
@@ -478,7 +478,7 @@ def free(ui, target=None):
     rows = filesystems()
     full = [r for r in rows if r[5] >= 90]
     flat = {b["mountpoint"]: b for b in blocks() if b.get("mountpoint")}
-    i = ui.choose("Free space", lines_of([(r[6], bar(r[5]), f"{r[5]}% full", f"{system.gigabytes(r[4])} free of {system.gigabytes(r[2])}") for r in rows]), hint="Pick one to see its biggest folders",
+    i = ui.choose("Free space", lines_of([(r[6], bar(r[5]), f"{r[5]}% full", f"{system.gigabytes(r[4])} free of {system.gigabytes(r[2])}") for r in rows]),
                   things=[Thing("disk", r[6], title=f"The disk {r[6]}", dev=flat.get(r[6], {}).get("name"), folder=r[6], fs=r[1]) for r in rows],
                   status=[(f"{full[0][6]} is almost full" if full else "There is enough room", "bad" if full else "ok")])
     if i is not None:
@@ -528,7 +528,7 @@ def clean(ui, target=None):
         total = sum(c[0] for c in choices)
         texts = lines_of([("Everything below", system.gigabytes(total))] + [(t, system.gigabytes(n) if n else "?") for n, t, _ in choices])
         disk = system.disk_percent("/")
-        i = ui.choose("Make room on the disk", texts, hint="Pick what may go. Your own files are never touched", status=[(f"The disk is {disk}% full", "bad" if disk and disk >= 90 else "ok")])
+        i = ui.choose("Make room on the disk", texts, hint="Your own files are never touched", status=[(f"The disk is {disk}% full", "bad" if disk and disk >= 90 else "ok")])
         if i is None:
             return
         if i and choices[i - 1][2] is None:
@@ -883,7 +883,7 @@ def swap_toggle(ui, w, target=None, **said):
         carry_out(ui, f"Turn the swap {name} off?", [Run(f"swapoff {q(name)}", undo=f"swapon {q(name)}", timeout=1800)], f"The swap {name} is off until the next restart.",
                   [f"What is in it goes back to memory: {system.gigabytes(on[name][3])}.", "To remove it for good, type: resize swap, and give 0."])
     else:
-        carry_out(ui, f"Turn the swap {name} on", [Run(f"swapon {q(name)}", undo=f"swapoff {q(name)}")], f"The swap {name} is on.", ask=False)
+        carry_out(ui, f"Turn the swap {name} on?", [Run(f"swapon {q(name)}", undo=f"swapoff {q(name)}")], f"The swap {name} is on.")
 
 
 @action("disks.setswap")
@@ -1003,7 +1003,7 @@ def installed(ui, target=None, **said):
     chosen = [p for p in out.split() if p in have]
     names = chosen + sorted(set(have) - set(chosen))
     rows = lines_of([(p, have[p][0][:24], system.gigabytes(int(have[p][1] or 0) * 1024), have[p][2][:70]) for p in names])
-    i = ui.choose("What's installed", rows, heads={0: f"Chosen by somebody ({len(chosen)})", len(chosen): f"Came along with others ({len(names) - len(chosen)})"}, hint="Type a word to find something", things=[Thing("package", p) for p in names],
+    i = ui.choose("What's installed", rows, heads={0: f"Chosen by somebody ({len(chosen)})", len(chosen): f"Came along with others ({len(names) - len(chosen)})"}, things=[Thing("package", p) for p in names],
                   status=[(system.many(len(names), "package"), "ok")])
     if i is not None:
         p = names[i]
@@ -1113,7 +1113,7 @@ def package_service(ui, w, target=None, **said):
         ACTIONS["services.status"](ui, names[0])
     else:
         rows = [(n, system.is_active(n), system.is_enabled(n)) for n in names]
-        i = ui.choose(f"Services of {name}", lines_of(rows), hint="Pick one for its status", things=[service_thing(n, a) for n, a, _ in rows])
+        i = ui.choose(f"Services of {name}", lines_of(rows), things=[service_thing(n, a) for n, a, _ in rows])
         if i is not None:
             ACTIONS["services.status"](ui, names[i])
 
@@ -1263,7 +1263,7 @@ def errors(ui, target=None):
     if not rows:
         ui.say("No errors" + (" yesterday." if "yesterday" in words else " today." if "today" in words else " in the last 24 hours."))
         return
-    i = ui.choose("Recent errors (newest first)", lines_of([(a, b, c, d[:200]) for a, b, c, d in rows]), hint="Pick one to find the cause", status=[(f"{system.many(len(rows), 'different error')}", "warn")],
+    i = ui.choose("Recent errors (newest first)", lines_of([(a, b, c, d[:200]) for a, b, c, d in rows]), status=[(f"{system.many(len(rows), 'different error')}", "warn")],
                   things=[Thing("logline", f"{a} {b}: {d}", title=f"{b}, {a}" if a else b or "This line", when=a + ":00" if a else None, who=b, said=d) for a, b, c, d in rows])
     if i is not None:
         line = rows[i][3]

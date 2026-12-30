@@ -90,13 +90,19 @@ def absolute(text):
     return os.path.abspath(os.path.expanduser(text))
 
 
+def nearest(path):
+    """The path itself, or the first folder above it that is there. "" and "notes" too: just going up from those never ends."""
+    path = os.path.abspath(path)
+    while not os.path.lexists(path):
+        path = os.path.dirname(path)
+    return path
+
+
 def needs_admin(*paths, write=True):
     """Can only an admin change (or read) these? For something new, its folder counts."""
     if os.geteuid() == 0:
         return False
-    for p in paths:
-        while not os.path.lexists(p) and p != "/":
-            p = os.path.dirname(p)
+    for p in map(nearest, paths):
         if not os.access(p, (os.W_OK if write else os.R_OK) | (os.X_OK if os.path.isdir(p) else 0)):
             return True
     return False
@@ -116,6 +122,13 @@ def new_folder(text):
         return f"{text} isn't a folder. Choose a new one, like /data."
     if os.path.ismount(path):
         return "Something is connected there already."
+    try:
+        with open("/etc/fstab") as f:
+            taken = [ln.split()[1].replace("\\040", " ") for ln in f if len(ln.split()) > 1 and not ln.lstrip().startswith("#")]
+    except OSError:
+        taken = []
+    if path in taken:                      # Linux would look for that disk, find none, and say nothing: the files would end up on the system disk
+        return "That folder belongs to a disk that isn't connected now (/etc/fstab says so). Choose a new one, like /data2."
     return "That folder isn't empty. Choose a new one." if os.path.isdir(path) and os.access(path, os.R_OK) and os.listdir(path) else None
 
 
@@ -245,8 +258,9 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
 
 # ---------- small helpers ----------
 
-def need(ui, package, why, program=None):
-    """Make sure a program is there; offer to install it when it isn't."""
+def need(ui, package, why, program=None, lean=False, before=""):
+    """Make sure a program is there; offer to install it when it isn't. lean: without what Debian only
+    recommends, for programs that would bring a whole desktop along. before: a command that must run first."""
     packages = package.split()
     program = program or packages[0]
     if all(system.installed(p) for p in packages):
@@ -258,12 +272,13 @@ def need(ui, package, why, program=None):
         package = " ".join(packages)
         why = f"{program} is here already, but this job also needs {'this' if len(packages) == 1 else 'these'}."
     ui.ready()
-    if not ui.sure(f"Install {packages[0]}?", [why, "", f"This runs: sudo apt-get install {package}"], 1):
+    less = "--no-install-recommends " * lean
+    if not ui.sure(f"Install {packages[0]}?", [why, "", f"This runs: {before + ' && ' if before else ''}sudo apt-get install {less}{package}"], 1):
         return False
     # j++ asks what it needs itself, so Debian's own questions (blue screens) take their usual answer.
-    ui.interactive(f"apt-get update -q; DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y {package}", root=True, wait=False)
+    ui.interactive((before + "; " if before else "") + f"apt-get update -q; DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y {less}{package}", root=True, wait=False)
     if system.have(program) and (packages[0] == program or system.installed(packages[-1])) or system.installed(packages[0]):
-        history.add(f"Installed {package}", f"sudo apt-get install {package}",
+        history.add(f"Installed {package}", f"sudo apt-get install {less}{package}",
                     undo=[f"apt-get remove -y {package}"], undo_what=f"Remove {package}", root=True)
         ui.say(f"{packages[0]} is installed.")
         return True

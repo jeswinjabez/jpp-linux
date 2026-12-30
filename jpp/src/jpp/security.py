@@ -44,10 +44,15 @@ def fw_on(ui):
     return system.have("ufw") and bool(firewall_on())
 
 
-def fw_rules(ui):
-    """The rules somebody added, like "allow 443/tcp"."""
-    ok, out = look(ui, "ufw", "show", "added", root=True)
-    return [ln[4:].strip() for ln in out.splitlines() if ln.startswith("ufw ")] if ok else []
+def is_out(rule):
+    """Is this rule about what goes out? Those have a list of their own (fwmore.py)."""
+    return bool(re.match(r"(?:allow|deny|reject|limit) out\b", rule))
+
+
+def fw_rules(ui, out=False):
+    """The rules somebody added, like "allow 443/tcp". out: those for what goes out, instead of those for what comes in."""
+    ok, text = look(ui, "ufw", "show", "added", root=True)
+    return [r for r in (ln[4:].strip() for ln in text.splitlines() if ln.startswith("ufw ")) if is_out(r) == out] if ok else []
 
 
 def fw_off(ui):
@@ -99,6 +104,7 @@ def fw_show(ui, target=None):
         ui.fail("Couldn't ask the firewall", out)
         return
     on, rules, off = "Status: active" in out, fw_rules(ui), fw_off(ui)
+    goes_out = len(fw_rules(ui, out=True))
     m = re.search(r"Default: (\w+) \(incoming\)", out)
     rest = "blocked" if not m or m.group(1) in ("deny", "reject") else "let in"
     names = {p: n for n, (ps, _) in SERVICES.items() for p in ps.split(",")}
@@ -106,7 +112,8 @@ def fw_show(ui, target=None):
              (re.search(r"comment '(.*)'", r) or re.match(r"()", "")).group(1)) for r in rules + off]
     text = f"The firewall is {'on' if on else 'off, so everything is let in'}.\n\n"
     text += (f"{'It' if on else 'When it is on, it'}\n" + table(rows, of=[rule_thing(r, r not in off) for r in rules + off]) + "\n" if rows else "There are no rules yet.\n")
-    ui.page("Firewall", text + f"\nEverything else that comes in is {rest}. What this server sends out itself is let through.",
+    limited = "deny (outgoing)" in out or "reject (outgoing)" in out
+    ui.page("Firewall", text + f"\nEverything else that comes in is {rest}. " + ("Only some things may go out: what may go out" if limited else "What this server sends out itself is let through" + (f", except {system.many(goes_out, 'rule')}: what may go out" if goes_out else ".")),
             status=[("The firewall is on" if on else "The firewall is off", "ok" if on else "warn")])
 
 
@@ -710,7 +717,7 @@ def attackers(ui, target=None):
     rules = " ".join(fw_rules(ui)) if system.have("ufw") else ""
     top = count.most_common(300)
     rows = [(ip, system.many(n, "time"), folk.day(last_[ip]), "blocked" if ip in blocked or f"deny from {ip}" in rules else "", " ".join(x for x, _ in names[ip].most_common(4))) for ip, n in top]
-    i = ui.choose("Who tries to break in", lines_of(rows), hint="Pick one to block it", things=[Thing("banned" if r[0] in blocked else "blocked", r[0], on=bool(r[3])) for r in rows], status=[(f"{sum(count.values())} tries from {system.many(len(count), 'address')}", "warn")])
+    i = ui.choose("Who tries to break in", lines_of(rows), things=[Thing("banned" if r[0] in blocked else "blocked", r[0], on=bool(r[3])) for r in rows], status=[(f"{sum(count.values())} tries from {system.many(len(count), 'address')}", "warn")])
     if i is not None:
         ip = top[i][0]
         menu(ui, ip, [("Block this address", lambda: ACTIONS["fw.block"](ui, ip)), ("Block break-ins by themselves", lambda: ACTIONS["ban.install"](ui))])
@@ -800,7 +807,7 @@ def ban_list(ui, target=None):
     if not rows:
         ui.say("No address is blocked right now." + ("" if system.have("fail2ban-client") else " To block break-ins by themselves, type: protect against break-ins"))
         return
-    i = ui.choose("Blocked addresses", lines_of(rows), hint="Pick one to unblock it", things=[Thing("blocked", ip, on=True) if how == "a rule in the firewall" else Thing("banned", ip) for ip, how in rows])
+    i = ui.choose("Blocked addresses", lines_of(rows), things=[Thing("blocked", ip, on=True) if how == "a rule in the firewall" else Thing("banned", ip) for ip, how in rows])
     if i is not None:
         ACTIONS["ban.free" if rows[i][1] != "a rule in the firewall" else "fw.delete"](ui, rows[i][0])
 
@@ -1066,7 +1073,7 @@ def history_show(ui, target=None):
         ui.say("You haven't changed anything with j++ yet.")
         return
     i = ui.choose("What I did in j++", lines_of([(r["time"][:16], r["what"] if r["what"] != "Linux command" else r["command"][:100], "undone" if r.get("undone") else "can be undone" if r.get("undo") else "") for r in rows]),
-                  hint="Pick one for the real commands", things=[Thing("change", r["what"], entry=r, who=system.me(), when=r["time"][:16], undo=bool(r.get("undo") and not r.get("undone")), command=r["command"]) for r in rows])
+                  things=[Thing("change", r["what"], entry=r, who=system.me(), when=r["time"][:16], undo=bool(r.get("undo") and not r.get("undone")), command=r["command"]) for r in rows])
     if i is None:
         return
     r = rows[i]
@@ -1115,7 +1122,7 @@ def audit_page(ui, title, rows):
         ui.say("Nothing was changed with j++ yet." if ui.can_admin() else "Only admins see what others did.")
         return
     i = ui.choose(title, lines_of([(folk.day(t), who, ip or "here", what if what != "Linux command" else cmd[:120]) for t, who, ip, what, cmd in rows]),
-                  hint="Pick one for the real commands", things=[Thing("change", what, who=who, ip=ip, when=folk.day(t), command=cmd) for t, who, ip, what, cmd in rows], status=[("For sudo outside j++, type: what did admins do", "plain")])
+                  things=[Thing("change", what, who=who, ip=ip, when=folk.day(t), command=cmd) for t, who, ip, what, cmd in rows], status=[("For sudo outside j++, type: what did admins do", "plain")])
     if i is not None:
         t, who, ip, what, cmd = rows[i]
         ui.page(what, table([("When", folk.day(t)), ("Who", who), ("From", ip or "here")]) + "\n\nThis ran:\n    " + cmd.replace("; ", "\n    "))
@@ -1218,7 +1225,7 @@ def check_all(ui, target=None):
     rows.sort(key=lambda r: order.index(r[0]))
     bad = sum(1 for r in rows if r[0] == "problem")
     while True:
-        i = ui.choose("Security check", lines_of([(r[0], r[1]) for r in rows]), hint="Pick one that isn't good to fix it",
+        i = ui.choose("Security check", lines_of([(r[0], r[1]) for r in rows]),
                       status=[(f"{bad} problems found" if bad else "No big problems found", "bad" if bad else "ok")])
         if i is None or ui.pending:
             return
@@ -1240,7 +1247,7 @@ def check_open(ui, target=None):
     if not files:
         ui.say("Good: no file or folder can be changed by everybody.")
         return
-    i = ui.choose("Files everybody can change", files[:2000], hint="Pick one to close it", things=[Thing("folder" if os.path.isdir(f) else "file", f, title=os.path.basename(f)) for f in files[:2000]], status=[(f"{len(files)} found", "warn")])
+    i = ui.choose("Files everybody can change", files[:2000], things=[Thing("folder" if os.path.isdir(f) else "file", f, title=os.path.basename(f)) for f in files[:2000]], status=[(f"{len(files)} found", "warn")])
     if i is not None:
         f = files[i]
         mode = f"{os.stat(f).st_mode & 0o7777:o}" if os.path.exists(f) else "666"

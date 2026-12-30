@@ -126,11 +126,13 @@ def better_term(term):
 
 # 256-colour numbers, close to the Catppuccin Mocha palette.
 FULL = dict(base=234, panel=235, lift=236, chip=237, cap=239, text=189, soft=146, faint=103, line=60, track=240,
-            dark=233, blue=111, peach=216, yellow=222, pink=218, teal=116, green=150, red=211, mauve=183, white=231)
+            dark=233, blue=111, peach=216, yellow=222, pink=218, teal=116, green=150, red=211, mauve=183, white=231,
+            sky=117, coral=209, lime=192, rose=175)
 # The 8 standard colours: (number, bold). Plain dark blue can't be read on black, so it is never used for text.
 SIMPLE = dict(text=(-1, 0), soft=(-1, 0), faint=(-1, 0), line=(-1, 0), track=(-1, 0), white=(7, 1),
-              blue=(6, 1), peach=(3, 0), yellow=(3, 1), pink=(5, 1), teal=(6, 0), green=(2, 1), red=(1, 1), mauve=(5, 0))
-ACCENTS = ("blue", "peach", "yellow", "pink", "teal", "green", "red", "mauve")      # areas 1 to 8
+              blue=(6, 1), peach=(3, 0), yellow=(3, 1), pink=(5, 1), teal=(6, 0), green=(2, 1), red=(1, 1), mauve=(5, 0),
+              sky=(6, 1), coral=(3, 0), lime=(2, 1), rose=(5, 1))
+ACCENTS = ("blue", "peach", "yellow", "pink", "teal", "green", "red", "mauve", "sky", "coral", "lime", "rose")      # areas 1 to 12
 
 
 class Colours:

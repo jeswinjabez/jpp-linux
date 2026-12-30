@@ -453,7 +453,7 @@ def show(ui, target=None):
         options.append(("single files", "made by hand", f"{len(files)}, last {time.strftime('%d %b %H:%M', time.localtime(float(files[0][0])))}"))
     bad = [s["name"] for s in rows if status(s["name"]) and not status(s["name"])["ok"]]
     about = [Thing("backup", s["name"], title=f"The backup {s['name']}") for s in rows] + [Thing("snapshots", "snapshots", title="Snapshots")] * bool(snaps) + [None] * bool(files)
-    i = ui.choose("Backups", lines_of(options), hint="Pick one for more", things=about, status=[(f"{', '.join(bad)} failed the last time" if bad else "The backups are fine" if rows else "Nothing is saved by itself yet", "bad" if bad else "ok" if rows else "warn")])
+    i = ui.choose("Backups", lines_of(options), things=about, status=[(f"{', '.join(bad)} failed the last time" if bad else "The backups are fine" if rows else "Nothing is saved by itself yet", "bad" if bad else "ok" if rows else "warn")])
     if i is None:
         return
     if i < len(rows):

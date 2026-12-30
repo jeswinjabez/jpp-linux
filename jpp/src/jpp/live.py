@@ -3,7 +3,9 @@
 They are worked out in the background, so the screen never waits for them.
 Nothing here needs admin rights, and nothing here changes the machine.
 """
+import glob
 import os
+import re
 import shutil
 import threading
 
@@ -22,8 +24,8 @@ class Count:
         self.tone = tone or ("red" if not ok else "faint" if short == "none yet" else "green")
 
 
-def _plural(n, word):
-    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+def _plural(n, word, many=None):
+    return f"{n} {word}" if n == 1 else f"{n} {many or word + 's'}"
 
 
 def websites():
@@ -104,10 +106,68 @@ def firewall_on():
     return any(system.is_active(n) == "active" for n in ("nftables", "firewalld"))
 
 
+def machines():
+    """Virtual machines and small Linux systems that run now. Linux keeps a folder for each of them."""
+    real = len([f for f in glob.glob("/run/libvirt/qemu/*.pid") if not f.endswith("/driver.pid")])
+    small = len(glob.glob("/sys/fs/cgroup/lxc.payload.*"))
+    if not (system.have("virsh") or system.have("lxc-ls")):
+        return Count("none yet", "No virtual machines yet")
+    long = f"{_plural(real, 'virtual machine')} running" + (f" \u00b7 {_plural(small, 'Linux system')} running" if small else "")
+    return Count(f"{real + small} running", long, card=[f"{real} running \u00b7 {small} small"] if small else [])
+
+
+def _text(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def services():
+    """What this server does for the others: VPN, addresses, names..."""
+    text = _text("/etc/dnsmasq.d/jpp.conf")
+    done = {"VPN": any(system.is_enabled(u) == "enabled" for u in ("wg-quick@vpn0", "openvpn-server@vpn0")), "DHCP": "dhcp-range=" in text, "DNS": bool(text) and "port=0" not in text.splitlines(),
+            "router": re.search(r"(?m)^#: (share|forward) ", _text("/etc/jpp/router.sh")) is not None, "proxy": os.path.exists("/etc/squid/conf.d/jpp.conf"), "time": os.path.exists("/etc/chrony/conf.d/jpp.conf")}
+    units = {"VPN": ("wg-quick@vpn0", "openvpn-server@vpn0"), "DHCP": ("dnsmasq",), "DNS": ("dnsmasq",), "router": ("jpp-router",), "proxy": ("squid",), "time": ("chrony",)}
+    on = [n for n, there in done.items() if there]
+    off = [n for n in on if not any(system.is_active(u) == "active" for u in units[n])]
+    if not on:
+        return Count("none yet", "No network services yet")
+    if off:
+        return Count(f"{off[0]} is off", f"{', '.join(off)} should run, but doesn't", ok=False)
+    return Count(f"{len(on)} on", " \u00b7 ".join(on) + " on", card=[" \u00b7 ".join(on[:n]) + " on" for n in range(len(on), 0, -1)][:3])
+
+
+def mail():
+    if not os.path.exists("/etc/postfix/jpp-domains"):
+        return Count("none yet", "No mail server yet")
+    off = [u for u in ("postfix", "dovecot", "rspamd") if system.is_active(u) != "active"]
+    if off:
+        whole = len(off) == 3
+        return Count("off" if whole else f"{off[0]} is off", "The mail server is off" if whole else f"{' and '.join(off)} should run, but isn't on", ok=False)
+    boxes = _plural(len(_text("/etc/postfix/jpp-mailboxes").splitlines()), "mailbox", "mailboxes")
+    return Count(boxes, f"{boxes} \u00b7 mail server on")
+
+
+def monitoring():
+    from . import monitor
+    far = _text("/etc/rsyslog.d/30-jpp-receive.conf")
+    if not monitor.there():
+        return Count("Collects logs", "Collects the logs of other servers") if far else Count("none yet", "Nothing is measured over a long time yet")
+    if system.is_active("prometheus") != "active":
+        return Count("Prometheus off", "Prometheus, which keeps the numbers, is off", ok=False)
+    n = sum(len(monitor.targets(f)) for f in (monitor.SERVERS, monitor.WEB)) + _text(f"{monitor.TEXT}/jpp-snmp.prom").count("\njpp_device_up")
+    away = sorted({**monitor.values('up{job="servers"} == 0'), **monitor.values("probe_success == 0"), **monitor.values("jpp_device_up == 0", "device")})
+    if away:
+        return Count(f"{len(away)} away", f"{', '.join(away[:3])} {'doesn' if len(away) == 1 else 'don'}'t answer", ok=False)
+    return Count(f"{n} watched", f"{n} watched, all of them answer" + (" \u00b7 collects logs" if far else ""))
+
+
 class Live:
     """Refreshes the counts in the background. Read them from .counts."""
 
-    AREAS = {1: websites, 2: databases, 3: files, 4: people, 5: containers, 6: network}
+    AREAS = {1: websites, 2: databases, 3: files, 4: people, 5: containers, 6: network, 9: machines, 10: services, 11: mail, 12: monitoring}
 
     def __init__(self):
         self.counts, self.version = {}, 0

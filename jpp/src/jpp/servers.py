@@ -48,6 +48,14 @@ def on(server, script, admin, timeout):
     return code, "\n".join(ln for ln in out.splitlines() if not ln.startswith("Warning: Permanently added"))
 
 
+def far(server, script):
+    """A shell line for a plan: it runs these lines with admin rights on another server. Also when the plan itself
+    runs as root, the login is the one of the person who uses j++."""
+    sudo = "" if server["user"] == "root" else "sudo -n "
+    line = shlex.join(ssh(server) + [f"{sudo}sh -c {q(script)}"])
+    return line if os.geteuid() == 0 else f"runuser -u {q(system.me())} -- {line}"
+
+
 def reason(server, code, out):
     """Why it failed, in plain words, or None when the command itself gave the reason."""
     name = server["name"]
@@ -132,7 +140,7 @@ def outcome(ui, title, results):
     texts, on_ = lines_of(rows), [Thing("server", s["name"], host=s["host"]) if s["host"] else None for s, _, _ in results]
     bad = sum(1 for r in rows if r[1] == "problem")
     while True:
-        i = ui.choose(title, texts, hint="Pick a server to read everything it said", things=on_,
+        i = ui.choose(title, texts, things=on_,
                       status=[(f"{len(rows) - bad} of {len(rows)} worked", "bad" if bad else "ok")])
         if i is None:
             return

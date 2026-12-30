@@ -14,6 +14,11 @@ class Facts(guard.Facts):
     def admins(self):
         return self._admins
 
+    def client_card(self):
+        return self.card
+
+    card = None
+
     def ufw_rules(self):
         return self._ufw
 
@@ -63,6 +68,11 @@ class LockOut(unittest.TestCase):
         return bool(v) and v[0] == guard.REFUSE
 
     def test_refuses_blocking_ssh(self):
+        inside = Facts(client="10.66.0.2")
+        for card, line, says in [("eth0", "sudo ufw delete allow in on vpn0", False), ("vpn0", "sudo ufw delete allow in on vpn0", True), (None, "sudo ufw delete allow in on vpn0", True),
+                                 ("eth0", "sudo ufw deny in on eth0", True), ("eth0", "sudo ufw deny in on lxcbr0", False), ("vpn0", "sudo ufw deny in on vpn0 to any port 80", False)]:
+            inside.card = card
+            self.assertEqual(bool(guard.lockout(line, inside)), says, (card, line))
         for line in ["ufw deny 22", "sudo ufw deny 22/tcp", "sudo ufw deny ssh", "sudo ufw reject OpenSSH",
                      "sudo ufw deny 20:25/tcp", "sudo ufw deny proto tcp from any to any port 22",
                      "sudo ufw deny from any", "sudo ufw insert 1 deny 22", "sudo ufw delete allow 22/tcp",

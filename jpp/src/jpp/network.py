@@ -227,7 +227,7 @@ def interfaces_text(old, card, method, address="", gate="", dns=()):
 def address_plan(ui, kind, card, fixed, address, gate, dns):
     """({file: new text}, command that uses it, command that goes before the change)"""
     if kind == "ifupdown":
-        path = next((f for f in sorted(glob.glob("/etc/network/interfaces.d/*")) if re.search(rf"(?m)^\s*iface\s+{re.escape(card)}\s+inet\s", read(ui, f) or "")), "/etc/network/interfaces")
+        path = next((f for f in sorted(glob.glob("/etc/network/interfaces.d/*")) if "/jpp-" not in f and re.search(rf"(?m)^\s*iface\s+{re.escape(card)}\s+inet\s", read(ui, f) or "")), "/etc/network/interfaces")
         files = {path: interfaces_text(read(ui, path) or "", card, "static" if fixed else "dhcp", address, gate, dns)}
         if fixed and dns and not system.have("resolvconf") and system.is_active("systemd-resolved") != "active":
             files["/etc/resolv.conf"] = "".join(f"nameserver {d}\n" for d in dns)
@@ -324,18 +324,19 @@ def fixed(ui, w, target=None, **said):
     change_address(ui, name, files, use, before, lines, f"{name} is {'fixed at ' + address if address else 'automatic'}", over)
 
 
-def change_address(ui, card, files, use, before, lines, what, over):
-    """Change the network with a way back that needs nobody."""
+def change_address(ui, card, files, use, before, lines, what, over, back=None):
+    """Change the network with a way back that needs nobody. back: (what goes before, what goes after
+    the old files are there again), when that isn't the same as on the way there."""
     from .steps import preview
     if not ui.confirm("Change the address?", lines + [""] + preview(ui, [Put(p, t) for p, t in files.items()] + [Run(use)]), 1):
         return
     ui.say("Preparing the change and the way back...")
     folder = f"{STATE}/{time.strftime('%Y%m%d-%H%M%S')}"
-    back, there = [], []
+    way, back, there = back, [], []
     for n, (path, text) in enumerate(files.items()):
         new = read(ui, path) is None
         back.append(f"rm -f {q(path)}" if new else f"cat {folder}/old{n} > {q(path)}")
-        there.append(("true" if new else f"cat {q(path)} > {folder}/old{n}", f"cat {folder}/new{n} > {q(path)}"))
+        there.append(("true" if new else f"cat {q(path)} > {folder}/old{n}", f"cat {folder}/new{n} > {q(path)}" + (f"; chmod 600 {q(path)}" if "/netplan/" in path else "")))
     if manager(ui) == "netplan":               # it may also change its other files, so all of them are kept
         back = [f"rm -f /etc/netplan/*.yaml; cp -a {folder}/netplan/. /etc/netplan/"]
         there.append((f"cp -a /etc/netplan {folder}/netplan", "true"))
@@ -348,7 +349,7 @@ def change_address(ui, card, files, use, before, lines, what, over):
     else:
         undo_use = use if manager(ui) != "netplan" else "netplan apply"
     go = ["#!/bin/sh"] + ([before] if before else []) + [b for _, b in there] + [use, f"echo $? > {DONE}"]
-    undo = ["#!/bin/sh"] + ([before] if before else []) + back + [undo_use, f"rm -f {PENDING}"]
+    undo = ["#!/bin/sh"] + ([way[0]] if way else [before] if before else []) + back + [way[1] if way else undo_use, f"rm -f {PENDING}"]
     steps = [f"install -d -m 755 {STATE} && install -d -m 700 {folder} && rm -f {DONE}"] + [a for a, _ in there]
     for c in steps:
         code, out = ui.capture(["sh", "-c", c], root=True)

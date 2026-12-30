@@ -1,5 +1,6 @@
 """The mouse: one click chooses, a double click opens, the right button shows a menu of jobs."""
 import curses
+import itertools
 import unittest
 from unittest import mock
 
@@ -54,6 +55,23 @@ def find(a, text):
 
 
 THINGS = {
+    "registry": Thing("registry", "10.0.0.5:5000"), "stored": Thing("stored", "shop/web", image="10.0.0.5:5000/shop/web:1"), "shopapp": Thing("shopapp", "jellyfin", here="films"), "netextra": Thing("netextra", "vlan30"),
+    "wifi": Thing("wifi", "Home", on=False), "capture": Thing("capture", "eth0-1.pcap"), "dynname": Thing("dynname", "anita.duckdns.org"), "sleeper": Thing("sleeper", "office"), "outrule": Thing("outrule", "deny out 25"),
+    "country": Thing("country", "cn", only=False), "locked": Thing("locked", "archive", open=True, own=False, auto=False, fresh=False), "virusfile": Thing("virusfile", "/srv/bad.exe", what="Eicar"),
+    "changedfile": Thing("changedfile", "/etc/passwd"), "owncert": Thing("owncert", "printer.home", days=20), "secret": Thing("secret", "router"), "armor": Thing("armor", "/usr/sbin/cupsd", mode="enforce"),
+    "usb": Thing("usb", "Keyboard", blocked=True), "kernel": Thing("kernel", "6.12.1-amd64", running=False, next=False), "tunable": Thing("tunable", "vm.swappiness", own=True), "module": Thing("module", "floppy", busy=False),
+    "raid": Thing("raid", "data"), "volgroup": Thing("volgroup", "store"), "lvolume": Thing("lvolume", "store/films", folder="/srv/films"), "pool": Thing("pool", "tank", fs="zfs", folder="/srv/tank"),
+    "vault": Thing("vault", "nightly"), "wholecopy": Thing("wholecopy", "/var/backups/whole/a.iso"), "logrule": Thing("logrule", "jpp-app", mine=True), "onfile": Thing("onfile", "inbox"),
+    "webapp": Thing("webapp", "words.example.com", app="wordpress", url="http://words.example.com"), "gitsite": Thing("gitsite", "shop.example.com"), "apachesite": Thing("apachesite", "shop.example.com", on=True),
+    "otherdb": Thing("otherdb", "mongo", running=True), "sync": Thing("sync", "pictures", folder="/srv/pictures"), "cloud": Thing("cloud", "store"), "iscsi": Thing("iscsi", "iqn.2026-01.test:vault", disk="sdb"),
+    "iscsigiven": Thing("iscsigiven", "vault"), "ldapperson": Thing("ldapperson", "olga"), "ldapgroup": Thing("ldapgroup", "cooks"), "recording": Thing("recording", "1.cast", person="ravi"), "envvar": Thing("envvar", "LANG", whose="everybody"),
+    "vm": Thing("vm", "web2", on=True, state="running"), "vmsnap": Thing("vmsnap", "first", vm="web2"), "iso": Thing("iso", "debian.iso", path="/var/lib/libvirt/images/debian.iso"), "lxc": Thing("lxc", "test1", on=True),
+    "vpndevice": Thing("vpndevice", "anita-phone"), "lease": Thing("lease", "02:00:00:00:77:02", ip="192.168.77.50", host="tablet", on=False), "dnsname": Thing("dnsname", "printer.home"),
+    "blockedsite": Thing("blockedsite", "example.com"), "share_net": Thing("share_net", "eth1"), "forward": Thing("forward", "8088/tcp", ip="10.0.0.9", port="80"), "proxysite": Thing("proxysite", "example.com"),
+    "mailbox": Thing("mailbox", "anita@example.com", on=True), "mailname": Thing("mailname", "info@example.com"), "mailsender": Thing("mailsender", "bad@example.net"), "mail": Thing("mail", "ben@example.net"),
+    "printer": Thing("printer", "Office", on=True, waiting=1), "printjob": Thing("printjob", "7", printer="Office"), "balanced": Thing("balanced", "10.0.0.5", group="shop", on=True), "standby": Thing("standby", "web2"),
+    "node": Thing("node", "web1", paused=False), "kubeapp": Thing("kubeapp", "shop", app="Deployment"), "swarmnode": Thing("swarmnode", "web1", paused=False), "swarmapp": Thing("swarmapp", "shop"),
+    "watched": Thing("watched", "web1", on=True), "watchedweb": Thing("watchedweb", "example.com", on=True), "watcheddevice": Thing("watcheddevice", "switch1", on=True), "farlog": Thing("farlog", "web1"),
     "card": None, "job": Thing("job", "sites.add"),
     "site": Thing("site", "shop"), "web": Thing("web", "nginx"), "cert": Thing("cert", "shop.example.com"), "domain": Thing("domain", "shop.example.com", site="shop"), "visit": Thing("visit", "10.0.0.9", line="10.0.0.9 - - [x] y"),
     "dbserver": Thing("dbserver", "mariadb", title="MariaDB"), "database": Thing("database", "shopdb", server="mariadb"), "table": Thing("table", "orders", database="shopdb", server="mariadb"),
@@ -189,6 +207,102 @@ class Popup(unittest.TestCase):
         b = app(keys=code("right", 1, 70))                          # a menu for something else
         self.assertIsNone(b.popup(5, 5, "nginx", self.LINES))
         self.assertEqual((b.getkey(), b.getclick()), ("mouse", (1, 70, "right")))
+
+
+LEFT, RIGHT, ERASE = list("\x1b[D"), list("\x1b[C"), ["\x7f"]
+
+
+class TypedKeys(unittest.TestCase):
+    def test_every_area_opens_with_the_key_on_its_box(self):
+        from jpp import spec
+        for n, area in enumerate(spec.AREAS):
+            a = app()
+            a.stack = [a.home()]
+            a.handle_text("1234567890-="[n])
+            self.assertEqual(a.stack[-1].crumbs[-1] if a.stack[1:] else None, area["name"])
+
+
+class OnlyEsc(unittest.TestCase):
+    """The left arrow and Backspace never leave a screen."""
+
+    def test_cards(self):
+        a = app(keys=["5"] + LEFT * 3 + ERASE + ["1"] + LEFT * 3 + ERASE)
+        a.scr.ends = True
+        with self.assertRaises(SystemExit):
+            a.loop()
+        self.assertEqual(a.stack[-1].crumbs, ["j++", "Containers", "Running apps"])
+        self.assertEqual(a.stack[-1].sel, 1)
+        a.scr = Layers(24, 80, ["\x1b"])
+        a.scr.ends = True
+        with mock.patch.object(a, "_next", lambda: ""), self.assertRaises(SystemExit):
+            a.loop()
+        self.assertEqual(a.stack[-1].crumbs, ["j++", "Containers"])
+
+    def test_lists_questions_and_menus(self):
+        back = LEFT + ERASE + LEFT
+        self.assertEqual(app(keys=back + ["\n"]).choose("Pick", ["one", "two"]), 0)
+        self.assertEqual(app(keys=back + ["\n"]).popup(5, 5, "nginx", [("Start", ""), ("Stop", "")]), 0)
+        self.assertEqual(app(keys=back + ["a", "b"] + LEFT + ["\n"]).ask("Name?"), "ab")
+        self.assertTrue(app(keys=back + ["y"]).confirm("Go?", ["It starts."], 1))
+        a = app(keys=back + ["x", "\n"])
+        a.page("Logs", "one\ntwo")
+        self.assertEqual(a.pending, "x")
+
+    def test_folders(self):
+        from jpp import files
+        with mock.patch("curses.raw"), mock.patch("curses.noraw"), mock.patch("curses.cbreak"):
+            self.assertEqual(files.pick(app(keys=LEFT + ERASE + ["\n"]), "folder"), files.os.path.expanduser("~"))
+
+
+class Pointer(unittest.TestCase):
+    """Left and Right move the pointer in what is typed. Only Backspace deletes."""
+
+    # "shp", twice left, "x", Backspace, "o" ... : every step is used once
+    KEYS = list("shp") + LEFT + list("xy") + ERASE * 2 + ["o"] + LEFT * 9 + ["my"[0], "my"[1]] + RIGHT * 9 + ["2"]
+    TEXT = "myshop2"
+
+    def test_main_box(self):
+        a = app(keys=self.KEYS + ["\n"])
+        a.scr.ends, said = True, []
+        with mock.patch.object(a, "handle_text", lambda line: (said.append(line), setattr(a, "buf", ""))), self.assertRaises(SystemExit):
+            a.loop()
+        self.assertEqual((said, a.stack[-1].sel), ([self.TEXT], 1))
+
+    def test_the_other_boxes(self):
+        self.assertEqual(app(keys=self.KEYS + ["\n"]).ask("Name?"), self.TEXT)
+        self.assertEqual(app(keys=self.KEYS + ["\n"]).ask("Password?", secret=True), self.TEXT)
+        self.assertEqual(app(keys=["\t"] + LEFT * 2 + ERASE + ["\n"]).ask("Port?", "8080"), "880")
+        self.assertEqual(app(keys=self.KEYS + ["\n"]).choose("Sites", ["shop", "myshop2", "shp"]), 1)
+        with mock.patch("jpp.ui.time.monotonic", itertools.count().__next__):            # Enter counts after a moment
+            self.assertTrue(app(keys=self.KEYS + ["\n"]).confirm("Delete it?", ["All."], 2, name=self.TEXT))
+        for show in (lambda a: a.page("Logs", "one"), lambda a: a.choose("Sites", ["one"])):
+            a = app(keys=self.KEYS + ["\n"])
+            show(a)
+            self.assertEqual(a.pending, self.TEXT)
+
+    def test_folders(self):
+        from jpp import files
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as top, mock.patch("curses.raw"), mock.patch("curses.noraw"), mock.patch("curses.cbreak"):
+            os.makedirs(f"{top}/shop")
+            a = app(keys=list(f"{top}/sp") + LEFT + list("hxo") + LEFT + ERASE + RIGHT * 5 + ["\n", "\n"])
+            self.assertEqual(files.pick(a, "folder"), f"{top}/shop")
+
+    def test_where_the_pointer_is_drawn(self):
+        a = app()
+        spots = []
+        with mock.patch.object(a.scr, "move", lambda y, x: spots.append(x), create=True), mock.patch("curses.curs_set"):
+            for typed in ("abc", "long " * 40):
+                for back in (0, 1, 3, 120):
+                    a.back, a.buf = back, typed
+                    a.draw()
+                    row = next(ln for ln in a.scr.lines() if " > " in ln)
+                    self.assertEqual(len(row), 79, row)
+                    here = row[spots[-1]]
+                    if back in (1, 3):
+                        self.assertEqual(here, typed[-back])
+                    self.assertTrue(4 < spots[-1] < 78, spots[-1])
 
 
 class Together(unittest.TestCase):
