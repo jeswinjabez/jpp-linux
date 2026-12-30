@@ -129,6 +129,9 @@ class Robot(QuietApp):
         return super().interactive(cmd, root, wait, note)
 
     def getkey(self):
+        if self.mode == "do" and sys._getframe(1).f_code.co_name == "run_now":      # somebody who waits until the backup is ready
+            time.sleep(0.2)
+            return None
         return "esc"
 
     def getclick(self):

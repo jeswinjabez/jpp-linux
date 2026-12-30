@@ -185,7 +185,7 @@ FORGET = "systemctl reset-failed "
 
 def restart(service):
     """Forget earlier failures and start again."""
-    return [FORGET + q(service), f"systemctl restart {q(service)}"]
+    return [FORGET + q(service), "systemctl restart " + " ".join(map(q, system.with_parts(service)))]
 
 
 def again(look):
@@ -1186,7 +1186,7 @@ def whats_wrong(ui, target=None, line=""):
         found, checked = check_everything(root, line)
     ui.msg = ""
     if not found:
-        nothing_found(ui, service, checked, line)
+        nothing_found(ui, service, checked, line, root)
     elif len(found) == 1:
         show_finding(ui, found[0], service, line, len(ui.stack))
     else:
@@ -1221,7 +1221,7 @@ def check_everything(root, line=""):
     return found, "services, disk, memory, network, clock and installed software"
 
 
-def nothing_found(ui, service, checked, line):
+def nothing_found(ui, service, checked, line, root=True):
     from . import report
     items = [Item(1, "Create a report", "One file with the logs an expert needs", "call",
                   lambda: report.create(ui, service, line))]
@@ -1231,9 +1231,10 @@ def nothing_found(ui, service, checked, line):
     else:
         items.append(Item(2, "Recent errors", "From all programs, today", "action", ("logs.errors", None)))
     state = f" {service} is {system.is_active(service)}." if service else ""
-    ui.show(Screen(["j++", "What's wrong?"], "None of the problems I know fits.", items,
-                   status=[(f"I looked at {checked} and found nothing I know.{state} A report helps somebody else "
-                            f"find it.", "plain")]))
+    said = f"I looked at {checked} and found nothing I know.{state} A report helps somebody else find it."
+    if not root:
+        said = f"Without admin rights I can't read all settings and logs, and in the rest I found nothing I know.{state} Ask again and give the admin password, or ask an admin of this server."
+    ui.show(Screen(["j++", "What's wrong?"], "None of the problems I know fits.", items, status=[(said, "plain")]))
 
 
 def show_finding(ui, finding, service, line, depth):

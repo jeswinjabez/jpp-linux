@@ -8,7 +8,7 @@ import os
 import re
 import time
 
-from . import system
+from . import query, system
 from .steps import (Put, Run, Stop, action, carry_out, guided, is_database, is_number, lines_of, look, need, q, read, table,
                     there)
 from .things import Thing
@@ -71,6 +71,11 @@ SELECT array_agg(x) INTO todo FROM (
       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = t.oid AND d.deptype = 'e')) every;
 FOREACH line IN ARRAY coalesce(todo, '{}') LOOP EXECUTE line; END LOOP;
 END $$;"""
+
+
+def units(db):
+    """What to start and stop, so that systemctl waits until it is really done."""
+    return " ".join(system.with_parts(db.service))
 
 
 class Postgres:
@@ -242,9 +247,97 @@ def create(ui, w, target=None, **said):
 def tables(ui, w, target=None, **said):
     db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
     name = database(ui, w, db, said.get("database") or target)
-    ui.page(f"Tables in {name}", table([(t, n, system.gigabytes(s)) for t, n, s, _ in tables_of(ui, db, name)], ["Table", "Rows (about)", "Size"],
-                                       of=lambda r: Thing("table", r[0], database=name, server=db.service))
-            or "This database is empty.")
+    while True:                                             # the database is open: SQL that is typed here goes to it
+        ui.page(f"Tables in {name}", table([(t, n, system.gigabytes(s)) for t, n, s, _ in tables_of(ui, db, name)], ["Table", "Rows (about)", "Size"],
+                                           of=lambda r: Thing("table", r[0], database=name, server=db.service))
+                or "This database is empty.")
+        if not sql_word(str(ui.pending or ""), True):
+            return
+        while sql_word(str(ui.pending or ""), True):        # also typed under an answer
+            line, ui.pending, ui.msg, ui.details = ui.pending, None, "", None
+            word = sql_word(line, True)
+            if word == sql_word(line):
+                form, ui.form = ui.form, None               # Esc on "Are you sure?" comes back here, not to the form
+                try:
+                    typed_sql(ui, db, name, line)
+                finally:
+                    ui.form = form
+            else:
+                ui.say(f"Nothing was sent. The first word looks like {word}, and a database needs it spelled right.", bad=True)
+        if ui.pending:
+            return
+
+
+# ---------- SQL typed while a database is open ----------
+
+READS = ("select", "show", "explain", "describe", "desc", "with", "values")
+THINGS = r"(or replace |unique |temporary |materialized )*(table|index|view|trigger|sequence|type|function|procedure)\b"
+# The word that SQL starts with, and what comes behind it. A sentence like "show me the tables" has something else there.
+STARTS = {"select": r"\S", "show": r"(tables|databases|columns|index|create|full|variables|status|processlist|triggers|engines|all|search_path|server_version)\b", "explain": r"(select|insert|update|delete|replace|with|analyze|extended|format|\()",
+          "describe": r"\S+$", "desc": r"\S+$", "with": r"\w+.*\bas\b", "values": r"\(", "insert": r"into\b", "update": r".*\bset\b", "delete": r"from\b", "replace": r"into\b", "truncate": r"\S+",
+          "create": THINGS, "alter": THINGS, "drop": THINGS, "rename": r"table\b", "comment": r"on\b", "analyze": r"\S", "optimize": r"table\b", "reindex": r"\S"}
+MOST_ROWS = 500
+
+
+def sql_word(line, nearly=False):
+    """The SQL word a line starts with, when it reads like SQL and not like a sentence. nearly: also "selct * from stock"."""
+    m = re.match(r"(\w+)\b\s*(.*)", line.strip().rstrip("; "), re.S)
+    word = m.group(1).lower() if m else ""
+    if nearly and word not in STARTS and len(word) > 3 and re.search(r"\b(from|into|set|table)\b|[*=(]", m.group(2), re.I):
+        word = query.near(word, {w: w for w in STARTS if len(w) > 4})
+    return word if word in STARTS and re.match(STARTS[word], m.group(2), re.I | re.S) else None
+
+
+def bare(text):
+    """SQL without what stands in quotes and in comments, to look at its words."""
+    return re.sub(r"'(?:[^'\\]|''|\\.)*'|\"(?:[^\"]|\"\")*\"|`[^`]*`|/\*.*?\*/|--\s[^\n]*", " x ", text, flags=re.S)
+
+
+def typed_sql(ui, db, name, text):
+    """Send it to the database exactly as it was typed. What only reads runs at once, and the database itself refuses to
+    write then. What changes something is asked first, after a copy of the whole database."""
+    text = text.strip().rstrip("; \n")
+    word, inner = sql_word(text), bare(text)
+    if ";" in inner:
+        ui.say("One question at a time, please. For more, type: type SQL yourself", bad=True)
+        return
+    if re.search(r"[\\\0]|/\*M?!|/\*.*/\*", text) or re.search(r"\binto\s+(outfile|dumpfile)\b", inner, re.I):
+        ui.say("That one can't be sent from here. Type: type SQL yourself", bad=True)       # words for the client program, or a file on the disk
+        return
+    if word in READS:
+        if db.kind == "mysql":
+            data = f"SET SESSION TRANSACTION READ ONLY; SET SESSION sql_select_limit={MOST_ROWS + 1}; {text}\n;"
+            cmd = [c for c in db.cmd(name) if c != "-N"]
+        else:
+            ask_it = f"DECLARE jpp_c NO SCROLL CURSOR FOR\n{text}\n;\nFETCH {MOST_ROWS + 1} FROM jpp_c;" if word in ("select", "with", "values") else f"{text}\n;"
+            data = f"SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY;\nBEGIN;\n{ask_it}\nROLLBACK;"
+            cmd = [c for c in db.cmd(name) if c != "-t"] + ["-P", "footer=off", "-F", "\x1f", "-R", "\x1e"]
+        ok, out = look(ui, *cmd, root=True, data=data, timeout=60)
+        if not ok:
+            ui.fail(f"{db.name} says", out.replace("LINE 2: ", ""))
+            return
+        line, cell = ("\n", "\t") if db.kind == "mysql" else ("\x1e", "\x1f")
+        rows = [ln.split(cell) for ln in out.strip("\n").split(line)] if out.strip("\n") else []
+        heads, rows = (rows[0], rows[1:]) if rows else ([], [])
+        more, rows = len(rows) > MOST_ROWS, [[" ".join(c.split())[:200] for c in r] for r in rows[:MOST_ROWS]]
+        shown = table(rows, heads)
+        if rows and max(map(len, shown.split("\n"))) > ui.scr.getmaxyx()[1] - 4:            # too wide: one value per line
+            shown = "\n\n".join(f"Row {n}\n" + "\n".join("  " + ln for ln in lines_of(list(zip(heads, r)))) for n, r in enumerate(rows, 1))
+        ui.page("Answer", f"{text}\n\n" + (shown or "Nothing fits." + (f" The columns are: {', '.join(heads)}." if heads else "")),
+                status=[(f"{f'The first {MOST_ROWS} rows' if more else system.many(len(rows), 'row')} from {name}", "ok")])
+        return
+    others = [n for n in [r[0] for r in databases(ui, db)] + sorted(SYSTEM) if n != name] if db.kind == "mysql" else []
+    away = next((n for n in others if re.search(rf"(?<![\w`]){re.escape(n)}\s*\.|`{re.escape(n)}`\s*\.", text, re.I)), None)
+    if away:
+        ui.say(f"That changes the database {away}, and {name} is open. Open {away} first.", bad=True)
+        return
+    safe = f"{BACKUPS}/{name}-before-sql-{time.strftime('%Y%m%d-%H%M%S')}.sql.gz"
+    step = sql(db, text + "\n;", show=re.sub(r"\s+", " ", text), database=name)
+    step.undo = [fill(db, name, safe)]
+    much = word in ("drop", "truncate") or word in ("delete", "update") and not re.search(r"\bwhere\b", inner, re.I)
+    carry_out(ui, f"Run this in the database {name}?", dump_steps(db, name, safe) + [step], f"Done in {name}.",
+              ["This changes your real data, exactly as you typed it.", f"The whole database is saved first, in {safe}. Undo puts all of it back as it was then."], level=2 if much else 1, name=name,
+              log=f"SQL in {name}: {' '.join(text.split())[:80]}")
 
 
 def tables_of(ui, db, name):
@@ -784,7 +877,7 @@ def remote(ui, w, target=None, **said):
             plan.append(Put(hba, (read(ui, hba) or "").rstrip("\n") + f"\nhost all all {net} scram-sha-256   # j++\n"))
         if system.have("ufw"):
             plan.append(Run(f"ufw allow from {where} to any port {port} proto tcp", undo=f"ufw delete allow from {where} to any port {port} proto tcp"))
-    plan.append(Run(f"systemctl restart {db.service}", undo=f"systemctl restart {db.service}"))
+    plan.append(Run(f"systemctl restart {units(db)}", undo=f"systemctl restart {units(db)}", timeout=300))
     note = ["The database server restarts, so programs lose their connection for a moment."]
     if on and db.kind == "mysql":
         note.append("Database users can log in from this server only, until you make one for the other server too.")

@@ -973,7 +973,7 @@ UPKEEP = {
         ]),
     ],
     "more": [
-        job("sys.time", "Date and time", "", 0, "check time", "date and time", "what time is it", "time zone"),
+        job("sys.time", "Date and time", "", 0, "check time", "time", "date and time", "what time is it", "time zone"),
         job("sys.zone", "Change the time zone", "", 1, "change time zone", "set time zone to {zone}"),
         job("sys.sync", "Set the clock by itself", "On or off", 1, "sync the clock", "clock is wrong", "time sync"),
         job("sys.syncnow", "Set the clock right now", "", 0, "set the clock now", "sync the clock now"),

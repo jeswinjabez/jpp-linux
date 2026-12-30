@@ -136,6 +136,49 @@ def is_active(name):
     return word if word in ACTIVE_STATES else "unknown"
 
 
+# What apt and dpkg hold on to while they work. A second apt gives up at once when one of these is taken.
+APT_LOCKS = ("/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock", "/var/lib/apt/lists/lock", "/var/cache/apt/archives/lock")
+APT = re.compile(r"\bapt(?:-get)?\b(?![^|;&]* -s\b)[^|;&]*\s(?:install|remove|purge|update|upgrade|full-upgrade|dist-upgrade|autoremove|build-dep)\b|\bdpkg\s+(?:-i|-r|-P|--configure|--install|--remove|--purge)\b")
+
+
+def uses_apt(command):
+    """Does this command install, update or remove something?"""
+    return bool(APT.search(command if isinstance(command, str) else " ".join(command)))
+
+
+def apt_busy():
+    """Is something being installed or updated right now, like Debian's own daily updates? Everybody may read /proc/locks."""
+    files = set()
+    for path in APT_LOCKS:
+        try:
+            files.add(str(os.stat(path).st_ino))
+        except OSError:
+            pass
+    try:
+        with open("/proc/locks") as f:
+            return any(m.group(1) in files for m in re.finditer(r"\b[0-9a-f]+:[0-9a-f]+:(\d+) \d+ ", f.read()))
+    except OSError:
+        return False
+
+
+def with_parts(name):
+    """The units to start or stop for a service. PostgreSQL in Debian is only a name for its clusters, like postgresql@17-main:
+    "systemctl stop postgresql" comes back before the database has stopped, and its files may not be touched yet."""
+    if name.removesuffix(".service") != "postgresql":
+        return [name]
+    parts = []
+    for path in sorted(glob.glob("/etc/postgresql/*/*/postgresql.conf")):
+        folder = os.path.dirname(path)
+        try:
+            with open(os.path.join(folder, "start.conf")) as f:
+                by_itself = "auto" in re.sub(r"#.*", "", f.read()).split()
+        except OSError:
+            by_itself = True
+        if by_itself:
+            parts.append("postgresql@{}-{}".format(*folder.split("/")[-2:]))
+    return [name, *parts]
+
+
 def is_enabled(name):
     code, out = run(["systemctl", "is-enabled", name])
     word = out.strip().split("\n")[0].strip()

@@ -147,7 +147,7 @@ def answer_names():
     eq(sh(LAN + f"dig +short @{MINE} -x 192.168.77.9"), "printer.home.")
     do("block website example.com")
     eq(ask_name("www.example.com"), "")
-    has(sh(LAN + f"dig @{MINE} example.com"), "NXDOMAIN")
+    has(sh(LAN + f"dig @{MINE} example.com"), "ANSWER: 0")          # NXDOMAIN or an empty answer: dnsmasq does both
     has(do("show blocked websites").text, "printer.home", "192.168.77.9", "example.com", FAR)
     do("unblock website example.com")
     eq(ask_name("www.example.com"), "5.6.7.8")

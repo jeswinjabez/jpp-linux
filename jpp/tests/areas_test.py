@@ -554,27 +554,27 @@ def a_website():
 
 @test(["nginx", "curl", "openssl"])
 def https_for_a_website():
-    no_site("safe")
-    do("add site safe", "safe.test", "/var/www/safe")
-    do("https.selfsigned", "safe")
-    code, body = get("safe.test", port=443)
+    no_site("vera")
+    do("add site vera", "vera.test", "/var/www/vera")
+    do("https.selfsigned", "vera")
+    code, body = get("vera.test", port=443)
     eq(code, "200")
-    has(body, "safe works")
-    do("https.force", "?safe")
-    has(get("safe.test")[0], "301 https://safe.test/")
+    has(body, "vera works")
+    do("https.force", "?vera")
+    has(get("vera.test")[0], "301 https://vera.test/")
     undo()
-    eq(get("safe.test")[0], "200")
+    eq(get("vera.test")[0], "200")
     undo()
-    assert "safe works" not in get("safe.test", port=443)[1]
+    assert "vera works" not in get("vera.test", port=443)[1]
     # a certificate from a company, with a wrong and the right key
-    sh("cd /tmp && openssl req -x509 -newkey rsa:2048 -nodes -keyout own.key -out own.crt -days 90 -subj /CN=safe.test -addext subjectAltName=DNS:safe.test 2>/dev/null && openssl genrsa -out other.key 2048 2>/dev/null")
-    ui = do("https.own", "safe", "/tmp/own.crt", "/tmp/other.key", fails=True)
-    assert "safe works" not in get("safe.test", port=443)[1], ui.text
-    do("https.own", "safe", "/tmp/own.crt", "/tmp/own.key")
-    has(get("safe.test", port=443)[1], "safe works")
-    has(do("https.list").text, "safe")
-    do("https.request", "safe.test", "My Company", "IN")
-    no_site("safe")
+    sh("cd /tmp && openssl req -x509 -newkey rsa:2048 -nodes -keyout own.key -out own.crt -days 90 -subj /CN=vera.test -addext subjectAltName=DNS:vera.test 2>/dev/null && openssl genrsa -out other.key 2048 2>/dev/null")
+    ui = do("https.own", "vera", "/tmp/own.crt", "/tmp/other.key", fails=True)
+    assert "vera works" not in get("vera.test", port=443)[1], ui.text
+    do("https.own", "vera", "/tmp/own.crt", "/tmp/own.key")
+    has(get("vera.test", port=443)[1], "vera works")
+    has(do("https.list").text, "vera")
+    do("https.request", "vera.test", "My Company", "IN")
+    no_site("vera")
 
 
 @test("nginx")

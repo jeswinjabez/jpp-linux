@@ -4,7 +4,7 @@ import base64
 import re
 
 from . import router, servers
-from .databases import ask, engine, lit, sql
+from .databases import ask, engine, lit, sql, units
 from .dbserver import STOPS, folder_of
 from .steps import Put, Run, action, carry_out, guided, look, read, strong_password, table
 from .things import Thing
@@ -189,5 +189,5 @@ def remove(ui, w, target=None, **said):
         rest = [Put(hba, re.sub(rf"(?m)^host replication {USER} .*\n", "", text))]
         mine = [Run(f"for i in 1 2 3 4 5 6 7 8 9 10; do [ \"$(cd / && runuser -u postgres -- psql -XAtc \"SELECT active FROM pg_replication_slots WHERE slot_name = '{USER}'\")\" = t ] || exit 0; sleep 1; done; true", show="wait until the copy is gone"),
                 sql(db, f"SELECT pg_drop_replication_slot('{USER}') FROM pg_replication_slots WHERE slot_name = '{USER}' AND NOT active; DROP ROLE IF EXISTS {USER};")]
-    plan = [*([Run(servers.far(s, there), show=f"(on {name}) stop following this server", fine=True, timeout=200)] if s else []), *mine, *rest, Run(f"rm -f {conf(db)}"), Run(f"systemctl restart {db.service}", timeout=200), *router.close(ui, *[f"allow from {ip} to any port {port} proto tcp" for ip in ips])]
+    plan = [*([Run(servers.far(s, there), show=f"(on {name}) stop following this server", fine=True, timeout=200)] if s else []), *mine, *rest, Run(f"rm -f {conf(db)}"), Run(f"systemctl restart {units(db)}", timeout=200), *router.close(ui, *[f"allow from {ip} to any port {port} proto tcp" for ip in ips])]
     carry_out(ui, f"Stop the live copy on {name}?", plan, f"{name} doesn't follow this server any more. It keeps the databases as they were.", [STOPS], undoable=False)

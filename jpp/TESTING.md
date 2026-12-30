@@ -1,14 +1,14 @@
-# Testing j++ 0.9.1 in a Debian virtual machine
+# Testing j++ 0.10.2 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.9.1_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.10.2_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.9.1_all.deb
+       sudo apt install ./jpp_0.10.2_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -24,7 +24,11 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 - Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
 - In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
 - Open box 8, Favorites, and type `mailbox`: a click on a line pins it, and a check mark shows it. Nothing else opens or changes. Esc, and it is on the screen: a double click takes you there. Remove it with the right mouse button, with `A` and Enter, or type `remove mailbox from favorites`.
-- Something is wrong only when there is a red dot at the top. Try it: `sudo systemctl kill -s KILL nginx`. The disk, the memory and the processor turn red above 80%.
+- Search on the home screen: type the name of a person or a website on this server, and it opens. Type `docker`, `ssh` or `printer`: the section for it opens. Type `restart` and pick a line: afterwards the list is there again, with what happened above it. Esc goes back to the home screen.
+- The line under the greeting shows where you are. Try it: type `all services` on the home screen, then click on `Services` or `Home` in that line. Or press the Up arrow until the line is lit, choose with Left and Right, and press Enter.
+- SQL: type `select name from people`, `slect nme from peple where admn = yes` (the mistakes are corrected), `processes where memory > 100 order by memory desc`, `files from /var/log where size over 1 MB`, `services where state is failed`. And broken ones: `select users where permission = 'admin'`, `select process where runtime > 2 mins`, `display services where (select service status like 'off')`. The line under the title shows what was understood. Enter or a double click on a line opens it. Then `delete from people where name = anita`: nothing is deleted, and the normal job for it is offered. `select * from tables` shows everything you can ask.
+- SQL in a real database: `show the tables of a database`, choose one, and type `select * from` and the name of a table there. `update` and `delete` ask first and save the whole database before it; `undo` puts it back.
+- The box at the top says "Everything looks good", or in red what is wrong. Try it: `sudo systemctl kill -s KILL nginx`. The disk, the memory and the processor turn red above 80%.
 - `L` and Enter: the Linux shell. It shows the Linux commands that j++ ran, and starts in the folder you opened last. `j++` or `exit` comes back to where you were, also after `sudo -i`, `bash` or `su` in there.
 
 ## Things to try, area by area
@@ -66,6 +70,8 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 ## What was tested, and where
 
 Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 910 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
+
+For 0.10.2 the whole check ran again, on clean copies of Debian 13 in containers. 135 groups of jobs and 39 of the 53 tests of the right-click menus were done for real. Every one of the 910 jobs was opened and left with Esc on Debian 13, and opened on Debian 13 and 12, without a crash. The search was used with real keys on Debian 13, on Debian 12 and in PuTTY for Linux: more than 80 different words and SQL questions, with the results opened by Enter, by number and with a double click. Not done again this time, because a container or its network can't do it: disks, swap, snapshots, RAID, ZFS, encrypted disks, kernels, USB, Wi-Fi, WireGuard, virtual and joined network cards, folders shared with NFS, printers, virtual machines and LXC, Active Directory and other company logins, Kubernetes, the shared port of Docker Swarm, certificates from Let's Encrypt, and downloads like WordPress. For these, the table says when they were tested.
 
 | Where | What |
 |---|---|

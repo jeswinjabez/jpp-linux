@@ -6,7 +6,7 @@ import re
 import time
 
 from . import containers, network, router, system
-from .databases import ask, engine, redis
+from .databases import ask, engine, redis, units
 from .steps import Put, Run, action, carry_out, guided, is_address, is_number, look, nearest, need, q, read
 from .websites import CHECK, RELOAD, used_certificates
 
@@ -19,7 +19,7 @@ def folder_of(db):
 
 
 def restart(db):
-    return Run(f"systemctl restart {db.service}", undo=f"systemctl restart {db.service}", timeout=300)
+    return Run(f"systemctl restart {units(db)}", undo=f"systemctl restart {units(db)}", timeout=300)
 
 
 STOPS = "The database server restarts, so programs lose their connection for a moment."
@@ -119,7 +119,7 @@ def move(ui, w, target=None, **said):
     size = int(out.split()[0]) if ok and out.split() else 0
     new = w.ask("New folder", f"The data ({size} MB) is in {old}. A new folder on the other disk, like /mnt/disk2/database", given=said.get("path"), check=lambda t: fits(ui, old, t, size) if t.startswith("/") else "Give the whole path, starting with /").rstrip("/")
     user = "mysql" if db.kind == "mysql" else "postgres"
-    plan = [Run(f"systemctl stop {db.service}", undo=f"systemctl start {db.service}", timeout=200)]
+    plan = [Run(f"systemctl stop {units(db)}", undo=f"systemctl start {units(db)}", timeout=200)]
     copy = f"install -d -o {user} -g {user} -m {'755' if db.kind == 'mysql' else '700'} {q(new)} && cp -a {q(old)}/. {q(new)}/"
     plan += [Run(f"mkdir -p {q(os.path.dirname(new))}"), Run(copy, undo=f"rm -rf {q(new)}", timeout=7200, show=f"cp -a {old}/. {new}/"),
              Run(f"runuser -u {user} -- test -x {q(os.path.dirname(new))} || {{ echo {q(user + ' may not go into ' + os.path.dirname(new))}; exit 1; }}", show=f"check that {user} may go there")]
@@ -133,7 +133,7 @@ def move(ui, w, target=None, **said):
         path = os.path.dirname(folder_of(db)) + "/postgresql.conf"
         text = read(ui, path) or ""
         plan.append(Put(path, re.sub(r"(?m)^data_directory\s*=.*$", f"data_directory = '{new}'", text) if re.search(r"(?m)^data_directory\s*=", text) else text + f"\ndata_directory = '{new}'\n"))
-    plan += [Run(f"mv {q(old)} {q(old + '.old')}", undo=f"mv {q(old + '.old')} {q(old)}"), Run(f"systemctl start {db.service}", undo=f"systemctl stop {db.service}", timeout=300)]
+    plan += [Run(f"mv {q(old)} {q(old + '.old')}", undo=f"mv {q(old + '.old')} {q(old)}"), Run(f"systemctl start {units(db)}", undo=f"systemctl stop {units(db)}", timeout=300)]
     if carry_out(ui, f"Move the data of {db.name} to {new}?", plan, f"{db.name} works in {new} now. When everything is fine, delete {old}.old to get the room back.",
                  ["The database is off while the files are copied. Websites that need it don't work then.", f"The old files stay as {old}.old until you delete them."]):
         ui.live.refresh()

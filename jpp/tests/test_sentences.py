@@ -144,7 +144,7 @@ set -x
 export A=b
 read x
 ip a
-ip address
+ip address show
 ping -c 1 google.com
 ssh web1
 ssh anita@web1

@@ -7,11 +7,12 @@ Handles synonyms, small typos, partial words and "not" (which runs nothing).
 import difflib
 import math
 import os
+import pwd
 import re
 import shlex
 import shutil
 
-from . import spec
+from . import spec, system
 
 STOP_WORDS = {"a", "an", "the", "my", "me", "our", "please", "is", "are", "to", "for", "of", "on", "in", "it", "this", "that",
               "i", "want", "can", "you", "do", "does", "from", "all", "and", "now", "up", "called", "named", "with", "at",
@@ -72,6 +73,19 @@ def my_servers():
     """Names, addresses and groups of the servers in the list, for "run uptime on web1"."""
     from . import servers
     return {str(n).lower() for s in servers.load() for n in (s["name"], s["host"], *s["groups"])}
+
+
+def is_here(kind, name):
+    """Is this really the name of a site or a person on this server? Then it is a name, also when j++ knows the word: "turn off
+    site second"."""
+    if kind == "site":
+        return name in {n for n, _, _ in system.nginx_sites()}
+    if kind == "person":
+        try:
+            return 1000 <= pwd.getpwnam(name).pw_uid < 60000
+        except KeyError:
+            return False
+    return False
 
 
 class Sentence:
@@ -138,7 +152,7 @@ class Sentence:
                 return go(i + 1, j + 1, dict(found, service=typed.lower())) if typed.lower() in SERVICES else None
             if not re.fullmatch(SLOTS.get(name, _NAME), typed) or \
                     name not in OPEN_SLOTS and simple in known and not typed.isdigit() and name != "port" and \
-                    not (name == "service" and typed.lower() in SERVICES | APPS or name in ("app", "site") and typed.lower() in SERVICES | APPS):
+                    not (name == "service" and typed.lower() in SERVICES | APPS or name in ("app", "site") and typed.lower() in SERVICES | APPS or is_here(name, typed)):
                 return None
             if name == "server" and typed.lower() not in my_servers() or name == "person" and typed.lower() in SERVICES - {"backup"}:
                 return None
@@ -343,13 +357,13 @@ def match(text, limit=9):
 # Other words for an area or a section. The names on the cards work too. Nothing else jumps.
 ALSO = {
     "Websites": "website web", "Databases": "database db sql mysql mariadb postgres postgresql", "Files and storage": "files file folders storage", "People and access": "user users people persons accounts", "Containers": "container docker podman apps app",
-    "Network": "networking", "Security": "safety", "Keep it running": "upkeep maintenance", "Virtual machines": "vm vms", "Local network": "lan", "Mail server": "mail email", "Monitoring": "graphs",
+    "Network": "networking", "Security": "safety", "Keep it running": "upkeep maintenance", "Virtual machines": "vm vms", "Local network": "lan", "Mail server": "mail email postfix dovecot", "Monitoring": "graphs prometheus grafana",
     "Server basics": "basics", "Logs": "log",
     "Wi-Fi": "wi-fi wifi wlan wireless", "RAID and volumes": "raid lvm zfs btrfs", "Kernel and Debian": "kernel kernels", "Encrypted disks": "encryption luks", "Viruses and changes": "virus viruses antivirus rootkits", "Passwords and keys": "safe",
     "Locks": "apparmor usb", "Ready-made apps": "appstore", "Registry and scan": "registry", "Encrypted backups": "restic", "Heat and power": "temperature ups", "Traffic": "bandwidth", "Cards and routes": "vlan vlans routes",
-    "HTTPS certificates": "https ssl tls certificate certificates", "IP address": "ip address", "Many servers": "servers", "Remote login": "ssh", "Break-in protection": "fail2ban", "Security updates": "",
+    "HTTPS certificates": "https ssl tls certificate certificates certbot letsencrypt", "Web server": "nginx", "Apache": "apache2 httpd", "IP address": "ip address", "Many servers": "servers", "Remote login": "ssh", "Break-in protection": "fail2ban", "Security updates": "",
     "Disks and swap": "disk disks swap", "Updates and sources": "updates", "Scheduled jobs": "cron jobs timers", "Backups and snapshots": "backup backups", "Processes": "programs", "Kubernetes": "k8s", "Network shares": "shares samba nfs",
-    "Addresses (DHCP)": "dhcp", "Internet sharing": "router", "Web proxy": "proxy", "Printers": "printer cups", "Installation discs": "iso", "Linux systems": "lxc", "Login keys": "keys", "Company login": "ldap", "Domains": "domain",
+    "Addresses (DHCP)": "dhcp", "Internet sharing": "router", "Web proxy": "proxy squid", "VPN": "wireguard openvpn wg", "Firewall": "ufw", "Printers": "printer cups", "Installation discs": "iso", "Linux systems": "lxc", "Login keys": "keys", "Company login": "ldap", "Domains": "domain",
 }
 OPENING = re.compile(r"^(?:open|goto|(?:go|jump|switch|move|take me|bring me)(?: over| back)? to)\s+(?:the |my )?", re.I)
 
@@ -460,25 +474,32 @@ def within(text, area, screen="", limit=9):
 
 def find(text, area="", screen="", places=False):
     """Everything with one of these words in it, the best first: [(score, job, name, where)]. Only in this window, when one is
-    given. places: also the areas and screens themselves."""
+    given. places: also the areas and screens themselves. A whole word says more than the start of one, and a name says more
+    than an example: "port" is about ports, and only then about a report."""
     found, asked = {}, [w for w in text.lower().split() if w not in STOP_WORDS] or text.lower().split()
-    tidy_ = [{w, fix_typo(w)[0]} for w in asked]
+    ways = [{w, w.removesuffix("s"), fix_typo(w)[0]} - {""} for w in asked]
 
-    def score(hay, name):
-        return sum(1 for w in tidy_ if any(v in hay for v in w)) + sum(0.5 for w in asked if w in name)
+    def in_(some, hay):
+        """1 for a whole word (or more of them), 0.7 for the start of one, 0.2 for a piece in the middle."""
+        parts = {p for w in re.findall(r"[\w.+-]+", hay) for p in (w, w.removesuffix("s"))}
+        return 1 if some & parts else 0.7 if any(p.startswith(v) for v in some if len(v) > 1 for p in parts) else 0.2 if any(len(v) > 2 and v in hay for v in some) else 0
+
+    def score(name, also, rest):
+        return sum(max(2 * in_(w, name), 1.2 * in_(w, also), in_(w, rest)) for w in ways) / len(ways)
+    meant = place(text)[0]
     for go_id, (a, sub, _) in SCREENS.items() if places else ():
         name = (sub or a)["name"]
-        sc = score(f"{name} {ALSO.get(name, '')}".lower(), name.lower())
-        if sc:
-            found[go_id] = (sc + 0.6, go_id, name, a["name"] if sub else a["inside"] or "Home")
+        sc = 2.5 if go_id == meant else score(name.lower(), ALSO.get(name, "").lower(), "") + 0.2
+        if sc >= 1:
+            found[go_id] = (sc, go_id, f"Open {name}", a["name"] if sub else a["inside"] or "Home")
     for a, name, o in spec.every():
         if area and (not spec.belongs(a, area) or screen and (a["name"], name) != (area, screen)):
             continue
-        sc = score(f"{o['label']} {o['desc']} {name} {a['name']} {' '.join(o['say'])}".lower(), o["label"].lower())
+        sc = score(o["label"].lower(), re.sub(r"\{\w+\}", " ", " ".join(o["say"])).lower(), f"{o['desc']} {name} {a['name']}".lower())
         if sc and o["action"] not in found:
             found[o["action"]] = (sc, o["action"], o["label"], f"{a['name']} \u203a {name}")
     rows = sorted(found.values(), key=lambda r: -r[0])
-    return [r for r in rows if r[0] >= rows[0][0] - 1]
+    return [r for r in rows if r[0] >= rows[0][0] - 1 and (r[0] >= 0.5 or rows[0][0] < 0.5)]
 
 
 def sure(results):
@@ -487,6 +508,15 @@ def sure(results):
         return False
     second = results[1][0] if len(results) > 1 else 0
     return results[0][0] >= 0.75 and results[0][0] - second > 0.099
+
+
+# These don't change what is there, but they ask something or start working at once. One word alone doesn't start them.
+AT_ONCE = {"backup.now", "pass.mine", "virus.scan", "virus.rootkit", "files.open"}
+
+
+def only_shows(job):
+    """Can one word alone start this? Yes when it is a place, or a job that only shows something."""
+    return job in SCREENS or job not in AT_ONCE and spec.JOBS[job]["level"] == 0
 
 
 # Words that are hardly ever the name of the thing meant. They are only skipped when
@@ -607,6 +637,14 @@ ONLY_LINUX = {"docker", "podman", "docker-compose", "git", "apt", "apt-get", "sy
 # ("make anita an admin") counts as English.
 MOSTLY_LINUX = {"make", "reset", "zip", "unzip", "split", "join", "cut", "paste", "compress", "file", "export",
                 "link", "at", "batch", "stat", "locate", "service", "passwd"}
+# Programs that show something useful when they are typed alone. Any other name of a program that j++ knows, like "nginx",
+# "docker" or "mail", is a search on its own: Linux would only complain, or start a service a second time.
+ALONE = set("""ls dir vdir pwd cd ll la top htop btop atop iotop iftop nethogs glances nmon mc ncdu ranger nano vim vi emacs micro
+tmux screen byobu bash sh zsh fish dash python python3 node bc w who whoami id last lastb lastlog date cal uptime hostname
+hostnamectl timedatectl localectl loginctl systemctl journalctl dmesg free df du lsblk lsusb lspci lscpu lsmem lsmod lsof lsns
+blkid findmnt mount swapon vmstat iostat mpstat pidstat nproc arch uname env printenv alias clear reset tty exit logout su
+ifconfig route arp netstat ss nmtui nmcli locale tree finger passwd neofetch fastfetch screenfetch inxi lshw dmidecode psql
+redis-cli sqlite3 virsh make reboot poweroff halt shutdown sync""".split())
 PLAIN_PROGRAMS = {"less", "more", "mount", "time", "watch", "which", "host", "mail", "write", "link", "locate", "read", "sort", "file", "stat", "split", "cut", "test"}
 _ARTICLES = {"a", "an", "the", "my", "me", "our", "please", "called", "named"}
 _STRONG_SHELL = re.compile(r"[|><;`]|&&|\$\(")
@@ -616,6 +654,19 @@ def _like_an_argument(word):
     """A file, a program, a number or an address: "less notes.txt", "time ls", "host debian.org"."""
     return word.startswith(("/", "~", "./", "../")) or not word.startswith("http") and bool(re.search(r"\w\.\w|^\d|^.$", word)) or os.path.exists(word) or \
         word not in _VOCAB_SET and word not in STOP_WORDS and shutil.which(word) is not None
+
+
+def is_program(word):
+    return shutil.which(word) is not None or shutil.which(word, path="/usr/local/sbin:/usr/sbin:/sbin") is not None
+
+
+def only_a_search(word):
+    """One word, and nothing else: "docker", "mail" or "cron" is about what j++ has for it, also when a program has that name."""
+    low = word.lower()
+    if low in ALONE or not re.fullmatch(r"[a-z][\w+-]*", low):
+        return False
+    return low in PLACES or low in SERVICES | APPS or canon(low) in KNOWN or low in _VOCAB_SET or \
+        any(os.path.exists(f"{d}/{low}.service") for d in ("/etc/systemd/system", "/usr/lib/systemd/system"))
 
 
 def is_linux(line):
@@ -635,12 +686,15 @@ def is_linux(line):
     strong = bool(_STRONG_SHELL.search(line))
     if re.match(r"[A-Za-z_]\w*=", first):
         return True
-    known = first in BUILTINS or first.startswith(("./", "/", "~/")) or shutil.which(first) is not None or \
-        shutil.which(first, path="/usr/local/sbin:/usr/sbin:/sbin") is not None
+    known = first in BUILTINS or first.startswith(("./", "/", "~/")) or is_program(first)
     if not known:
         return strong and not is_trouble(line)
     if tokens in (["ping"], ["users"], ["groups"], ["history"]) or first == "kill" and len(tokens) == 2 and re.fullmatch(r"[A-Za-z][\w-]*", tokens[1]):
         return False                        # Linux would only complain, or say very little
+    if tokens[:1] == ["service"] and len(tokens) == 2 and not tokens[1].startswith("-"):
+        return False                        # "service cron": Linux wants a third word
+    if len(tokens) == 1 and only_a_search(first) or " ".join(line.lower().split()) in PLACES and first not in ALONE:
+        return False                        # "nginx", "docker", "ip address"
     plain = len(tokens) >= 2 and not strong and not any(t.startswith("-") or "=" in t for t in tokens[1:])
     if plain and first == "find" and all(os.path.isdir(os.path.expanduser(t)) for t in tokens[1:]):
         return True

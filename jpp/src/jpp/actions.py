@@ -61,11 +61,13 @@ def _pick_service(ui, title, target=None, only=None):
 
 def _service_do(ui, verb, name):
     code, out = ui.capture(["systemctl", verb, name], root=True)
+    for part in system.with_parts(name)[1:] if code == 0 else ():       # one at a time: that is what the role of operator may do
+        code, out = ui.capture(["systemctl", "stop" if verb == "stop" else "start", part], root=True)
     if code == 0:
         state = system.is_active(name)
         undo = {"stop": "start", "start": "stop"}.get(verb)
         history.add(f"{verb.capitalize()} {name}", f"sudo systemctl {verb} {name}",
-                    undo=[f"systemctl {undo} {q(name)}"] if undo else None,
+                    undo=[f"systemctl {undo} " + " ".join(map(q, system.with_parts(name)))] if undo else None,
                     undo_what=f"{undo.capitalize()} {name}" if undo else None, root=True)
         ui.say(f"{verb.capitalize()}ed {name}. It is now {state}.".replace("Stoped", "Stopped"))
         if verb == "restart":
@@ -386,7 +388,7 @@ def _pick_site(ui, title, target=None):
 def sites_all(ui, target=None):
     if not _need_nginx(ui):
         return
-    s = _pick_site(ui, "All sites (on or off)")
+    s = _pick_site(ui, "All sites (on or off)", target)
     if not s:
         return
     acts = [("Turn it off" if s[1] else "Turn it on", "sites.toggle"), ("Open its folder", "sites.folder"),

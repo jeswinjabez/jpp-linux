@@ -17,7 +17,7 @@ from . import configs, history, system
 from .steps import (Put, Run, absolute, action, carry_out, free_path, guided, is_host, lines_of, look, menu, need, needs_admin,
                     table, there)
 from .things import Again, Thing
-from .ui import S, WORDS
+from .ui import S, WORDS, Here
 
 q = shlex.quote
 TRASH = os.path.join(history.DIR, "trash")
@@ -428,7 +428,10 @@ def _browse(ui, folder, choosing=None):
                 os.chdir(folder)
             except OSError:
                 pass
+            before, deep = ui.stack, len(ui.stack)
             outside(ui.safely, lambda: fn(*args))
+            if not ui.pending and (ui.stack is not before or len(before) > deep):
+                ui.pending = Here()             # it opened a screen of its own, so the folder closes
             stale = True
 
         if k in ("esc", "^c") and buf:
@@ -444,7 +447,7 @@ def _browse(ui, folder, choosing=None):
             else:
                 take(ui, "copy" if k == "^c" else "move", paths)
                 many = set()
-        elif k == "esc":
+        elif k in ("esc", "place"):
             ui.msg, ui.details = "", None
             return None
         elif k == "?" and not buf:
@@ -505,6 +508,8 @@ def _browse(ui, folder, choosing=None):
                 return chosen
         elif k == "down":
             sel += 1
+        elif k == "up" and sel <= 0:
+            ui.look_up()
         elif k == "up":
             sel = max(0, sel - 1)
         elif k == "pgdn":
@@ -534,7 +539,7 @@ def _browse(ui, folder, choosing=None):
                 aimed = on if what == "click" else None
         else:
             buf = ui.after_key(k, buf)
-        if ui.pending:                                  # typed on a file or a list that was open
+        while ui.pending:                               # typed on a file or a list that was open
             text = ui.pending.strip()
             if choosing or text.lower() in ("menu", "home", "exit", "quit"):
                 return None
