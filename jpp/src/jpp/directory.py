@@ -126,7 +126,7 @@ def connect(ui, w, target=None, **said):
     if not need(ui, "sssd sssd-ldap sssd-tools libnss-sss libpam-sss", "sssd asks the directory who people are and checks their passwords.", "sssd"):
         return
     name = is_name(host) and "company" or re.sub(r"[^\w.-]", "", host)
-    text = f"""# Written by j++. To change it: j++, Users, Company login.
+    text = f"""# Written by j++. To change it: j++, People and access, Company login.
 [sssd]
 services = nss, pam
 domains = {name}

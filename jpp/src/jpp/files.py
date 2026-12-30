@@ -370,7 +370,7 @@ def _browse(ui, folder, choosing=None):
                            f"Ctrl+V puts {'it' if len(ui.clip[1]) == 1 else 'them'} in the open folder", "plain"))
         if many:
             status.insert(1, (f"{system.many(len(many), 'thing')} chosen {d} Esc lets go", "warn"))
-        crumbs = ["j++", "Shared files", "Browse files", os.path.basename(folder) or "/"]
+        crumbs = ["j++", "Files and storage", "Browse files", os.path.basename(folder) or "/"]
         drawn = ui.pick_rows(shown, texts, sel, lambda i: "yellow" if entries[i][0] in many else "blue" if entries[i][1] else None)
         ui.backdrop = (crumbs, drawn, status, [folder, ""])
         keys = [("Enter", "open"), ("?", "help"), ("Esc", "back")]

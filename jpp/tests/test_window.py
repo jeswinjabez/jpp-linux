@@ -12,7 +12,7 @@ def opened(area="", screen=""):
     a, did = make(), []
     where = next((x for x in spec.AREAS if x["name"] == area), None)
     if where:
-        a.stack = [a.home(), a.area_screen(where)]
+        a.stack = a.way_to(f"go:{area}")
         sub = next((s for s in where["subs"] if s["name"] == screen), None)
         if sub:
             a.stack.append(a.sub_screen(where, sub))
@@ -43,13 +43,13 @@ class Window(unittest.TestCase):
 
     def test_an_area_searches_only_itself(self):
         for a in spec.AREAS:
-            own = {o["action"] for b, _, o in spec.every() if b is a}
+            own = {o["action"] for b, _, o in spec.every() if spec.belongs(b, a["name"])}
             for line in ("add", "logs", "restart nginx", "password", "add a user", "backup every night"):
                 self.assertLessEqual({r[1] for r in match.within(line, a["name"])[0]}, own, (line, a["name"]))
 
     def test_the_words_of_the_window_go_without_saying(self):
-        for area, screen, line, action in (("Databases", "", "add a user", "dbuser.add"), ("Databases", "", "restore", "db.restore"), ("Users", "", "add a user called anita", "users.add"), ("Databases", "Access", "add a user", "dbuser.add"),
-                                           ("Containers", "Start and stop", "restart nginx", "apps.restart"), ("Upkeep", "Services", "restart nginx", "services.restart"), ("Networking", "IP address", "my ip address", "net.ip")):
+        for area, screen, line, action in (("Databases", "", "add a user", "dbuser.add"), ("Databases", "", "restore", "db.restore"), ("People and access", "", "add a user called anita", "users.add"), ("Databases", "Access", "add a user", "dbuser.add"),
+                                           ("Containers", "Start and stop", "restart nginx", "apps.restart"), ("Keep it running", "Services", "restart nginx", "services.restart"), ("Network", "IP address", "my ip address", "net.ip")):
             with self.subTest(line, area=area, screen=screen):
                 rows, clearly = match.within(line, area, screen)
                 self.assertTrue(rows[0][1] == action, rows[:3])
@@ -63,29 +63,29 @@ class Window(unittest.TestCase):
     def test_not_in_this_section(self):
         for line in ("wordpress", "open port 80", "add a user called anita", "restart nginx"):
             with self.subTest(line):
-                self.assertIn(f'"{line}" isn\'t in IP address. Here you can only search its own options. Press Esc to go back, or type a place', typed(line, "Networking", "IP address"))
-        self.assertIn("isn't in IP address", typed("/wordpress", "Networking", "IP address"))
+                self.assertIn(f'"{line}" isn\'t in IP address. Here you can only search its own options. Press Esc to go back, or type a place', typed(line, "Network", "IP address"))
+        self.assertIn("isn't in IP address", typed("/wordpress", "Network", "IP address"))
 
     def test_places_work_everywhere(self):
         """The names of areas and sections, and nothing else, go to another place without Esc."""
-        for area, screen in (("Networking", "IP address"), ("Containers", "Images"), ("Users", ""), ("Security", "Firewall")):
-            for line, place in (("open databases", "Databases"), ("database", "Databases"), ("databases", "Databases"), ("go to vpn", "Local network/VPN"), ("vpn", "Local network/VPN"), ("open the vpn section", "Local network/VPN"),
-                                ("switch to websites", "Websites"), ("kubernetes", "Containers/Kubernetes"), ("printers", "Local network/Printers"), ("open mail server", "Mail server"), ("take me to scheduled jobs", "Upkeep/Scheduled jobs")):
+        for area, screen in (("Network", "IP address"), ("Containers", "Images"), ("People and access", ""), ("Security", "Firewall")):
+            for line, place in (("open databases", "Databases"), ("database", "Databases"), ("databases", "Databases"), ("go to vpn", "Network/VPN"), ("vpn", "Network/VPN"), ("open the vpn section", "Network/VPN"),
+                                ("switch to websites", "Websites"), ("kubernetes", "Apps and websites/Kubernetes"), ("printers", "Local network/Printers"), ("open mail server", "Mail server"), ("take me to scheduled jobs", "Keep it running/Scheduled jobs")):
                 with self.subTest(line, area=area, screen=screen):
                     self.assertEqual(typed(line, area, screen), f"go:{place}")
         self.assertEqual(typed("open databases"), "go:Databases")
         self.assertEqual(typed("open backups", "Databases", "Speed"), "go:Databases/Backups")
-        self.assertEqual(typed("open backups", "Networking", "DNS"), "go:Upkeep/Backups and snapshots")
+        self.assertEqual(typed("open backups", "Network", "DNS"), "go:Files and storage/Backups and snapshots")
         title, items = typed("backup", "Databases")                 # here it is about these backups, and the others are one line away
         self.assertEqual(items[-1], "Go to Backups and snapshots")
 
     def test_going_there_really_opens_it(self):
-        a, _ = opened("Networking", "IP address")
+        a, _ = opened("Network", "IP address")
         del a.run_action
         a.handle_text("open vpn")
-        self.assertEqual(a.stack[-1].crumbs, ["j++", "Local network", "VPN"])
+        self.assertEqual(a.stack[-1].crumbs, ["j++", "Network", "VPN"])
         a.handle_text("database")
-        self.assertEqual(a.stack[-1].crumbs, ["j++", "Databases"])
+        self.assertEqual(a.stack[-1].crumbs, ["j++", "Apps and websites", "Databases"])
 
     def test_every_place_exists(self):
         for word, where in match.PLACES.items():
@@ -97,11 +97,11 @@ class Window(unittest.TestCase):
         self.assertEqual(typed("back up the shop database"), "db.backup")
 
     def test_linux_and_the_words_of_the_key_bar_work_everywhere(self):
-        self.assertEqual(typed("ls -la /tmp", "Networking", "IP address"), ("run", "ls -la /tmp"))
-        self.assertEqual(typed("undo", "Networking", "IP address"), "history.undo")
+        self.assertEqual(typed("ls -la /tmp", "Network", "IP address"), ("run", "ls -la /tmp"))
+        self.assertEqual(typed("undo", "Network", "IP address"), "history.undo")
 
     def test_what_j_says_to_type_works_everywhere(self):
-        a, did = opened("Networking", "IP address")
+        a, did = opened("Network", "IP address")
         a.say("Done. Next: open port 80")
         a.handle_text("open port 80")
         self.assertEqual(did, ["fw.open"])
@@ -115,17 +115,20 @@ class Window(unittest.TestCase):
             self.assertEqual(did, [action])
 
     def test_actions_show_what_is_there(self):
-        for area, screen, want in (("Networking", "IP address", None), ("Networking", "", None), ("", "", len(list(spec.every())))):
+        for area, screen, want in (("Network", "IP address", None), ("Network", "", None), ("", "", len(list(spec.every())))):
             a, did = opened(area, screen)
             a.all_actions()
-            n = want or len([1 for b, s, _ in spec.every() if b["name"] == area and screen in ("", s)])
+            n = want or len([1 for b, s, _ in spec.every() if spec.belongs(b, area) and screen in ("", s)])
             self.assertEqual(len(did[0][1]), n)
 
-    def test_the_box_says_where_it_searches(self):
-        for area, screen, text in (("Networking", "IP address", "Search in IP address"), ("Networking", "", "Search in Networking"), ("", "", "Ask in plain English")):
-            a, _ = opened(area, screen)
-            a.draw()
-            self.assertIn(text, a.scr.text())
+    def test_a_box_searches_its_topics_too(self):
+        for line, action in (("add a site", "sites.add"), ("create a database", "db.create"), ("add a mailbox", "mailbox.add")):
+            self.assertEqual(typed(line, "Apps and websites"), action)
+        self.assertIn("isn't in Apps and websites", typed("scan for viruses", "Apps and websites"))
+
+    def test_the_old_names_still_go_there(self):
+        for line, place in (("open upkeep", "Keep it running"), ("open networking", "Network"), ("open users", "People and access"), ("open files", "Files and storage"), ("open vms", "Machines/Virtual machines"), ("open logs", "Keep it running/Logs")):
+            self.assertEqual(typed(line, "Security"), f"go:{place}")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Smaller things of Upkeep: how logs are cut, limits for a service, and jobs that start when a file changes."""
+"""Smaller things to keep it running: how logs are cut, limits for a service, and jobs that start when a file changes."""
 import glob
 import os
 import re

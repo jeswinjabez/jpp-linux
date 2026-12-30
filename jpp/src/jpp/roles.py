@@ -72,7 +72,7 @@ def escaped(name):
 
 def rules(data):
     """The sudo file for these roles."""
-    out = ["# Written by j++. To change it: j++, Users, Roles.", "Cmnd_Alias JPP_OPERATOR = " + ", ".join(OPERATOR + NOT), "Cmnd_Alias JPP_LOGS = " + ", ".join(LOGS)]
+    out = ["# Written by j++. To change it: j++, People and access, Roles.", "Cmnd_Alias JPP_OPERATOR = " + ", ".join(OPERATOR + NOT), "Cmnd_Alias JPP_LOGS = " + ", ".join(LOGS)]
     for kind, mark in (("people", ""), ("groups", "%")):
         for name, role in sorted(data[kind].items()):
             if role == "admin":

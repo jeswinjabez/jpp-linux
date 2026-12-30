@@ -165,14 +165,14 @@ class Clicks(unittest.TestCase):
         for size in ((24, 80), (45, 160)):
             a = app(*size)
             a.draw()
-            y, x = find(a, "Databases")
+            y, x = find(a, "Network")
             one, two = code("left", y, x), code("left", y, x) * 2
             b = self.run_home(size, one)
-            self.assertEqual((len(b.stack), b.stack[0].items[b.stack[0].sel].title), (1, "Databases"))
-            self.assertEqual(self.run_home(size, one + ["\n"]).stack[-1].crumbs[-1], "Databases")
-            self.assertEqual(self.run_home(size, two).stack[-1].crumbs[-1], "Databases")
+            self.assertEqual((len(b.stack), b.stack[0].items[b.stack[0].sel].title), (1, "Network"))
+            self.assertEqual(self.run_home(size, one + ["\n"]).stack[-1].crumbs[-1], "Network")
+            self.assertEqual(self.run_home(size, two).stack[-1].crumbs[-1], "Network")
             b = self.run_home(size, code("right", y, x) + code("right", size[0] - 2, 1))
-            self.assertEqual((b.asked, len(b.stack)), (["Databases", None], 1))
+            self.assertEqual((b.asked, len(b.stack)), (["Network", None], 1))
 
 
 class Popup(unittest.TestCase):
@@ -214,29 +214,28 @@ LEFT, RIGHT, ERASE = list("\x1b[D"), list("\x1b[C"), ["\x7f"]
 
 class TypedKeys(unittest.TestCase):
     def test_every_area_opens_with_the_key_on_its_box(self):
-        from jpp import spec
-        for n, area in enumerate(spec.AREAS):
+        for n, name in enumerate([a["name"] for a in spec.BOXES] + ["Favorites"], 1):
             a = app()
             a.stack = [a.home()]
-            a.handle_text("1234567890-="[n])
-            self.assertEqual(a.stack[-1].crumbs[-1] if a.stack[1:] else None, area["name"])
+            a.handle_text(str(n))
+            self.assertEqual(a.stack[-1].crumbs[-1] if a.stack[1:] else None, name)
 
 
 class OnlyEsc(unittest.TestCase):
     """The left arrow and Backspace never leave a screen."""
 
     def test_cards(self):
-        a = app(keys=["5"] + LEFT * 3 + ERASE + ["1"] + LEFT * 3 + ERASE)
+        a = app(keys=["3", "3"] + LEFT * 3 + ERASE + ["1"] + LEFT * 3 + ERASE)
         a.scr.ends = True
         with self.assertRaises(SystemExit):
             a.loop()
-        self.assertEqual(a.stack[-1].crumbs, ["j++", "Containers", "Running apps"])
+        self.assertEqual(a.stack[-1].crumbs, ["j++", "Apps and websites", "Containers", "Running apps"])
         self.assertEqual(a.stack[-1].sel, 1)
         a.scr = Layers(24, 80, ["\x1b"])
         a.scr.ends = True
         with mock.patch.object(a, "_next", lambda: ""), self.assertRaises(SystemExit):
             a.loop()
-        self.assertEqual(a.stack[-1].crumbs, ["j++", "Containers"])
+        self.assertEqual(a.stack[-1].crumbs, ["j++", "Apps and websites", "Containers"])
 
     def test_lists_questions_and_menus(self):
         back = LEFT + ERASE + LEFT
@@ -386,22 +385,22 @@ class Menus(unittest.TestCase):
     def test_empty_places(self):
         ui = QuietApp()
         ui.stack = [ui.home()]
-        for num in menus.EMPTY:
-            for e in menus.of(*menus.EMPTY[num]):
+        for where in menus.EMPTY:
+            for e in menus.of(*menus.EMPTY[where]):
                 self.assertTrue(callable(e.does) or e.does in ACTIONS, e.label)
         for job, jobs in menus.ALONE.items():
             ui.running = job
-            title, found, num, screen = menus.screen_jobs(ui)
+            title, found, where, screen = menus.screen_jobs(ui)
             self.assertEqual(len(found), len(jobs), job)
         ui.running = ""
         for area in spec.AREAS:
             ui.stack = [ui.home(), ui.area_screen(area)]
-            self.assertEqual(menus.screen_jobs(ui)[2], area["num"])
+            self.assertEqual(menus.screen_jobs(ui)[2], area["name"])
             for sub in area["subs"]:
                 ui.stack = [ui.home(), ui.area_screen(area), ui.sub_screen(area, sub)]
-                title, found, num, screen = menus.screen_jobs(ui)
+                title, found, where, screen = menus.screen_jobs(ui)
                 self.assertTrue(found)
-                self.assertEqual((num, screen), (area["num"], sub["name"]))
+                self.assertEqual((where, screen), (area["name"], sub["name"]))
 
     def test_a_change_makes_the_list_again(self):
         ui = QuietApp()

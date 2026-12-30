@@ -77,7 +77,7 @@ def _service_do(ui, verb, name):
             ui.say(f"{name} didn't {verb}. For the cause and a fix, type: what's wrong with {name}", bad=True)
 
 
-# ---------- Upkeep › Services ----------
+# ---------- Keep it running › Services ----------
 
 def services_all(ui, target=None):
     name = _pick_service(ui, "All services", target)
@@ -147,7 +147,7 @@ def services_wrong(ui, target=None):
     doctor.whats_wrong(ui, target)
 
 
-# ---------- Upkeep › Processes ----------
+# ---------- Keep it running › Processes ----------
 
 def _ps(sort):
     code, out = system.run(["ps", "-eo", "pid,user,%cpu,%mem,comm", f"--sort=-{sort}"])
@@ -209,10 +209,10 @@ def proc_top(ui, target=None):
         ui.interactive("top -s" if locked else "top", wait=False)
 
 
-# ---------- Upkeep › Disks ----------
+# ---------- Files and storage › Disks ----------
 
 
-# ---------- Upkeep › Updates and software ----------
+# ---------- Keep it running › Updates and software ----------
 
 def updates_check(ui, target=None):
     note = ""
@@ -306,7 +306,7 @@ def updates_clean(ui, target=None):
             history.add("Cleaned up old packages", "sudo apt autoremove", root=True)
 
 
-# ---------- Upkeep › Logs, alerts, jobs, system ----------
+# ---------- Keep it running › Logs, alerts, jobs, system ----------
 
 
 def logs_live(ui, target=None):

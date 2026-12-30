@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install j++</title>
+<meta name="description" content="j++ is a plain-English home screen for Debian servers. Install it with apt.">
+<style>
+  :root { --back: #1c1c1c; --panel: #262626; --line: #4a4a5e; --text: #e4e4f2; --soft: #b4b4cc; --green: #afd787; --dark: #121212; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--back); color: var(--text); font: 17px/1.6 system-ui, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+  h1 { margin: 0 0 1rem; font-size: 1.1rem; }
+  h1 span { background: var(--green); color: var(--dark); font: 700 1.5rem/1 ui-monospace, monospace; padding: .3rem .7rem; }
+  .lead { font-size: 1.3rem; line-height: 1.45; margin: 0 0 2.5rem; }
+  h2 { font-size: 1.1rem; margin: 2.5rem 0 .5rem; color: var(--green); }
+  p { margin: 0 0 .9rem; } .soft { color: var(--soft); }
+  .code { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 1rem; }
+  pre { margin: 0; padding: 1rem; overflow-x: auto; font: 14px/1.6 ui-monospace, monospace; }
+  button { position: absolute; top: .5rem; right: .5rem; background: var(--green); color: var(--dark); border: 0; border-radius: 5px; font: 600 13px system-ui, sans-serif; padding: .35rem .7rem; cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  .code.copy pre { padding-top: 3rem; }
+  code { font-family: ui-monospace, monospace; font-size: .92em; }
+  a { color: var(--green); }
+  .key { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1><span>j++</span></h1>
+  <p class="lead">A plain-English home screen for Debian servers, right in the terminal. This is a test version, @VERSION@, for Debian 13 and 12.</p>
+
+  <h2>Install it</h2>
+  <p>Copy these three lines into the terminal of your server. The first two tell Debian where j++ comes from. You need them only once.</p>
+  <div class="code copy"><pre id="install">sudo wget -qO /etc/apt/keyrings/jpp.asc @ADDRESS@/jpp.asc
+echo "deb [signed-by=/etc/apt/keyrings/jpp.asc] @ADDRESS@ stable main" | sudo tee /etc/apt/sources.list.d/jpp.list
+sudo apt update &amp;&amp; sudo apt install j++</pre><button type="button" data-copy="install">Copy</button></div>
+  <p>Then type <code>j++</code> and press Enter.</p>
+
+  <h2>Update it</h2>
+  <p>New versions come with the normal updates of Debian: <code>sudo apt update &amp;&amp; sudo apt upgrade</code></p>
+
+  <h2>Remove it</h2>
+  <div class="code"><pre>sudo apt purge jpp
+sudo rm /etc/apt/sources.list.d/jpp.list /etc/apt/keyrings/jpp.asc</pre></div>
+
+  <h2>Is it the real one?</h2>
+  <p>Debian checks the signature of every package by itself. This is the key it is signed with:</p>
+  <p class="key"><code>@KEY@</code></p>
+  <p class="soft">The source code and every version are on <a href="https://github.com/jeswinjabez/jpp-linux">GitHub</a>.</p>
+</main>
+<script>
+  document.querySelectorAll("button[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent).then(function () {
+        b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 2000);
+      });
+    });
+  });
+</script>
+</body>
+</html>

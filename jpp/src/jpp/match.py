@@ -330,7 +330,7 @@ def match(text, limit=9):
     for action, score in scored.items():
         if action in SCREENS:
             area, sub, _ = SCREENS[action]
-            results.append((score, action, f"Open {(sub or area)['name']}", area["name"]))
+            results.append((score, action, f"Open {(sub or area)['name']}", area["name"] if sub else area["inside"] or "Home"))
         else:
             label, area, sub = find_label(action)
             results.append((score, action, label, f"{area} \u203a {sub}"))
@@ -342,8 +342,9 @@ def match(text, limit=9):
 
 # Other words for an area or a section. The names on the cards work too. Nothing else jumps.
 ALSO = {
-    "Websites": "website web", "Databases": "database db sql mysql mariadb postgres postgresql", "Shared files": "files file folders", "Users": "user people persons accounts", "Containers": "container docker podman",
-    "Networking": "network", "Security": "safety", "Upkeep": "maintenance", "Virtual machines": "vm vms", "Local network": "lan", "Mail server": "mail email", "Monitoring": "graphs",
+    "Websites": "website web", "Databases": "database db sql mysql mariadb postgres postgresql", "Files and storage": "files file folders storage", "People and access": "user users people persons accounts", "Containers": "container docker podman apps app",
+    "Network": "networking", "Security": "safety", "Keep it running": "upkeep maintenance", "Virtual machines": "vm vms", "Local network": "lan", "Mail server": "mail email", "Monitoring": "graphs",
+    "Server basics": "basics", "Logs": "log",
     "Wi-Fi": "wi-fi wifi wlan wireless", "RAID and volumes": "raid lvm zfs btrfs", "Kernel and Debian": "kernel kernels", "Encrypted disks": "encryption luks", "Viruses and changes": "virus viruses antivirus rootkits", "Passwords and keys": "safe",
     "Locks": "apparmor usb", "Ready-made apps": "appstore", "Registry and scan": "registry", "Encrypted backups": "restic", "Heat and power": "temperature ups", "Traffic": "bandwidth", "Cards and routes": "vlan vlans routes",
     "HTTPS certificates": "https ssl tls certificate certificates", "IP address": "ip address", "Many servers": "servers", "Remote login": "ssh", "Break-in protection": "fail2ban", "Security updates": "",
@@ -394,12 +395,12 @@ def hints(texts):
 
 
 def _window(area, screen):
-    """([(screen, job)] of this window, how much each word says there, words that go without saying)"""
+    """([(area, screen, job)] of this window, with the topics in it, how much each word says there, words that go without saying)"""
     if (area, screen) not in _WINDOWS:
-        inside = [(s, o) for a, s, o in spec.every() if a["name"] == area]
-        rows, clear = [r for r in inside if not screen or r[0] == screen], set()
+        inside = [(a["name"], s, o) for a, s, o in spec.every() if spec.belongs(a, area)]
+        rows, clear = [r for r in inside if not screen or r[:2] == (area, screen)], set()
         for some in (inside, rows):
-            jobs = {o["action"] for _, o in some}
+            jobs = {o["action"] for _, _, o in some}
             mine = [s for s in SENTENCES if s.action in jobs]
             many = {w: len({s.action for s in mine if w in s.literals}) for w in {w for s in mine for w in s.literals}}
             clear |= {w for w, n in many.items() if n > max(3, len(jobs) * 0.25)}
@@ -415,8 +416,8 @@ def within(text, area, screen="", limit=9):
     A single word gives every job there that has to do with it."""
     rows, says, clear = _window(area, screen)
     jobs = {}
-    for sub, o in rows:
-        jobs.setdefault(o["action"], (sub, o))
+    for topic, sub, o in rows:
+        jobs.setdefault(o["action"], (f"{topic} \u203a {sub}", o))
     plain = " ".join(text.replace("\u2019", "'").lower().split()).rstrip(".!?\u2026")
     label = next((a for a, _, _ in _LABELS.get(plain, []) if a in jobs), None)
     asked, scored, clearly = set(key_words(text)[0]), {}, False
@@ -452,9 +453,32 @@ def within(text, area, screen="", limit=9):
         best = sorted(scored.values(), reverse=True) + [0, 0]
         clearly = best[0] >= 0.85 and best[0] - best[1] > 0.099
         scored = {a: sc for a, sc in scored.items() if sc >= max(0.45, best[0] - 0.45)}
-    found = [(sc, a, jobs[a][1]["label"], f"{area} \u203a {jobs[a][0]}") for a, sc in scored.items()]
+    found = [(sc, a, jobs[a][1]["label"], jobs[a][0]) for a, sc in scored.items()]
     found.sort(key=lambda r: -r[0])
     return found[:limit], clearly
+
+
+def find(text, area="", screen="", places=False):
+    """Everything with one of these words in it, the best first: [(score, job, name, where)]. Only in this window, when one is
+    given. places: also the areas and screens themselves."""
+    found, asked = {}, [w for w in text.lower().split() if w not in STOP_WORDS] or text.lower().split()
+    tidy_ = [{w, fix_typo(w)[0]} for w in asked]
+
+    def score(hay, name):
+        return sum(1 for w in tidy_ if any(v in hay for v in w)) + sum(0.5 for w in asked if w in name)
+    for go_id, (a, sub, _) in SCREENS.items() if places else ():
+        name = (sub or a)["name"]
+        sc = score(f"{name} {ALSO.get(name, '')}".lower(), name.lower())
+        if sc:
+            found[go_id] = (sc + 0.6, go_id, name, a["name"] if sub else a["inside"] or "Home")
+    for a, name, o in spec.every():
+        if area and (not spec.belongs(a, area) or screen and (a["name"], name) != (area, screen)):
+            continue
+        sc = score(f"{o['label']} {o['desc']} {name} {a['name']} {' '.join(o['say'])}".lower(), o["label"].lower())
+        if sc and o["action"] not in found:
+            found[o["action"]] = (sc, o["action"], o["label"], f"{a['name']} \u203a {name}")
+    rows = sorted(found.values(), key=lambda r: -r[0])
+    return [r for r in rows if r[0] >= rows[0][0] - 1]
 
 
 def sure(results):

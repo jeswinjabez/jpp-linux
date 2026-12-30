@@ -1,4 +1,4 @@
-"""Networking: capture traffic, who uses the network, the speed between two servers, slower on purpose,
+"""Network: capture traffic, who uses the network, the speed between two servers, slower on purpose,
 a name for a changing address (dynamic DNS), waking computers, and the way out through a web proxy."""
 import collections
 import glob

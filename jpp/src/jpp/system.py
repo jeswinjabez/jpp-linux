@@ -96,9 +96,10 @@ def memory_percent():
 
 
 def disk_percent(path="/"):
+    """How full a disk is, like df says it: the room that Linux keeps for itself is not free."""
     try:
         u = shutil.disk_usage(path)
-        return round(100 * u.used / u.total)
+        return -(-100 * u.used // (u.used + u.free))
     except Exception:
         return None
 
@@ -183,6 +184,9 @@ class Cpu:
         return self.percent
 
 
+BUSY = 80                       # above this many percent, the disk, the memory and the processor are red
+
+
 def health():
     """Return (ok, problems, disk, mem). problems is a list of dicts."""
     problems = []
@@ -195,10 +199,10 @@ def health():
     if ws and unit_exists(ws) and is_enabled(ws) == "enabled" and is_active(ws) in ("inactive", "failed"):
         if not any(p["name"] == ws for p in problems):
             problems.append({"kind": "service", "name": ws, "text": f"{ws} stopped"})
-    if disk is not None and disk >= 90:
-        problems.append({"kind": "disk", "name": "/", "text": f"Disk almost full ({disk}%)"})
-    if mem is not None and mem >= 90:
-        problems.append({"kind": "memory", "name": "", "text": f"Memory almost full ({mem}%)"})
+    if disk is not None and disk > BUSY:
+        problems.append({"kind": "disk", "name": "/", "text": f"The disk is {disk}% full"})
+    if mem is not None and mem > BUSY:
+        problems.append({"kind": "memory", "name": "", "text": f"The memory is {mem}% full"})
     return (not problems), problems, disk, mem
 
 

@@ -1,8 +1,8 @@
-"""The map of area 12: long-term monitoring, and the logs of other servers."""
+"""The map of Monitoring: long-term monitoring, and the logs of other servers."""
 from .spec_base import job, sub
 
 MONITOR = {
-    "num": 12, "name": "Monitoring",
+    "name": "Monitoring",
     "items": "Graphs over months \u00b7 Other servers \u00b7 Websites \u00b7 Devices \u00b7 Their logs",
     "top": ["graph.show", "graph.all", "monitored.uptime", "monitored.server", "loghost.search"],
     "subs": [

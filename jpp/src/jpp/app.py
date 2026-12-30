@@ -9,14 +9,15 @@ import subprocess
 import sys
 import time
 
-from . import __version__, backup, doctor, files, guard, history, live, lookonly, match, menus, missing, network, rights, roles, spec, system, theme, watch
+from . import __version__, backup, doctor, favorites, files, guard, history, live, lookonly, match, menus, missing, network, rights, roles, spec, system, theme, watch
 from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcopy, dbserver, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, locks, loghost,
                machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, servers, shares, sitetools, standby, storage, swarm, sync, systems,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
-from .theme import S, asc
+from .report import redact
+from .theme import ACCENTS, S, asc
 from .things import Again, Thing
-from .ui import LETTERS, Item, Screen, Ui
+from .ui import LETTERS, Item, Screen, Ui, clean
 
 apache.join()
 
@@ -135,6 +136,7 @@ class App(Ui):
         self.renewed = False            # a list was made again, because a job from its menu changed something
         self.aimed = None               # the card of the last click, for a double click
         self.last_key = time.monotonic()
+        self.since = time.strftime("%Y-%m-%d %H:%M:%S")     # what j++ did from here on is shown in the Linux shell
         self._role, self._sudo, self.no_admin = None, None, False
         self.stack = [self.home()]
         os.environ["JPP_RUNNING"] = "1"
@@ -150,12 +152,11 @@ class App(Ui):
 
     def health_line(self):
         ok, problems, disk, mem = self.health()
-        if ok:
-            return "Everything looks good", "ok"
-        loud = watch.loud(problems)
-        first = loud or problems
-        more = f" (+{len(first) - 1} more)" if len(first) > 1 else ""
-        return ("" if loud else "Seen: ") + first[0]["text"] + more, "bad" if loud else "warn"
+        loud = [] if ok else watch.loud(problems)
+        if not loud:                    # nothing to say, or somebody has seen it already
+            return "", "plain"
+        more = f" (+{len(loud) - 1} more)" if len(loud) > 1 else ""
+        return loud[0]["text"] + more, "bad"
 
     def meters(self):
         _, _, disk, mem = self.health()
@@ -165,15 +166,15 @@ class App(Ui):
         return [("Disk", disk), ("Memory", mem), ("CPU", self.cpu.percent)]
 
     def status_base(self, status):
-        """"health", an area's number, or a ready list of (text, mood)."""
+        """"health", the name of an area, or a ready list of (text, mood)."""
         if isinstance(status, list):
             return status
         health = self.health_line()
-        if status == "health" or status == 8:
+        count = self.live.counts.get(status) if status != "health" else None
+        if not count or status == "Keep it running" and health[0]:
             return [health]
-        count = self.live.counts.get(status)
-        rows = [(count.long, {"red": "bad", "yellow": "warn"}.get(count.tone, "ok")) if count else ("Looking\u2026", "plain")]
-        return rows + ([health] if health[1] == "bad" else [])
+        rows = [(count.long, "bad" if count.tone == "red" else "plain")]
+        return [health] + rows if health[0] else rows       # an alert comes first
 
     def badge(self):
         if not self.lock.on:
@@ -183,7 +184,7 @@ class App(Ui):
     def card_line(self, item):
         if item.kind != "area":
             return None
-        count = self.live.counts.get(item.num)
+        count = self.live.counts.get(item.data["name"])
         return (count.card, count.tone) if count else (["\u2026"], "faint")
 
     def all_actions(self, here="", screen=""):
@@ -192,15 +193,18 @@ class App(Ui):
         here, screen: the area and screen to start at, for the last line of a menu."""
         scr = self.stack[-1]
         it = scr.items[scr.sel]
+        if not here and (favorites.is_open(self) or it.kind == "favorites"):
+            favorites.actions(self)
+            return
         only = (here, "") if here else self.window()
         if not here and not only[0]:
             here = it.title if it.kind == "area" else ""
         rows, heads, start = [], {}, None
         for area, name, o in spec.every():
-            if only[0] and (area["name"] != only[0] or only[1] and name != only[1]):
+            if only[0] and (not spec.belongs(area, only[0]) or only[1] and (area["name"], name) != only):
                 continue
             if not rows or rows[-1][0] is not area:
-                heads[len(rows)] = f"{area['num']} {area['name']}"
+                heads[len(rows)] = f"{area['inside']} \u203a {area['name']}" if area["inside"] else area["name"]
             if area["name"] == here and (start is None or name == screen and rows[start][1] != screen):
                 start = len(rows)
             rows.append((area, name, o))
@@ -208,7 +212,7 @@ class App(Ui):
         i = self.choose("Actions",
                         [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows],
                         heads=heads, start=start or 0,
-                        status=[(f"{len({o['action'] for _, _, o in rows})} jobs in {only[1] or only[0]}" if only[0] else f"{len(spec.JOBS)} jobs in {len(spec.AREAS)} areas", "plain")], things=[Thing("job", o["action"]) for _, _, o in rows])
+                        status=[(f"{len({o['action'] for _, _, o in rows})} jobs in {only[1] or only[0]}" if only[0] else f"{len(spec.JOBS)} jobs", "plain")], things=[Thing("job", o["action"]) for _, _, o in rows])
         if i is not None:
             self.run_action(rows[i][2]["action"])
 
@@ -235,8 +239,8 @@ class App(Ui):
             rows += [[], [("Round is the nicest. If its corners are missing or odd, take Square.", self.at("soft"))]]
             keys = [("1", "round"), ("2", "square"), ("3", "plain"), ("Esc", "keep it")]
             if not first:
-                rows += [[], [("4  All colours    ", self.at("mauve" if not self.simple else "soft")),
-                              ("5  Only simple colours, if the screen looks wrong", self.at("mauve" if self.simple else "soft"))]]
+                rows += [[], [("4  All colours    ", self.at("green" if not self.simple else "soft")),
+                              ("5  Only simple colours, if the screen looks wrong", self.at("green" if self.simple else "soft"))]]
                 keys[3:3] = [("4 5", "colours")]
             self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=keys)
             k = self.getkey()
@@ -257,20 +261,34 @@ class App(Ui):
 
     # ---------- screens ----------
     def home(self):
-        return Screen(["j++"], "", [Item(a["num"], a["name"], a["items"], "area", a) for a in spec.AREAS])
+        """Seven boxes, and what this person pinned as the eighth."""
+        items = [Item(n, a["name"], a["items"], "area", a, accent=self.accent_of(a["name"])) for n, a in enumerate(spec.BOXES, 1)]
+        return Screen(["j++"], "", items + [Item(len(items) + 1, favorites.NAME, favorites.line(self), "favorites", accent=self.accent_of(favorites.NAME))])
+
+    def accent_of(self, area):
+        """The colour of a box, and of everything in it."""
+        names = [a["name"] for a in spec.BOXES] + [favorites.NAME]
+        return ACCENTS[names.index(area)] if area in names else self.accent_of(spec.BY_NAME[area]["inside"])
 
     def area_screen(self, a):
-        items = [Item(i + 1, sub["name"], sub["items"], "sub", (a, sub)) for i, sub in enumerate(a["subs"])]
+        """The cards of a box or a topic. A topic in a box is an area with screens of its own."""
+        items = [Item(i, c["name"], c["items"], "area", c) if "subs" in c else Item(i, c["name"], c["items"], "sub", (a, c)) for i, c in enumerate(a["cards"], 1)]
         if a["more"]:
             items.append(Item(max(9, len(items) + 1), "More", " \u00b7 ".join(m["label"] for m in a["more"]), "more", a["more"]))
-        return Screen(["j++", a["name"]], "", items, status=a["num"])
+        return Screen(["j++"] + [n for n in (a["inside"], a["name"]) if n], "", items, status=a["name"], accent=self.accent_of(a["name"]))
 
     def sub_screen(self, a, sub):
-        return Screen(["j++", a["name"], sub["name"]], "", option_items(sub["options"], sub["more"]),
-                      status=a["num"], legend=True)
+        return Screen(["j++"] + [n for n in (a["inside"], a["name"], sub["name"]) if n], "", option_items(sub["options"], sub["more"]),
+                      status=a["name"], legend=True, accent=self.accent_of(a["name"]))
 
     def more_screen(self, scr, more):
-        return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status, legend=True)
+        return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status, legend=True, accent=scr.accent)
+
+    def way_to(self, place):
+        """All screens from the home screen to a place, like "go:Websites/Sites"."""
+        area, sub, _ = match.SCREENS[place]
+        above = [self.area_screen(spec.BY_NAME[area["inside"]])] if area["inside"] else []
+        return [self.stack[0]] + above + [self.area_screen(area)] + ([self.sub_screen(area, sub)] if sub else [])
 
     def show(self, screen):
         self.stack.append(screen)
@@ -468,6 +486,12 @@ class App(Ui):
             self.stack.append(self.area_screen(it.data))
         elif it.kind == "sub":
             self.stack.append(self.sub_screen(*it.data))
+        elif it.kind == "favorites":
+            self.stack.append(favorites.screen(self))
+        elif it.kind == "pin" and it.data in match.SCREENS:     # Esc comes back to Favorites
+            self.stack.append(self.way_to(it.data)[-1])
+        elif it.kind == "pin":
+            self.run_action(it.data)
         elif it.kind == "more":
             self.stack.append(self.more_screen(scr, it.data))
         elif it.kind == "option":
@@ -476,11 +500,13 @@ class App(Ui):
             self.run_action(*it.data)
         elif it.kind == "call":
             self.safely(it.data)
+        elif it.kind == "add":
+            favorites.look_for(self)
 
     def show_health(self):
         ok, problems, disk, mem = self.health(force=True)
         if ok:
-            self.page("Status", f"Everything looks good.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
+            self.page("Status", f"No alerts.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
                                 f"Running for {system.uptime()}.\nNo services have failed.")
         else:
             self.open_fixes(problems)
@@ -512,17 +538,16 @@ class App(Ui):
         looks again by itself."""
         if thing:
             name, entries = menus.head(thing), menus.jobs_for(self, thing)
-            num, screen = menus.PLACE.get(thing.name, (0, "")) if thing.kind == "job" else menus.AREA[thing.kind]
-            if not num:
-                _, _, num, screen = menus.screen_jobs(self)
+            area, screen = menus.PLACE.get(thing.name, ("", "")) if thing.kind == "job" else menus.AREA[thing.kind]
+            if not area:
+                _, _, area, screen = menus.screen_jobs(self)
         else:
-            name, entries, num, screen = menus.screen_jobs(self)
-        if not self.stack[1:] and not self.running and thing and thing.kind == "card" and thing.item.kind == "area":
-            num, screen = thing.item.num, ""
+            name, entries, area, screen = menus.screen_jobs(self)
+        if not self.running and thing and thing.kind == "card" and thing.item.kind == "area":
+            area, screen = thing.item.data["name"], ""
         i = self.popup(*self.pointer, name, [(e.label, mark_for(e.mark)) for e in entries] + [(f"More jobs{S['dots']}", "")])
         if i is None:
             return
-        area = spec.AREAS[num - 1]["name"] if num else ""
         self.meanwhile(lambda: entries[i].start(self, thing) if i < len(entries) else self.all_actions(area, screen), title, at)
 
     def open_thing(self, thing, title="", at=0):
@@ -554,15 +579,13 @@ class App(Ui):
         for name in {str(v) for v in (said or {}).values()}:        # "give reader1 access" doesn't say "read"
             self.typed = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", " ", self.typed, count=1)
         if action_id in match.SCREENS:
-            area, sub, _ = match.SCREENS[action_id]
-            self.stack = [self.stack[0], self.area_screen(area)] + ([self.sub_screen(area, sub)] if sub else [])
+            self.stack = self.way_to(action_id)
         else:
             before, self.running = self.running, action_id
             self.safely(lambda: ACTIONS[action_id](self, target, **(said or {})))
             self.running = before
             if self.pending and not self.typed_in and action_id in menus.PLACE:         # typed on a list or page of this job
-                num, screen = menus.PLACE[action_id]
-                self.typed_in = spec.AREAS[num - 1]["name"], screen
+                self.typed_in = menus.PLACE[action_id]
 
     def safely(self, fn):
         """Do something and keep j++ open if it breaks."""
@@ -606,9 +629,7 @@ class App(Ui):
     def go_back(self):
         if len(self.stack) > 1:
             self.stack.pop()
-            self.msg, self.details = "", None
-        else:
-            self.say("You're on the home screen. Type exit, or Q and Enter, to leave j++.")
+        self.msg, self.details = "", None
 
     # ---------- Linux ----------
     def run_linux(self, line):
@@ -621,13 +642,13 @@ class App(Ui):
             path = os.path.expanduser(tokens[1] if len(tokens) > 1 else "~")
             try:
                 os.chdir(path)
-                self.say(f"Now in {os.getcwd()}")
+                self.folder = os.getcwd()
+                self.say(f"Now in {self.folder}")
             except OSError as e:
                 self.say(f"cd: {path}: {e.strerror}", bad=True)
             return
         if tokens and tokens[0] in ("j++", "jpp"):
             self.stack = [self.stack[0]]
-            self.say("You're in j++. This is the home screen.")
             return
         self.warned = None
         if self.lock.locked and line in ("top", "htop"):
@@ -655,24 +676,49 @@ class App(Ui):
         self.come_back()
         self.say(f"Ran: {line}" if code == 0 else f"{line}: {meaning(code)}", bad=code not in (0, 130))
 
+    def commands_so_far(self, most=10):
+        """What was done in j++ since it was opened, each with the Linux command behind it."""
+        lines = []
+        for r in [r for r in history.load() if r.get("time", "") >= self.since][-most:]:
+            command = clean(redact(r.get("command", "")).replace("\n", " "))
+            command = command if len(command) <= 600 else command[:600] + S["dots"] + "   (all of it: Security, History)"
+            if r["what"] == "Linux command":
+                lines.append(f"{r['time'][11:16]}  $ {command}")
+            else:
+                lines += [f"{r['time'][11:16]}  {clean(r['what'])}" + ("  (undone)" if r.get("undone") else ""), f"       $ {command}"]
+        return ["What j++ ran:", ""] + lines + [""] if lines else []
+
     def linux_shell(self):
+        """L: the normal Linux shell. It starts in the folder that was open last, under the commands that j++ ran."""
         if not self.may_change("open the Linux shell"):
             return
         rc_dir = os.path.expanduser("~/.cache/jpp")
         os.makedirs(rc_dir, exist_ok=True)
-        rc = os.path.join(rc_dir, "lshell.rc")
+        rc, left = os.path.join(rc_dir, "lshell.rc"), os.path.join(rc_dir, "lshell.folder")
         with open(rc, "w") as f:
             f.write('[ -f ~/.bashrc ] && . ~/.bashrc\n'
                     'export JPP_LMODE=$$\n'
                     'unalias j++ jpp 2>/dev/null\n'
-                    'j++() { exit 0; }\n'
-                    'jpp() { exit 0; }\n'
+                    'function j++ { exit 0; }\nfunction jpp { exit 0; }\n'      # j++() is an error with bash-completion
                     'PS1="(L) ${PS1:-\\u@\\h:\\w\\$ }"\n'
+                    f'JPP_LEFT={shlex.quote(left)}\n'
+                    '[ -n "$(trap -p EXIT)" ] || trap \'pwd > "$JPP_LEFT"\' EXIT\n'
                     'echo "Linux shell. Type exit, press Ctrl+D or type j++ to go back to j++."\n')
+        try:
+            os.chdir(getattr(self, "folder", None) or os.getcwd())
+        except OSError:                     # it is gone, or only admins may go in
+            pass
         self.leave()
+        print("\n" + "\n".join(self.commands_so_far()))
         self.in_terminal(["bash", "--rcfile", rc, "-i"])
+        try:                                # the next L goes on where this one was
+            with open(left) as f:
+                self.folder = f.read().rstrip("\n") or os.getcwd()
+            os.remove(left)
+            os.chdir(self.folder)
+        except OSError:
+            pass
         self.come_back()
-        self.say("Back in j++, where you left off.")
 
     # ---------- help and search ----------
     def show_help(self):
@@ -684,7 +730,7 @@ class App(Ui):
         scr = self.stack[-1]
         out = []
         if len(scr.crumbs) == 1:
-            out = ["This is the home screen. It shows how the server is doing, and the areas.", ""]
+            out = ["This is the home screen. It shows how the server is doing, and the areas. An alert is red.", ""]
             out += [f"{it.key}  {it.title}: {it.body}" for it in scr.items[1:]]
         else:
             out = ["This is " + " \u203a ".join(scr.crumbs[1:]) + ".", ""]
@@ -701,43 +747,35 @@ class App(Ui):
         self.page("Help for this screen", "\n".join(out))
 
     def window(self):
-        """(area, screen) that is open: ("Networking", "IP address"), ("Networking", ""), or ("", "") on the home screen.
+        """(area, screen) that is open: ("Network", "IP address"), ("Network", ""), or ("", "") on the home screen.
         What is typed there is searched only in it."""
-        crumbs = self.stack[-1].crumbs
-        if len(crumbs) < 2 or not any(a["name"] == crumbs[1] for a in spec.AREAS):
-            return "", ""
-        subs = [s["name"] for a in spec.AREAS if a["name"] == crumbs[1] for s in a["subs"]]
-        return crumbs[1], crumbs[2] if len(crumbs) > 2 and crumbs[2] in subs else ""
+        area, rest = "", self.stack[-1].crumbs[1:]
+        while rest and rest[0] in spec.BY_NAME and spec.BY_NAME[rest[0]]["inside"] == area:      # a box, and a topic in it
+            area, rest = rest[0], rest[1:]
+        return area, rest[0] if area and rest and any(s["name"] == rest[0] for s in spec.BY_NAME[area]["subs"]) else ""
 
     def not_here(self, words, place):
         self.say(f'"{words}" isn\'t in {place}. Here you can only search its own options. Press Esc to go back, or type a place, like: open databases', bad=True)
 
     def search(self, words=None):
+        if favorites.is_open(self):
+            favorites.look_for(self, words)
+            return
         area, screen = self.window()
         words = words or self.ask(f"Search in {screen or area} for:" if area else "Search everything j++ can do for:")
         if not words:
             return
-        found, wl = [], words.lower().split()
-        for a, name, o in spec.every():
-            if area and (a["name"] != area or screen and name != screen):
-                continue
-            hay = f"{o['label']} {o['desc']} {name} {a['name']} {' '.join(o['say'])}".lower()
-            score = sum(1 for w in wl if w in hay or match.fix_typo(w)[0] in hay) + \
-                sum(0.5 for w in wl if w in o["label"].lower())
-            if score and all(o["action"] != f[1]["action"] for f in found):
-                found.append((score, o, f"{a['name']} \u203a {name}"))
-        found.sort(key=lambda r: -r[0])
-        found = [f for f in found if f[0] >= found[0][0] - 1]
+        found = match.find(words, area, screen)
         if area and not found:
             self.not_here(words, screen or area)
             return
         if not found:
             self.say(f"Nothing matches {words}. Try A and Enter: that lists everything j++ can do.")
             return
-        long = max(len(o["label"]) for _, o, _ in found)
-        i = self.choose(f"Search: {words}" + (f" in {screen or area}" if area else ""), [f"{o['label']:<{long}}  {where}" for _, o, where in found])
+        long = max(len(label) for _, _, label, _ in found)
+        i = self.choose(f"Search: {words}" + (f" in {screen or area}" if area else ""), [f"{label:<{long}}  {where}" for _, _, label, where in found])
         if i is not None:
-            self.run_action(found[i][1]["action"])
+            self.run_action(found[i][1])
 
     def open_path(self, path):
         """A path typed on its own: a folder opens, a text file is shown. False when it is a program."""
@@ -834,7 +872,7 @@ class App(Ui):
                 scr.sel = here[0]
                 self.open_item(here[0])
                 return
-        if self.handle_word(low, line):
+        if self.handle_word(low, line) or favorites.typed(self, line):
             return
         if low.isdigit() or low in ("-", "="):
             scr = self.stack[-1]
@@ -893,7 +931,7 @@ class App(Ui):
         i = 0
         if not clearly:
             long = max(len(r[2]) for r in rows)
-            i = self.choose(f'"{line}" in {screen or area}', [f"{label:<{long}}  {'' if screen else where.split(chr(0x203a))[-1].strip()}".rstrip() for _, _, label, where in rows] + ([f"Go to {jump[3:].split('/')[-1]}"] if jump else []),
+            i = self.choose(f'"{line}" in {screen or area}', [f"{label:<{long}}  {'' if screen else where.removeprefix(area).strip(' ' + chr(0x203a))}".rstrip() for _, _, label, where in rows] + ([f"Go to {jump[3:].split('/')[-1]}"] if jump else []),
                             status=[(note + (f"{len(rows)} options fit. Pick a number." if rows[1:] else "This one fits."), "plain")])
         if i == len(rows):
             self.run_action(jump)
@@ -905,6 +943,9 @@ class App(Ui):
         return True
 
     def handle_request(self, line):
+        if favorites.is_open(self):
+            favorites.look_for(self, line)
+            return
         if self.handle_window(line):
             return
         results, fixes = match.match(line)
@@ -986,8 +1027,6 @@ class App(Ui):
                     self.go_back()
             elif k in ("^c", "^u"):
                 self.buf = ""
-                if k == "^c":
-                    self.say("Cleared. Type exit to leave j++.")
             elif k == "backspace" or k in ("left", "right") and self.buf:
                 self.buf = self.after_key(k, self.buf)
             elif k in ("tab", "btab"):
@@ -1019,14 +1058,20 @@ Search: on the home screen, what you type is searched in everything. Inside an a
   and inside a section, like IP address, only in the options of that section. One word is enough
   there: in Databases, "backup" shows the jobs for its backups. Esc goes back, to search more.
 Places: the name of an area or a section works everywhere and takes you there at once, without Esc.
-  Like "databases", "open vpn" or "go to firewall".
+  Like "databases", "open vpn", "logs" or "go to firewall".
 Forms: a job shows all its questions together in one short form. Enter goes to the next one, Esc one
   back. Then you see all your answers and exactly what will happen. Esc there goes back to the form.
   Nothing changes before you say yes.
 Actions: type A and press Enter for everything j++ can do, in plain English, area by area. Inside an
   area it shows only what is there. Type a word to find something, and pick a line to start.
-Numbers: press the number on a card to open it, on the home screen 0 for the tenth. Inside an area,
-  9 is More. In a list, type the number and press Enter.
+Numbers: press the number on a card to open it. After 9 come 0, - and =, like on the keyboard. In a
+  list, type the number and press Enter.
+Favorites: box 8 has what you pin there, and nothing else. Open it, type a word, and click on what you
+  want: a check mark shows that it is pinned. Or type "pin mailboxes" anywhere, or use the right mouse
+  button on a card. To remove one: the right mouse button, A and Enter in Favorites, or type "remove
+  mailboxes from favorites".
+Alerts: a red dot at the top says what is wrong. Without one there is no alert. The disk, the memory
+  and the processor turn red above 80%.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
   Only Backspace deletes.
 Mouse: one click chooses, a double click opens. The right button shows what you can do with the thing
@@ -1037,7 +1082,8 @@ Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, li
   ? explains the screen you are on.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
   Commands that delete data (rm -r, find -delete, mkfs...) ask you to type yes.
-Linux shell: type L and press Enter. Type exit, j++ or Ctrl+D to come back.
+Linux shell: type L and press Enter. It shows the Linux commands that j++ ran, and starts in the folder
+  you opened last. Type exit, j++ or Ctrl+D to come back.
 Names: the name of a job, exactly as it is in the lists, starts that job.
 Words: back, home, help, undo, search, actions, details, exit.
 

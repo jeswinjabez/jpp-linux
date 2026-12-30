@@ -1,4 +1,4 @@
-"""Upkeep: several disks as one. RAID (mdadm), volume groups (LVM), ZFS and Btrfs."""
+"""Files and storage: several disks as one. RAID (mdadm), volume groups (LVM), ZFS and Btrfs."""
 import json
 import os
 import re

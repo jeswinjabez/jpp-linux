@@ -4,25 +4,22 @@ A plain-English home screen for Debian servers, right in the terminal.
 
 Say what you need in plain English ("add a user called anita", "back up the database every night", "why is the disk full") and j++ walks you through the steps. It shows exactly what will happen before anything changes, and most changes can be undone. Any Linux command still runs as it is. No AI, just matching of words, so it works offline and gives the same answer every time.
 
+![The home screen of j++ in PuTTY](jpp/docs/home.png)
 
 ## What it can do
 
-Everything is in twelve areas. Type `A` and Enter for the whole list in plain English: pick a line, and j++ shows everything that job needs to know in one short form. Or click with the right mouse button on a site, a person, a file or a service, and pick from what you can do with it.
+The home screen has seven boxes, and Favorites as the eighth. Type `A` and Enter for the whole list in plain English: pick a line, and j++ shows everything that job needs to know in one short form. Or click with the right mouse button on a site, a person, a file or a service, and pick from what you can do with it.
 
-| Area | For example |
+| Box | For example |
 |---|---|
-| **Websites** | Add, copy, pause and remove sites, HTTPS certificates that renew themselves, passwords, redirects, an app behind a site, PHP, who visits, sending mail. WordPress and Nextcloud in one step, sites from Git, fast copies of pages. nginx and Apache |
-| **Databases** | MariaDB, PostgreSQL and Redis: databases, people and their rights, back up, restore, copy, sizes, slow questions, live copies on a second server, encryption. MongoDB and CouchDB |
-| **Shared files** | Browse, copy, move, rename, trash, search, compare, zip, who may read what, shared folders for Windows and Linux, disk room, new and bigger disks, locked files, two folders that stay the same, storage in the cloud, network disks |
-| **Users** | People, groups, admins, roles (admin, operator, viewer), login keys, password rules, who logged in, two-step login, login hours, limits, company login (LDAP and Active Directory), and a directory of your own |
-| **Containers** | Docker apps: start, update (also by themselves), logs, data and its backups, several apps together. Ready-made apps from a list. Change the ports, folders and limits of an app, health checks, private images, a registry of your own, a search for known security holes. Kubernetes and Docker Swarm, for apps on several servers |
-| **Networking** | Fixed or automatic address, second addresses, IPv6, Wi-Fi, VLAN, joined cards, bridges, routes, DNS, a name for a changing address, server name, tests, speed, which program uses the network, capture traffic, ports in use, wake a computer, a list of your servers, and one job on many servers at once |
+| **Keep it running** | Services and their limits, processes, logs, updates (also by themselves), jobs on a schedule or when a file changes, alerts by mail or chat, a newer Debian, kernels, clock, language, restart. **Monitoring:** graphs over months for this and other servers, are the websites up and how fast, routers and switches (SNMP), Grafana, the logs of all servers in one place, temperature, battery (UPS) |
+| **People and access** | People, groups, admins, roles (admin, operator, viewer), login keys, password rules, who logged in, two-step login, login hours, limits, company login (LDAP and Active Directory), and a directory of your own |
+| **Apps and websites** | **Websites:** add, copy, pause and remove sites, HTTPS certificates that renew themselves, passwords, redirects, an app behind a site, PHP, who visits. WordPress and Nextcloud in one step, sites from Git, fast copies of pages. nginx and Apache. **Databases:** MariaDB, PostgreSQL and Redis: databases, people and their rights, back up, restore, copy, sizes, slow questions, live copies on a second server, encryption. MongoDB and CouchDB. **Containers and Kubernetes:** Docker apps: start, update (also by themselves), logs, data and its backups, several apps together. Ready-made apps from a list. Change the ports, folders and limits of an app, health checks, private images, a registry of your own, a search for known security holes. Kubernetes and Docker Swarm, for apps on several servers. **Mail server:** mailboxes, more addresses, spam, mail in the browser, what was sent and received, and what to enter at your domain so that others take your mail |
+| **Files and storage** | Browse, copy, move, rename, trash, search, compare, zip, who may read what, shared folders for Windows and Linux, disk room, new and bigger disks, RAID, volumes, Btrfs, ZFS, locked files, two folders that stay the same, storage in the cloud, network disks, backups and restore, encrypted backups to another server or the cloud, a copy of the whole server, snapshots |
+| **Network** | Fixed or automatic address, second addresses, IPv6, Wi-Fi, VLAN, joined cards, bridges, routes, DNS, a name for a changing address, server name, tests, speed, which program uses the network, capture traffic, ports in use, and wake a computer. VPN for phones and laptops (WireGuard, OpenVPN). **Local network:** giving out addresses and names (DHCP, DNS), blocking websites, sharing the internet, sending ports on, web proxy, time, printers, sharing visits between servers, and a second server that takes over |
 | **Security** | Firewall (also for what goes out, and by country), remote login, break-in protection, who changed what, look-only mode, a security check, encrypted disks, viruses and rootkits, an alarm when important files change, certificates of your own, a safe for passwords, AppArmor, USB devices, a password at the start |
-| **Upkeep** | Services and their limits, updates (also by themselves), a newer Debian, kernels, jobs on a schedule or when a file changes, backups and restore, encrypted backups to another server or the cloud, a copy of the whole server, snapshots, logs, alerts by mail or chat, RAID, volumes, Btrfs, ZFS, temperature, battery (UPS), clock, keyboard, memory, restart |
-| **Virtual machines** | Whole computers inside this server: make one with Debian or from a disc, its screen, memory, disks, snapshots. Also small Linux systems (LXC) |
-| **Local network** | What this server does for others: VPN for phones and laptops (WireGuard, OpenVPN), giving out addresses and names (DHCP, DNS), blocking websites, sharing the internet, sending ports on, web proxy, time, printers. Also sharing visits between servers, and a second server that takes over |
-| **Mail server** | Mailboxes, more addresses, spam, mail in the browser, what was sent and received, and what to enter at your domain so that others take your mail |
-| **Monitoring** | Graphs over months for this and other servers, are the websites up and how fast, routers and switches (SNMP), Grafana, the logs of all servers in one place |
+| **Machines** | Whole computers inside this server: make one with Debian or from a disc, its screen, memory, disks, snapshots. Also small Linux systems (LXC). A list of your servers, and one job on many of them at once |
+| **Favorites** | What you pin: any job, screen or area, one click away |
 
 In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that it can't be undone, so j++ asks you to type the name.
 
@@ -32,9 +29,11 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 - **Mouse:** one click chooses, a double click opens, and the right button shows a short menu with only the jobs that fit what is under it: a service that is stopped has Start, not Stop. Next to things, it shows the jobs of that screen. The last line, "More jobs", is the whole list. Everything works with the keyboard alone too.
 - **One form per job:** a job shows all its questions together, suggests an answer where it can, and keeps what you typed when you go back with Esc. Passwords are always hidden. Then you see all your answers once more, what will run, and which files change, before you say yes.
 - **All or nothing:** when a step fails, j++ puts back what the earlier steps did.
+- **Favorites:** open box 8, type a word and click on what you want to have there. Or type "pin mailboxes" anywhere. A click on it takes you there. Remove it with the right mouse button, with `A`, or by typing "remove mailboxes from favorites".
+- **Alerts:** a red dot at the top says what is wrong, and `fix` takes you to the repair. No red dot means no alert. The disk, the memory and the processor turn red above 80%.
 - **Undo:** `undo` takes back the last change, and Security › History the ones before. If something can't be undone, j++ says so first and you type its name to go ahead.
 - **Plain English:** synonyms ("stop", "pause", "turn off"), typos and partial words all work. When a sentence fits several things, j++ shows a short numbered choice.
-- **Search where you are:** the home screen searches everything. Inside an area, what you type is searched only there, and inside a section, like IP address, only in the options of that section, so one word is enough: "backup" in Databases is about its backups. The names of the areas and sections work everywhere: "databases", "open vpn" or "go to firewall" takes you there at once.
+- **Search where you are:** the home screen searches everything. Inside an area, what you type is searched only there, and inside a section, like IP address, only in the options of that section, so one word is enough: "backup" in Databases is about its backups. The names of the areas and sections work everywhere: "databases", "logs", "open vpn" or "go to firewall" takes you there at once.
 - **Honest:** when you ask for something that j++ can't do yet, it says so, and names the Linux tools that people use for it, instead of starting something else.
 - **Linux passthrough:** any real Linux command runs directly. Only clearly destructive ones (like `rm -r` or `mkfs`) ask you to type yes.
 - **What's wrong?** Type "nginx won't start", "what's wrong", or paste an error message. j++ looks at the machine, explains the cause in plain words and offers a fix. It knows about 30 common problems: disk full, port in use, permission denied, out of memory, DNS, certificates, broken installs and more. Messages that every healthy server writes are left out.
@@ -42,15 +41,15 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 - **Create report:** when nothing matches, j++ puts the relevant logs in one file (`~/jpp-reports/`) for somebody who knows Linux. Passwords and keys it recognises are taken out. Nothing is sent anywhere.
 - **Look-only mode:** everybody can look around, and changes ask for an admin's password. Type `read only mode`. How long it stays unlocked is up to you: 5 minutes, 15, 30 or longer.
 - **Lock-out guard:** j++ refuses commands that would block remote login (SSH) or remove the last admin.
-- **Linux shell:** `L` and Enter opens the normal shell. Type `exit` or `j++` to come back.
+- **Linux shell:** `L` and Enter opens the normal shell. It shows the Linux commands that j++ ran, and starts in the folder you opened last. Type `exit` or `j++` to come back.
 - **Theme:** type `theme` to choose round or square corners, or simple colours. j++ asks once in PuTTY, because only you can see which corners your font draws well.
 
 ## Install (Debian 12 or 13)
 
-Download `jpp_0.8.1_all.deb` from the Releases page, then:
+Download `jpp_0.9.0_all.deb` from the Releases page, then:
 
 ```
-sudo apt install ./jpp_0.8.1_all.deb
+sudo apt install ./jpp_0.9.0_all.deb
 j++
 ```
 
@@ -64,7 +63,7 @@ Remove it: `sudo apt remove jpp`
 
 ## Status
 
-Version 0.8.1 is a test version. 0.8.1 repairs virtual machines with Debian (they had no network) and small systems with Fedora. New in 0.8.0: about 170 jobs in Containers, Networking, Security and Upkeep, like ready-made apps, Wi-Fi, encrypted disks, a virus scan, a safe for passwords, RAID, encrypted backups, a copy of the whole server, and the move to a newer Debian. The new options were tried on Debian 13. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 0.9.0 is a test version. New: a home screen with seven boxes and your own Favorites, green instead of purple, the search box right above the keys on every screen, only real alerts at the top, in red, and the Linux shell shows what j++ ran. Everything that 0.8.1 could do is still there, all 910 jobs: only their places are new, and the old names of the areas still take you there. `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 
@@ -106,6 +105,8 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/system.py`: health, services, nginx sites
 - `src/jpp/history.py`: history and undo
 - `packaging/`: Debian package files and the j++ launcher
+- `src/jpp/favorites.py`: what somebody pinned
+- `repo/`: makes the page for `apt install j++`. `repo/SETUP.md` says how to set it up once
 - `tests/`: `cd tests && python3 -m unittest` (`machine_test.py`, `areas_test.py` with the other `areas_*.py`, and `menus_test.py` change and break a throwaway machine on purpose, see the top of those files)
 - `TESTING.md`: how to test in a Debian virtual machine
 

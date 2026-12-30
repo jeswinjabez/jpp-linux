@@ -93,10 +93,13 @@ class Lines(unittest.TestCase):
 
 class Menus(unittest.TestCase):
     def test_shape(self):
-        self.assertEqual([a["num"] for a in spec.AREAS], list(range(1, len(spec.AREAS) + 1)))
-        self.assertLessEqual(len(spec.AREAS), 12)               # so many fit on the home screen
+        self.assertEqual([a["name"] for a in spec.BOXES], ["Keep it running", "People and access", "Apps and websites", "Files and storage", "Network", "Security", "Machines"])
+        screens = [s["name"] for a in spec.AREAS for s in a["subs"]]
+        self.assertEqual(len(screens), len(set(screens)))
+        self.assertEqual(len(spec.JOBS), len({o["action"] for _, _, o in spec.every()}))
         for a in spec.AREAS:
-            self.assertLessEqual(len(a["subs"]), 12)               # and so many sections in an area
+            self.assertLessEqual(len(a["cards"]) + bool(a["more"]), 12)               # so many keys there are
+            self.assertTrue(all(t in actions.ACTIONS for t in a["top"]), a["name"])
             for s in a["subs"]:
                 self.assertLessEqual(len(s["options"]), 8, s["name"])
                 for o in s["options"] + s["more"] + a["more"]:

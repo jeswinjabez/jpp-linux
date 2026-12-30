@@ -1,4 +1,4 @@
-"""Networking: several networks on one card (VLAN), cards that work together (bond, bridge), more addresses,
+"""Network: several networks on one card (VLAN), cards that work together (bond, bridge), more addresses,
 IPv6, and own routes. It is written the way the network manager of this server wants it."""
 import glob
 import ipaddress
