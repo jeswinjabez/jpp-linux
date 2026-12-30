@@ -444,7 +444,7 @@ def _browse(ui, folder, choosing=None):
             else:
                 take(ui, "copy" if k == "^c" else "move", paths)
                 many = set()
-        elif k == "esc":
+        elif k in ("esc", "place"):
             ui.msg, ui.details = "", None
             return None
         elif k == "?" and not buf:

@@ -101,6 +101,16 @@ class Screen:
         self.cols = 1             # cards next to each other, filled in when it is drawn
 
 
+class Place(str):
+    """A click on a name in the line at the top, like Home or Security. It leaves a list, a page or a form the way
+    the typed word "home" does, so a job is never cut off halfway. crumbs: where to go."""
+
+    def __new__(cls, crumbs):
+        place = super().__new__(cls, "home")
+        place.crumbs = list(crumbs)
+        return place
+
+
 class Ui:
     """Drawing, keys and questions. App adds what the choices do."""
 
@@ -118,7 +128,7 @@ class Ui:
         self.purpose = ""            # what somebody just said yes to
         self.went_back = False       # the last question was left with Esc, not with a no
         self.acted_at = 0            # when a number did something at once
-        self.regions, self.hot, self.left = {}, [], 1
+        self.regions, self.hot, self.spots, self.left = {}, [], [], 1
         self.lines = []              # which line of a list each row on the screen is
         self.stack = []
         self.mouse = True
@@ -363,12 +373,29 @@ class Ui:
                 return left + [(" " * (w - used - len(tail)), 0)] + head
         return left
 
+    def where(self):
+        """The names of the screens that a list, a page or a question belongs to."""
+        return self.stack[-1].crumbs if self.stack else ["j++"]
+
+    def is_place(self, crumbs):
+        """Is there a screen with this address? App knows."""
+        return False
+
     def path(self, crumbs, w, right, accent):
-        """Home > Upkeep > Services, with something short on the right."""
-        names = [clean(n) for n in ["Home"] + list(crumbs[1:])]
+        """Home > Upkeep > Services, with something short on the right. A click on a name goes there: self.spots says
+        where the names stand, as (from, to, crumbs)."""
+        parts = [(clean(n), list(crumbs[:i + 1])) for i, n in enumerate(["Home"] + list(crumbs[1:]))]
         gap = f" {S['sep']} "
-        while len(names) > 2 and len(gap.join(names)) > w:
-            names = [S["dots"]] + names[2:]
+        while len(parts) > 2 and len(gap.join(n for n, _ in parts)) > w:       # Home stays, the names after it make room
+            hidden = 2 if parts[1][0] == S["dots"] else 1
+            if len(parts) == hidden + 1:
+                break
+            parts[1:hidden + 1] = [(S["dots"], parts[hidden][1])]
+        names, at, self.spots = [n for n, _ in parts], 0, []
+        for name, to in parts:
+            if self.is_place(to):
+                self.spots.append((at, at + len(name), to))
+            at += len(name) + len(gap)
         text = gap.join(names[:-1]) + (gap if len(names) > 1 else "")
         last = shorten(names[-1], max(5, w - len(text)))
         room = w - len(text) - len(last) - 2
@@ -476,6 +503,7 @@ class Ui:
         if lead and len(lead) + 22 + len(f" {S['sep']} ".join(crumbs)) <= w:
             side, lead = [lead], ""
         rows += [self.path(crumbs, w, side, accent)]
+        self.hot += [(len(rows) - 1, x + a, x + b, ("place", to)) for a, b, to in self.spots]
         if lead:
             rows.append([(shorten(lead, w), self.at("soft"))])
         rows += gap
@@ -526,14 +554,18 @@ class Ui:
 
     def pressed(self):
         """What a mouse click means: (row, column, what). A click on a key at the bottom or on a button
-        is given back as that key, in what: ("key", key)."""
+        is given back as that key, in what: ("key", key). A click on a name in the line at the top: ("place", crumbs)."""
         y, x, what = self.getclick()
         self.pointer = (y, x)
-        if what in ("click", "double", "right"):
-            for row, x0, x1, does in self.hot:
-                if row == y and x0 <= x < x1 and what != "right":
-                    return y, x, does
+        if what in ("click", "double"):
+            does = self.under(y, x)
+            if does and (does[0] != "place" or what == "click"):       # the second click of a double click goes nowhere else
+                return y, x, does
         return y, x, what
+
+    def under(self, y, x):
+        """The key, the button or the name in the line at the top that is there, or None."""
+        return next((does for row, x0, x1, does in self.hot if row == y and x0 <= x < x1), None)
 
     def after_key(self, k, buf):
         """What is typed, after one more key. The arrows only move the pointer, and only Backspace deletes."""
@@ -708,7 +740,7 @@ class Ui:
                 focus = (0, focus[1])        # at the first cards, also show the note above them
             return rows, focus[:2] if focus else None
         scr.scroll, top, view = self.frame(
-            scr.crumbs, body, scr.lead, scr.status, scr.sel == 0, prompt, self.buf if buf is None else buf, keys,
+            self.where() if prompt else scr.crumbs, body, scr.lead, scr.status, scr.sel == 0, prompt, self.buf if buf is None else buf, keys,
             scr.scroll, None, color, accent=scr.accent, cards=True, hint=hint)
         if not found:
             return
@@ -750,13 +782,23 @@ class Ui:
 
     # ---------- full-size text, lists and questions ----------
     def _crumbs(self, title):
-        return (self.stack[-1].crumbs if self.stack else ["j++"]) + [title]
+        here = self.where()
+        return here if len(here) > 1 and here[-1] == title else here + [title]      # never the same name twice
+
+    def leaving(self):
+        """Somebody clicked on a name in the line at the top, but the job had another list or question. It counts as Esc.
+        A yes or no before a change is still asked, and a text is still shown."""
+        return isinstance(self.pending, Place)
 
     def _mouse_key(self, k):
-        """(key, row, what): a click on a key at the bottom or on a button counts as that key."""
+        """(key, row, what): a click on a key at the bottom or on a button counts as that key. "place": somebody clicked
+        on a name in the line at the top, so what is open has to close. The main loop then goes there."""
         if k != "mouse":
             return k, 0, None
         y, _, what = self.pressed()
+        if isinstance(what, tuple) and what[0] == "place":
+            self.pending, self.msg, self.details = Place(what[1]), "", None
+            return "place", y, None
         if isinstance(what, tuple):
             return (what[1] or "", y, None) if what[0] == "key" else ("", y, None)
         return "mouse", y, what
@@ -947,8 +989,8 @@ class Ui:
                 elif what == "right" and inside:
                     sel = n
                 elif what and not (top <= my <= top + view + 1 and left <= mx < left + wide):
-                    if what == "right":
-                        self.waiting.insert(0, (my, mx, what))       # a menu for something else
+                    if what == "right" or what == "click" and (self.under(my, mx) or ("",))[0] == "place":
+                        self.waiting.insert(0, (my, mx, what))       # a menu for something else, or a way out
                     return None
             elif k == "enter":
                 return sel
@@ -1020,6 +1062,8 @@ class Ui:
         """Numbered list. Type a number or part of a name, then Enter. Returns an index or None.
         hint: something to know about the list, under its title. things: what the lines are about, for the right
         mouse button (things.about). toggle: what one click or Enter does with a line, and then the list stays open."""
+        if self.leaving():
+            return None
         start = min(self.returning(title, start), max(0, len(items) - 1))
         buf, sel, scroll, wants, aimed = "", start, max(0, start - 2), "", None
         plain = [clean(t).lower() for t in items]
@@ -1046,6 +1090,8 @@ class Ui:
             k, y, what = self._mouse_key(self.getkey())
             if k in (None, "", "resize"):
                 continue
+            if k == "place":
+                return None
             if toggle and k == "enter" and shown and buf.strip() not in LETTERS:
                 toggle(shown[sel])
                 continue
@@ -1112,6 +1158,8 @@ class Ui:
     # ---------- a form: all questions of a job together ----------
     def fill_in(self, form, came_back=False):
         """Ask everything a job needs on one screen. True when it is filled in, False to stop."""
+        if self.leaving():
+            return False
         key, sel, scroll, buf, aimed = form.fields[-1].key, None, 0, None, None
         self.msg, self.details = "", None
 
@@ -1172,7 +1220,7 @@ class Ui:
             k, y, what = self._mouse_key(self.getkey())
             if k in (None, "", "resize"):
                 continue
-            if k == "^c":
+            if k in ("^c", "place"):
                 return False
             if k == "mouse":
                 n = y - top + scroll
@@ -1323,6 +1371,8 @@ class Ui:
 
     def ask(self, question, default="", secret=False, empty=False):
         """One typed answer. None means Esc; with empty=True just Enter gives an empty text."""
+        if self.leaving():
+            return None
         buf = ""
         while True:
             shown = asc("\u2022") * len(buf) if secret else buf
@@ -1334,7 +1384,7 @@ class Ui:
             if k in (None, "", "resize", "mouse"):
                 continue
             typed = buf.strip()
-            if k in ("esc", "^c"):
+            if k in ("esc", "^c", "place"):
                 self.draw()
                 return None
             if k == "enter":
@@ -1417,8 +1467,8 @@ class Ui:
                 scroll += 1 if k == "down" else view
             elif k in ("up", "pgup"):
                 scroll = max(0, scroll - (1 if k == "up" else view))
-            elif k in ("esc", "^c") or (not red and k in ("n", "N")):
-                self.went_back = k not in ("^c", "n", "N")
+            elif k in ("esc", "^c", "place") or (not red and k in ("n", "N")):
+                self.went_back = k not in ("^c", "place", "n", "N")
                 self.say("Stopped. Nothing was changed.")
                 return False
             elif not red:

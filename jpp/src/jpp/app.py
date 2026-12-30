@@ -17,7 +17,7 @@ from .steps import ACTIONS, Back, Stop
 from .report import redact
 from .theme import ACCENTS, S, asc
 from .things import Again, Thing
-from .ui import LETTERS, Item, Screen, Ui, clean
+from .ui import LETTERS, Item, Place, Screen, Ui, clean
 
 apache.join()
 
@@ -244,7 +244,8 @@ class App(Ui):
                               ("5  Only simple colours, if the screen looks wrong", self.at("green" if self.simple else "soft"))]]
                 keys[3:3] = [("4 5", "colours")]
             self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=keys)
-            k = self.getkey()
+            k, _, _ = self._mouse_key(self.getkey())
+            k = "esc" if k == "place" else k
             if k in ("1", "2", "3", "4", "5", "esc", "enter", "^c"):
                 look = self.settings.setdefault("look", {}).setdefault(self.terminal.kind, {})
                 if k in ("1", "2", "3"):
@@ -754,10 +755,53 @@ class App(Ui):
     def window(self):
         """(area, screen) that is open: ("Network", "IP address"), ("Network", ""), or ("", "") on the home screen.
         What is typed there is searched only in it."""
-        area, rest = "", self.stack[-1].crumbs[1:]
+        area, rest = self.area_in(self.stack[-1].crumbs)
+        return area, rest[0] if area and rest and any(s["name"] == rest[0] for s in spec.BY_NAME[area]["subs"]) else ""
+
+    @staticmethod
+    def area_in(crumbs):
+        """(the area of an address, the names after it)."""
+        area, rest = "", crumbs[1:]
         while rest and rest[0] in spec.BY_NAME and spec.BY_NAME[rest[0]]["inside"] == area:      # a box, and a topic in it
             area, rest = rest[0], rest[1:]
-        return area, rest[0] if area and rest and any(s["name"] == rest[0] for s in spec.BY_NAME[area]["subs"]) else ""
+        return area, rest
+
+    # ---------- the line at the top: Home > Security > Security updates ----------
+    def where(self):
+        """The address of what is open. A job that was searched on the home screen, or in another window, shows where it
+        lives, and not where the search was."""
+        here = super().where()
+        if self.running not in menus.PLACE or not self.stack or favorites.is_open(self):
+            return here
+        area, screen = self.window()
+        homes = [(a, s) for a, s, o in spec.every() if o["action"] == self.running]
+        near = [(a, s) for a, s in homes if area and spec.belongs(a, area) and screen in ("", s)]
+        if near and (screen or here[-1] == "More"):
+            return here
+        a, s = (near or homes)[0]
+        return ["j++"] + ([a["inside"]] if a["inside"] else []) + [a["name"]] + ([s] if s != "More" else [])
+
+    def place_of(self, crumbs):
+        """The name of the screen with this address, like "go:Security/Security updates", or None."""
+        area, rest = self.area_in(crumbs)
+        place = "go:" + "/".join([area] + rest)
+        return place if area and place in match.SCREENS else None
+
+    def is_place(self, crumbs):
+        return any(scr.crumbs == crumbs for scr in self.stack) or bool(self.place_of(crumbs))
+
+    def go_to(self, crumbs):
+        """Somebody clicked on a name in the line at the top. The screens under it stay as they were left."""
+        if self.msg == "Stopped. Nothing was changed.":         # of course: they went somewhere else
+            self.msg = ""
+        if self.stack[-1].crumbs == crumbs:
+            return
+        self.buf = ""
+        known = next((n for n, scr in enumerate(self.stack) if scr.crumbs == crumbs), None)
+        if known is not None:
+            self.stack = self.stack[:known + 1]
+        elif self.place_of(crumbs):
+            self.stack = self.way_to(self.place_of(crumbs))
 
     def not_here(self, words, place):
         self.say(f'"{words}" isn\'t in {place}. Here you can only search its own options. Press Esc to go back, or type a place, like: open databases', bad=True)
@@ -986,6 +1030,10 @@ class App(Ui):
         while True:
             if self.pending:
                 line, self.pending = self.pending, None
+                if isinstance(line, Place):
+                    self.typed_in = None
+                    self.go_to(line.crumbs)
+                    continue
                 self.safely(lambda: self.handle_text(line))
                 self.typed_in = None
                 continue
@@ -1000,6 +1048,11 @@ class App(Ui):
             scr = self.stack[-1]
             if k == "mouse":
                 y, x, what = self.pressed()
+                if isinstance(what, tuple) and what[0] == "place":
+                    if what[1] != scr.crumbs:
+                        self.msg, self.details, self.aimed = "", None, None
+                        self.go_to(what[1])
+                    continue
                 if isinstance(what, tuple):
                     k = what[1] or ""
                     if k in LETTERS and k != "?":
@@ -1082,6 +1135,8 @@ Arrows: move between the cards. Enter opens one. In what you typed, Left and Rig
 Mouse: one click chooses, a double click opens. The right button shows what you can do with the thing
   under it, like a site, a person or a service. Next to things, it shows the jobs of that screen. The
   last line, "More jobs", is the whole list of A. Esc closes the menu.
+  The line at the top, like Home > Security > Security updates, says where you are. One click on a
+  name in it goes there.
 Back: only Esc goes up one level. The arrows never leave the screen.
 Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, like "/logs".
   ? explains the screen you are on.
