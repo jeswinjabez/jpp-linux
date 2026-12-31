@@ -227,19 +227,35 @@ def database(ui, t):
 def table(ui, t):
     s = told(t, table=t.name)
     return [Entry("Show first rows", "dbtable.first", said=s), Entry("Row count and size", "dbtable.size", said=s), Entry("Check and repair", "dbtable.check", said=s), Entry("Export", "dbtable.export", said=s),
-            Entry("Empty it", "dbtable.empty", said=s), Entry("Drop it", "dbtable.drop", said=s)]
+            Entry("Export as CSV or Excel", "dbtable.sheet", said=s)]
+
+
+@menu("rediskey", "Databases", "Redis", opens=lambda ui, t: ui.run_action("redis.open", None, {"name": t.name, "look": "1"}))
+def rediskey(ui, t):
+    return [Entry("Show what is in it", "redis.open", said={"name": t.name, "look": "1"}), Entry("Copy its name", lambda ui: ui.copy_out(t.name))]
+
+
+@menu("dbfiles", "Databases", "Backups", opens="dbfiles.restore")
+def dbfiles(ui, t):
+    return [Entry("Bring it back", "dbfiles.restore", t.name), Entry("Delete it", "dbfiles.remove", t.name)]
+
+
+@menu("dbquestion", "Databases", "Moving and importing", opens="dbquery.run")
+def dbquestion(ui, t):
+    return [Entry("Run it", "dbquery.run", t.name), Entry("Get the answer by mail", "dbquery.mail", t.name), Entry("Forget it", "dbquery.remove", t.name)]
 
 
 @menu("dbuser", "Databases", "Access", opens="dbuser.show")
 def dbuser(ui, t):
     s = told(t, dbuser=t.name)
     return [Entry("What they can reach", "dbuser.show", said=s), Entry("Reset password", "dbuser.password", said=s), Entry("Give access", "dbuser.give", said=s), Entry("Take access away", "dbuser.take", said=s),
-            Entry("Lock or unlock" if t.locked is None else "Unlock" if t.locked else "Lock", "dbuser.lock", said=s), Entry("Remove the user", "dbuser.remove", said=s)]
+            Entry("Lock or unlock" if t.locked is None else "Unlock" if t.locked else "Lock", "dbuser.lock", said=s), Entry("Rules: from where, encrypted, limits", "dbuser.rules", said=s),
+            Entry("Remove the user", "dbuser.remove", said=s)]
 
 
 @menu("dbbackup", "Databases", "Backups", opens="dbbackup.check")
 def dbbackup(ui, t):
-    return [Entry("Restore", "db.restore", said={"path": t.name}), Entry("Check that it opens", "dbbackup.check", t.name), Entry("Size and date", "files.details", t.name),
+    return [Entry("Restore", "db.restore", said={"path": t.name}), Entry("Take one table out", "dbbackup.table", t.name), Entry("Check that it opens", "dbbackup.check", t.name), Entry("Size and date", "files.details", t.name),
             Entry("Copy its path, to download it", lambda ui: ui.copy_out(t.name)), Entry("Delete it", "dbbackup.remove", t.name)]
 
 

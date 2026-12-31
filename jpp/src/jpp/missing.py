@@ -14,7 +14,6 @@ NOT_YET = [(re.compile(rf"\b(?:{pattern})\b", re.I), what, how) for pattern, wha
     (r"remote desktop|xrdp|rdp|vnc|(?:a )?desktop environment|install a desktop|graphical desktop|gnome|kde|xfce", "a desktop with windows and icons", "tasksel"),
     (r"domain controller|active directory server|own active directory", "being the domain controller for Windows computers", "samba-ad-dc"),
     (r"ceph|gluster(?:fs)?|drbd|distributed storage|storage cluster", "one storage made of many servers", "ceph, glusterfs or drbd"),
-    (r"galera|(?:database|mariadb|mysql|postgres\w*) cluster|patroni", "a database where every server takes changes", "galera or patroni"),
     (r"asterisk|telephone system|phone system|sip server|pbx", "a telephone system", "asterisk"),
     (r"tor (?:relay|node|service)|onion (?:site|service|address)", "Tor", "the package tor"),
     (r"openstack|proxmox|vmware", "running a whole cloud of your own", "openstack or proxmox"),

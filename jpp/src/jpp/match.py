@@ -260,8 +260,9 @@ def key_words(text):
 
 
 def has_negation(text):
-    ws = re.findall(r"[a-z']+", text.lower().replace("\u2019", "'"))
-    return any(w in ("not", "don't", "dont", "never", "no") for w in ws)
+    """Does it say not to do something? "users with no password" and "packages that are no longer needed" only describe."""
+    low = " ".join(text.lower().replace("\u2019", "'").split())
+    return bool(re.match(r"(?:please |no,? |oh |well,? |and |but |i (?:said|told you) )*(?:don't|dont|do not|never|not|no)\b(?! longer)", low) or re.search(r"\b(?:but|please|and) (?:don't|do not|never)\b|\bi (?:don't|do not) want\b", low))
 
 
 def _weight(found):
@@ -669,6 +670,21 @@ def only_a_search(word):
         any(os.path.exists(f"{d}/{low}.service") for d in ("/etc/systemd/system", "/usr/lib/systemd/system"))
 
 
+# Small words that stand in sentences, and hardly ever behind a command.
+_SMALL = {"of", "in", "to", "by", "the", "may", "is", "are", "with", "without", "from", "for", "and", "that", "my", "has", "do", "does", "every", "again", "when", "into", "at", "their", "its"}
+
+
+def like_english(tokens):
+    """The name of a program, and then a sentence: "replace berlin by hamburg in customers"."""
+    rest = tokens[1:]
+    if any(re.match(r"[~/.]", t) or t.isdigit() and len(tokens) < 4 or os.path.exists(t) for t in rest) and tokens[0] not in ("sort", "head", "tail", "count", "make"):
+        return False
+    if tokens[0] == "which":
+        return len(rest) > 1 and not any(is_program(t) for t in rest)
+    small = [t for t in rest if t.lower() in _SMALL]
+    return len(tokens) >= 4 and bool(small) and all(re.fullmatch(r"[\w'%.,:@/-]+\??", t) for t in rest) and rest[-1].lower() not in _SMALL
+
+
 def is_linux(line):
     """Should this line go to Linux as typed? Real commands do, unless the command is
     also an English word and the rest of the line reads like a sentence."""
@@ -696,6 +712,8 @@ def is_linux(line):
     if len(tokens) == 1 and only_a_search(first) or " ".join(line.lower().split()) in PLACES and first not in ALONE:
         return False                        # "nginx", "docker", "ip address"
     plain = len(tokens) >= 2 and not strong and not any(t.startswith("-") or "=" in t for t in tokens[1:])
+    if plain and first not in ONLY_LINUX | _QUOTERS and like_english(tokens):
+        return False                        # "sum of amount in orders", "which queries run most often"
     if plain and first == "find" and all(os.path.isdir(os.path.expanduser(t)) for t in tokens[1:]):
         return True
     if plain and first in PLAIN_PROGRAMS and all(_like_an_argument(t) for t in tokens[1:]):

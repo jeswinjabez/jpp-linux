@@ -125,6 +125,7 @@ class Ui:
     def __init__(self, scr):
         self.scr = scr
         self.buf = ""
+        self.prefill = ""            # what the next page starts with in its line: SQL that was typed before the database was open
         self.back = 0                # how far the pointer stands from the end of what is typed
         self.msg, self.msg_bad, self.details = "", False, None
         self.pending = None          # text typed on a page or list, for the main loop
@@ -894,7 +895,8 @@ class Ui:
 
         things: what the lines are about, for the right mouse button (things.about). Those lines can be
         chosen with a click. One Thing: the whole page is about that."""
-        top, buf, sel, wants, aimed = self.returning(title, 0), "", None, "", None
+        top, buf, sel, wants, aimed = self.returning(title, 0), self.prefill, None, "", None
+        self.prefill = ""
         self.heard = [*self.heard[-7:], str(text)[:4000]]
         raws = clean_lines(text)
         things = getattr(text, "things", None) if things is None else things

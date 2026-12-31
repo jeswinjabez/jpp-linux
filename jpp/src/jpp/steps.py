@@ -11,6 +11,7 @@ import os
 import re
 import shlex
 import sys
+import time
 
 from . import doctor, history, system
 from .form import Back, Stop, guided, strong_password  # noqa: F401  (the jobs get them from here)
@@ -225,7 +226,7 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
     elif not ui.may_change(title):
         return False
     ui.acted()
-    back, again = [], []
+    back, again, begun = [], [], time.time()
     for n, step in enumerate(plan):
         if not quiet:
             ui.say(f"Working{S['dots']}" + (f" step {n + 1} of {len(plan)}" if len(plan) > 1 else ""))
@@ -251,7 +252,7 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
     undo = [c for c, _ in back[::-1] + (again if back else [])] if undoable else []
     note = re.sub(r"[.,]? (Next|First|Then|Now) ?(type)?: .*", "", log or done, flags=re.S)       # what to do next isn't what was done
     history.add(note, "; ".join(("sudo " if p.root else "") + p.show for p in plan), undo=undo or None,
-                undo_what=undo_what or f"Take back: {note}", root=any(p.root for p in plan))
+                undo_what=undo_what or f"Take back: {note}", root=any(p.root for p in plan), took=round(time.time() - begun, 1))
     ui.say(done + ("" if done[-1:] in ".!?:" else ".") + (" Type undo to take it back." if undo else ""))
     return True
 

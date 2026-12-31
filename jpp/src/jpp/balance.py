@@ -14,18 +14,21 @@ WAYS = {"roundrobin": "In turn, each one the same number", "leastconn": "To the 
 
 
 class Group:
-    def __init__(self, name, port, kind="tcp", way="roundrobin"):
-        self.name, self.port, self.kind, self.way, self.servers = name, port, kind, way, []         # servers: [[name, address, on]]
+    def __init__(self, name, port, kind="tcp", way="roundrobin", check=""):
+        """check: how haproxy asks a database, like "mysql-check user jpp_check", or "patroni /primary" for the one that takes changes."""
+        self.name, self.port, self.kind, self.way, self.check, self.servers = name, port, kind, way, check, []         # servers: [[name, address, on]]
 
     def text(self):
         out = [f"listen {self.name}", f"    bind *:{self.port}", f"    mode {self.kind}", f"    balance {self.way}"]
         if self.kind == "http":
             out += ["    option forwardfor", "    option httpchk", "    http-check send meth GET uri /", "    http-check expect rstatus ^[1234]"] + (["    cookie JPPSRV insert indirect nocache httponly"] if self.way == "source" else [])
+        elif self.check.startswith("patroni "):
+            out += ["    option httpchk", f"    http-check send meth GET uri {self.check.split()[1]}", "    http-check expect status 200", "    default-server on-marked-down shutdown-sessions"]
         else:
-            out += ["    option tcp-check"]
+            out += [f"    option {self.check or 'tcp-check'}"]
         out += ["    timeout client 5m", "    timeout server 5m"]
         for n, a, on in self.servers:
-            out.append(f"    server {n} {a} check inter 3s fall 2 rise 2" + (f" cookie {n}" if self.kind == "http" and self.way == "source" else "") + ("" if on else " disabled"))
+            out.append(f"    server {n} {a} check{' port 8008' * self.check.startswith('patroni ')} inter 3s fall 2 rise 2" + (f" cookie {n}" if self.kind == "http" and self.way == "source" else "") + ("" if on else " disabled"))
         return "\n".join(out) + "\n"
 
 
@@ -33,6 +36,8 @@ def groups(ui):
     found = []
     for part in re.split(r"(?m)^listen ", read(ui, CONF) or "")[1:]:
         g = Group(part.split()[0], *(re.findall(p, part)[0] for p in (r"bind \*:(\d+)", r"mode (\w+)", r"balance (\w+)")))
+        c = re.search(r"option ((?:mysql|pgsql)-check user \w+)|uri (/primary|/replica)", part)
+        g.check = "" if not c else c.group(1) or f"patroni {c.group(2)}"
         g.servers = [[n, a, not more.rstrip().endswith("disabled")] for n, a, more in re.findall(r"(?m)^    server (\S+) (\S+)(.*)$", part)]
         found.append(g)
     return found

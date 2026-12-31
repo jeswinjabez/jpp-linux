@@ -7,7 +7,9 @@ import time
 
 from . import containers, network, router, system
 from .databases import ask, engine, redis, units
-from .steps import Put, Run, action, carry_out, guided, is_address, is_number, look, nearest, need, q, read
+from .steps import Put, Run, action, carry_out, guided, is_address, is_number, look, nearest, need, q, read, table
+from .theme import S
+from .things import Thing
 from .websites import CHECK, RELOAD, used_certificates
 
 
@@ -19,6 +21,12 @@ def folder_of(db):
 
 
 def restart(db):
+    if db.kind == "postgres":                    # in a cluster, Patroni is the one who starts and stops PostgreSQL
+        from . import dbcluster
+        c = dbcluster.load().get("patroni")
+        if c:
+            line = f"patronictl -c /etc/patroni/{c['version']}-main.yml restart {c['version']}-main {q(dbcluster.my_name())} --force"
+            return Run(line, undo=line, timeout=300)
     return Run(f"systemctl restart {units(db)}", undo=f"systemctl restart {units(db)}", timeout=300)
 
 
@@ -250,15 +258,19 @@ RCONF, ROWN = "/etc/redis/redis.conf", "/etc/redis/jpp.conf"
 
 
 def redis_store(ui, lines, title, done, notes=(), secret=False):
-    """Change j++'s own part of the settings of Redis: {setting: value or None}."""
-    old = dict(re.findall(r"(?m)^(\S+) (.*)$", read(ui, ROWN) or ""))
+    return carry_out(ui, title, redis_steps(ui, lines, secret), done, notes)
+
+
+def redis_steps(ui, lines, secret=False):
+    """Steps that change j++'s own part of the settings of Redis: {setting: value or None}."""
+    old = dict(re.findall(r"(?m)^(\w\S*) (.*)$", read(ui, ROWN) or ""))
     new = {k: v for k, v in {**old, **lines}.items() if v is not None}
     main = read(ui, RCONF) or ""
     plan = [Put(ROWN, "# Written by j++: Databases, Database server\n" + "".join(f"{k} {v}\n" for k, v in new.items()), "640", secret=secret or "requirepass" in new), Run(f"chgrp redis {ROWN}")]
     if f"include {ROWN}" not in main:
         plan.append(Put(RCONF, main.rstrip("\n") + f"\n\n# settings of j++\ninclude {ROWN}\n"))
     plan.append(Run("systemctl restart redis-server", undo="systemctl restart redis-server"))
-    return carry_out(ui, title, plan, done, notes)
+    return plan
 
 
 @action("redis.password")
@@ -277,6 +289,50 @@ def redis_password(ui, w, target=None, **said):
         return
     if redis_store(ui, {"requirepass": word}, "Ask for a password in Redis?", "Redis asks for the password now.", ["Every program that uses Redis needs it from now on. Until you enter it there, they don't work.", "Redis restarts for this."], secret=True) and made:
         ui.page("The new password", f"Redis:     {word}\n\nWrite it down now. It also stands in {ROWN}, which only root and Redis read.")
+
+
+def redis_here(ui):
+    if system.unit_exists("redis-server"):
+        return True
+    ui.say("Redis isn't installed on this server.")
+    return False
+
+
+@action("redis.big")
+def redis_big(ui, target=None, **said):
+    """The keys that use the most memory. Looking only."""
+    from .dbopen import KINDS, left, redis_cmd, redis_keys
+    if not redis_here(ui):
+        return
+    ui.say("Looking at the keys" + S["dots"])
+    rows = sorted(redis_keys(ui, redis_cmd(ui), 200_000), key=lambda r: -r[2])[:60]
+    ui.page("Biggest keys in Redis", table([(k, KINDS.get(t, t), system.gigabytes(m), left(s)) for k, t, m, s in rows], ["Key", "", "Memory", ""], of=lambda r: Thing("rediskey", r[0])) or "Redis is empty.")
+
+
+@action("redis.slow")
+def redis_slow(ui, target=None, **said):
+    """Commands that took long, newest first. Redis remembers the last ones by itself."""
+    from .dbopen import redis_cmd
+    if not redis_here(ui):
+        return
+    script = "local out={}; for _,e in ipairs(redis.call('SLOWLOG','GET',60)) do out[#out+1]=tostring(e[2]); out[#out+1]=tostring(e[3]); out[#out+1]=string.gsub(table.concat(e[4],' '),'%s+',' '); out[#out+1]=e[5] or '' end; return out"
+    ok, out = look(ui, *redis_cmd(ui), "--raw", "eval", script, "0")
+    limit = look(ui, *redis_cmd(ui), "--raw", "config", "get", "slowlog-log-slower-than")[1].split()
+    if not ok or out.startswith(("ERR", "NOAUTH")):
+        ui.fail("Redis says", out)
+        return
+    cells = out.split("\n")
+    rows = [(time.strftime("%d.%m. %H:%M:%S", time.localtime(int(cells[n]))), f"{int(cells[n + 1]) / 1000:.1f} ms", cells[n + 2][:160], cells[n + 3]) for n in range(0, len(cells) - 3, 4) if cells[n].isdigit()]
+    least = f"{int(limit[1]) / 1000:g} ms" if len(limit) > 1 and limit[1].isdigit() else "a while"
+    ui.page("Slow commands in Redis", (table(rows, ["When", "Took", "Command", "From"]) or f"No command took longer than {least}.") + f"\n\nRedis remembers what takes longer than {least}.")
+
+
+@action("redis.live")
+def redis_live(ui, target=None, **said):
+    """Memory, clients and requests of Redis, second by second."""
+    from .dbopen import redis_cmd
+    if redis_here(ui):
+        ui.interactive(" ".join(map(q, redis_cmd(ui))) + " --stat", note="One line each second. Press Ctrl+C to stop.")
 
 
 @action("redis.memory")

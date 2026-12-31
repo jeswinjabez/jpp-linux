@@ -26,6 +26,8 @@ KINDS = {
     "cassandra": {"name": "Cassandra", "image": "cassandra:5.0", "port": 9042, "data": "/var/lib/cassandra", "user": "", "memory": 2000, "what": "very many rows on many servers", "console": "cqlsh", "env": {"MAX_HEAP_SIZE": "512M", "HEAP_NEWSIZE": "128M"}, "url": "{ip}:{port}"},
     "sqlserver": {"name": "Microsoft SQL Server", "image": "mcr.microsoft.com/mssql/server:2022-latest", "port": 1433, "data": "/var/opt/mssql", "user": "sa", "memory": 2000, "what": "programs made for Windows", "console": "bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\"'",
                   "env": {"ACCEPT_EULA": "Y", "MSSQL_SA_PASSWORD": "{w}", "MSSQL_PID": "Express"}, "url": "{ip},{port}", "note": "It is no free software. By going on you agree to the licence of Microsoft: go.microsoft.com/fwlink/?linkid=857698"},
+    "oracle": {"name": "Oracle", "image": "container-registry.oracle.com/database/free:latest", "port": 1521, "data": "/opt/oracle/oradata", "user": "system", "memory": 2500, "what": "programs made for Oracle", "console": "bash -c 'sqlplus system/\"$ORACLE_PWD\"@localhost/FREEPDB1'", "own": 54321, "slow": 900, "ready": "DATABASE IS READY TO USE",
+               "env": {"ORACLE_PWD": "{w}"}, "url": "{ip}:{port}/FREEPDB1", "note": "It is no free software. This gets Oracle Database Free from Oracle itself. By going on you agree to the licence of Oracle: oracle.com/downloads/licenses/oracle-free-license.html"},
 }
 
 
@@ -46,6 +48,9 @@ def new(ui, w, target=None, **said):
     image = d["image"]
     if kind == "mongodb" and " avx " not in (look(ui, "grep", "-m1", "^flags", "/proc/cpuinfo")[1] + " ") and system.run(["uname", "-m"])[1].strip() == "x86_64":
         image = "mongo:4.4"         # newer ones need a processor with AVX
+    if kind == "oracle":
+        image = w.pick("Which image", [(image, "Oracle Database Free, from Oracle   (up to 2 processors, 2 GB memory and 12 GB data)"), ("", "Another one, that I have a licence for")]) or \
+            w.ask("Its name", "Name of the image, like container-registry.oracle.com/database/enterprise:19.3.0.0", check=lambda t: None if re.fullmatch(r"[\w./:@-]{4,200}", t) else "Like container-registry.oracle.com/database/enterprise:19.3.0.0")
     name = w.ask("Name", "A name for it:", kind, check=lambda t: is_name(t) or (f"There's already an app called {t}." if containers.inspect(ui, t) else None))
     port = w.ask("Port", "At which port?", next(str(p) for p in range(d["port"], d["port"] + 50) if port_free(ui, p)), check=lambda t: is_port(t) or (None if port_free(ui, int(t)) else f"Port {t} is in use already."))
     who = w.pick("Who may reach it", [("", "Only programs on this server"), ("net", "Others too")])
@@ -61,15 +66,18 @@ def new(ui, w, target=None, **said):
     where = "" if who else "127.0.0.1:"
     args = f"run -d --name {name} --restart unless-stopped --label jpp.database={kind} " + " ".join(f"-p {where}{o}:{i}" for o, i in ports) + f" -v {name}-data:{d['data']} --env-file /dev/stdin {image}"
     plan = [step(ui, f"pull {image}", timeout=2400, show=f"docker pull {image}"), step(ui, args, undo=f"rm -f {name}", data="".join(f"{k}={v}\n" for k, v in env.items()), show=f"docker {args}   (with the password)")]
+    if d.get("own"):                # its programs run as a user of their own, who must be allowed to write there
+        plan.insert(1, Run(f"docker volume create {name}-data >/dev/null && chown {d['own']}:{d['own']} \"$(docker volume inspect -f '{{{{.Mountpoint}}}}' {name}-data)\"", show=f"docker volume create {name}-data"))
     if kind == "elasticsearch":
         plan.insert(0, Run("echo 'vm.max_map_count = 262144' > /etc/sysctl.d/60-jpp-elasticsearch.conf && sysctl -q -p /etc/sysctl.d/60-jpp-elasticsearch.conf", show="sysctl vm.max_map_count=262144"))
     if net:
         plan += guard_steps(name, [i for _, i in ports], net)
     # asked at its own address: at 127.0.0.1, Docker answers even while the database is still getting ready
     ip = "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' " + name + ")"
+    ready = f"docker logs {name} 2>&1 | grep -q {q(d['ready'])}" if d.get("ready") else f"timeout 2 bash -c \"exec 3<>/dev/tcp/{ip}/{d['port']}\" 2>/dev/null"
     lives = "$(docker inspect -f '{{.State.Restarting}}{{.State.Running}}' " + name + ")"
-    plan.append(Run(f"for i in $(seq 90); do [ \"{lives}\" = falsetrue ] || break; timeout 2 bash -c \"exec 3<>/dev/tcp/{ip}/{d['port']}\" 2>/dev/null && exit 0; sleep 1; done; docker logs --tail 15 {name} 2>&1; exit 1",
-                    show=f"wait until port {port} answers", timeout=240))
+    plan.append(Run(f"for i in $(seq {d.get('slow', 90)}); do [ \"{lives}\" = falsetrue ] || break; {ready} && exit 0; sleep 1; done; docker logs --tail 15 {name} 2>&1; exit 1",
+                    show=f"wait until port {port} answers", timeout=d.get("slow", 90) + 150))
     lines = [d["note"]] if d.get("note") else []
     lines += [f"It needs about {d['memory']} MB of memory. This server has {total} MB." + (" That is too little." if total < d["memory"] * 1.2 else "")] if total < d["memory"] * 3 else []
     lines += [f"Only {net} may connect."] if net else []
@@ -84,13 +92,14 @@ def own(ui):
 
 
 def guard_steps(name, ports, net):
-    """Docker sends visitors past ufw. This lets only one network through to the app, also after a restart."""
+    """Docker sends visitors past ufw. This lets only these networks (with commas between them) through to the app, also after a restart."""
     unit = f"/etc/systemd/system/jpp-guard-{name}.service"
-    rule = " ".join(f"-m conntrack --ctorigdstport {p}" for p in ports[:1])
-    lines = [f"-p tcp {rule} ! -s {net} -j DROP"]
+    rule = f"-p tcp -m conntrack --ctorigdstport {ports[0]}"
+    # each new rule goes to the top: first "nobody", then those who may, before it. The app itself may use its own address too
+    lines = [f"{rule} -j DROP", f"{rule} -i docker0 -j RETURN", *[f"{rule} -s {n} -j RETURN" for n in net.split(",")]]
     start = "; ".join(f"iptables -C DOCKER-USER {ln} 2>/dev/null || iptables -I DOCKER-USER {ln}" for ln in lines)
     stop = "; ".join(f"iptables -D DOCKER-USER {ln}" for ln in lines)
-    return [Run(f"cat > {unit} <<'E'\n[Unit]\nDescription=Only {net} may reach {name} (j++)\nAfter=docker.service\nPartOf=docker.service\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/sh -c '{start}'\nExecStop=/bin/sh -c '{stop}'\n\n[Install]\nWantedBy=docker.service\nE\nsystemctl daemon-reload && systemctl enable -q --now jpp-guard-{name}",
+    return [Run(f"[ ! -e {unit} ] || systemctl stop jpp-guard-{name}; cat > {unit} <<'E'\n[Unit]\nDescription=Only {net} may reach {name} (j++)\nAfter=docker.service\nPartOf=docker.service\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/sh -c '{start}'\nExecStop=/bin/sh -c '{stop}'\n\n[Install]\nWantedBy=docker.service\nE\nsystemctl daemon-reload && systemctl enable -q --now jpp-guard-{name}",
                 undo=f"systemctl disable -q --now jpp-guard-{name}; rm -f {unit}; systemctl daemon-reload", show=f"iptables: only {net} may reach it")]
 
 
@@ -104,7 +113,7 @@ def pick(ui, w, given, only=None):
 def show(ui, target=None):
     rows = there(ui) if system.have("docker") else []
     ui.page("Other databases", table([(n, KINDS.get(k, {}).get("name", k), "runs" if s == "running" else "OFF", containers.ports_in_words(p), i) for n, k, s, i, p in rows], ["Name", "", "", "Port", "Image"], of=[Thing("otherdb", r[0], running=r[2] == "running") for r in rows]) or
-            "There are none yet. j++ can install MongoDB, InfluxDB, Elasticsearch, CouchDB, Neo4j, ClickHouse, Cassandra and Microsoft SQL Server.\n\nType: install mongodb")
+            "There are none yet. j++ can install MongoDB, InfluxDB, Elasticsearch, CouchDB, Neo4j, ClickHouse, Cassandra, Microsoft SQL Server and Oracle.\n\nType: install mongodb")
 
 
 @action("otherdb.console")

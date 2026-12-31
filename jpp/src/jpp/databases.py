@@ -8,7 +8,7 @@ import os
 import re
 import time
 
-from . import query, system
+from . import system
 from .steps import (Put, Run, Stop, action, carry_out, guided, is_database, is_number, lines_of, look, need, q, read, table,
                     there)
 from .things import Thing
@@ -242,106 +242,13 @@ def create(ui, w, target=None, **said):
                                   "Write the password down now. j++ doesn't keep it.")
 
 
-@action("db.tables")
-@guided("What's in a database", "Which database")
-def tables(ui, w, target=None, **said):
-    db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
-    name = database(ui, w, db, said.get("database") or target)
-    while True:                                             # the database is open: SQL that is typed here goes to it
-        ui.page(f"Tables in {name}", table([(t, n, system.gigabytes(s)) for t, n, s, _ in tables_of(ui, db, name)], ["Table", "Rows (about)", "Size"],
-                                           of=lambda r: Thing("table", r[0], database=name, server=db.service))
-                or "This database is empty.")
-        if not sql_word(str(ui.pending or ""), True):
-            return
-        while sql_word(str(ui.pending or ""), True):        # also typed under an answer
-            line, ui.pending, ui.msg, ui.details = ui.pending, None, "", None
-            word = sql_word(line, True)
-            if word == sql_word(line):
-                form, ui.form = ui.form, None               # Esc on "Are you sure?" comes back here, not to the form
-                try:
-                    typed_sql(ui, db, name, line)
-                finally:
-                    ui.form = form
-            else:
-                ui.say(f"Nothing was sent. The first word looks like {word}, and a database needs it spelled right.", bad=True)
-        if ui.pending:
-            return
-
-
-# ---------- SQL typed while a database is open ----------
-
-READS = ("select", "show", "explain", "describe", "desc", "with", "values")
-THINGS = r"(or replace |unique |temporary |materialized )*(table|index|view|trigger|sequence|type|function|procedure)\b"
-# The word that SQL starts with, and what comes behind it. A sentence like "show me the tables" has something else there.
-STARTS = {"select": r"\S", "show": r"(tables|databases|columns|index|create|full|variables|status|processlist|triggers|engines|all|search_path|server_version)\b", "explain": r"(select|insert|update|delete|replace|with|analyze|extended|format|\()",
-          "describe": r"\S+$", "desc": r"\S+$", "with": r"\w+.*\bas\b", "values": r"\(", "insert": r"into\b", "update": r".*\bset\b", "delete": r"from\b", "replace": r"into\b", "truncate": r"\S+",
-          "create": THINGS, "alter": THINGS, "drop": THINGS, "rename": r"table\b", "comment": r"on\b", "analyze": r"\S", "optimize": r"table\b", "reindex": r"\S"}
-MOST_ROWS = 500
-
-
-def sql_word(line, nearly=False):
-    """The SQL word a line starts with, when it reads like SQL and not like a sentence. nearly: also "selct * from stock"."""
-    m = re.match(r"(\w+)\b\s*(.*)", line.strip().rstrip("; "), re.S)
-    word = m.group(1).lower() if m else ""
-    if nearly and word not in STARTS and len(word) > 3 and re.search(r"\b(from|into|set|table)\b|[*=(]", m.group(2), re.I):
-        word = query.near(word, {w: w for w in STARTS if len(w) > 4})
-    return word if word in STARTS and re.match(STARTS[word], m.group(2), re.I | re.S) else None
-
-
-def bare(text):
-    """SQL without what stands in quotes and in comments, to look at its words."""
-    return re.sub(r"'(?:[^'\\]|''|\\.)*'|\"(?:[^\"]|\"\")*\"|`[^`]*`|/\*.*?\*/|--\s[^\n]*", " x ", text, flags=re.S)
-
-
-def typed_sql(ui, db, name, text):
-    """Send it to the database exactly as it was typed. What only reads runs at once, and the database itself refuses to
-    write then. What changes something is asked first, after a copy of the whole database."""
-    text = text.strip().rstrip("; \n")
-    word, inner = sql_word(text), bare(text)
-    if ";" in inner:
-        ui.say("One question at a time, please. For more, type: type SQL yourself", bad=True)
-        return
-    if re.search(r"[\\\0]|/\*M?!|/\*.*/\*", text) or re.search(r"\binto\s+(outfile|dumpfile)\b", inner, re.I):
-        ui.say("That one can't be sent from here. Type: type SQL yourself", bad=True)       # words for the client program, or a file on the disk
-        return
-    if word in READS:
-        if db.kind == "mysql":
-            data = f"SET SESSION TRANSACTION READ ONLY; SET SESSION sql_select_limit={MOST_ROWS + 1}; {text}\n;"
-            cmd = [c for c in db.cmd(name) if c != "-N"]
-        else:
-            ask_it = f"DECLARE jpp_c NO SCROLL CURSOR FOR\n{text}\n;\nFETCH {MOST_ROWS + 1} FROM jpp_c;" if word in ("select", "with", "values") else f"{text}\n;"
-            data = f"SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY;\nBEGIN;\n{ask_it}\nROLLBACK;"
-            cmd = [c for c in db.cmd(name) if c != "-t"] + ["-P", "footer=off", "-F", "\x1f", "-R", "\x1e"]
-        ok, out = look(ui, *cmd, root=True, data=data, timeout=60)
-        if not ok:
-            ui.fail(f"{db.name} says", out.replace("LINE 2: ", ""))
-            return
-        line, cell = ("\n", "\t") if db.kind == "mysql" else ("\x1e", "\x1f")
-        rows = [ln.split(cell) for ln in out.strip("\n").split(line)] if out.strip("\n") else []
-        heads, rows = (rows[0], rows[1:]) if rows else ([], [])
-        more, rows = len(rows) > MOST_ROWS, [[" ".join(c.split())[:200] for c in r] for r in rows[:MOST_ROWS]]
-        shown = table(rows, heads)
-        if rows and max(map(len, shown.split("\n"))) > ui.scr.getmaxyx()[1] - 4:            # too wide: one value per line
-            shown = "\n\n".join(f"Row {n}\n" + "\n".join("  " + ln for ln in lines_of(list(zip(heads, r)))) for n, r in enumerate(rows, 1))
-        ui.page("Answer", f"{text}\n\n" + (shown or "Nothing fits." + (f" The columns are: {', '.join(heads)}." if heads else "")),
-                status=[(f"{f'The first {MOST_ROWS} rows' if more else system.many(len(rows), 'row')} from {name}", "ok")])
-        return
-    others = [n for n in [r[0] for r in databases(ui, db)] + sorted(SYSTEM) if n != name] if db.kind == "mysql" else []
-    away = next((n for n in others if re.search(rf"(?<![\w`]){re.escape(n)}\s*\.|`{re.escape(n)}`\s*\.", text, re.I)), None)
-    if away:
-        ui.say(f"That changes the database {away}, and {name} is open. Open {away} first.", bad=True)
-        return
-    safe = f"{BACKUPS}/{name}-before-sql-{time.strftime('%Y%m%d-%H%M%S')}.sql.gz"
-    step = sql(db, text + "\n;", show=re.sub(r"\s+", " ", text), database=name)
-    step.undo = [fill(db, name, safe)]
-    much = word in ("drop", "truncate") or word in ("delete", "update") and not re.search(r"\bwhere\b", inner, re.I)
-    carry_out(ui, f"Run this in the database {name}?", dump_steps(db, name, safe) + [step], f"Done in {name}.",
-              ["This changes your real data, exactly as you typed it.", f"The whole database is saved first, in {safe}. Undo puts all of it back as it was then."], level=2 if much else 1, name=name,
-              log=f"SQL in {name}: {' '.join(text.split())[:80]}")
-
-
 def tables_of(ui, db, name):
     """[(table, rows, size, how SQL writes it)] of a database, biggest first."""
+    if db.kind == "sqlite":
+        ok, out = look(ui, "sqlite3", "-readonly", "-separator", "\t", name, "SELECT name, 0 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY 1;", root=db.root)
+        found = [ln.split("\t")[0] for ln in out.splitlines()] if ok else []
+        ok, out = look(ui, "sqlite3", "-readonly", "-separator", "\t", name, " UNION ALL ".join(f"SELECT {lit(t)}, count(*) FROM {db.ident(t)}" for t in found) + ";", root=db.root) if found else (True, "")
+        return [(t, n, 0, db.ident(t)) for t, n in (ln.split("\t") for ln in out.splitlines() if "\t" in ln)]
     if db.kind == "mysql":
         rows = ask(ui, db, f"SELECT table_name, COALESCE(table_rows,0), COALESCE(data_length+index_length,0), CONCAT('`', REPLACE(table_name,'`','``'), '`') FROM "
                            f"information_schema.tables WHERE table_schema={lit(name)} AND table_type <> 'VIEW' ORDER BY 3 DESC;")
@@ -425,31 +332,6 @@ def table_export(ui, w, target=None, **said):
                                                     Run(f"chown {system.me()}: {q(to)}")], f"{row[0]} is saved in {to}.", ask=False):
         from .steps import ACTIONS
         ACTIONS["files.download"](ui, to)
-
-
-def table_gone(ui, w, target, said, word, line):
-    """Empty or delete a table, after saving it."""
-    db, name, row = one_table(ui, w, target, said)
-    safe = f"{KEEP}/{name}-{row[0].replace('/', '-')}-before-{word}-{time.strftime('%Y%m%d-%H%M%S')}.sql.gz"
-    step = sql(db, f"{line} {row[3]};", database=name)
-    step.undo = [f"set -o pipefail; zcat {q(safe)} | ({db.load_line(name)})"]
-    done = "is empty" if word == "empty" else "is deleted"
-    carry_out(ui, f"{word.capitalize()} the table {row[0]} in {name}?", [
-        Run(f"install -d -m 700 {KEEP}"), Run(f"set -o pipefail; umask 077; ({table_dump(db, name, row, word == 'empty')}) | gzip > {q(safe)}", timeout=7200), step],
-        f"The table {row[0]} {done}. What was in it is kept in {safe}.",
-        [f"All {row[1]} rows go (about). Programs that need them can stop working.", f"The table is saved first: {safe}"], level=2, name=row[0])
-
-
-@action("dbtable.empty")
-@guided("Empty a table", "Which database", "Which table")
-def table_empty(ui, w, target=None, **said):
-    table_gone(ui, w, target, said, "empty", "TRUNCATE TABLE")
-
-
-@action("dbtable.drop")
-@guided("Delete a table", "Which database", "Which table")
-def table_drop(ui, w, target=None, **said):
-    table_gone(ui, w, target, said, "delete", "DROP TABLE")
 
 
 @action("db.import")
@@ -583,7 +465,7 @@ def status(ui, target=None):
             "There's no database server here yet. Type: install a database")
 
 
-@action("db.settings")
+@action("db.file")
 @guided("Database settings", "Which file")
 def settings(ui, w, target=None, **said):
     from .actions import edit_settings
@@ -675,11 +557,11 @@ def account(ui, db, name):
     return [f"{lit(name)}@{lit(h)}" for u, h, _ in users(ui, db) if u == name] or [f"{lit(name)}@'localhost'"]
 
 
-def user_steps(ui, db, name, word):
+def user_steps(ui, db, name, word, host="localhost"):
     if any(u == name for u, _, _ in users(ui, db)):
         return [sql(db, f"ALTER USER {a} {'IDENTIFIED BY' if db.kind == 'mysql' else 'PASSWORD'} {lit(word)};",
                     show=f"ALTER USER {a} (new password)") for a in account(ui, db, name)]
-    who = f"{lit(name)}@'localhost'" if db.kind == "mysql" else db.ident(name)
+    who = f"{lit(name)}@{lit(host)}" if db.kind == "mysql" else db.ident(name)
     how = "IDENTIFIED BY" if db.kind == "mysql" else "PASSWORD"
     return [sql(db, f"CREATE USER {who} {how} {lit(word)};", undo=f"DROP USER {who};", show=f"CREATE USER {who} (with the password)")]
 
@@ -748,7 +630,11 @@ def user_show(ui, w, target=None, **said):
 def user_lock(ui, w, target=None, **said):
     db = engine(ui, w, user=said.get("dbuser") or target, service=said.get("server"))
     name = user(ui, w, db, said.get("dbuser") or target)
-    locked = name in locked_users(ui, db)
+    locked, typed = name in locked_users(ui, db), getattr(ui, "typed", "").lower()
+    want = re.search(r"\b(un)?lock\b", typed)
+    if want and " or " not in typed and bool(want.group(1)) != locked:              # "unlock" must not offer to lock
+        ui.say(f"{name} is locked already." if locked else f"{name} isn't locked.")
+        return
     off, on = ("ACCOUNT LOCK", "ACCOUNT UNLOCK") if db.kind == "mysql" else ("NOLOGIN", "LOGIN")
     now, back = (on, off) if locked else (off, on)
     carry_out(ui, f"{'Unlock' if locked else 'Lock'} the database user {name}?", [sql(db, f"ALTER USER {a} {now};", undo=f"ALTER USER {a} {back};") for a in account(ui, db, name)],
@@ -766,10 +652,13 @@ def user_add(ui, w, target=None, **said):
                  check=lambda t: is_database(t) or (f"{t} is already there." if t in taken else None))
     word, made = w.password()
     rows = [(r[0], r[0]) for r in databases(ui, db)] + [("", "None yet")]
+    typed = getattr(ui, "typed", "").lower()
     on = w.pick("Which database", rows)
-    plan = user_steps(ui, db, name, word)
+    host = re.search(r"\bfrom (\d+(?:\.\d+){3}|anywhere|everywhere)\b", typed) if db.kind == "mysql" else None
+    host = "%" if host and "where" in host.group(1) else host.group(1) if host else "localhost"
+    plan = user_steps(ui, db, name, word, host)
     if on:
-        plan += give_steps(db, name, on, w.pick("What may they do", [("all", "Everything in it"), ("read", "Only read")]))
+        plan += give_steps(db, name, on, w.pick("What may they do", [("all", "Everything in it"), ("read", "Only read")], given="read" if re.search(r"\bonly read|read only|only reading", typed) else None), [f"{lit(name)}@{lit(host)}"])
     if carry_out(ui, f"Add the database user {name}?", plan, f"{name} can use {on or 'the database server'} now.") and made:
         ui.page("The new password", f"User:      {name}\nPassword:  {word}\n\nWrite it down now. j++ doesn't keep it.")
 
@@ -1077,17 +966,31 @@ def slow_ones(log):
     return sorted((r for r in rows if r[1]), reverse=True)
 
 
+def as_wanted(ui, on):
+    """Said "turn on" when it is on already: then there is nothing to do. True, and it says so."""
+    typed = getattr(ui, "typed", "").lower()
+    want = False if re.search(r"\b(?:off|stop|disable|don't)\b", typed) else True if re.search(r"\b(?:turn on|on|enable|log|start)\b", typed) else None
+    if want is None or want != on or "on or off" in typed:
+        return False
+    ui.say("Slow queries are remembered already. To see them, type: slow queries" if on else "Slow queries aren't remembered. They are off already.")
+    return True
+
+
 @action("db.slowlog")
 def slow_log(ui, target=None):
     db = engine(ui)
     if db.kind == "mysql":
         folder = "/etc/mysql/mariadb.conf.d" if os.path.isdir("/etc/mysql/mariadb.conf.d") else "/etc/mysql/conf.d"
         on = dict(r[:2] for r in ask(ui, db, "SHOW GLOBAL VARIABLES LIKE 'slow_query_log';")).get("slow_query_log") == "ON"
+        if as_wanted(ui, on):
+            return
         plan = [Put(f"{folder}/99-jpp-slow.cnf", f"[mysqld]\nslow_query_log = {0 if on else 1}\nlong_query_time = 1\n"),
                 sql(db, f"SET GLOBAL slow_query_log={0 if on else 1}; SET GLOBAL long_query_time=1;",
                     undo=f"SET GLOBAL slow_query_log={1 if on else 0};")]
     else:
         on = ask(ui, db, "SHOW log_min_duration_statement;")[0][0] != "-1"
+        if as_wanted(ui, on):
+            return
         plan = [sql(db, f"ALTER SYSTEM SET log_min_duration_statement = {-1 if on else 1000};",
                     undo=f"ALTER SYSTEM SET log_min_duration_statement = {1000 if on else -1};"),
                 sql(db, "SELECT pg_reload_conf();", undo="SELECT pg_reload_conf();")]
@@ -1171,7 +1074,8 @@ def redis(ui, *cmd):
     if system.is_active("redis-server") != "active":
         ui.say("Redis is stopped. Type: start redis-server", bad=True)
         raise Stop
-    ok, out = look(ui, "redis-cli", *cmd)
+    from .dbopen import redis_cmd
+    ok, out = look(ui, *redis_cmd(ui), *cmd)
     if not ok or re.search(r"NOAUTH|^ERR|WRONGPASS", out):
         ui.fail("Redis gave no answer", "Redis asks for a password, and j++ doesn't know it.\n\n" * ("NOAUTH" in out) + out, "redis-cli " + " ".join(cmd))
         raise Stop
@@ -1199,16 +1103,18 @@ def redis_clients(ui, target=None):
 
 @action("redis.save")
 def redis_save(ui, target=None):
+    from .dbopen import redis_cmd
     redis(ui, "ping")
-    carry_out(ui, "Save Redis to disk", [Run("out=$(redis-cli save); echo \"$out\"; test \"$out\" = OK", root=False)], "Everything in Redis is on the disk now.", ask=False)
+    carry_out(ui, "Save Redis to disk", [Run(f"out=$({' '.join(map(q, redis_cmd(ui)))} save); echo \"$out\"; test \"$out\" = OK", root=False, show="redis-cli save")], "Everything in Redis is on the disk now.", ask=False)
 
 
 @action("redis.flush")
 def redis_flush(ui, target=None):
+    from .dbopen import redis_cmd
     keys = sum(int(n) for n in re.findall(r"keys=(\d+)", redis(ui, "info", "keyspace")))
     if not keys:
         ui.say("Redis is empty already.")
         return
-    carry_out(ui, "Delete everything in Redis?", [Run("out=$(redis-cli flushall); echo \"$out\"; test \"$out\" = OK", root=False)], "Redis is empty.",
+    carry_out(ui, "Delete everything in Redis?", [Run(f"out=$({' '.join(map(q, redis_cmd(ui)))} flushall); echo \"$out\"; test \"$out\" = OK", root=False, show="redis-cli flushall")], "Redis is empty.",
               [f"{system.many(keys, 'key')} {'is' if keys == 1 else 'are'} deleted. Programs that keep logins or shopping carts there forget them.", "This can't be undone."],
               level=2, name="redis", undoable=False)

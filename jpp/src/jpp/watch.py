@@ -21,7 +21,7 @@ FILE = "/etc/jpp/watch.json"                    # an address in it can be a secr
 DIR = "/var/lib/jpp/watch"
 STATE, DAY, PAST, PAUSE = f"{DIR}/state.json", f"{DIR}/samples.jsonl", f"{DIR}/alerts.jsonl", f"{DIR}/pause"
 EVERY = 5
-RULES = {"disk": 90, "memory": 95, "cpu": 95, "services": True, "backups": True, "certificates": 14, "logins": 0, "websites": [], "restart": False}
+RULES = {"disk": 90, "memory": 95, "cpu": 95, "services": True, "backups": True, "certificates": 14, "logins": 0, "websites": [], "restart": False, "dbconnections": 90, "dbquery": 0, "dbcopy": 300}
 UNITS = "/etc/systemd/system"
 CHATS = {"slack": "Slack or Mattermost", "teams": "Microsoft Teams", "discord": "Discord", "telegram": "Telegram", "ntfy": "ntfy", "json": "Another web address   (gets JSON)"}
 
@@ -111,7 +111,8 @@ def look_around(rules, numbers):
         why = website(url)
         if why:
             bad[f"website {url}"] = (f"{url} {why}.", 1)
-    from . import monitor, power
+    from . import dblook, monitor, power
+    bad.update(dblook.troubles(rules))
     bad.update(monitor.troubles(rules))
     bad.update(power.troubles())
     if rules["restart"] and os.path.exists("/run/reboot-required"):
@@ -188,7 +189,8 @@ def background(argv):
 def fine(key):
     kind, _, name = key.partition(" ")
     return {"disk": f"The disk {name} has room again.", "memory": "The memory has room again.", "cpu": "The processor isn't busy any more.", "service": f"{name.removeprefix('jpp-job-')} works again.",
-            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "watched": f"{name} answers again.", "farfull": f"The disk of {name} has room again.", "restart": "The server restarted."}.get(kind, f"{key}: fine again.")
+            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "watched": f"{name} answers again.", "farfull": f"The disk of {name} has room again.", "restart": "The server restarted.",
+            "dbconnections": f"{name} has room for more connections again.", "dbquery": f"The long question at {name} is over.", "dbcopy": f"The live copy {name} is up to date again.", "dbanswer": f"{name} answers again.", "dblimit": f"The database {name} is smaller than its limit again."}.get(kind, f"{key}: fine again.")
 
 
 def minutes(seconds):
@@ -368,6 +370,9 @@ def rules(ui, target=None, **said):
         why = website(url)
         store(ui, s, f"Watch {url}?", f"{url} is watched every 5 minutes.", [f"Careful: right now it {why}."] if why else ["It answers well right now."])
         return
+    typed, once = getattr(ui, "typed", "").lower(), False
+    meant = next((k for words, k in ((r"connections", "dbconnections"), (r"(?:query|question|queries)\b.*(?:long|minute)", "dbquery"), (r"replica|live copy", "dbcopy"), (r"certificate", "certificates"), (r"backup", "backups"), (r"restart", "restart"), (r"password", "logins"), (r"memory", "memory"),
+                                     (r"\bdisk", "disk"), (r"\bstops\b|\bservice", "services")) if re.search(words, typed)), None) if re.match(r"(?:tell|warn|alert|mail|email|notify) me\b|(?:send|give) me an? (?:alert|message)", typed) else None
     while True:
         r = s["rules"]
 
@@ -376,8 +381,21 @@ def rules(ui, target=None, **said):
         options = [("disk", "Disks are almost full", percent("disk")), ("memory", "Memory is almost full", percent("memory")), ("cpu", "Processor is busy for long", percent("cpu")), ("services", "A service or job fails", "on" if r["services"] else "off"),
                    ("backups", "A backup doesn't work", "on" if r["backups"] else "off"), ("certificates", "A certificate runs out", f"{r['certificates']} days before" if r["certificates"] else "off"),
                    ("logins", "Many wrong passwords", f"from {r['logins']} in an hour" if r["logins"] else "off"), ("restart", "The server must restart after an update", "on" if r["restart"] else "off")]
+        from . import databases
+        if databases.engines():
+            options += [("dbconnections", "A database has too many connections", percent("dbconnections")), ("dbquery", "A question to a database takes too long", f"after {r['dbquery']} minutes" if r["dbquery"] else "off"),
+                        ("dbcopy", "A live copy stops, or is behind", f"from {r['dbcopy']} seconds on" if r["dbcopy"] else "off")]
         options += [(("site", u), f"{u} doesn't answer", "on") for u in r["websites"]] + [("add", "Watch another website", "")]
-        i = ui.choose("What to watch", lines_of([(b, c) for _, b, c in options]))
+        if meant and meant in [o[0] for o in options]:          # "tell me when replication stops": that line, and nothing else
+            i, meant = [o[0] for o in options].index(meant), None
+            if isinstance(r[options[i][0]], bool) and r[options[i][0]]:
+                ui.say(f"You get a message for that already: {options[i][1]}.")
+                return
+            once = True
+        elif once:
+            return
+        else:
+            i = ui.choose("What to watch", lines_of([(b, c) for _, b, c in options]))
         if i is None:
             return
         key = options[i][0]
@@ -397,7 +415,7 @@ def rules(ui, target=None, **said):
             n[key] = not r[key]
             done = f"{options[i][1]}: {'on' if n[key] else 'off'}."
         else:
-            question = {"certificates": "How many days before? (0 for off)", "logins": "From how many in an hour? (0 for off)"}.get(key, "From how many percent on? (0 for off)")
+            question = {"certificates": "How many days before? (0 for off)", "logins": "From how many in an hour? (0 for off)", "dbquery": "After how many minutes? (0 for off)", "dbcopy": "From how many seconds behind? (0 for off)"}.get(key, "From how many percent on? (0 for off)")
             text = ui.ask(question, str(r[key] or RULES[key] or 50))
             if text is None:
                 continue
