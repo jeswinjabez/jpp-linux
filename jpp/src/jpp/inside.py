@@ -2,10 +2,11 @@
 j++ doesn't do these itself: it shows in which database the table is, opens that, and there SQL does it. To find the
 right one it reads only the names of databases, tables and database users, never what is in them.
 """
+import os
 import re
 import time
 
-from . import databases, lookup, system
+from . import databases, lookup, match, system
 from .things import Thing
 
 KEPT = 60           # seconds that the names are good for
@@ -69,6 +70,9 @@ SERVER_JOBS = [(r"back\s?up|save", "db.backup", "Back up database {d}"), (r"rest
                (r"open|show", "db.tables", "Open database {d}"), (r"who (?:can|may) use", "dbuser.list", "All database users, and what they may use")]
 
 
+WHOLE = re.compile(rf"(?i)(?:please\s+)?(?:{'|'.join(s for s, _, _ in SERVER_JOBS)})\s+(?:the\s+|my\s+)?(?:database\s+)?[a-z_]\w*(?:\s+database)?(?:\s+(?:now|please|into|to|as)\b.*)?[.?!]?$")
+
+
 def server_job(found, line):
     """(job, what it must know, words) when a sentence does something with a whole database that it names, or None."""
     if not found.rows or not found.named or found.deep or found.table or found.user:
@@ -120,14 +124,16 @@ class Found:
 NONE = Found([], False, False)
 
 
-def about(ui, line):
-    """Which databases a sentence is about."""
+def about(ui, line, may_ask=False):
+    """Which databases a sentence is about. may_ask: for the admin password too, when it could be about one ("back up shop"):
+    without it nobody knows the names of the databases."""
     away = ELSEWHERE.search(line)
     deep = bool(DEEP.search(line)) and not away
     says = bool(re.search(r"(?i)\b(?:databases?|db|mariadb|mysql|postgres\w*|sql)\b", line))
     if not databases.engines() or len(line.split()) < 2:
         return NONE
-    known = names(ui, ask=deep and len(line.split()) > 2)
+    unknown = [w for w in match.strange(line) if re.fullmatch(r"[a-z_]\w*", w) and not any(os.path.lexists(os.path.join(f, w)) for f in (os.path.expanduser("~"), os.getcwd()))]
+    known = names(ui, ask=deep and len(line.split()) > 2 or may_ask and bool(unknown) and (says or bool(WHOLE.match(line.strip()))))
     words = said_names(re.sub(r"(?<!\S)(?:~?/\S+|\S+\.(?:sql|csv|json|gz|zip|txt|conf|cnf|xlsx))(?!\S)", " ", line))       # a file isn't a table, also with its name
     dbs = [(db, d) for db, tables, _ in known for d in tables if d.lower() in words]
     m = re.match(r"(?i)run\s+[a-z]\w*\s+in\s+(?:the\s+)?(?:database\s+)?(\w+)", line)

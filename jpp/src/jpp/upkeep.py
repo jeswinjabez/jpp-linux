@@ -1181,20 +1181,42 @@ def drop_source(ui, w, target=None, **said):
               (["Careful: this is the system's own source. Without it there are no updates."] if main else []) + (["What was installed from it stays, but gets no updates."] if on else []))
 
 
+def versions():
+    """What is installed: {package: (the source it was built from, is it kept at its version?)}. All packages of one source,
+    like mariadb-server and mariadb-server-core, have the same version."""
+    code, out = system.run(["dpkg-query", "-W", "-f", "${db:Status-Abbrev}\t${Package}\t${source:Package}\n"], plain=True)
+    return {p[1]: (p[2], p[0].startswith("h")) for p in (ln.split("\t") for ln in out.splitlines()) if len(p) == 3 and p[0][1:2] == "i"}
+
+
+def meant(name, have):
+    """The package that somebody means with "mariadb", "postgresql" or "redis": that is what the program is called."""
+    if name == "postgresql" or name not in have:
+        real = sorted((p for p in have if re.fullmatch(rf"{re.escape(name)}(-server|\d*|-\d+(\.\d+)?|-ce)", p) and p != name), reverse=True)
+        return real[0] if real else name
+    return name
+
+
 @action("updates.hold")
 @guided("Keep one version", "Which package")
 def hold(ui, w, target=None, **said):
-    code, out = system.run(["apt-mark", "showhold"], plain=True)
-    held = out.split()
+    have = versions()
+    held = sorted(p for p, (_, kept) in have.items() if kept)
     if held and not (said.get("package") or target):
         name = w.pick("Which package", [(p, f"{p}   (kept now: let it update again)") for p in held] + [("", "Another package")])
     else:
         name = ""
-    name = name or package(ui, w, said.get("package") or target, "Name", all_installed())
+
+    def check(t):
+        near = [p for p in have if t in p]
+        return is_package(t) or (None if meant(t, have) in have else f"{t} isn't installed." + (f" But {', '.join(near[:4])} {'is' if len(near) == 1 else 'are'}." if near else ""))
+    name = meant(name or w.ask("Name", "Which package?", given=said.get("package") or target, check=check), have)
     keep = name not in held
-    a, b = f"apt-mark hold {name}", f"apt-mark unhold {name}"
+    source = have.get(name, ("", False))[0]
+    others = sorted(p for p, (s, kept) in have.items() if s == source and p != name and kept != keep)       # one alone would pull the others along, or stand in their way
+    every = " ".join([name, *others])
+    a, b = f"apt-mark hold {every}", f"apt-mark unhold {every}"
     carry_out(ui, f"{'Keep this version of' if keep else 'Let'} {name}{'' if keep else ' update again'}?", [Run(a if keep else b, undo=b if keep else a)], f"{name} {'stays at its version' if keep else 'gets updates again'}.",
-              ["It gets no updates any more, also no security updates."] if keep else [])
+              ([f"What belongs to it goes along: {', '.join(others)}."] if others else []) + (["It gets no updates any more, also no security updates."] if keep else []))
 
 
 @action("updates.about")

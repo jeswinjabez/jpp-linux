@@ -5,6 +5,7 @@ or a plain-English request, and turns requests into a ranked list of actions.
 Handles synonyms, small typos, partial words and "not" (which runs nothing).
 """
 import difflib
+import functools
 import math
 import os
 import pwd
@@ -95,6 +96,7 @@ class Sentence:
         self.action, self.text = action, text
         self.parts = []             # ("word", canon, may be left out) or ("slot", name)
         self.joint = {}             # {part number of a name: the small words between it and the name before it, like "to"}
+        self.small = {}             # {part number of a name: the small words before it}
         m = re.search(r"\{text\}((?: \w+)*)", text)
         self.after = m.group(1).split() if m else []
         text = re.sub(r"\((\w+)\)", r"?\1", text)
@@ -106,6 +108,7 @@ class Sentence:
             if raw.startswith("{"):
                 if small and self.parts and self.parts[-1][0] == "slot":
                     self.joint[len(self.parts)] = set(small)
+                self.small[len(self.parts)] = set(small)
                 self.parts.append(("slot", raw.strip("{}?")))
             else:
                 w = raw.lstrip("?")
@@ -115,13 +118,14 @@ class Sentence:
         self.exact = {w for w in re.findall(r"[a-z']+", re.sub(r"\{\w+\}", " ", text.lower()))}
         self.literals = [p[1] for p in self.parts if p[0] == "word"]
         self.slots = [p[1] for p in self.parts if p[0] == "slot"]
+        self.need = {p[1] for p in self.parts if p[0] == "word" and not p[2]}          # without these it can't fit
 
     def fits(self, tokens, known):
         """tokens: [(as typed, simple form)]. Returns the names found, or None."""
         def go(i, j, found):
             start = i
             wide = j < len(self.parts) and self.parts[j][0] == "slot" and self.parts[j][1] in WIDE
-            while i < len(tokens) and tokens[i][1] in STOP_WORDS and not (wide and tokens[i][0].lower() not in (self.joint.get(j) or ())):
+            while i < len(tokens) and tokens[i][1] in STOP_WORDS and not (wide and tokens[i][0].lower() not in self.small[j]):
                 i += 1
             if j == len(self.parts):
                 return found if i == len(tokens) else None
@@ -203,7 +207,10 @@ def understand(text):
     raw = set(re.findall(r"[a-z']+", (POLITE.sub("", text) or text).lower().replace("\u2019", "'")))
     found = {}
     for variant in (tokens, [(t, canon(fix_typo(t.lower())[0])) for t, _ in tokens]):
+        forms = {simple for _, simple in variant}
         for s in SENTENCES:
+            if not s.need <= forms:
+                continue
             if "text" in s.slots and s.parts[0][0] == "word" and variant and variant[0][0].lower() not in s.exact and s.parts[0][1] == variant[0][1]:
                 continue                # "run {text} on web": only "run", not "turn on the web server"
             said = s.fits(variant, KNOWN) if s.parts else None
@@ -224,6 +231,7 @@ def understand(text):
 SHORT = {"show", "open", "list", "stop", "make", "find", "copy", "move", "read", "edit", "user", "disk", "port", "file", "back", "test", "mail", "give", "take"}
 
 
+@functools.lru_cache(maxsize=4096)
 def fix_typo(word):
     """Return (word, fixed) where fixed says a typo was corrected."""
     if len(word) <= 2 or word in _CANON or word in _VOCAB_SET or word in STOP_WORDS:
@@ -302,6 +310,11 @@ for _a in spec.AREAS:
     for _s in _a["subs"]:
         SCREENS[f"go:{_a['name']}/{_s['name']}"] = (_a, _s, [_s["name"]])
 
+@functools.lru_cache(maxsize=None)
+def words_of_screen(go_id):
+    return [key_words(name)[0] for name in SCREENS[go_id][2]]
+
+
 _WHERE = {}
 for _a, _s, _o in spec.every():
     _WHERE.setdefault(_o["action"], (_o["label"], _a["name"], _s))
@@ -344,8 +357,8 @@ def match(text, limit=9):
                 sc += 0.2
             if sc > 0.2 and sc > scored.get(s.action, 0):
                 scored[s.action] = sc
-        for go_id, (area, sub, names) in SCREENS.items():
-            if any(key_words(p)[0] == qw for p in names):
+        for go_id in SCREENS:
+            if qw in words_of_screen(go_id):
                 scored[go_id] = 1.05            # just under a full match, so a job with the same words comes first
     results = []
     for action, score in scored.items():

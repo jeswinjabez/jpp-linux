@@ -155,21 +155,40 @@ def a_server(ui, w, s, said=()):
     if databases.engines() and not found:
         ui.say(f"That is a setting of {'MariaDB and MySQL' if kinds == ('mysql',) else 'PostgreSQL'}, and there is none here.")
         raise Stop
-    return engine(ui, w, kinds, service=dict(said).get("server"))
+    line = getattr(ui, "whole", "").lower()             # "set work_mem to 64 MB": that is a word of PostgreSQL
+    meant = tuple(e.kind for e in found if (s.my if e.kind == "mysql" else s.pg)[0] and typed_name(s, line) == (s.my if e.kind == "mysql" else s.pg)[0])
+    return engine(ui, w, meant or kinds, service=dict(said).get("server"))
+
+
+def typed_name(s, line):
+    """The real name of this setting, when the line has it."""
+    return next((x[0] for x in (s.my, s.pg) if x and re.search(rf"\b{re.escape(x[0])}\b", line)), "")
 
 
 PARTS = {"mb": [(r"k(?:i?b|ilobytes?)?", 1 / 1024), (r"m(?:i?b|egabytes?)?", 1), (r"g(?:i?b|igabytes?)?", 1024), (r"t(?:i?b|erabytes?)?", 1048576)],
          "sec": [(r"ms|milliseconds?", 0.001), (r"s|secs?|seconds?", 1), (r"m|mins?|minutes?", 60), (r"h|hours?", 3600), (r"d|days?", 86400)]}
 
 
-def from_words(ui, kind, said):
-    """The value in a sentence like "set work_mem to 64 MB"."""
+# The unit that a setting itself counts in, for "set wait_timeout to 600". Of MariaDB: bytes and seconds.
+KILO, PAGE, MEGA, MILLI = 1 / 1024, 8 / 1024, 1, 0.001
+OWN_UNIT = {"work_mem": KILO, "maintenance_work_mem": KILO, "autovacuum_work_mem": KILO, "logical_decoding_work_mem": KILO, "temp_buffers": PAGE, "shared_buffers": PAGE, "effective_cache_size": PAGE, "wal_buffers": PAGE,
+            "max_wal_size": MEGA, "min_wal_size": MEGA, "wal_keep_size": MEGA, "max_slot_wal_keep_size": MEGA, "statement_timeout": MILLI, "idle_session_timeout": MILLI, "idle_in_transaction_session_timeout": MILLI,
+            "lock_timeout": MILLI, "deadlock_timeout": MILLI, "log_min_duration_statement": MILLI, "transaction_timeout": MILLI}
+
+
+def from_words(ui, kind, said, name=""):
+    """The value in a sentence like "set work_mem to 64 MB". name: the real name, whose own unit counts when it was typed."""
     typed = " ".join([getattr(ui, "typed", ""), *(str(v) for v in said.values())]).lower()      # its names were taken out of the line
     number_said = next((m for m in (re.search(r"(?<![\w.])(\d+(?:\.\d+)?)\s*([a-z]*)", str(said.get(k, "")).lower()) for k in ("size", "n", "text")) if m), None)
+    if not number_said and len(re.findall(r"(?<![\w.])\d", getattr(ui, "typed", ""))) == 1:               # "limit redis to 200 MB"
+        number_said = re.search(r"(?<![\w.])(\d+(?:\.\d+)?)\s*([a-z]*)", ui.typed.lower())
     if number_said and (kind in ("mb", "sec", "min") or str(kind).startswith("n:")):
         n, unit = float(number_said.group(1)), number_said.group(2)
         some = PARTS["mb" if kind == "mb" else "sec"]
         own = [f for p, f in some if unit and re.fullmatch(p, unit)] or [f for p, f in some if len(p) > 1 and re.search(rf"\b(?:{p})\b", re.sub(r"\b[a-z]\b", " ", typed))] or [60 if kind == "min" else 1]
+        if name and not unit and kind in ("mb", "sec", "min") and re.search(rf"\b{re.escape(name)}\b", getattr(ui, "whole", "").lower()):
+            real = OWN_UNIT.get(name, 1 / 1048576 if kind == "mb" else 1)
+            own = [real] if n * real >= 1 or not n else own         # "work_mem 64" can only mean 64 MB
         if kind in ("mb", "sec", "min"):
             n = n * own[0] / (60 if kind == "min" else 1)
         return str(max(int(n), 1 if n else 0)) if kind != "sec" or n == int(n) else str(n)
@@ -196,12 +215,13 @@ def change(ui, w, key, said):
     if db.kind == "mysql" and name not in have and s.key != "logins":
         ui.say(f"{db.name} here doesn't have this setting.", bad=True)
         return
-    was, given = now_words(s, db, have), from_words(ui, kind, said)
+    was, given = now_words(s, db, have), from_words(ui, kind, said, typed_name(s, getattr(ui, "whole", "").lower()))
     if kind == "onoff":
         value = w.pick("On or off", [("1", "On"), ("0", "Off")], given=given, hint=f"Now it is {was}. {s.note}".strip())
         value = {"1": "ON" if db.kind == "mysql" else "on", "0": "OFF" if db.kind == "mysql" else "off"}[value]
     elif isinstance(kind, list):
-        value = w.pick("Which one", kind, given=given, hint=f"Now it is {was}. {s.note}".strip())
+        zone = re.search(r"\b[A-Z][a-z]+/[A-Z]\w+", getattr(ui, "whole", "")) if s.key == "zone" else None
+        value = zone.group() if zone and os.path.exists(f"/usr/share/zoneinfo/{zone.group()}") else w.pick("Which one", kind, given=given, hint=f"Now it is {was}. {s.note}".strip())
         if value == "other":
             value = w.ask("Zone", "Which one? Like Europe/Paris:", check=lambda t: None if os.path.exists(f"/usr/share/zoneinfo/{t}") and "/" in t else "I don't know that one. Like: Europe/Paris")
     else:

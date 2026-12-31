@@ -448,11 +448,12 @@ def stop_backup(ui, target=None):
 @guided("Change the time of a backup", "Which backup", "How often", "Time")
 def change_time(ui, w, target=None, **said):
     from . import backup
-    s = backup.pick(ui, w, target, "Which backup")
+    s = backup.pick(ui, w, target if target in [x["name"] for x in backup.sets()] else None, "Which backup")
     name = s["name"]
     typed = getattr(ui, "whole", "").lower()
     clock = re.search(r"\b(?:to|at)\s+(\d{1,2}(?::\d\d)?\s*(?:am|pm)?)\b", typed)
-    when = jobs.ask_when(w, "week" if "week" in typed else "month" if "month" in typed else None, at=(re.search(r"\d\d:\d\d", s.get("words", "")) or re.match("", "")).group() or (jobs.clock(clock.group(1)) if clock else "") or "03:00")
+    at = said.get("time") or said.get("text") or (clock.group(1) if clock else "")
+    when = jobs.ask_when(w, "week" if "week" in typed else "month" if "month" in typed else None, at=(re.search(r"\d\d:\d\d", s.get("words", "")) or re.match("", "")).group() or "03:00", said_at=jobs.clock(at) if at else None)
     timer = read(ui, f"{UNITS}/jpp-backup-{name}.timer") or ""
     timer = re.sub(r"(?m)^OnCalendar=.*$", f"OnCalendar={when.calendar}", re.sub(r"(?m)^# When: .*$", f"# When: {when.words}", timer))
     again = f"systemctl daemon-reload; systemctl restart jpp-backup-{name}.timer"

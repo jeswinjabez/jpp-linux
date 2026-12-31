@@ -4,7 +4,7 @@ import os
 import re
 
 from . import history, system
-from .steps import Put, absolute, action, carry_out, guided, is_number, look, need, needs_admin, q, read, table, there
+from .steps import Put, Run, absolute, action, carry_out, guided, is_number, look, need, needs_admin, q, read, table, there
 
 BIG = 5_000_000
 
@@ -133,12 +133,12 @@ def alias(ui, w, target=None, **said):
 @action("shell.path")
 @guided("Find programs in a folder of my own", "Which folder")
 def path_(ui, w, target=None, **said):
-    folder = absolute(w.path("Which folder", "Which folder has the programs?", "folder", given=said.get("path") or target, check=there))
+    folder = absolute(w.path("Which folder", "Which folder has the programs?", "folder", given=said.get("path") or target, check=lambda t: there(t) if os.path.lexists(absolute(t)) or not os.path.isdir(os.path.dirname(absolute(t))) else None))
     if folder in os.environ.get("PATH", "").split(":"):
         ui.say(f"Programs in {folder} are found already.")
         return
     rc = home_file(".bashrc")
-    carry_out(ui, f"Find programs in {folder}?", [put_line(ui, rc, f"export PATH=\"$PATH:{folder}\"", rf'^export PATH="\$PATH:{re.escape(folder)}"$')], f"From the next login on, programs in {folder} start by their name.", ["Only for you. Others don't notice.", f"The files there must be allowed to run. If one isn't, type: make {folder}/NAME executable"])
+    carry_out(ui, f"Find programs in {folder}?", [*([] if os.path.isdir(folder) else [Run(f"mkdir -p {q(folder)}", undo=f"rmdir {q(folder)}", root=False)]), put_line(ui, rc, f"export PATH=\"$PATH:{folder}\"", rf'^export PATH="\$PATH:{re.escape(folder)}"$')], f"From the next login on, programs in {folder} start by their name.", ["Only for you. Others don't notice.", f"The files there must be allowed to run. If one isn't, type: make {folder}/NAME executable"])
 
 
 @action("shell.umask")

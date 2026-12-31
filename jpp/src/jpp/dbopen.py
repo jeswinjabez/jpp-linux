@@ -227,7 +227,10 @@ def opened(ui, db, name, typed="", hint=""):
     def in_words(line):
         """Plain English about what is in this database, like "add a column to orders": how that looks in SQL, or "".
         Plain English doesn't change what is in a database."""
-        if db.kind == "sqlite" or is_command(line, True) or match.understand(line) or match.place(line)[0]:
+        if db.kind == "sqlite" or is_command(line, True) or match.place(line)[0]:
+            return ""
+        from .app import DB_JOBS
+        if any(a.startswith((*DB_JOBS, "backup.")) for _, a, _ in match.understand(line)[:1]) or match.named(line):
             return ""
         found = inside.about(ui, line)
         here = next((r for r in found.rows if r[0].service == db.service and r[1] == place["name"]), None)

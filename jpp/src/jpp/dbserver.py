@@ -5,7 +5,7 @@ import os
 import re
 import time
 
-from . import containers, network, router, system
+from . import containers, databases, network, router, system
 from .databases import ask, engine, redis, units
 from .steps import Put, Run, action, carry_out, guided, is_address, is_number, look, nearest, need, q, read, table
 from .theme import S
@@ -43,7 +43,8 @@ def total_memory():
 @action("db.tune")
 @guided("Memory for the database", "How much")
 def tune(ui, w, target=None, **said):
-    db = engine(ui, w)
+    line = getattr(ui, "whole", "")
+    db = engine(ui, w, ("postgres",) if "shared_buffers" in line and databases.Postgres in map(type, databases.engines()) else ("mysql",) if "innodb_buffer" in line and databases.MySql in map(type, databases.engines()) else ("mysql", "postgres"))
     total = total_memory()
     if db.kind == "mysql":
         now = int(ask(ui, db, "SELECT @@innodb_buffer_pool_size;")[0][0]) // 1048576
@@ -52,7 +53,7 @@ def tune(ui, w, target=None, **said):
     shares = [(max(64, int(total * p)), t) for p, t in (((0.5, "half of the memory: this server does little else"), (0.25, "a quarter: websites run here too"), (0.1, "a tenth: the database is small")) if db.kind == "mysql" else
                                                       ((0.25, "a quarter of the memory: this server does little else"), (0.12, "an eighth: websites run here too"), (0.05, "a small part: the database is small")))]
     from .dbsettings import from_words
-    told = from_words(ui, "mb", said)
+    told = from_words(ui, "mb", said, "innodb_buffer_pool_size" if db.kind == "mysql" else "shared_buffers")
     mb = 0 if told else w.pick("How much", [(n, f"{n} MB   {t}") for n, t in shares] + [(0, "Another amount")], hint=f"{db.name} keeps rows it often needs in {now} MB of memory now. This server has {total} MB.")
     if not mb:
         mb = int(w.ask("MB", "How many MB?", str(now), given=told, check=lambda t: is_number(16, 10000000)(t) or (f"This server has only {total} MB." if int(t) > total * 0.8 else None)))
@@ -345,7 +346,7 @@ def redis_memory(ui, w, target=None, **said):
         return
     from .dbsettings import from_words
     now = int((re.findall(r"maxmemory:(\d+)", redis(ui, "info", "memory")) or [0])[0]) // 1048576
-    mb = w.ask("How much", f"The most memory Redis may use, in MB. Now: {f'{now} MB' if now else 'no limit'}. 0 means no limit. This server has {total_memory()} MB.", given=from_words(ui, "mb", said), check=is_number(0, 10000000))
+    mb = w.ask("How much", f"The most memory Redis may use, in MB. Now: {f'{now} MB' if now else 'no limit'}. 0 means no limit. This server has {total_memory()} MB.", given=from_words(ui, "mb", said, "maxmemory"), check=is_number(0, 10000000))
     way = w.pick("When it is full", [("allkeys-lru", "It forgets what wasn't used for the longest time. Good for copies that can be made again"), ("volatile-lru", "It forgets only what has an end date"), ("noeviction", "It takes nothing new and says so. Nothing is lost")]) if mb != "0" else None
     redis_store(ui, {"maxmemory": f"{mb}mb" if mb != "0" else None, "maxmemory-policy": way}, f"Allow Redis {f'{mb} MB' if mb != '0' else 'as much memory as it wants'}?", f"Redis uses {f'at most {mb} MB' if mb != '0' else 'as much memory as it wants'}.", ["Redis restarts for this. What it holds is kept."])
 

@@ -50,6 +50,13 @@ def as_csv(heads, rows):
     return out.getvalue().encode()
 
 
+def as_json(heads, rows):
+    """A list with one {column: value} for each row. Numbers are numbers, an empty value is null."""
+    def value(c):
+        return int(c) if c and re.fullmatch(r"-?(0|[1-9]\d{0,14})", c) else float(c) if c and re.fullmatch(r"-?(0|[1-9]\d{0,11})\.\d{1,3}", c) else c
+    return ("[\n" + ",\n".join(json.dumps(dict(zip(heads, map(value, r))), ensure_ascii=False) for r in rows) + "\n]\n").encode()
+
+
 def as_excel(heads, rows, sheet="Sheet1"):
     """A small .xlsx file: numbers are numbers, the first row is bold and stays in sight."""
     def cell(c, style=0):
@@ -81,11 +88,11 @@ def as_excel(heads, rows, sheet="Sheet1"):
 
 
 @action("dbtable.sheet")
-@guided("Export a table as CSV or Excel", "Which database", "Which table", "What kind", "Save as")
+@guided("Export a table as CSV, Excel or JSON", "Which database", "Which table", "What kind", "Save as")
 def sheet(ui, w, target=None, **said):
     db, name, row = databases.one_table(ui, w, target, said)
-    typed = getattr(ui, "typed", "").lower()
-    kind = w.pick("What kind", [("csv", "CSV   every program can read it"), ("xlsx", "Excel   (.xlsx)")], given="xlsx" if re.search(r"excel|xlsx|spreadsheet", typed) else "csv" if "csv" in typed else None)
+    typed = getattr(ui, "whole", "").lower()
+    kind = w.pick("What kind", [("csv", "CSV   every program can read it"), ("xlsx", "Excel   (.xlsx)"), ("json", "JSON   for programs")], given="json" if "json" in typed else "xlsx" if re.search(r"excel|xlsx|spreadsheet", typed) else "csv" if "csv" in typed else None)
     to = os.path.expanduser(w.ask("Save as", "Save it as:", f"~/{row[0].split('.')[-1]}-{time.strftime('%Y%m%d')}.{kind}"))
     if os.path.isdir(os.path.dirname(to)) and os.path.exists(to):
         ui.say(f"{to} is there already. Take another name.", bad=True)
@@ -95,7 +102,7 @@ def sheet(ui, w, target=None, **said):
     if kind == "xlsx" and len(rows) > 1048575:
         ui.say(f"Excel can hold only 1048575 rows, and {row[0]} has {len(rows)}. Take CSV.", bad=True)
         return
-    write_out(ui, to, as_csv(heads, rows) if kind == "csv" else as_excel(heads, rows, row[0]), f"{system.many(len(rows), 'row')} of {row[0]} are in {to}.")
+    write_out(ui, to, as_csv(heads, rows) if kind == "csv" else as_json(heads, rows) if kind == "json" else as_excel(heads, rows, row[0]), f"{system.many(len(rows), 'row')} of {row[0]} are in {to}.")
 
 
 def write_out(ui, to, data, done):

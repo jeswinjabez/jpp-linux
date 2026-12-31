@@ -192,5 +192,32 @@ class Fixes(unittest.TestCase):
         self.assertEqual(wrong, [])
 
 
+class ClosedWindow(unittest.TestCase):
+    def test_jpp_ends_when_its_window_is_gone(self):
+        """Before, it asked for the next key again and again, with the processor at 100%, for ever."""
+        import curses
+        import pty
+        from jpp import ui
+        master, slave = pty.openpty()
+        keep = os.dup(0)
+        try:
+            os.dup2(slave, 0)
+            self.assertFalse(ui.window_gone())
+            os.close(master)
+            self.assertTrue(ui.window_gone())
+
+            class Dead:
+                def get_wch(self):
+                    raise curses.error("no input")
+            app = ui.Ui.__new__(ui.Ui)
+            app.scr = Dead()
+            with self.assertRaises(SystemExit):
+                app._key()
+        finally:
+            os.dup2(keep, 0)
+            os.close(keep)
+            os.close(slave)
+
+
 if __name__ == "__main__":
     unittest.main()

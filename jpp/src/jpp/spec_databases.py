@@ -245,7 +245,7 @@ SAYINGS = {
     "db.memory": ["what uses the memory of the database"],
     "db.limit": [*real("max_connections"), "allow {n} connections to mariadb", "allow {n} connections to postgresql", "allow {n} connections to the database", "how many connections may the database have"],
     "db.tune": [*real("innodb_buffer_pool_size", "shared_buffers"), "give mariadb {size} memory", "give mariadb {n} mb memory", "give postgresql {size} memory", "give postgresql {n} mb memory", "give the database {size} memory", "give the database {n} mb memory"],
-    "redis.memory": [*real("maxmemory"), "limit the memory of redis to {size}", "limit the memory of redis to {n} mb", "give redis {size} memory", "give redis {n} mb memory"],
+    "redis.memory": [*real("maxmemory"), "limit redis to {size}", "limit redis to {n} mb", "limit the memory of redis to {size}", "limit the memory of redis to {n} mb", "give redis {size} memory", "give redis {n} mb memory"],
     "db.settings": ["which database settings were changed", "changed database settings"],
     "db.file": ["edit pg_hba.conf", "edit postgresql.conf", "edit my.cnf", "show the settings files of the database", "settings files of the database"],
     "db.downgrade": ["go back to the older version of mariadb", "go back to the older version of postgresql"],

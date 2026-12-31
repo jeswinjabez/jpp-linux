@@ -107,7 +107,7 @@ class Postgres:
 
 def here():
     """The database services on this machine."""
-    found = [s for s in SERVICES if system.unit_exists(s)]
+    found = [s for s in SERVICES if system.has_unit_file(s)]
     if "mariadb" in found and "mysql" in found:
         found.remove("mysql")
     return found
@@ -133,6 +133,9 @@ def other_kind(ui, db, path):
 
 def engine(ui, w=None, kinds=("mysql", "postgres"), database=None, user=None, service=None):
     """The database server to use. With two of them: the one that has this database or user, else it asks."""
+    told = getattr(ui, "told", {})
+    service = service or (told.get("server") if told.get("server") in SERVICES else None)
+    database, user = database or told.get("database"), user or told.get("dbuser")
     found = [e for e in engines() if e.kind in kinds]
     found = [e for e in found if e.service == service] or found
     line = getattr(ui, "whole", "")             # "restart postgresql" and "the log of mariadb" say which one
@@ -266,7 +269,10 @@ def tables_of(ui, db, name):
 def one_table(ui, w, target, said):
     """Ask for a table. Returns (database server, database, its row of tables_of)."""
     db = engine(ui, w, database=said.get("database"), service=said.get("server"))
-    name = database(ui, w, db, said.get("database"))
+    wanted = said.get("table") or target
+    from . import inside                # "export the table customers": only databases that have one
+    having = [d for e, tables, _ in inside.names(ui) if e.service == db.service for d, some in tables.items() if wanted in some] if wanted and not said.get("database") else []
+    name = w.pick("Which database", having, given=having[0] if len(having) == 1 else None) if having else database(ui, w, db, said.get("database"))
     rows = tables_of(ui, db, name)
     picked = w.pick("Which table", list(zip([r[0] for r in rows], lines_of([(r[0], r[1], system.gigabytes(r[2])) for r in rows]))), given=said.get("table") or target,
                     empty=f"There are no tables in {name}.")
@@ -416,7 +422,7 @@ def install(ui, w, target=None, **said):
              ("redis", "Redis   (fast memory for apps)")]
     if re.search(r"\bclient\b", getattr(ui, "whole", "").lower()):
         kind = w.pick("Which one", [("mariadb-client", "MariaDB and MySQL"), ("postgresql-client", "PostgreSQL"), ("redis-tools", "Redis")], given={"mariadb": "mariadb-client", "postgresql": "postgresql-client", "redis": "redis-tools"}.get(given))
-        if system.installed(kind):
+        if system.have({"redis-tools": "redis-cli", "mariadb-client": "mariadb"}.get(kind, "psql")):
             ui.say(f"{kind} is installed already. To open a database of another server in Linux: {'psql -h ADDRESS -U NAME' if 'postgres' in kind else 'redis-cli -h ADDRESS' if 'redis' in kind else 'mariadb -h ADDRESS -u NAME -p'}")
         else:
             need(ui, kind, "Only the program to reach a database on another server, without a database server here.", {"redis-tools": "redis-cli", "mariadb-client": "mariadb"}.get(kind, "psql"))
@@ -491,10 +497,13 @@ def status(ui, target=None):
 @guided("Database settings", "Which file")
 def settings(ui, w, target=None, **said):
     from .actions import edit_settings
-    db = engine(ui, w)
+    line = getattr(ui, "whole", "").lower()
+    wanted = next((n for n in ("pg_hba.conf", "postgresql.conf", "my.cnf") if n in line), "")
+    some = [e.kind for e in engines()]
+    db = engine(ui, w, ("postgres",) if wanted[:1] == "p" and "postgres" in some else ("mysql",) if wanted == "my.cnf" and "mysql" in some else ("mysql", "postgres"))
     files = sorted(glob.glob("/etc/postgresql/*/main/*.conf") if db.kind == "postgres" else
                    glob.glob("/etc/mysql/mariadb.conf.d/*.cnf") + glob.glob("/etc/mysql/mysql.conf.d/*.cnf") + ["/etc/mysql/my.cnf"])
-    path = w.pick("Which file", files, hint="50-server.cnf has the settings of the server" if db.service == "mariadb" else "")
+    path = w.pick("Which file", files, given=next((f for f in files if wanted and os.path.basename(f) == wanted), None), hint="50-server.cnf has the settings of the server" if db.service == "mariadb" else "")
     edit_settings(ui, path, os.path.basename(path), db.service)
 
 
@@ -622,10 +631,15 @@ def give_steps(db, name, on, what, places=None):
 
 
 @action("dbuser.list")
-def user_list(ui, target=None):
-    db = engine(ui)
+def user_list(ui, target=None, **said):
+    name = said.get("database")
+    db = engine(ui, database=name, service=said.get("server"))
     locked = locked_users(ui, db)
-    ui.page("Database users", table([(u, h or "-", r or "nothing yet", "locked" if u in locked else "") for u, h, r in users(ui, db)],
+    some = [(u, h, r) for u, h, r in users(ui, db) if not name or re.search(rf"(?<!\S){re.escape(name)}(?!\S)", r)]
+    if name and not some:
+        ui.say(f"Only the admins of {db.name} can use {name}. To let somebody in, type: give access to a database")
+        return
+    ui.page(f"Who can use {name} in {db.name}" if name else "Database users", table([(u, h or "-", r or "nothing yet", "locked" if u in locked else "") for u, h, r in some],
                                     ["User", "From", "May use", ""], of=lambda r: Thing("dbuser", r[0], server=db.service, locked=r[0] in locked))
             or "There are no database users yet. Type: add a database user")
 
@@ -668,7 +682,7 @@ def user_lock(ui, w, target=None, **said):
 @action("dbuser.add")
 @guided("Add a database user", "Name", "Password", "Which database", "What may they do")
 def user_add(ui, w, target=None, **said):
-    db = engine(ui, w)
+    db = engine(ui, w, database=said.get("database"), service=said.get("server"))
     taken = {u for u, _, _ in users(ui, db)}
     name = w.ask("Name", "Name of the new user:", given=said.get("dbuser") or target,
                  check=lambda t: is_database(t) or (f"{t} is already there." if t in taken else None))
@@ -752,14 +766,18 @@ def user_remove(ui, w, target=None, **said):
 
 
 @action("db.connected")
-def connected(ui, target=None):
-    db = engine(ui, service=target)
+def connected(ui, target=None, **said):
+    db = engine(ui, database=said.get("database"), user=said.get("dbuser"), service=target or said.get("server"))
     known = {u for u, _, _ in users(ui, db)}
     if db.kind == "mysql":
         rows = ask(ui, db, "SELECT user, host, COALESCE(db,'-'), command, time FROM information_schema.processlist ORDER BY 5 DESC;")
     else:
         rows = ask(ui, db, "SELECT COALESCE(usename,'-'), COALESCE(client_addr::text,'here'), COALESCE(datname,'-'), COALESCE(state,'-'), "
                            "COALESCE(extract(epoch FROM now()-state_change)::int,0) FROM pg_stat_activity WHERE backend_type='client backend';")
+    rows = [r for r in rows if said.get("dbuser") in (None, r[0]) and said.get("database") in (None, r[2])]
+    if not rows:
+        ui.say(f"{said.get('dbuser') or 'Nobody'} isn't connected right now." if said.get("dbuser") else "Nobody is connected right now.")
+        return
     ui.page("Connected to the database now", table([r[:4] + [f"{r[4]} s"] for r in rows], ["User", "From", "Database", "Doing", "For"],
                                                     of=lambda r: Thing("dbuser", r[0], server=db.service) if r[0] in known else None))
 
@@ -948,11 +966,11 @@ def running(ui, db):
 
 
 @action("db.running")
-def show_running(ui, target=None):
-    db = engine(ui)
-    rows = running(ui, db)
+def show_running(ui, target=None, **said):
+    db = engine(ui, user=said.get("dbuser"), service=said.get("server"))
+    rows = [r for r in running(ui, db) if said.get("dbuser") in (None, r[1])]
     if not rows:
-        ui.say("The database has nothing to do right now.")
+        ui.say(f"{said['dbuser']} asks nothing right now." if said.get("dbuser") else "The database has nothing to do right now.")
         return
     i = ui.choose("What the database is doing (pick one to stop it)", lines_of([(r[1], f"{r[2]} s", r[3]) for r in rows]))
     if i is not None:

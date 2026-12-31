@@ -125,6 +125,15 @@ def unit_exists(name):
         run(["systemctl", "show", "-p", "LoadState", "--value", "--", name])[1].strip() == "loaded"       # postgresql@17-main, backup.timer
 
 
+UNIT_FOLDERS = ("/etc/systemd/system", "/run/systemd/system", "/usr/local/lib/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system", "/run/systemd/generator", "/run/systemd/generator.late")
+
+
+def has_unit_file(name):
+    """The same for a service with a file of its own, without asking systemd: every search needs this. A link to /dev/null
+    is what a removed package leaves behind."""
+    return any(os.path.isfile(f"{d}/{name}.service") for d in UNIT_FOLDERS)
+
+
 ACTIVE_STATES = {"active", "inactive", "failed", "activating", "deactivating", "reloading"}
 ENABLED_STATES = {"enabled", "disabled", "static", "masked", "indirect", "generated",
                   "enabled-runtime", "alias", "linked"}

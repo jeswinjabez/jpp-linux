@@ -44,9 +44,9 @@ class When:
         self.calendar, self.cron, self.words = calendar, cron, words
 
 
-def ask_when(w, given=None, at="03:00"):
+def ask_when(w, given=None, at="03:00", said_at=None):
     """Ask how often and at what time. What was said already, like "every sunday at 3", isn't asked again."""
-    typed = getattr(w.ui, "typed", "").lower()
+    typed, told_at = getattr(w.ui, "typed", "").lower(), said_at
     named = next((d for d in DAYS if re.search(rf"\b(?:every|on) {d.lower()}s?\b", typed)), None)
     said_at = re.search(r"\bat (\d{1,2}(?:[:.]\d\d)?\s*(?:am|pm)?|midnight|noon)\b(?! (?:minutes|hours|days))", typed)
     if not given:
@@ -68,7 +68,7 @@ def ask_when(w, given=None, at="03:00"):
         day = w.pick("Day", DAYS, given=named)
     elif often == "month":
         day = w.ask("Day of the month", "On which day of the month? (1 to 28)", "1", check=is_number(1, 28))
-    hhmm = clock(w.ask("Time", "At what time?", at, check=is_clock, given=said_at.group(1) if said_at and clock(said_at.group(1)) else None))
+    hhmm = clock(w.ask("Time", "At what time?", at, check=is_clock, given=told_at or (said_at.group(1) if said_at and clock(said_at.group(1)) else None)))
     h, m = (int(x) for x in hhmm.split(":"))
     if often == "week":
         return When(f"{day[:3]} *-*-* {hhmm}", f"{m} {h} * * {(DAYS.index(day) + 1) % 7}", f"every {day} at {hhmm}")

@@ -5,12 +5,14 @@ it), the screen's own content, the input box and the keys. Everything is made of
 text, so it works in PuTTY. theme.py has the colours and characters.
 """
 import curses
+import errno
 import getpass
 import os
 import re
 import signal
 import socket
 import sys
+import termios
 import textwrap
 import time
 
@@ -24,6 +26,15 @@ def clean(text):
     """Text that is safe to draw: tabs opened up, colour codes and control characters gone."""
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", asc(text)).expandtabs(4)
     return "".join(ch if ch.isprintable() else " " for ch in text)
+
+
+def window_gone():
+    """Was the window closed, or the connection cut? Then no key comes any more. No terminal at all is something else (a test)."""
+    try:
+        termios.tcgetattr(0)
+    except termios.error as e:
+        return e.args[0] == errno.EIO
+    return False
 
 
 def shorten(text, width):
@@ -231,6 +242,8 @@ class Ui:
         try:
             k = self.scr.get_wch()
         except curses.error:
+            if window_gone():
+                raise SystemExit(1) from None       # else it would ask again at once, for ever, with nobody there
             return None
         except KeyboardInterrupt:
             return "^c"
