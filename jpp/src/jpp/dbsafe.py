@@ -45,62 +45,6 @@ def structure(ui, w, target=None, **said):
               f"The structure of {name}, without its rows, is in {path}.", ["Tables, indexes, views, procedures: everything but the rows."], ask=False)
 
 
-def users_line(db):
-    """A shell line that writes the SQL of all database users with their rights, without the ones of the server itself."""
-    if db.kind == "postgres":
-        return "cd / && runuser -u postgres -- pg_dumpall --roles-only | grep -vE '(CREATE|ALTER) ROLE (postgres|jpp_copy)\\b|^\\\\\\\\'"
-    names = f"{db.client} -N -B -e \"SELECT CONCAT(QUOTE(User), '@', QUOTE(Host)) FROM mysql.user WHERE User NOT IN ('root','mariadb.sys','mysql','mysql.sys','mysql.session','mysql.infoschema','jpp_copy','jpp_cluster','debian-sys-maint','PUBLIC','')\""
-    return (f"{names} | while read -r u; do {db.client} -N -B --raw -e \"SHOW CREATE USER $u\" | sed 's/^CREATE USER/CREATE USER IF NOT EXISTS/; s/$/;/'; {db.client} -N -B --raw -e \"SHOW CREATE USER $u\" | sed 's/^CREATE USER/ALTER USER/; s/$/;/'; {db.client} -N -B --raw -e \"SHOW GRANTS FOR $u\" | sed 's/$/;/'; done")
-
-
-def rights_in_databases(db):
-    """PostgreSQL keeps the rights on tables in each database: this writes them too."""
-    return "for d in $(cd / && runuser -u postgres -- psql -XAtc \"SELECT datname FROM pg_database WHERE NOT datistemplate\"); do echo \"\\\\connect $d\"; cd / && runuser -u postgres -- pg_dump --schema-only \"$d\" | grep -E '^(GRANT|REVOKE|ALTER DEFAULT PRIVILEGES)'; done" if db.kind == "postgres" else "true"
-
-
-@action("dbuser.backup")
-@guided("Back up only the users and their rights", "Which database server")
-def users_backup(ui, w, target=None, **said):
-    db = engine(ui, w, service=said.get("server"))
-    path = f"{BACKUPS}/users-{db.service}-{stamp()}.users.gz"
-    carry_out(ui, "Back up the database users", [Run(f"install -d -m 700 {BACKUPS}"), Run(f"set -o pipefail; umask 077; ({{ {users_line(db)}; }}; {rights_in_databases(db)}) | gzip > {path}", undo=f"rm -f {path}", show=f"write all users and rights to {path}", timeout=600)],
-              f"The users of {db.name}, with passwords (scrambled) and rights, are in {path}.", ask=False)
-
-
-@action("dbuser.restore")
-@guided("Bring back only the users", "Which backup")
-def users_restore(ui, w, target=None, **said):
-    ok, out = look(ui, "sh", "-c", f"ls -1t {BACKUPS}/*.users.gz 2>/dev/null", root=True)
-    files = [f for f in out.split() if f.endswith(".users.gz")]
-    path = w.pick("Which backup", [(f, f"{when_text(f)}   {'PostgreSQL' if 'postgresql' in f else 'MariaDB'}") for f in files], given=said.get("path"), empty="There is no backup of the users yet. Type: back up only the database users")
-    db = engine(ui, w, ("postgres",) if "postgresql" in path else ("mysql",))
-    ok, text = look(ui, "zcat", path, root=True)
-    names = sorted(set(re.findall(r"(?m)^CREATE ROLE \"?([\w.-]+)" if db.kind == "postgres" else r"(?m)^CREATE USER IF NOT EXISTS [`']([^`']+)", text)))
-    line = f"zcat {q(path)} | (cd / && runuser -u postgres -- psql -X -q -d postgres 2>&1 | grep -v 'already exists' ; true)" if db.kind == "postgres" else f"zcat {q(path)} | {db.client} --force 2>&1 | grep -v \"doesn't exist\" ; true"
-    safe = f"{BACKUPS}/users-{db.service}-{stamp()}.users.gz"
-    carry_out(ui, f"Bring back {system.many(len(names), 'database user')}?", [Run(f"set -o pipefail; umask 077; ({{ {users_line(db)}; }}; {rights_in_databases(db)}) | gzip > {safe}", show=f"save the users of now in {safe}"), Run(line, show=f"zcat {path} | {db.client}", timeout=600)], f"The users are back: {', '.join(names[:12])}.",
-              ["Each one gets the password and the rights from the backup. Users who are only here now stay.", f"They are: {', '.join(names[:20])}."], undoable=False)
-
-
-@action("dbuser.copy")
-@guided("Copy the database users to another server", "Which server")
-def users_copy(ui, w, target=None, **said):
-    from . import servers
-    db = engine(ui, w)
-    s = servers.pick(ui, w, said.get("server") or target, name="Which server", one=True)
-    names = sorted({u for u, _, _ in databases.users(ui, db)})
-    if not names:
-        ui.say("There are no database users here.")
-        return
-    code, out = servers.on(s, f"command -v {db.client} >/dev/null && echo has", True, 30)
-    if "has" not in out:
-        ui.say(f"{s['name']}: {servers.reason(s, code, out) or 'there is no ' + db.name + ' yet'}", bad=True)
-        return
-    into = "cd / && runuser -u postgres -- psql -X -q -d postgres 2>&1 | grep -v 'already exists' ; true" if db.kind == "postgres" else f"{db.client} --force 2>&1 | grep -v \"doesn't exist\" ; true"
-    carry_out(ui, f"Copy {system.many(len(names), 'database user')} to {s['name']}?", [Run(f"set -o pipefail; ({{ {users_line(db)}; }}; {rights_in_databases(db)}) | " + servers.far(s, into), show=f"(on {s['name']}) make the same users with the same rights", timeout=600)],
-              f"{s['name']} has the same database users now.", [f"They are: {', '.join(names[:20])}.", "Their passwords go along, scrambled as they are. Rights on databases that aren't there yet are left out."], undoable=False)
-
-
 # ---------- copies of the files ----------
 
 def file_copies(ui, db):

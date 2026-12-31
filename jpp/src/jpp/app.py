@@ -1216,7 +1216,7 @@ class App(Ui):
     def has_databases(self):
         return bool(databases.engines()) or bool(databases.here())
 
-    SQL_JOBS = [(r"create\s+(database|schema)", "db.create"), (r"drop\s+(database|schema)", "db.drop"), (r"(create|alter|drop|rename)\s+(user|role)|grant|revoke|set\s+password|show\s+grants", "dbuser.backup"),
+    SQL_JOBS = [(r"create\s+(database|schema)", "db.create"), (r"drop\s+(database|schema)", "db.drop"),
                 (r"set\s+global|alter\s+system|show\s+.*variables", "db.settings"), (r"show\s+(full\s+)?processlist|kill", "db.running"), (r"(start|stop|show|reset)\s+(slave|replica|master)", "dbcopy.status"), (r"load\s+data|copy|insert", "db.import"), (r"optimize|vacuum|analyze", "db.optimize"), (r"repair|check", "db.check")]
 
     def sql_here(self, line):

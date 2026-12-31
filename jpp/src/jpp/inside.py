@@ -288,6 +288,10 @@ HINTS = [(re.compile(rf"(?i){p}"), my, my if pg == "=" else pg) for p, my, pg in
 # The same for the users of a database. {u} is the user, as SQL writes it. A text that starts with "~" is no SQL. The hint
 # with {u} needs a user: "only 10 connections to shop" has none, and that is about the database.
 USER_HINTS = [(re.compile(rf"(?i){p}"), my, my if pg == "=" else pg) for p, my, pg in [
+    (r"^(?:please )?(?:back ?up|save|export|dump|copy|move|transfer)\b.*\b(?:users?|accounts?|rights|privileges|permissions|grants)\b", "SHOW CREATE USER {u}; SHOW GRANTS FOR {u}; (what they show makes the same user again, also on another server)",
+     "SELECT rolname, rolpassword FROM pg_authid WHERE rolcanlogin; (CREATE USER name PASSWORD 'SCRAM-...'; makes the same user again, also on another server)"),
+    (r"^(?:please )?(?:restore|bring back|get back|import|load)\b.*\b(?:users?|accounts?|rights|privileges|permissions|grants)\b", "~One line for each of them: CREATE USER {u} IDENTIFIED BY 'password'; or a file with all lines: source /path/users.sql",
+     "~One line for each of them: CREATE USER {u} PASSWORD 'password'; or a file with all lines: \\i /path/users.sql"),
     (r"\bpassword\b.*\b(?:every|expires?|after|runs? out|days?)\b", "ALTER USER {u} PASSWORD EXPIRE INTERVAL {n} DAY;", "ALTER USER {u} VALID UNTIL '{day}';"),
     (r"^(?:add|create|make|new)\b(?=.*\busers?\b).*\b(?:only read|read[ -]only|only reading)\b", "CREATE USER {u} IDENTIFIED BY 'password'; GRANT SELECT ON {d}.* TO {u};", "CREATE USER {u} PASSWORD 'password'; GRANT SELECT ON ALL TABLES IN SCHEMA public TO {u};"),
     (r"^(?:add|create|make|new)\b.*\busers?\b.*\blist\b", "CREATE USER 'anna'@'localhost' IDENTIFIED BY 'password', 'ben'@'localhost' IDENTIFIED BY 'password';", "~One line for each of them: CREATE USER name PASSWORD 'password'; or a file with all lines: \\i /path/users.sql"),
@@ -312,7 +316,7 @@ USER_HINTS = [(re.compile(rf"(?i){p}"), my, my if pg == "=" else pg) for p, my, 
     (r"^(?:give|let|grant|allow|add)\b", "GRANT ALL PRIVILEGES ON {d}.* TO {u};", "GRANT ALL ON ALL TABLES IN SCHEMA public TO {u};"),
     (r"\busers?\b", "SELECT user, host FROM mysql.user;", "\\du"),
 ]]
-NO_NAME = {"table", "tables", "row", "rows", "role", "roles", "column", "columns", "them", "it", "remote", "that", "who", "with", "from", "of", "to", "for", "in", "on", "can", "may", "must", "only", "password", "passwords", "rights", "and", "a", "an", "the", "new", "all", "user", "users", "database", "databases", "access", "this", "my", "is", "are",
+NO_NAME = {"another", "other", "server", "servers", "file", "files", "backup", "copy", "list", "table", "tables", "row", "rows", "role", "roles", "column", "columns", "them", "it", "remote", "that", "who", "with", "from", "of", "to", "for", "in", "on", "can", "may", "must", "only", "password", "passwords", "rights", "and", "a", "an", "the", "new", "all", "user", "users", "database", "databases", "access", "this", "my", "is", "are",
            "do", "does", "every", "not", "no", "me", "us", "people", "somebody", "someone", "everybody", "called", "named", "read", "connections", "or", "at", "by", "right", "account", "accounts", "admin", "administrator", "as", "use", "how", "what", "mariadb", "mysql", "postgresql", "postgres"}
 
 

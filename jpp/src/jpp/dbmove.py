@@ -580,16 +580,8 @@ def ready_there(ui, s, db):
     return "has" in out.split(), re.findall(r"(?m)^db (.+)$", out)
 
 
-def one_users_line(db, names):
-    """The SQL of some database users, with their rights."""
-    line = dbsafe.users_line(db)
-    if db.kind == "mysql":
-        return line.replace("WHERE User NOT IN", f"WHERE User IN ({', '.join(map(lit, names))}) AND User NOT IN", 1)
-    return line + " | grep -E " + q("ROLE \"?(" + "|".join(map(re.escape, names)) + ")\"?( |;|$)|^GRANT ")
-
-
 @action("db.tofar")
-@guided("Copy or move a database to another server", "Which database", "Which server", "Name there", "Its users")
+@guided("Copy or move a database to another server", "Which database", "Which server", "Name there")
 def to_far(ui, w, target=None, **said):
     db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
     name = databases.database(ui, w, db, said.get("database") or target)
@@ -600,19 +592,23 @@ def to_far(ui, w, target=None, **said):
     has, taken = got
     new = w.ask("Name there", f"What shall it be called on {s['name']}?", name, check=lambda t: is_database(t) or (f"{s['name']} has a database {t} already. I don't touch it." if t in taken else None))
     folk = [u for u, _, what in databases.users(ui, db) if name in re.sub(r" \(reading\)", "", what).split()]
-    along = w.pick("Its users", [(True, f"Copy them too, with password and rights: {', '.join(folk)}"), (False, "No, only the database")]) if folk else False
+    dump, note = db.dump_line(name), []
+    if db.kind == "postgres":                   # a table belongs to a user, and that user must be there before the table
+        used = {r[0] for r in databases.ask(ui, db, f"SELECT DISTINCT pg_get_userbyid(refobjid) FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass AND dbid = (SELECT oid FROM pg_database WHERE datname = {lit(name)});")}
+        folk = sorted(used - {"postgres"})
+        there = set(servers.on(s, "cd / && runuser -u postgres -- psql -XAtc 'SELECT rolname FROM pg_roles'", True, 40)[1].split()) if has else set()
+        if used - there - {"postgres"}:
+            dump = dump.replace("pg_dump ", "pg_dump --no-owner --no-acl ", 1)
+            note = [f"These users aren't on {s['name']}: {', '.join(sorted(used - there - {'postgres'}))}. So everything belongs to postgres there. To keep who owns it and who may use it, make them there first, inside a database: CREATE USER name PASSWORD 'password';"]
+    if folk and not note:
+        note = [f"Its users are on {s['name']} already ({', '.join(folk)}), so they keep what they may do with it." if db.kind == "postgres" else f"Its users don't go along: {', '.join(folk)}. " + (f"Make them on {s['name']}, inside a database: CREATE USER 'name'@'localhost' IDENTIFIED BY 'password'; GRANT ALL PRIVILEGES ON {new}.* TO 'name'@'localhost';")]
     package = "mariadb-server" if db.kind == "mysql" else "postgresql"
     make = f"echo {q('CREATE DATABASE ' + db.ident(new) + (' CHARACTER SET utf8mb4' if db.kind == 'mysql' else '') + ';')} | " + " ".join(map(q, db.cmd()))
     plan = [] if has else [Run(servers.far(s, f"export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -y {package}"), show=f"(on {s['name']}) apt-get install {package}", timeout=1800)]
     drop = f"echo {q('DROP DATABASE ' + db.ident(new) + ';')} | " + " ".join(map(q, db.cmd()))
-    if along:
-        into = "cd / && runuser -u postgres -- psql -X -q -d postgres 2>&1 | grep -v 'already exists'; true" if db.kind == "postgres" else f"{db.client} --force 2>&1 | grep -v \"doesn't exist\"; true"
-        users = Run(f"set -o pipefail; ({one_users_line(db, folk)}) | " + servers.far(s, into), show=f"(on {s['name']}) make the users {', '.join(folk)}", timeout=300)
     plan.append(Run(servers.far(s, make), undo=servers.far(s, drop), show=f"(on {s['name']}) CREATE DATABASE {new}"))
-    plan += [users] if along and db.kind == "postgres" else []                # PostgreSQL: the owners must be there before the tables
-    plan.append(Run(f"set -o pipefail; ({db.dump_line(name)}) | gzip -1 | " + servers.far(s, f"gunzip | ({db.load_line(new)}) >/dev/null"), show=f"copy {name} to {s['name']}", timeout=36000))
-    plan += [users] if along and db.kind == "mysql" else []
-    if not carry_out(ui, f"Copy {name} to {s['name']}?", plan, f"{name} is on {s['name']} now.", [f"{name} here stays as it is, so nothing is lost when something is wrong there.", "Stop the programs that write into it before, or what they change meanwhile is missing there."]):
+    plan.append(Run(f"set -o pipefail; ({dump}) | gzip -1 | " + servers.far(s, f"gunzip | ({db.load_line(new)}) >/dev/null"), show=f"copy {name} to {s['name']}", timeout=36000))
+    if not carry_out(ui, f"Copy {name} to {s['name']}?", plan, f"{name} is on {s['name']} now.", [f"{name} here stays as it is, so nothing is lost when something is wrong there.", "Stop the programs that write into it before, or what they change meanwhile is missing there.", *note]):
         return
     from . import dblook
     ui.say("Comparing both...")

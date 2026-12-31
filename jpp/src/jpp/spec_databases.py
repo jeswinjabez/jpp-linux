@@ -40,8 +40,6 @@ MORE = {
     ],
     "Backups": [
         job("db.structure", "Back up only the structure", "Tables without what is in them", 0, "back up only the structure of a database", "back up {database} without data", "back up database {database} without data"),
-        job("dbuser.backup", "Back up only the users", "With passwords and rights", 0, "back up only the database users", "save all database users to a file", "back up the database users"),
-        job("dbuser.restore", "Bring back only the users", "", 1, "restore the database users", "bring back the database users"),
         job("dbbackup.table", "Take one table out of a backup", "As a table next to it, or a file", 1, "take one table out of a backup", "restore only one table", "restore only the table {table}", "bring back deleted rows of {table}", "one table from a backup", "take table {table} out of a backup", "take the table {table} out of the backup"),
         job("dbtime.setup", "Save every change", "To go back to any minute", 1, "save every change of the database", "go back to any minute", "archive the wal files", "incremental backup of the database", "point in time recovery"),
         job("dbtime.state", "Is every change saved?", "And back to when", 0, "is every change of the database saved", "how far back can i go in the database"),
@@ -153,7 +151,6 @@ MOVING = sub("Moving and importing", "To another server \u00b7 To another kind \
     job("db.fromother", "From SQL Server or Oracle", "", 1, "import from sql server", "import a database from oracle", "move a database from sql server to this server"),
 ], [
     job("db.tords", "Into the cloud", "Amazon RDS and others", 1, "move the database to amazon rds", "move a database into the cloud", "copy a database to rds"),
-    job("dbuser.copy", "Copy the users to another server", "", 1, "copy database users to another server", "copy the database users to another server"),
     job("db.tablefar", "Get a table from another server", "", 1, "copy a table from another server", "copy the table {table} from another server"),
     job("db.comparesettings", "Compare the settings with another server", "", 0, "compare the database settings with another server", "compare settings with another server"),
     job("db.importnightly", "Import a file every night", "", 1, "import a file every night", "import a file into {database} every night", "import a sql file by itself"),
@@ -223,7 +220,6 @@ SAYINGS = {
     "dbbackup.check": ["test if the backup can be restored", "check if the backup can be restored"],
     "dbtable.export": ["back up only the table {table}", "back up the table {table}"],
     "dbtime.restore": ["go back to a minute", "restore {database} to {n} minutes ago", "restore {database} to {n} hours ago", "restore database {database} to {text}", "restore {database} to {text} ago"],
-    "dbuser.restore": ["restore the backup of the users", "restore a backup of the database users"],
     "db.fulldisk": ["postgresql does not start because the disk is full", "postgresql does not start the disk is full", "mariadb does not start because the disk is full", "mariadb does not start the disk is full"],
     "db.blockers": ["who blocks whom in the database", "who blocks whom"],
     "db.memory": ["what uses the memory of the database"],

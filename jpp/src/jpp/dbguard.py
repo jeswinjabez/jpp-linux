@@ -64,9 +64,9 @@ def guessers(ui, w, target=None, **said):
 # ---------- the company login ----------
 
 @action("dbguard.ldap")
-@guided("Company login for database users", "Which database server", "Company server", "Where the people are", "Who", "Which database", "What may they do")
+@guided("Company login for database users", "Which database server", "Company server", "Where the people are")
 def ldap(ui, w, target=None, **said):
-    """The password is checked by the company server (LDAP). The database still says who may do what."""
+    """The password is checked by the company server (LDAP). Who may log in and what they may do is said inside the database."""
     db = engine(ui, w)
     if db.kind == "mysql":
         from . import directory
@@ -77,12 +77,10 @@ def ldap(ui, w, target=None, **said):
         if not joined:
             ui.say("Connect the server itself first, then the database can use the same login. Type: join the company domain")
             return
-        who = w.ask("Who", "The name of the person in the company login:", given=said.get("dbuser") or said.get("person"), check=lambda t: None if re.fullmatch(r"[\w.@-]{1,60}", t) else "Letters, numbers, dots and dashes only.")
-        plan = [Put("/etc/pam.d/jpp-mariadb", "# Written by j++: database users log in with the company password.\n# They needn't be allowed to log in to the server itself. A blocked person fails at the password already.\nauth required pam_sss.so\naccount required pam_permit.so\n", "644")]
+        plan = [] if read(ui, "/etc/pam.d/jpp-mariadb") else [Put("/etc/pam.d/jpp-mariadb", "# Written by j++: database users log in with the company password.\n# They needn't be allowed to log in to the server itself. A blocked person fails at the password already.\nauth required pam_sss.so\naccount required pam_permit.so\n", "644")]
         if ask(ui, db, "SELECT COUNT(*) FROM information_schema.plugins WHERE plugin_name = 'pam';")[0][0] == "0":
             plan.append(sql(db, "INSTALL SONAME 'auth_pam';", undo="UNINSTALL SONAME 'auth_pam';"))
-        plan.append(sql(db, f"CREATE USER {lit(who)}@'%' IDENTIFIED VIA pam USING 'jpp-mariadb';", undo=f"DROP USER {lit(who)}@'%';"))
-        places = [f"{lit(who)}@'%'"]
+        how = "CREATE USER 'anna'@'%' IDENTIFIED VIA pam USING 'jpp-mariadb'; GRANT ALL PRIVILEGES ON shop.* TO 'anna'@'%';"
         note = ["Programs must send the password as it is, so let them connect encrypted: type encrypt the connections to the database.", "This is only for the database: nobody may log in to the server itself because of it."]
     else:
         hba = os.path.dirname(dbserver.folder_of(db)) + "/pg_hba.conf"
@@ -103,14 +101,12 @@ def ldap(ui, w, target=None, **said):
             at = re.search(r"(?m)^(local|host)\S*\s", text)
             plan += [sql(db, "DO $$ BEGIN CREATE ROLE jpp_company NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;", show="a group jpp_company for people with the company login"),
                      Put(hba, text[:at.start()] + f"# j++: company login\n{line}\n\n" + text[at.start():] if at else text + f"\n{line}\n", "640", secret=bool(word)), sql(db, "SELECT pg_reload_conf();", undo="SELECT pg_reload_conf();", show="load the settings again")]
-        who = w.ask("Who", "The name of the person in the company login:", given=said.get("dbuser") or said.get("person"), check=lambda t: None if re.fullmatch(r"[\w.@-]{1,60}", t) else "Letters, numbers, dots and dashes only.")
-        there = any(u == who for u, _, _ in databases.users(ui, db)) or bool(ask(ui, db, f"SELECT 1 FROM pg_roles WHERE rolname = {lit(who)};"))
-        plan += [sql(db, ("" if there else f"CREATE ROLE {db.ident(who)} LOGIN; ") + f"GRANT jpp_company TO {db.ident(who)};", undo=f"REVOKE jpp_company FROM {db.ident(who)};" if there else f"DROP ROLE {db.ident(who)};")]
-        places = None
-    on = w.pick("Which database", [(n, n) for n, _, _ in databases.databases(ui, db)] + [("", "None yet")])
-    if on:
-        plan += databases.give_steps(db, who, on, w.pick("What may they do", [("all", "Everything in it"), ("read", "Only read")]), places)
-    carry_out(ui, f"Let {who} log in to {db.name} with the company password?", plan, f"{who} can log in to {db.name} with the company password." + (f" They can use {on}." if on else ""), [*note, "The password isn't in the database: when it changes in the company, it changes here too."])
+        how = "CREATE USER anna; GRANT jpp_company TO anna; GRANT ALL ON ALL TABLES IN SCHEMA public TO anna;"
+    inside = f"For each person who may log in, type this inside a database: {how} Use the name from the company login"
+    if not plan:
+        ui.say(f"{db.name} knows the company login already. {inside}.")
+        return
+    carry_out(ui, f"Let {db.name} use the company login?", plan, f"{db.name} knows the company login. " + inside, [*note, inside + ".", "The password isn't in the database: when it changes in the company, it changes here too."], log=f"Company login for {db.name}")
 
 
 # ---------- the way through SSH ----------

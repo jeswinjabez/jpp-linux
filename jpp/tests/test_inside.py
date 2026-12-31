@@ -23,7 +23,7 @@ class Server:
 MARIA, POSTGRES = Server("mysql", "MariaDB", "mariadb"), Server("postgres", "PostgreSQL", "postgresql")
 NAMES = [(MARIA, {"shop": ["orders", "customers"], "blog": ["posts"]}, {"webapp": "localhost", "berta": "%"}), (POSTGRES, {"crm": ["deals"]}, {"sales": ""})]
 # Jobs that j++ had once. They do what SQL or a command of Redis does, so they must not come back.
-GONE = ("db.empty", "db.big", "dbtable.first", "dbtable.size", "dbuser.list", "dbuser.add", "dbuser.give", "dbuser.take", "dbuser.password", "dbuser.remove", "dbuser.show", "dbuser.lock", "dbuser.rules", "dbuser.many",
+GONE = ("db.empty", "db.big", "dbtable.first", "dbtable.size", "dbuser.list", "dbuser.add", "dbuser.give", "dbuser.take", "dbuser.password", "dbuser.remove", "dbuser.show", "dbuser.lock", "dbuser.rules", "dbuser.many", "dbuser.backup", "dbuser.restore", "dbuser.copy",
         "dblook.rights", "dblook.used", "dblook.noindex", "dblook.engines", "redis.flush", "redis.big")
 
 
@@ -78,6 +78,9 @@ class Inside(unittest.TestCase):
                 ("allow webapp only 10 connections", "Open database shop", "MAX_USER_CONNECTIONS 10"), ("make sales a database admin", "Open database crm", "SUPERUSER"), ("who is a database admin", "Open database shop", "Super_priv"),
                 ("empty the database shop", "Open database shop", "DROP DATABASE shop; CREATE DATABASE shop;"), ("delete everything in crm", "Open database crm", "DROP SCHEMA public"), ("empty a database", "Open database shop", "DROP DATABASE"),
                 ("first rows of table orders", "Open database shop", "SELECT * FROM orders LIMIT 20"), ("empty the table orders", "Open database shop", "TRUNCATE TABLE orders"), ("biggest tables", "Open database shop", "information_schema.tables"),
+                ("back up only the database users", "Open database shop", "SHOW CREATE USER"), ("save all database users to a file", "Open database shop", "SHOW GRANTS"), ("back up the database users", "Open database shop", "SHOW CREATE USER"),
+                ("copy the database users to another server", "Open database shop", "SHOW CREATE USER 'name'@'localhost'"), ("restore the database users", "Open database shop", "source /path/users.sql"), ("bring back the database users", "Open database shop", "CREATE USER"),
+                ("back up the user webapp of the database", "Open database shop", "SHOW CREATE USER 'webapp'@'localhost'"), ("copy the database user sales to another server", "Open database crm", "rolpassword"),
                 ("add a column to orders", "Open database shop", "ALTER TABLE orders ADD COLUMN"), ("which indexes are missing", "Open database shop", "full_table_scans")):
             with self.subTest(line):
                 got, action, said = self.top(line)
@@ -94,7 +97,7 @@ class Inside(unittest.TestCase):
 
     def test_what_a_linux_command_does_stays_in_plain_english(self):
         for line, want in (("back up database shop", "db.backup"), ("restore shop", "db.restore"), ("delete the database shop", "db.drop"), ("export the database shop", "db.export"), ("install a database", "db.install"), ("restart mariadb", "db.restart"),
-                           ("back up only the database users", "dbuser.backup"), ("restore the database users", "dbuser.restore"), ("set the root password of mariadb", "dbset.root"), ("rules for database passwords", "dbset.passrules"),
+                           ("set the root password of mariadb", "dbset.root"), ("rules for database passwords", "dbset.passrules"),
                            ("who may connect to the database", "db.whomay"), ("let other servers use the database", "db.remote"), ("end all connections of webapp", "db.endconn"), ("which database users are not used", "dblook.unused"),
                            ("back up redis", "redis.backup"), ("restart redis", "services.restart"), ("set a redis password", "redis.password"), ("add a user called anita", "users.add"), ("make anita an admin", "admin.give"),
                            ("empty the trash", "trash.empty"), ("empty the slow query log", "db.slowempty")):

@@ -204,7 +204,7 @@ def typed_tokens(text):
 KERNEL = re.compile(r"(?i)(?:please\s+)?(?:set|change)\s+(?:the\s+)?(?:vm|net|fs|kernel)\.[\w.-]+(?:\s|=|$)")       # "set vm.swappiness to 1"
 
 
-NO_DATABASE = re.compile(r"(?i)\bdatabase\s+(?:users?|admins?|administrators?|roles?|accounts?)[.!?]?\s*$")            # "add a database user" doesn't make a database called user
+NO_DATABASE = re.compile(r"(?i)\bdatabase\s+(?:users?|admins?|administrators?|roles?|accounts?)\b")            # "add a database user" isn't about a database called user
 
 
 def understand(text):
@@ -222,7 +222,7 @@ def understand(text):
             if "text" in s.slots and s.parts[0][0] == "word" and variant and variant[0][0].lower() not in s.exact and s.parts[0][1] == variant[0][1]:
                 continue                # "run {text} on web": only "run", not "turn on the web server"
             said = s.fits(variant, KNOWN) if s.parts else None
-            if said is None or s.action == "db.create" and NO_DATABASE.search(text):
+            if said is None or s.action.startswith("db") and NO_DATABASE.search(text) and NO_DATABASE.search(f"database {said.get('database', said.get('name', ''))}"):
                 continue
             exact = sum(1 for n in s.slots if n in SLOTS and n not in ("person", "host", "package", "image", "to"))
             score = 1.5 + 0.2 * len(s.literals) + 0.12 * exact + 0.3 * ("server" in s.slots) + 0.05 * len(s.slots) - (0.15 if "text" in s.slots else 0)

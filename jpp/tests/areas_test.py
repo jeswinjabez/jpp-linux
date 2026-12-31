@@ -1373,7 +1373,8 @@ def company_login():
     def gets_in(name, word="Geheim-12345"):
         open("/tmp/ask", "w").write(f"#!/bin/sh\necho '{word}'\n")
         return works(f"chmod 755 /tmp/ask; SSH_ASKPASS=/tmp/ask SSH_ASKPASS_REQUIRE=force DISPLAY=x setsid -w ssh -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 -o StrictHostKeyChecking=no {name}@127.0.0.1 true")
-    sh("sed -i 's/^#*PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config; rm -f /etc/ssh/sshd_config.d/*; systemctl restart ssh")
+    # this test types wrong passwords on purpose, and OpenSSH 10 shuts an address out for that
+    sh("sed -i 's/^#*PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config; rm -f /etc/ssh/sshd_config.d/*; sshd -T | grep -qi persourcepenalties && ! grep -q ^PerSourcePenalties /etc/ssh/sshd_config && sed -i '1i PerSourcePenalties no' /etc/ssh/sshd_config; systemctl restart ssh")
     do("connect to ldap", "ldap://ldap.firm.test", "dc=nodomain", "cn=admin,dc=nodomain", "adminpw", "/etc/ssl/firm-ca.crt")
     time.sleep(1)
     has(sh("getent passwd lena"), "20001")

@@ -537,25 +537,6 @@ def users(ui, db):
     return [(r[0], "", " ".join(d for u, d in can if u == r[0])) for r in rows]
 
 
-def give_steps(db, name, on, what, places=None):
-    d = db.ident(on)
-    if db.kind == "mysql":
-        rights = "ALL PRIVILEGES" if what == "all" else "SELECT, SHOW VIEW"
-        return [sql(db, f"GRANT {rights} ON {d}.* TO {a};", undo=f"REVOKE {rights} ON {d}.* FROM {a};")
-                for a in places or [f"{lit(name)}@'localhost'"]]
-    u = db.ident(name)
-    if what == "all":
-        return [sql(db, f"GRANT ALL ON DATABASE {d} TO {u};", undo=f"REVOKE ALL ON DATABASE {d} FROM {u};"),
-                sql(db, f"GRANT ALL ON SCHEMA public TO {u}; GRANT ALL ON ALL TABLES IN SCHEMA public TO {u}; "
-                        f"GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO {u}; "
-                        f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO {u};",
-                    show="GRANT ALL on everything in it", database=on)]
-    return [sql(db, f"GRANT CONNECT ON DATABASE {d} TO {u};", undo=f"REVOKE CONNECT ON DATABASE {d} FROM {u};"),
-            sql(db, f"GRANT USAGE ON SCHEMA public TO {u}; GRANT SELECT ON ALL TABLES IN SCHEMA public TO {u}; "
-                    f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO {u};",
-                show="GRANT SELECT on everything in it", database=on)]
-
-
 @action("db.connected")
 def connected(ui, target=None, **said):
     db = engine(ui, database=said.get("database"), user=said.get("dbuser"), service=target or said.get("server"))
