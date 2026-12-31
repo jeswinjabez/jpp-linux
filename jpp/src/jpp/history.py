@@ -29,7 +29,7 @@ def audit(what, command):
         pass
 
 
-def add(what, command, undo=None, undo_what=None, root=False, look=False):
+def add(what, command, undo=None, undo_what=None, root=False, look=False, took=None):
     """undo is a list of shell command strings that put things back. look: nothing was changed."""
     if not look:
         audit(what, command)
@@ -37,6 +37,8 @@ def add(what, command, undo=None, undo_what=None, root=False, look=False):
     entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "what": what,
              "command": command, "undo": undo, "undo_what": undo_what,
              "root": root, "undone": False}
+    if took is not None:
+        entry["took"] = took                # seconds, for "how long does a backup take"
     with open(FILE, "a") as f:
         f.write(json.dumps(entry) + "\n")
 

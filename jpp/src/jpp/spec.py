@@ -7,6 +7,7 @@ like {person}; a word in () may be left out.
 """
 
 from .spec_base import job, sub
+from . import spec_databases as DB
 from .spec_deep import APPS, DNS_MORE, FIREWALL_MORE, HEAT, JOBS_MORE, KEEP, KEEP_MORE, LOGS_MORE, NET, NET_MORE, SAFETY, SERVICES_MORE
 from .spec_extra import BASES, DIRECTORY, FILE_JOBS, LIMITS, SHARED, SITES, WILDCARD
 from .spec_machines import MACHINES
@@ -149,21 +150,21 @@ WEBSITES = {
 
 DATABASES = {
     "name": "Databases",
-    "items": "Databases \u00b7 Access \u00b7 Backups \u00b7 Speed \u00b7 Copy on a second server",
-    "top": ["db.backup", "db.create", "dbuser.give", "db.restart", "db.running"],
+    "items": "Databases \u00b7 Access \u00b7 Backups \u00b7 Speed \u00b7 Settings \u00b7 Copies \u00b7 Redis",
+    "top": ["db.backup", "db.create", "db.restore", "db.restart", "db.running"],
     "subs": [
         sub("Databases", "All \u00b7 Create \u00b7 Import \u00b7 Restart", [
             job("db.list", "All databases", "With their size", 0, "show my databases", "list databases", "all databases",
                 "which database is the biggest", "database size"),
             job("db.create", "Create a database", "", 1, "create a database", "create database {database}",
                 "create database called {database}", "new database {database}"),
-            job("db.tables", "What's in a database", "Tables, rows and size", 0, "show tables", "show tables in {database}",
-                "what is in database {database}"),
+            job("db.tables", "Open a database", "Its tables, and SQL", 0, "show tables", "show tables in {database}", "open a database",
+                "open database {database}", "what is in database {database}"),
             job("db.import", "Import a file", ".sql or .sql.gz", 1, "import a database", "import {path} into {database}",
                 "load a sql file"),
             job("db.export", "Export to a file", "", 0, "export a database", "export database {database}",
                 "download database {database}"),
-            job("db.console", "Type SQL yourself", "", 0, "query console", "sql console", "open database {database}",
+            job("db.console", "Type SQL yourself", "With the client program", 0, "query console", "sql console", "type sql yourself",
                 "run sql"),
             job("db.restart", "Start, stop or restart", "The database server", 1, "restart the database", "restart database server",
                 "stop the database server", "start the database server", "restart mariadb", "restart mysql",
@@ -174,48 +175,26 @@ DATABASES = {
         ], [
             job("db.copy", "Copy a database", "To try something safely", 1, "copy a database",
                 "copy database {database} to {name}"),
-            job("db.status", "Status and version", "", 0, "database status", "database version", "is the database running"),
-            job("db.settings", "Edit settings", "With undo", 1, "database settings", "edit database settings"),
+            job("db.status", "Status and version", "", 0, "database status", "database version", "is the database running", "how long has the database been running", "which version of mariadb do i have", "which version of postgresql do i have"),
             job("db.logs", "Database log", "", 0, "database logs", "database errors"),
             job("db.drop", "Delete a database", "A backup is made first", 2, "delete a database", "delete database {database}",
                 "drop database {database}"),
-            job("dbtable.first", "First rows of a table", "", 0, "first rows of a table",
-                "first rows of table {table}"),
-            job("dbtable.size", "Rows and size of a table", "", 0, "rows in a table", "size of table {table}",
-                "how many rows has table {table}"),
             job("dbtable.check", "Check and repair one table", "", 0, "repair a table", "check table {table}",
                 "repair table {table}"),
             job("dbtable.export", "Export one table", "", 0, "export a table", "export table {table}"),
-            job("dbtable.empty", "Empty a table", "All its rows go", 2, "empty a table", "empty table {table}"),
-            job("dbtable.drop", "Delete a table", "", 2, "delete a table", "drop table {table}",
-                "delete table {table}"),
-            job("redis.status", "Redis: status and memory", "", 0, "redis status", "how much memory does redis use"),
-            job("redis.clients", "Redis: who is connected", "", 0, "redis clients", "who is connected to redis"),
-            job("redis.save", "Redis: save to disk now", "", 0, "save redis to disk"),
-            job("redis.flush", "Redis: delete everything in it", "", 2, "empty redis", "flush redis"),
         ]),
-        sub("Access", "Add a user \u00b7 Give access \u00b7 New password", [
-            job("dbuser.list", "All database users", "And what they may use", 0, "show database users", "who can use the databases",
-                "list database users"),
-            job("dbuser.add", "Add a database user", "", 1, "add a database user", "add database user {dbuser}",
-                "create database user {dbuser}"),
-            job("dbuser.give", "Give access to a database", "Everything or only reading", 1, "give access to a database",
-                "give {dbuser} access to database {database}", "give {dbuser} access to {database} database",
-                "let {dbuser} use database {database}", "let {dbuser} read database {database}"),
-            job("dbuser.take", "Take access away", "", 1, "take database access away",
-                "take away access of {dbuser} to database {database}", "remove access of {dbuser} to {database} database"),
-            job("dbuser.password", "New password for a user", "", 1, "change database password",
-                "reset database password of {dbuser}", "change password of database user {dbuser}"),
-            job("dbuser.remove", "Remove a database user", "Databases stay", 1, "remove a database user",
-                "delete database user {dbuser}"),
-            job("db.connected", "Who is connected now", "", 0, "who is connected to the database", "database connections"),
+        sub("Access", "Who's connected \u00b7 From other servers \u00b7 Make it safe", [
+            job("db.connected", "Who is connected now", "", 0, "who is connected to the database", "database connections", "how many database connections are open", "which connections are idle", "from where do programs connect to the database"),
             job("db.remote", "Allow other servers to connect", "On or off", 1, "remote database access",
                 "allow remote database access", "let other servers use the database"),
-        ], [
-            job("dbuser.show", "What a database user can reach", "", 0, "what can database user {dbuser} reach",
-                "rights of database user {dbuser}"),
-            job("dbuser.lock", "Lock or unlock a database user", "Their data stays", 1, "lock a database user",
-                "lock database user {dbuser}", "unlock database user {dbuser}"),
+            job("db.whomay", "Who may connect, from where", "In plain words", 0, "who may connect to the database",
+                "who may connect to postgresql", "from where may people connect to the database"),
+            job("db.endconn", "End connections", "Of one user, or to one database", 1, "end a database connection", "end database connections",
+                "end all connections to {database}", "end all connections of {dbuser}", "disconnect {dbuser} from the database", "disconnect a database user"),
+            job("dblook.failed", "Failed logins at the databases", "Who, and from where", 0, "failed database logins",
+                "wrong passwords in the database", "who failed to log in to the database"),
+            job("db.secure", "Make the database server safe", "No test database, nobody without a password", 1, "make mariadb secure",
+                "make postgresql secure", "make the database server safe", "mysql_secure_installation"),
         ]),
         sub("Backups", "Back up now \u00b7 Every night \u00b7 Restore", [
             job("db.backup", "Back up one database now", "", 0, "back up a database", "back up database {database}",
@@ -230,21 +209,24 @@ DATABASES = {
                 "is my database backup ok"),
             job("dbbackup.remove", "Delete a database backup", "", 2, "delete a database backup"),
         ]),
-        sub("Speed", "What's running \u00b7 Slow queries \u00b7 Biggest tables", [
+        sub("Speed", "What's running \u00b7 Slow queries \u00b7 Tidy up", [
             job("db.busy", "How busy is it", "Connections, queries, memory", 0, "how busy is the database", "database load"),
             job("db.running", "What's running now", "And stop one", 0, "what is the database doing", "running queries",
-                "show running queries", "stop a query"),
-            job("db.slow", "Slow queries", "", 0, "show slow queries", "slow queries", "why is the database slow"),
+                "show running queries", "stop a query", "queries that run longer than a minute", "stop a running query"),
+            job("db.slow", "Slow queries", "", 0, "show slow queries", "slow queries", "open the slow query log"),
             job("db.slowlog", "Remember slow queries on or off", "", 1, "log slow queries", "turn on slow query log",
                 "turn off slow query log"),
-            job("db.big", "Biggest tables", "", 0, "biggest tables", "which table is the biggest"),
             job("db.check", "Check and repair tables", "", 1, "check database tables", "repair database", "repair tables",
                 "check database for errors"),
-            job("db.optimize", "Tidy up tables", "Gives space back", 1, "optimize database", "optimize tables", "vacuum database"),
+            job("db.optimize", "Tidy up tables", "Gives space back", 1, "optimize database", "optimize tables", "vacuum database", "tidy up the database"),
             job("db.limit", "Most connections allowed", "", 1, "database connection limit", "change max connections",
-                "too many connections"),
+                "too many connections", "most connections allowed to the database"),
         ]),
-        *BASES,
+        DB.SETTINGS,
+        *BASES[:2],
+        DB.MOVING,
+        DB.REDIS,
+        *BASES[2:],
     ],
     "more": [
         job("db.remove", "Remove a database server", "The data stays", 1, "remove database server", "uninstall mariadb",
@@ -299,7 +281,7 @@ FILES = {
                 "give {person} access to {path}", "share folder {path} with {person}"),
             job("perm.take", "Take access away", "", 1, "take away access to a folder", "take away access of {person} to {path}",
                 "remove access of {person} to {path}", "remove {person} from {path}"),
-            job("perm.owner", "Change the owner", "", 1, "change owner", "change owner of {path} to {person}",
+            job("perm.owner", "Change the owner", "", 1, "change owner", "change owner of {path} to {person}", "change owner of {path} to {to}", "make {to} the owner of {path}",
                 "make {person} owner of {path}"),
             job("perm.private", "Make it private", "Only for its owner", 1, "make a folder private", "make {path} private"),
             job("perm.readonly", "Only reading for others", "The owner can change it", 1, "make a folder read only",
@@ -514,7 +496,7 @@ CONTAINERS = {
             job("images.pull", "Download an image", "", 0, "download an image", "download image {image}", "download {image} image",
                 "pull {image}"),
             job("apps.update", "Update an app", "New image, same settings", 1, "update an app", "update app {app}", "update {app} app",
-                "update container {app}"),
+                "update container {app}", "update mongodb"),
             job("images.remove", "Remove an image", "", 1, "remove an image", "delete image {image}"),
             job("images.clean", "Clean up unused images", "", 1, "clean up images", "clean up old images", "remove unused images"),
             job("images.build", "Make an image from a folder", "With a Dockerfile", 1, "build an image", "build image from {path}"),
@@ -887,7 +869,7 @@ UPKEEP = {
             job("updates.addsource", "Add a software source", "", 1, "add a software source", "add a repository"),
             job("updates.dropsource", "Turn a source on or off", "", 1, "turn off a software source", "turn on a software source"),
             job("updates.hold", "Keep one version", "No updates for one package", 1, "hold a package", "keep version of {package}",
-                "do not update {package}"),
+                "do not update {package}", "do not update {package}"),
             job("updates.about", "About a package", "", 0, "about package {package}", "package details", "version of {package}"),
             job("updates.owner", "Which package a file is from", "", 0, "which package is {path} from", "which package has {path}", "package of a file"),
             job("updates.repair", "Repair broken packages", "", 1, "repair packages", "fix broken packages"),
@@ -915,7 +897,7 @@ UPKEEP = {
             job("backup.new", "Set up a backup", "Folders \u00b7 When \u00b7 Where", 1, "set up a backup", "add a backup",
                 "back up every night", "back up {path} every night"),
             job("backup.now", "Back up now", "", 0, "back up now", "run a backup", "back up {path}", "back up the server"),
-            job("backup.list", "All backups", "With date and size", 0, "show my backups", "list backups", "when was the last backup"),
+            job("backup.list", "All backups", "With date and size", 0, "show my backups", "list backups", "when was the last backup", "did the backup work last night", "how big are the backups"),
             job("backup.restore", "Restore", "Everything or one file", 1, "restore a backup", "restore from backup",
                 "restore {path} from backup"),
             job("backup.away", "Also copy to another server", "", 1, "copy backups to another server", "offsite backup",
@@ -955,16 +937,16 @@ UPKEEP = {
         ]),
         sub("Alerts", "Set up \u00b7 Now \u00b7 The last day", [
             job("alerts.current", "Alerts now", "", 0, "show alerts", "alerts", "current alerts"),
-            job("alerts.setup", "Warn me when something is wrong", "By mail or in a chat", 1, "email me when the disk is full", "mail me when a service stops", "send me a mail when something is wrong", "tell me when something is wrong", "email me when a service stops", "set up alerts", "warn me",
+            job("alerts.setup", "Warn me when something is wrong", "By mail or in a chat", 1, "email me when the disk is full", "mail me when a service stops", "send me a mail when something is wrong", "tell me when something is wrong", "email me when a service stops", "set up alerts", "send alerts to telegram", "send alerts to slack", "send alerts to teams", "send alerts to a chat", "warn me",
                 "send me alerts", "alert me when the disk is full", "turn on monitoring", "alert me when a service stops"),
             job("alerts.rules", "What to watch", "Limits, websites, services", 0, "alert rules", "change alert limits",
-                "watch website {url}", "watch {url}", "what is watched"),
+                "watch website {url}", "watch {url}", "what is watched", "tell me when replication stops", "tell me when a query takes too long", "tell me when the database has too many connections", "tell me when a backup fails", "tell me when {service} stops", "tell me when the disk is full"),
             job("alerts.test", "Send a test alert", "", 0, "test alert", "send a test alert"),
             job("alerts.past", "Earlier alerts", "", 0, "earlier alerts", "alert history", "past alerts"),
             job("alerts.day", "The last day in a picture", "Disk, memory and CPU", 0, "how was the server last night",
                 "last day", "show monitoring", "cpu history", "memory history"),
             job("alerts.pause", "Pause alerts", "While you work on it", 0, "pause alerts", "stop alerts for {n} hours",
-                "turn alerts on again"),
+                "turn alerts on again", "no alerts for {n} hours"),
             job("services.wrong", "What's wrong?", "Finds common problems and offers a fix"),
         ], [
             job("alerts.seen", "Mark as seen", "The box isn't red for it any more", 0, "mark as seen",
@@ -995,6 +977,12 @@ for _area, _subs in ((CONTAINERS, APPS), (NETWORKING, NET), (SECURITY, SAFETY), 
     _area["subs"] += _subs
 for _area, _screen, _jobs in ((NETWORKING, "DNS", DNS_MORE), (SECURITY, "Firewall", FIREWALL_MORE), (UPKEEP, "Services", SERVICES_MORE), (UPKEEP, "Scheduled jobs", JOBS_MORE), (UPKEEP, "Logs", LOGS_MORE)):
     next(s for s in _area["subs"] if s["name"] == _screen)["more"] += _jobs
+for _screen, _jobs in DB.MORE.items():
+    next(s for s in DATABASES["subs"] if s["name"] == _screen)["more"] += _jobs
+next(s for s in FILES["subs"] if s["name"] == "Browse files")["more"] += DB.FILE_JOBS
+for _screen, _jobs in (("Disks and swap", DB.DISK), ("Updates and sources", [DB.DEB_FILE])):
+    next(s for s in UPKEEP["subs"] if s["name"] == _screen)["more"] += _jobs
+next(s for s in NETWORKING["subs"] if s["name"] == "Test a connection")["more"].append(DB.HEADERS)
 NETWORKING["more"] += NET_MORE
 UPKEEP["more"] += KEEP_MORE
 
@@ -1030,6 +1018,7 @@ next(s for s in DATABASES["subs"] if s["name"] == "Database server")["options"] 
 BASICS = sub("Server basics", "Restart \u00b7 Shut down \u00b7 Time \u00b7 Language",
              loose(UPKEEP, "sys.reboot", "sys.poweroff", "sys.cancel", "sys.time", "sys.zone", "sys.hardware", "sys.kernel", "sys.language"), UPKEEP["more"])
 UPKEEP["more"] = []
+BASICS["more"] += [DB.RESTARTS, DB.REPORT, *DB.SHELL_JOBS]
 
 BOXES = [
     box("Keep it running", "Services \u00b7 Logs \u00b7 Updates \u00b7 Jobs \u00b7 Alerts \u00b7 Monitoring",
@@ -1079,7 +1068,7 @@ for _area, _screen, _job in every():
     if _job["action"] not in JOBS or _job["say"]:
         JOBS[_job["action"]] = _job
     if _job["say"]:
-        PHRASES[_job["action"]] = list(_job["say"])
+        PHRASES[_job["action"]] = [*_job["say"], *(p for p in DB.SAYINGS.get(_job["action"], ()) if p not in _job["say"])]
 
 # Words that mean the same thing when typed. The first word is the one j++ uses.
 SYNONYMS = {

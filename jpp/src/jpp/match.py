@@ -5,6 +5,7 @@ or a plain-English request, and turns requests into a ranked list of actions.
 Handles synonyms, small typos, partial words and "not" (which runs nothing).
 """
 import difflib
+import functools
 import math
 import os
 import pwd
@@ -95,6 +96,7 @@ class Sentence:
         self.action, self.text = action, text
         self.parts = []             # ("word", canon, may be left out) or ("slot", name)
         self.joint = {}             # {part number of a name: the small words between it and the name before it, like "to"}
+        self.small = {}             # {part number of a name: the small words before it}
         m = re.search(r"\{text\}((?: \w+)*)", text)
         self.after = m.group(1).split() if m else []
         text = re.sub(r"\((\w+)\)", r"?\1", text)
@@ -106,6 +108,7 @@ class Sentence:
             if raw.startswith("{"):
                 if small and self.parts and self.parts[-1][0] == "slot":
                     self.joint[len(self.parts)] = set(small)
+                self.small[len(self.parts)] = set(small)
                 self.parts.append(("slot", raw.strip("{}?")))
             else:
                 w = raw.lstrip("?")
@@ -115,13 +118,14 @@ class Sentence:
         self.exact = {w for w in re.findall(r"[a-z']+", re.sub(r"\{\w+\}", " ", text.lower()))}
         self.literals = [p[1] for p in self.parts if p[0] == "word"]
         self.slots = [p[1] for p in self.parts if p[0] == "slot"]
+        self.need = {p[1] for p in self.parts if p[0] == "word" and not p[2]}          # without these it can't fit
 
     def fits(self, tokens, known):
         """tokens: [(as typed, simple form)]. Returns the names found, or None."""
         def go(i, j, found):
             start = i
-            while i < len(tokens) and tokens[i][1] in STOP_WORDS and not (j < len(self.parts) and self.parts[j][0] == "slot"
-                                                                       and self.parts[j][1] in WIDE):
+            wide = j < len(self.parts) and self.parts[j][0] == "slot" and self.parts[j][1] in WIDE
+            while i < len(tokens) and tokens[i][1] in STOP_WORDS and not (wide and tokens[i][0].lower() not in self.small[j]):
                 i += 1
             if j == len(self.parts):
                 return found if i == len(tokens) else None
@@ -197,23 +201,34 @@ def typed_tokens(text):
     return out
 
 
+KERNEL = re.compile(r"(?i)(?:please\s+)?(?:set|change)\s+(?:the\s+)?(?:vm|net|fs|kernel)\.[\w.-]+(?:\s|=|$)")       # "set vm.swappiness to 1"
+
+
+NO_DATABASE = re.compile(r"(?i)\bdatabase\s+(?:users?|admins?|administrators?|roles?|accounts?)\b")            # "add a database user" isn't about a database called user
+
+
 def understand(text):
     """Sentences that fit exactly: [(score, action, {name: value})], best first."""
+    if KERNEL.match(text.strip()):
+        return [(3, "kernel.set", {})]
     tokens = typed_tokens(text)
     raw = set(re.findall(r"[a-z']+", (POLITE.sub("", text) or text).lower().replace("\u2019", "'")))
     found = {}
     for variant in (tokens, [(t, canon(fix_typo(t.lower())[0])) for t, _ in tokens]):
+        forms = {simple for _, simple in variant}
         for s in SENTENCES:
+            if not s.need <= forms:
+                continue
             if "text" in s.slots and s.parts[0][0] == "word" and variant and variant[0][0].lower() not in s.exact and s.parts[0][1] == variant[0][1]:
                 continue                # "run {text} on web": only "run", not "turn on the web server"
             said = s.fits(variant, KNOWN) if s.parts else None
-            if said is None:
+            if said is None or s.action.startswith("db") and NO_DATABASE.search(text) and NO_DATABASE.search(f"database {said.get('database', said.get('name', ''))}"):
                 continue
             exact = sum(1 for n in s.slots if n in SLOTS and n not in ("person", "host", "package", "image", "to"))
             score = 1.5 + 0.2 * len(s.literals) + 0.12 * exact + 0.3 * ("server" in s.slots) + 0.05 * len(s.slots) - (0.15 if "text" in s.slots else 0)
             values = {w for v in said.values() for w in re.findall(r"[a-z']+", v.lower())}
             asked = raw - (values - s.exact)
-            score += 0.4 * len(asked & s.exact) / len(asked | s.exact)      # the very same words decide between two that fit
+            score += 0.4 * len(asked & s.exact) / len(asked | s.exact) + 0.1 * (not s.slots)      # the very same words decide between two that fit
             if score > found.get(s.action, (0,))[0]:
                 found[s.action] = (score, s.action, said)
         if found:
@@ -221,10 +236,17 @@ def understand(text):
     return sorted(found.values(), key=lambda r: -r[0])
 
 
+SHORT = {"show", "open", "list", "stop", "make", "find", "copy", "move", "read", "edit", "user", "disk", "port", "file", "back", "test", "mail", "give", "take"}
+
+
+@functools.lru_cache(maxsize=4096)
 def fix_typo(word):
     """Return (word, fixed) where fixed says a typo was corrected."""
     if len(word) <= 2 or word in _CANON or word in _VOCAB_SET or word in STOP_WORDS:
         return word, False
+    swapped = [word[:i] + word[i + 1] + word[i] + word[i + 2:] for i in range(1, len(word) - 1)] if len(word) == 4 else []
+    if any(w in SHORT for w in swapped):                    # "shwo" and "opne"
+        return next(w for w in swapped if w in SHORT), True
     if any(ch.isdigit() for ch in word) or "." in word or "/" in word or len(word) < 5:
         return word, False
     if any(v.startswith(word) for v in _VOCAB):
@@ -259,9 +281,17 @@ def key_words(text):
     return out, fixes
 
 
+def without_names(text, fixes):
+    """The corrections worth telling. In "a database owned by sales", sales is a name and wasn't read as something else."""
+    said = next((s for _, _, s in understand(text)), {})
+    names = {v.lower() for k, v in said.items() if k in ("database", "dbuser", "person", "group", "name")}
+    return [f for f in fixes if f[0] not in names]
+
+
 def has_negation(text):
-    ws = re.findall(r"[a-z']+", text.lower().replace("\u2019", "'"))
-    return any(w in ("not", "don't", "dont", "never", "no") for w in ws)
+    """Does it say not to do something? "users with no password" and "packages that are no longer needed" only describe."""
+    low = " ".join(text.lower().replace("\u2019", "'").split())
+    return bool(re.match(r"(?:please |no,? |oh |well,? |and |but |i (?:said|told you) )*(?:don't|dont|do not|never|not|no)\b(?! longer)", low) or re.search(r"\b(?:but|please|and) (?:don't|do not|never)\b|\bi (?:don't|do not) want\b", low))
 
 
 def _weight(found):
@@ -294,6 +324,11 @@ for _a in spec.AREAS:
     SCREENS[f"go:{_a['name']}"] = (_a, None, [_a["name"]])
     for _s in _a["subs"]:
         SCREENS[f"go:{_a['name']}/{_s['name']}"] = (_a, _s, [_s["name"]])
+
+@functools.lru_cache(maxsize=None)
+def words_of_screen(go_id):
+    return [key_words(name)[0] for name in SCREENS[go_id][2]]
+
 
 _WHERE = {}
 for _a, _s, _o in spec.every():
@@ -337,8 +372,8 @@ def match(text, limit=9):
                 sc += 0.2
             if sc > 0.2 and sc > scored.get(s.action, 0):
                 scored[s.action] = sc
-        for go_id, (area, sub, names) in SCREENS.items():
-            if any(key_words(p)[0] == qw for p in names):
+        for go_id in SCREENS:
+            if qw in words_of_screen(go_id):
                 scored[go_id] = 1.05            # just under a full match, so a job with the same words comes first
     results = []
     for action, score in scored.items():
@@ -389,7 +424,7 @@ def place(line, area=""):
     area that is open comes first. (None, False) when it is about something else."""
     text = " ".join(re.sub(r"[?!.,]", " ", line.lower()).split())
     said = OPENING.sub("", text)
-    asked = said != text and not understand(line)           # "open trash" shows what is in it
+    asked = said != text and (said in ("database", "databases") or not understand(line))           # "open trash" shows what is in it
     said = re.sub(r" (?:area|section|page|screen|part|side)$", "", said)
     found = PLACES.get(said) or PLACES.get(said.removesuffix("s")) or PLACES.get(said + "s") or []
     if not found:
@@ -608,6 +643,8 @@ _NEGATED = re.compile(r"\b(does|do|is|are|can|will) not\b|\b(doesn't|don't|isn't
 def is_trouble(line):
     """Is this somebody describing a problem ("nginx won't start") or pasting an error?"""
     line = line.replace("\u2019", "'").strip()
+    if re.match(r"(?i)(?:which|show|list|find) .+ (?:are|is|was|were) (?:not|never) (?:used|read|needed)\b", line):
+        return False                    # "which indexes are not used" asks something
     tokens = line.lower().split()
     if not tokens or tokens[0] in _QUOTERS or tokens[0] in ("never", "don't", "dont"):
         return False
@@ -669,6 +706,21 @@ def only_a_search(word):
         any(os.path.exists(f"{d}/{low}.service") for d in ("/etc/systemd/system", "/usr/lib/systemd/system"))
 
 
+# Small words that stand in sentences, and hardly ever behind a command.
+_SMALL = {"of", "in", "to", "by", "the", "may", "is", "are", "with", "without", "from", "for", "and", "that", "my", "has", "do", "does", "every", "again", "when", "into", "at", "their", "its"}
+
+
+def like_english(tokens):
+    """The name of a program, and then a sentence: "replace berlin by hamburg in customers"."""
+    rest = tokens[1:]
+    if any(re.match(r"[~/.]", t) or t.isdigit() and len(tokens) < 4 or os.path.exists(t) for t in rest) and tokens[0] not in ("sort", "head", "tail", "count", "make"):
+        return False
+    if tokens[0] == "which":
+        return len(rest) > 1 and not any(is_program(t) for t in rest)
+    small = [t for t in rest if t.lower() in _SMALL]
+    return len(tokens) >= 4 and bool(small) and all(re.fullmatch(r"[\w'%.,:@/-]+\??", t) for t in rest) and rest[-1].lower() not in _SMALL
+
+
 def is_linux(line):
     """Should this line go to Linux as typed? Real commands do, unless the command is
     also an English word and the rest of the line reads like a sentence."""
@@ -696,6 +748,8 @@ def is_linux(line):
     if len(tokens) == 1 and only_a_search(first) or " ".join(line.lower().split()) in PLACES and first not in ALONE:
         return False                        # "nginx", "docker", "ip address"
     plain = len(tokens) >= 2 and not strong and not any(t.startswith("-") or "=" in t for t in tokens[1:])
+    if plain and first not in ONLY_LINUX | _QUOTERS and like_english(tokens):
+        return False                        # "sum of amount in orders", "which queries run most often"
     if plain and first == "find" and all(os.path.isdir(os.path.expanduser(t)) for t in tokens[1:]):
         return True
     if plain and first in PLAIN_PROGRAMS and all(_like_an_argument(t) for t in tokens[1:]):

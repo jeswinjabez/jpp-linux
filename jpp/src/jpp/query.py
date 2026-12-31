@@ -180,6 +180,12 @@ def plain_query(line, tokens):
     return False
 
 
+def table_of(word):
+    """The table of the server itself with this name, or None."""
+    from .tables import table_called
+    return table_called(word)
+
+
 def is_place(word):
     return bool(re.match(r"(/|~|\.\.?(/|$))", word))
 

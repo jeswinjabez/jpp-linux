@@ -429,6 +429,8 @@ def run_now(ui, name, label=""):
 @guided("Back up now", "Which backup")
 def now(ui, w, target=None, **said):
     path = said.get("path") or target
+    if not path and "settings of" in getattr(ui, "whole", ""):
+        path = "/etc/postgresql" if "postgres" in ui.whole.lower() else "/etc/mysql"
     if path:
         if there(path):
             ui.say(there(path), bad=True)
@@ -731,6 +733,16 @@ def delete_old(ui, w, target=None, **said):
     size = {p: int(n) for n, p in (ln.split("\t") for ln in out.splitlines() if re.match(r"\d+\t", ln))}
     places = [(n, p) for n, p in places if size.get(p, 0) > 8192]
     folder = w.pick("Which backup", list(zip([p for _, p in places], lines_of([(n, system.gigabytes(size[p])) for n, p in places]))), empty="There are no old backups.")
+    if said.get("n"):                       # "keep the last 7 backups"
+        ok, out = look(ui, "find", folder, "-mindepth", "1", "-maxdepth", "1", "-printf", "%T@ %p\n", root=True)
+        old = [ln.split(" ", 1)[1] for ln in sorted(out.splitlines(), key=lambda ln: -float(ln.split(" ", 1)[0]) if re.match(r"[\d.]+ /", ln) else 0) if re.match(r"[\d.]+ /", ln)][max(1, int(said["n"])):]
+        if not old:
+            ui.say(f"There are not more than {said['n']} there.")
+            return
+        name = os.path.basename(folder)
+        carry_out(ui, f"Keep the last {said['n']}, and delete {system.many(len(old), 'older backup')}?", [Run("rm -rf -- " + " ".join(q(p) for p in old), show=f"rm -rf {folder}/...   ({len(old)} of them)", timeout=None)], f"{system.many(len(old), 'old backup')} deleted.",
+                  [os.path.basename(p) for p in old[:25]] + ["This can't be undone."], level=2, name=name)
+        return
     days = w.ask("Older than", "Delete what is older than how many days?", "30", check=is_number(0, 5000))
     ok, out = look(ui, "find", folder, "-mindepth", "1", "-maxdepth", "1", "-mtime", f"+{int(days) - 1}" if days != "0" else "+-1", "-printf", "%T@ %p\n", root=True)
     old = [p for _, p in sorted(ln.split(" ", 1) for ln in out.splitlines() if re.match(r"[\d.]+ /", ln))]

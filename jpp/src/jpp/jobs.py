@@ -44,8 +44,14 @@ class When:
         self.calendar, self.cron, self.words = calendar, cron, words
 
 
-def ask_when(w, given=None, at="03:00"):
-    """Ask how often and at what time."""
+def ask_when(w, given=None, at="03:00", said_at=None):
+    """Ask how often and at what time. What was said already, like "every sunday at 3", isn't asked again."""
+    typed, told_at = getattr(w.ui, "typed", "").lower(), said_at
+    named = next((d for d in DAYS if re.search(rf"\b(?:every|on) {d.lower()}s?\b", typed)), None)
+    said_at = re.search(r"\bat (\d{1,2}(?:[:.]\d\d)?\s*(?:am|pm)?|midnight|noon)\b(?! (?:minutes|hours|days))", typed)
+    if not given:
+        given = "week" if named or re.search(r"every week|weekly", typed) else "hour" if re.search(r"every hour|hourly", typed) else "month" if re.search(r"every month|monthly", typed) else "work" if "working day" in typed or "weekday" in typed else \
+            "day" if re.search(r"every (?:night|day|morning|evening)|nightly|daily", typed) else None
     often = w.pick("How often", [("day", "Every day"), ("week", "Every week"), ("month", "Every month"), ("work", "Every working day   (Monday to Friday)"), ("hour", "Every hour"), ("minutes", "Every few minutes"),
                                  ("cron", "Another way   (as in cron, like 0 6 1,15 * *)")], given=given)
     if often == "minutes":
@@ -59,10 +65,10 @@ def ask_when(w, given=None, at="03:00"):
         return When(to_calendar(line), line, cron_words(line))
     day = ""
     if often == "week":
-        day = w.pick("Day", DAYS)
+        day = w.pick("Day", DAYS, given=named)
     elif often == "month":
         day = w.ask("Day of the month", "On which day of the month? (1 to 28)", "1", check=is_number(1, 28))
-    hhmm = clock(w.ask("Time", "At what time?", at, check=is_clock))
+    hhmm = clock(w.ask("Time", "At what time?", at, check=is_clock, given=told_at or (said_at.group(1) if said_at and clock(said_at.group(1)) else None)))
     h, m = (int(x) for x in hhmm.split(":"))
     if often == "week":
         return When(f"{day[:3]} *-*-* {hhmm}", f"{m} {h} * * {(DAYS.index(day) + 1) % 7}", f"every {day} at {hhmm}")
@@ -272,12 +278,11 @@ def units(name, when, person, what):
 @action("jobs.add")
 @guided("Add a job", "Command", "Name", "How often", "Time", "Runs as")
 def add(ui, w, target=None, **said):
-    words = getattr(ui, "typed", "").lower()
-    command = w.ask("Command", "Which command or script? Like /srv/scripts/cleanup.sh:", given=said.get("text"))
+    command = w.ask("Command", "Which command or script? Like /srv/scripts/cleanup.sh:", given=said.get("text") or said.get("path"))
     guess = re.sub(r"[^a-zA-Z0-9_-]", "-", os.path.splitext(os.path.basename((command.split() or [""])[0]))[0]).strip("-") or command and "job"
     name = w.ask("Name", "Name for the job:", guess if not os.path.exists(f"{UNITS}/jpp-job-{guess}.timer") else "",
                  check=lambda t: is_name(t) or (f"There's already a job called {t}." if os.path.exists(f"{UNITS}/jpp-job-{t}.timer") else None))
-    when = ask_when(w, "hour" if "every hour" in words else "week" if "every week" in words else "day" if re.search(r"every (night|day)", words) else None)
+    when = ask_when(w)
     me = os.environ.get("SUDO_USER") or system.me()
     names = [me] + [p[0] for p in folk.people() if p[0] != me] + [n for n in ("root", "www-data") if n != me and system.run(["id", n])[0] == 0]
     who = w.pick("Runs as", list(zip(names, [n + ("   (admin: may do everything)" if n == "root" else "   (you)" if n == me else "") for n in names])))

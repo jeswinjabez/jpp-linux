@@ -131,7 +131,10 @@ def settings(ui, target=None):
 @action("kernel.set")
 @guided("Change a setting of the kernel", "Which setting", "Value")
 def set_one(ui, w, target=None, **said):
-    given = target or next((x for x in getattr(ui, "typed", "").split() if re.fullmatch(r"[a-z]\w+(\.[\w-]+)+", x)), None)
+    typed = " ".join(getattr(ui, "whole", "").lower().replace("_", " ").split())
+    given = next((x for x in getattr(ui, "whole", "").split() if re.fullmatch(r"[a-z]\w+(\.[\w-]+)+", x)), None) or (target if target and "." in target else None)
+    given = given or next((k for k, _, _ in COMMON if k.split(".")[-1].replace("_", " ") in typed), None)          # "set swappiness to 1"
+    new = re.search(r"\b(?:to|=) ?([\w.:/-]+)$", typed)
     mine = own_settings(ui)
     key = given or w.pick("Which setting", [(k, f"{k}   {t}") for k, t, _ in COMMON] + [("other", "Another one")])
     if key == "other":
@@ -141,7 +144,7 @@ def set_one(ui, w, target=None, **said):
         return
     old = " ".join(system.run(["sysctl", "-n", key], plain=True)[1].split())
     tip = next((v for k, _, v in COMMON if k == key), "")
-    value = w.ask("Value", f"It is {old} now{f'. Often used: {tip}' if tip and tip != old else ''}. The new value:", check=lambda t: None if re.fullmatch(r"[\w .:/-]{1,200}", t) else "Letters, digits, spaces and . : / - only.")
+    value = w.ask("Value", f"It is {old} now{f'. Often used: {tip}' if tip and tip != old else ''}. The new value:", given=new.group(1) if new and given else None, check=lambda t: None if re.fullmatch(r"[\w .:/-]{1,200}", t) else "Letters, digits, spaces and . : / - only.")
     fresh = {**mine, key: value}
     text = "# Written by j++: settings of the kernel.\n" + "".join(f"{k} = {v}\n" for k, v in fresh.items())
     plan = [Run("modprobe tcp_bbr", fine=True)] if value == "bbr" else []

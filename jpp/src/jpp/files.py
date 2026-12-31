@@ -14,7 +14,7 @@ import time
 import zipfile
 
 from . import configs, history, system
-from .steps import (Put, Run, absolute, action, carry_out, free_path, guided, is_host, lines_of, look, menu, need, needs_admin,
+from .steps import (ACTIONS, Put, Run, absolute, action, carry_out, free_path, guided, is_host, lines_of, look, menu, need, needs_admin,
                     table, there)
 from .things import Again, Thing
 from .ui import S, WORDS, Here
@@ -590,13 +590,16 @@ def new_(ui, target=None, **said):
 def _new(ui, w, target=None, **said):
     folder = getattr(ui, "folder", None) or os.path.expanduser("~")
     words = getattr(ui, "typed", "").lower()
-    kind = w.pick("What", [("folder", "Folder"), ("file", "Empty text file, opened for writing")],
-                  given=said.get("kind") or "folder" if said.get("kind") or re.search(r"\bfolder\b|\bdirectory\b", words) else "file" if re.search(r"\bfile\b", words) else None)
-    text = w.ask("Name", f"Name of the new {kind}, in {folder}:", given=target,
+    kind = w.pick("What", [("folder", "Folder"), ("file", "Text file, opened for writing"), ("empty", "Empty file")],
+                  given="empty" if "empty" in words.split() and not said.get("kind") else said.get("kind") or "folder" if said.get("kind") or re.search(r"\bfolder\b|\bdirectory\b", words) else "file" if re.search(r"\bfile\b", words) else None)
+    text = w.ask("Name", f"Name of the new {'file' if kind == 'empty' else kind}, in {folder}:", given=target,
                  check=lambda t: free_path(absolute(t)) if "/" in t else good_name(folder)(t))
     path = absolute(text) if "/" in text else os.path.join(folder, text)
     if kind == "file":
         edit(ui, path)
+        return
+    if kind == "empty":
+        carry_out(ui, f"Make the empty file {path}?", runs([path], (f"touch -- {q(path)}", f"rm -f -- {q(path)}")), f"Made the empty file {path}.", ask=careful(path))
         return
     if carry_out(ui, f"Make the folder {path}?", runs([path], (f"mkdir -p -- {q(path)}", f"rmdir -- {q(path)}")),
                  f"Made the folder {path}.", ask=careful(path)):
@@ -1003,10 +1006,16 @@ def edit(ui, path):
               ask=bool(old) or careful(path))
 
 
+DB_FILES = ("pg_hba.conf", "postgresql.conf", "my.cnf", "mariadb.cnf", "pg_ident.conf")
+
+
 @action("files.edit")
 @guided("Read or edit a file", "Which file", "What")
 def edit_(ui, w, target=None, **said):
     path = w.path("Which file", "Which file?", "file", given=said.get("path") or target, check=lambda t: None)
+    if path and not os.path.lexists(path) and os.path.basename(path) in DB_FILES:
+        ACTIONS["db.file"](ui)
+        return
     if path and not os.path.lexists(path):
         if w.yes("What", f"{os.path.basename(path)} isn't there yet: make it", "Stop"):
             edit(ui, path)

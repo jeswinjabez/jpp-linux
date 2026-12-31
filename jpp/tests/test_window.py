@@ -28,6 +28,16 @@ def typed(line, area="", screen=""):
     return did[0] if did else a.msg
 
 
+def best(line, area="", screen="", then=lambda a: None):
+    """The same, and Enter on the best one of the list."""
+    a, did = opened(area, screen)
+    then(a)
+    answers = [0, None]
+    a.choose = lambda title, items, **k: answers.pop(0)
+    a.handle_text(line)
+    return did[0] if did else a.msg
+
+
 class Window(unittest.TestCase):
     def test_a_section_searches_only_its_own_options(self):
         """In every section, each job is found by its name, and no other job ever is."""
@@ -48,7 +58,7 @@ class Window(unittest.TestCase):
                 self.assertLessEqual({r[1] for r in match.within(line, a["name"])[0]}, own, (line, a["name"]))
 
     def test_the_words_of_the_window_go_without_saying(self):
-        for area, screen, line, action in (("Databases", "", "add a user", "dbuser.add"), ("Databases", "", "restore", "db.restore"), ("People and access", "", "add a user called anita", "users.add"), ("Databases", "Access", "add a user", "dbuser.add"),
+        for area, screen, line, action in (("Databases", "", "failed logins", "dblook.failed"), ("Databases", "", "restore", "db.restore"), ("People and access", "", "add a user called anita", "users.add"), ("Databases", "Access", "end connections", "db.endconn"),
                                            ("Containers", "Start and stop", "restart nginx", "apps.restart"), ("Keep it running", "Services", "restart nginx", "services.restart"), ("Network", "IP address", "my ip address", "net.ip")):
             with self.subTest(line, area=area, screen=screen):
                 rows, clearly = match.within(line, area, screen)
@@ -77,7 +87,7 @@ class Window(unittest.TestCase):
         self.assertEqual(typed("open backups", "Databases", "Speed"), "go:Databases/Backups")
         self.assertEqual(typed("open backups", "Network", "DNS"), "go:Files and storage/Backups and snapshots")
         title, items = typed("backup", "Databases")                 # here it is about these backups, and the others are one line away
-        self.assertEqual(items[-1], "Go to Backups and snapshots")
+        self.assertTrue([t for t in items if t.startswith("Open Backups and snapshots")], items)
 
     def test_going_there_really_opens_it(self):
         a, _ = opened("Network", "IP address")
@@ -92,27 +102,21 @@ class Window(unittest.TestCase):
             self.assertTrue(all(w in match.SCREENS for w in where), word)
 
     def test_home_searches_everything(self):
-        self.assertEqual(typed("add a user called anita"), "users.add")
-        self.assertEqual(typed("open port 80"), "fw.open")
-        self.assertEqual(typed("back up the shop database"), "db.backup")
+        self.assertEqual(best("add a user called anita"), "users.add")
+        self.assertEqual(best("open port 80"), "fw.open")
+        self.assertEqual(best("back up the shop database"), "db.backup")
 
     def test_linux_and_the_words_of_the_key_bar_work_everywhere(self):
         self.assertEqual(typed("ls -la /tmp", "Network", "IP address"), ("run", "ls -la /tmp"))
         self.assertEqual(typed("undo", "Network", "IP address"), "history.undo")
 
     def test_what_j_says_to_type_works_everywhere(self):
-        a, did = opened("Network", "IP address")
-        a.say("Done. Next: open port 80")
-        a.handle_text("open port 80")
-        self.assertEqual(did, ["fw.open"])
+        self.assertEqual(best("open port 80", "Network", "IP address", lambda a: a.say("Done. Next: open port 80")), "fw.open")
 
     def test_typed_on_a_list_from_home(self):
         """First the section of that list, then everything, because the home screen is under it."""
-        for line, action in (("add a user", "dbuser.add"), ("open port 80", "fw.open")):
-            a, did = opened()
-            a.typed_in = "Databases", "Access"
-            a.handle_text(line)
-            self.assertEqual(did, [action])
+        for line, action in (("end connections", "db.endconn"), ("open port 80", "fw.open")):
+            self.assertEqual(best(line, then=lambda a: setattr(a, "typed_in", ("Databases", "Access"))), action)
 
     def test_actions_show_what_is_there(self):
         for area, screen, want in (("Network", "IP address", None), ("Network", "", None), ("", "", len(list(spec.every())))):
@@ -123,7 +127,7 @@ class Window(unittest.TestCase):
 
     def test_a_box_searches_its_topics_too(self):
         for line, action in (("add a site", "sites.add"), ("create a database", "db.create"), ("add a mailbox", "mailbox.add")):
-            self.assertEqual(typed(line, "Apps and websites"), action)
+            self.assertEqual(best(line, "Apps and websites"), action)
         self.assertIn("isn't in Apps and websites", typed("scan for viruses", "Apps and websites"))
 
     def test_the_old_names_still_go_there(self):

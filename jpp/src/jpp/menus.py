@@ -68,7 +68,7 @@ EMPTY = {
     "People and access": ["users.add", ("Add a group", "groups.add"), "users.who", "pass.rules"],
     "Apps and websites": ["sites.add", "db.create", "apps.new", "mailbox.add", ("Web server status", "web.status")],
     "Websites": ["sites.add", "sites.test", ("Web server status", "web.status")],
-    "Databases": ["db.create", "dbuser.add", ("Back up all now", "db.backupall"), "db.slow"],
+    "Databases": ["db.create", ("Back up all now", "db.backupall"), "db.connected", "db.slow"],
     "Containers": ["apps.new", "images.pull", ("Clean up unused", "images.clean")],
     "Mail server": ["mailbox.add", ("All mailboxes", "mailbox.list"), "mailname.add", "mailflow.search", ("Status of the mail server", "mailserver.status")],
     "Monitoring": ["graph.show", ("All servers", "graph.all"), "monitored.server", "monitored.web", ("How often reachable", "monitored.uptime"), "loghost.search"],
@@ -206,7 +206,7 @@ def dbserver(ui, t):
     power = Entry("Stop", "services.stop", name) if on else Entry("Start", "services.start", name)
     if "redis" in name or "valkey" in name:
         return [Entry("Restart", "services.restart", name), Entry("Status and memory use", "redis.status") if on else None, power, Entry("Save to disk now", "redis.save") if on else None,
-                Entry("Clients connected", "redis.clients") if on else None, Entry("Log", "services.logs", name), Entry("Flush all data", "redis.flush") if on else None]
+                Entry("Clients connected", "redis.clients") if on else None, Entry("Log", "services.logs", name), Entry("Open Redis", "redis.open") if on else None]
     return [Entry("Restart", "services.restart", name), Entry("Status", "services.status", name), power, Entry("Slow queries", "db.slow", name) if on else None, Entry("Who's connected", "db.connected", name) if on else None,
             Entry("Error log", "db.logs", name), Entry("Back up all now", "db.backupall", name) if on else None, at_boot(name)]
 
@@ -220,26 +220,40 @@ def told(t, **more):
 def database(ui, t):
     s = told(t, database=t.name)
     return [Entry("Back up now", "db.backup", said=s), Entry("Restore from a backup", "db.restore", said=s), Entry("Size and tables", "db.tables", said=s), Entry("Open query console", "db.console", said=s),
-            Entry("Give someone access", "dbuser.give", said=s), Entry("Export", "db.export", said=s), Entry("Import", "db.import", said=s), Entry("Drop the database", "db.drop", said=s)]
+            Entry("Export", "db.export", said=s), Entry("Import", "db.import", said=s), Entry("Drop the database", "db.drop", said=s)]
 
 
-@menu("table", "Databases", "Databases", opens="dbtable.first")
+def in_line(ui, t):
+    """A double click on a table writes how its rows are shown into the line. Enter asks for them."""
+    ui.prefill = f"SELECT * FROM {t.sql or t.name} LIMIT 20;"
+
+
+@menu("table", "Databases", "Databases", opens=in_line)
 def table(ui, t):
     s = told(t, table=t.name)
-    return [Entry("Show first rows", "dbtable.first", said=s), Entry("Row count and size", "dbtable.size", said=s), Entry("Check and repair", "dbtable.check", said=s), Entry("Export", "dbtable.export", said=s),
-            Entry("Empty it", "dbtable.empty", said=s), Entry("Drop it", "dbtable.drop", said=s)]
+    return [Entry("Check and repair", "dbtable.check", said=s), Entry("Export", "dbtable.export", said=s),
+            Entry("Export as CSV or Excel", "dbtable.sheet", said=s)]
 
 
-@menu("dbuser", "Databases", "Access", opens="dbuser.show")
+@menu("dbfiles", "Databases", "Backups", opens="dbfiles.restore")
+def dbfiles(ui, t):
+    return [Entry("Bring it back", "dbfiles.restore", t.name), Entry("Delete it", "dbfiles.remove", t.name)]
+
+
+@menu("dbquestion", "Databases", "Moving and importing", opens="dbquery.run")
+def dbquestion(ui, t):
+    return [Entry("Open it in its database", "dbquery.run", t.name), Entry("Get the answer by mail", "dbquery.mail", t.name), Entry("Forget it", "dbquery.remove", t.name)]
+
+
+@menu("dbuser", "Databases", "Access", opens="db.running")
 def dbuser(ui, t):
     s = told(t, dbuser=t.name)
-    return [Entry("What they can reach", "dbuser.show", said=s), Entry("Reset password", "dbuser.password", said=s), Entry("Give access", "dbuser.give", said=s), Entry("Take access away", "dbuser.take", said=s),
-            Entry("Lock or unlock" if t.locked is None else "Unlock" if t.locked else "Lock", "dbuser.lock", said=s), Entry("Remove the user", "dbuser.remove", said=s)]
+    return [Entry("What they do right now", "db.running", said=s), Entry("From where they are connected", "db.connected", said=s), Entry("End their connections", "db.endconn", said=s), Entry("Copy the name", lambda ui: ui.copy_out(t.name))]
 
 
 @menu("dbbackup", "Databases", "Backups", opens="dbbackup.check")
 def dbbackup(ui, t):
-    return [Entry("Restore", "db.restore", said={"path": t.name}), Entry("Check that it opens", "dbbackup.check", t.name), Entry("Size and date", "files.details", t.name),
+    return [Entry("Restore", "db.restore", said={"path": t.name}), Entry("Take one table out", "dbbackup.table", t.name), Entry("Check that it opens", "dbbackup.check", t.name), Entry("Size and date", "files.details", t.name),
             Entry("Copy its path, to download it", lambda ui: ui.copy_out(t.name)), Entry("Delete it", "dbbackup.remove", t.name)]
 
 

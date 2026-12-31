@@ -1050,8 +1050,8 @@ def mail_setup(ui, w, target=None, **said):
         ui.sender = sender
 
 
-def send_mail(to, subject, text):
-    """Send a mail with the server's own mail program. Returns (worked, reason)."""
+def send_mail(to, subject, text, files=()):
+    """Send a mail with the server's own mail program. files: [(name, bytes)] to go with it. Returns (worked, reason)."""
     from email.message import EmailMessage
     if not system.have("sendmail"):
         return False, "This server can't send mail yet. Type: set up mail"
@@ -1061,6 +1061,8 @@ def send_mail(to, subject, text):
     if sender:
         mail["From"] = sender.group(1)
     mail.set_content(text)
+    for name, data in files:
+        mail.add_attachment(data, maintype="application", subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet" if name.endswith(".xlsx") else "octet-stream", filename=name)
     code, out = system.run(["/usr/sbin/sendmail", "-t"], timeout=40, input_text=mail.as_string())
     if code != 0 and os.path.exists(ACCOUNT):               # past the small service: that works without it, or tells the reason
         code, out = system.run(["msmtp", "-C", ACCOUNT, "-t"], timeout=40, input_text=mail.as_string())

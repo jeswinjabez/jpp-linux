@@ -1,6 +1,7 @@
 """j++: the home screen, the areas, plain-English input and Linux passthrough."""
 import curses
 import json
+import inspect
 import os
 import re
 import shlex
@@ -9,9 +10,9 @@ import subprocess
 import sys
 import time
 
-from . import __version__, backup, doctor, favorites, files, guard, history, live, lookonly, lookup, match, menus, missing, network, query, rights, roles, spec, system, theme, watch
-from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcopy, dbserver, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, locks, loghost,
-               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, servers, shares, sitetools, standby, storage, swarm, sync, systems,
+from . import __version__, backup, dbopen, doctor, favorites, files, guard, history, inside, live, lookonly, lookup, match, menus, missing, network, query, rights, roles, spec, system, theme, watch
+from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, locks, loghost,
+               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, servers, shares, sitetools, standby, storage, swarm, sync, systems, textjobs,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .report import redact
@@ -114,6 +115,12 @@ def meaning(code):
                 code, "it was closed" if code > 128 or code < 0 else f"it reported a problem (code {code})")
 
 
+def understood(fn, said):
+    """What a sentence told, without what this job never asks for."""
+    takes = inspect.signature(fn).parameters
+    return said if any(p.kind is p.VAR_KEYWORD for p in takes.values()) else {k: v for k, v in said.items() if k in takes}
+
+
 class App(Ui):
     def __init__(self, scr, terminal=None):
         super().__init__(scr)
@@ -129,7 +136,8 @@ class App(Ui):
         self.warned = None              # a lock-out warning already answered with yes
         self.changed = False
         self.refused = None             # why the last command wasn't even tried
-        self.typed = ""                 # the sentence that started a job, or "" for one from a list
+        self.told = {}                  # what this job was told: the names from a sentence, or of what the right-click menu is about
+        self.typed = self.whole = ""    # the sentence that started a job without the names in it, and all of it, or "" for one from a list
         self.running = None             # the job that runs now
         self.typed_in = None            # (area, screen) of a list or page that something was typed in
         self.must_ask = False           # this job comes from a menu that says it asks first
@@ -213,9 +221,10 @@ class App(Ui):
         self.pick("Actions", [f"{o['label']:<{long}}  {name:<{wide}}  {o['desc']}" for _, name, o in rows], [lambda a=o["action"]: self.run_action(a) for _, _, o in rows],
                   f"{len({o['action'] for _, _, o in rows})} jobs in {only[1] or only[0]}" if only[0] else f"{len(spec.JOBS)} jobs", heads=heads, start=start or 0, things=[Thing("job", o["action"]) for _, _, o in rows])
 
-    def pick(self, title, lines, does, note="", start=0, **more):
+    def pick(self, title, lines, does, note="", start=0, once=False, **more):
         """A list to start something from, like what a search found. Afterwards the list is there again, with what the job
-        said above it, so nothing is lost when a job has nothing to show yet. Esc goes back."""
+        said above it, so nothing is lost when a job has nothing to show yet. Esc goes back. once: the list closes when a job
+        has changed something, so that Enter doesn't do it a second time."""
         while True:
             i = self.choose(title, lines, start=start, status=[(note, "plain")], **more)
             if i is None:
@@ -223,8 +232,10 @@ class App(Ui):
                     self.msg, self.details = "", None               # it was read above the list
                 return
             start, before, deep = i, self.stack, len(self.stack)
-            self.msg, self.details = "", None
+            self.msg, self.details, self.changed = "", None, False
             does[i]()
+            if once and self.changed and self.msg and not self.msg_bad:
+                return
             if self.pending or self.stack is not before or len(before) != deep:        # on to something else, or to another screen
                 return
 
@@ -353,6 +364,10 @@ class App(Ui):
         if self._sudo is None:              # a rule of its own in the sudo files; asked once, because sudo logs a "no"
             self._sudo = subprocess.run(["sudo", "-n", "true"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
         return self._sudo
+
+    def can_look(self):
+        """Is it possible to look at what only admins may see, without asking for the password?"""
+        return os.geteuid() == 0 or system.have("sudo") and not self.no_admin and subprocess.run(["sudo", "-n", "-v"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
 
     def role(self):
         """The j++ role of this person: "admin", "operator", "viewer" or "" when none was given."""
@@ -590,15 +605,15 @@ class App(Ui):
 
     def meanwhile(self, fn, title="", at=0):
         """Do another job while a list or page is open. When it changed something, the list is made again."""
-        before = self.form, self.walk, self.purpose, self.typed, self.warned, self.changed, self.renewed, self.running
+        before = self.form, self.walk, self.purpose, self.typed, self.whole, self.warned, self.changed, self.renewed, self.running
         was, deep = self.stack, len(self.stack)
         self.form = self.walk = None
-        self.msg, self.details, self.typed = "", None, ""
+        self.msg, self.details, self.typed, self.whole = "", None, "", ""
         self.safely(fn)
         if not self.pending and (self.stack is not was or len(was) > deep):
             self.pending = Here()
         now = self.changed
-        self.form, self.walk, self.purpose, self.typed, self.warned, self.changed, self.renewed, self.running = before
+        self.form, self.walk, self.purpose, self.typed, self.whole, self.warned, self.changed, self.renewed, self.running = before
         if now and title and self.running and not self.changed and not (self.form and self.form.acted) and not self.pending:
             self.after = title, at, self.msg, self.msg_bad, self.details
             self.refill = self.form and (self.form.title, self.form.answers)
@@ -609,15 +624,15 @@ class App(Ui):
     def run_action(self, action_id, target=None, said=None):
         """Start a job. said: what the typed sentence told already, or None when it came from a list."""
         if said is None:
-            self.typed = ""
+            self.typed = self.whole = ""
         for name in {str(v) for v in (said or {}).values()}:        # "give reader1 access" doesn't say "read"
             self.typed = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", " ", self.typed, count=1)
         if action_id in match.SCREENS:
             self.stack = self.way_to(action_id)
         else:
-            before, self.running = self.running, action_id
-            self.safely(lambda: ACTIONS[action_id](self, target, **(said or {})))
-            self.running = before
+            before, self.running, told, self.told = self.running, action_id, self.told, said or {}
+            self.safely(lambda: ACTIONS[action_id](self, target, **understood(ACTIONS[action_id], said or {})))
+            self.running, self.told = before, told
             if self.pending and not self.typed_in and action_id in menus.PLACE:         # typed on a list or page of this job
                 self.typed_in = menus.PLACE[action_id]
 
@@ -648,6 +663,7 @@ class App(Ui):
         if self.changed:
             self.health_cache = None
             self.live.refresh()
+            inside.forget()
 
     def card_thing(self, idx):
         """What a card or the status panel is about, for the right mouse button."""
@@ -684,6 +700,8 @@ class App(Ui):
         if tokens and tokens[0] in ("j++", "jpp"):
             self.stack = [self.stack[0]]
             self.say("You're in j++. This is the home screen.")
+            return
+        if self.goes_inside(line):
             return
         self.warned = None
         if self.lock.locked and line in ("top", "htop"):
@@ -863,10 +881,10 @@ class App(Ui):
         found, whole = lookup.things(self, name, kinds, own) if name else ([], False)
         return [(called, what, lambda t=t: self.open_thing(t), t) for called, what, t in found], whole
 
-    def pick_found(self, title, rows, note):
+    def pick_found(self, title, rows, note, once=False):
         """rows: [(name, where, what to do, Thing or None)]"""
         long = max(len(r[0]) for r in rows)
-        self.pick(title, [f"{r[0]:<{long}}  {r[1]}".rstrip() for r in rows], [r[2] for r in rows], note, things=[r[3] for r in rows])
+        self.pick(title, [f"{r[0]:<{long}}  {r[1]}".rstrip() for r in rows], [r[2] for r in rows], note, once=once, things=[r[3] for r in rows])
 
     def open_path(self, path):
         """A path typed on its own: a folder opens, a text file is shown. False when it is a program."""
@@ -936,7 +954,7 @@ class App(Ui):
     def handle_text(self, text):
         line = text.strip()
         self.buf = ""
-        self.typed = line
+        self.typed = self.whole = line
         if not line:
             return
         if line in "Ll":
@@ -956,6 +974,11 @@ class App(Ui):
         low = line.lower()
         if low != "details":
             self.msg, self.msg_bad, self.details = "", False, None
+        if match.route(line) != "trouble" and self.goes_inside(line):
+            return
+        if self.real_sql(line):
+            self.sql_here(line)
+            return
         if query.is_query(line):
             self.ask_server(line)
             return
@@ -985,16 +1008,13 @@ class App(Ui):
             self.run_action(jump)
             return
         kind = match.route(line)
-        if kind == "trouble":
-            self.safely(lambda: doctor.whats_wrong(self, None, line))
-            return
         if kind == "linux":
             self.run_linux(line)
             return
         if kind == "not":
             self.say("You wrote \"not\", so I didn't run anything. Tell me what you'd like instead.")
             return
-        self.handle_request(line)
+        self.handle_request(line, kind == "trouble")
 
     def ask_server(self, line):
         """A question in SQL, or in words like it, about the server itself. It only reads."""
@@ -1004,48 +1024,128 @@ class App(Ui):
             self.typed_in = menus.PLACE[self.running]
         self.running = before
 
-    def handle_window(self, line):
-        """Something typed inside an area: only the jobs of the window that is open are searched. On a list that came from
-        the home screen, the jobs of that list come first, and then all others. True when it was handled."""
+    # ---------- a sentence: the best job on top, and close ones to choose from ----------
+    def job_row(self, line, action, said=None, words=None, note=""):
+        """One line of the list: (name, where it lives, what to do, None). What the sentence said already goes along."""
+        label, area, screen = match.find_label(action)
+        if action in match.SCREENS:
+            a, sub, _ = match.SCREENS[action]
+            return f"Open {(sub or a)['name']}", a["name"] if sub else a["inside"] or "Home", lambda: self.run_action(action), None
+        target, names = (None, said) if said is not None else match.names_in(line, action)
+        if said is None and names and action.startswith(DB_JOBS) and not any("{server}" in p for p in spec.PHRASES.get(action, ())):
+            names = inside.where(self, line, names)
+        exact = said is None and next((v for _, a, v in match.understand(line) if a == action and v), None)
+        shown = [str(v) for v in (exact or {}).values() if len(exact) == 1 or not str(v).isdigit()]            # "shop", not "shop, 5" for 5 minutes
+        name = words or label + (f": {', '.join(shown)}" if 0 < len(shown) < 4 else "")
+
+        def start():
+            self.msg = note
+            self.run_action(action, target, names)
+            if note and not self.msg.startswith("I read"):
+                self.msg = note + self.msg
+        return name, f"{area} \u203a {screen}", start, None
+
+    def neighbours(self, action, area="", screen=""):
+        """The other jobs next to this one, to fill up the list."""
+        homes = [(a, s) for a, s, o in spec.every() if o["action"] == action and (not area or spec.belongs(a, area) and screen in ("", s))]
+        near = [o["action"] for home in homes[:1] for a, s, o in spec.every() if (a["name"], s) == (home[0]["name"], home[1])]
+        if area:
+            near += [o["action"] for a, s, o in spec.every() if spec.belongs(a, area) and screen in ("", s)]
+        return near
+
+    def list_jobs(self, title, rows, jobs, line, note="", area="", screen="", last=None):
+        """Show the list. rows: the lines that come first. jobs: what else fits, the best first. It is filled up with the
+        jobs next to them, so there are always some close ones to choose from. last: the line at the end."""
+        done, out, most = set(), [], MOST_LINES - bool(last)
+        for job in [*rows, *jobs]:
+            row = job
+            if isinstance(job, str):
+                if job in done:
+                    continue
+                done.add(job)
+                row = self.job_row(line, job, note=note)
+            if row[:2] not in [r[:2] for r in out] and len(out) < most:
+                out.append(row)
+        first = next((j for j in jobs if isinstance(j, str) and j not in match.SCREENS), None)
+        for job in self.neighbours(first, area, screen) if first else ():
+            if len(out) >= most:
+                break
+            if job not in done and spec.JOBS[job]["label"] not in [r[0].split(": ")[0] for r in out]:
+                done.add(job)
+                out.append(self.job_row(line, job, note=note))
+        if last and last[0] not in [r[0] for r in out]:
+            out.append(last)
+        if screen:
+            out = [(r[0], "", *r[2:]) if r[3] is None and r[1].endswith(f"\u203a {screen}") else r for r in out]
+        self.pick_found(title, out, note + ("The best one is on top. Enter takes it, or pick another." if out[1:] else "This one fits."), once=True)
+
+    def handle_window(self, line, trouble=False):
+        """Something typed inside an area: only the jobs of the window that is open are searched. True when it was handled."""
         area, screen = self.window()
-        only = bool(area)
-        area, screen = (area, screen) if only else self.typed_in or ("", "")
         if not area:
             return False
         rows, clearly = match.within(line, area, screen)
         jump, _ = match.place(line, area)
         if jump in (f"go:{area}", f"go:{area}/{screen}"):
             jump = None                                     # there already
-        if only and jump and (not rows or rows[0][0] < (1.2 if len(match.key_words(line)[0]) > 1 else 0.2)):     # no option here has that name
+        if jump and (not rows or rows[0][0] < (1.2 if len(match.key_words(line)[0]) > 1 else 0.2)):     # no option here has that name
             self.run_action(jump)
             return True
-        if rows and rows[0][0] < 1.5 and missing.asked_for(line) or not only and not clearly:
+        if rows and rows[0][0] < 1.5 and missing.asked_for(line):
             return False
         if not clearly:
             anywhere, _ = match.match(line)
             if match.sure(anywhere) and anywhere[0][1] in match.hints(self.heard):         # j++ itself said to type this
                 return False
-        if not rows:
+        jobs = [r[1] for r in rows]
+        db = [] if area != "Databases" else self.inside_rows(line, jobs, clearly, may_ask=True, here=True)
+        if not rows and not db:
             self.not_here(line, screen or area)
             return True
-        fixes = match.key_words(line)[1]
-        note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". " if fixes else ""
-        if not clearly:
-            lines = [(label, "" if screen else where.removeprefix(area).strip(" \u203a"), lambda a=a: self.run_action(a, *match.names_in(line, a)), None) for _, a, label, where in rows]
-            lines += [(f"Go to {jump[3:].split('/')[-1]}", "", lambda: self.run_action(jump), None)] if jump else []
-            self.pick_found(f'"{line}" in {screen or area}', lines, note + (f"{len(rows)} options fit. Pick a number." if rows[1:] else "This one fits."))
-            return True
-        self.msg = note
-        self.run_action(rows[0][1], *match.names_in(line, rows[0][1]))
-        if note and not self.msg.startswith("I read"):
-            self.msg = note + self.msg
+        fixes = match.without_names(line, match.key_words(line)[1])
+        note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". " if fixes and rows else ""
+        self.list_jobs(f'"{line}" in {screen or area}', db, jobs, line, note, area, screen, last=self.job_row(line, jump) if jump else None)
         return True
 
-    def handle_request(self, line):
+    def inside_rows(self, line, jobs, sure, may_ask=False, here=False):
+        """The databases that a sentence is about, and server jobs for them, when it is about what is in a database. The rest
+        of the list comes after that. jobs: what else fits; the best one stays first when it is surely that. here: it was
+        typed in the area Databases."""
+        keys = "" if match.understand(line) or match.named(line) else inside.redis_hint(line)
+        if keys:                                            # what is in Redis goes with its own commands
+            return [self.job_row(line, "redis.open", {"hint": keys}, "Open Redis")]
+        found = inside.about(self, line, may_ask, here)
+        if found and found.deep and any(j.startswith(DB_JOBS) for j in jobs):       # "add a column to orders" isn't about a person
+            jobs[:] = [j for j in jobs if j.startswith(DB_JOBS)]
+        own = self.own_setting(line, found)
+        if own:
+            return own
+        best = jobs[0] if jobs else ""
+        exact = [a for _, a, _ in match.understand(line)]
+        own = bool(exact) and exact[0].startswith((*DB_JOBS, "backup.")) or bool(match.named(line)) or sure and best.startswith("db") and not (found.deep or found.base and best.startswith("dbset."))
+        own = own or best.startswith("db") and bool(re.match(r"(?i)(?:please\s+)?(?:import|export|load)\s", line))     # a file goes in or out: that is done from outside
+        own = own or found.who and sure and best.startswith("db") and inside.outside(line, spec.PHRASES.get(best, ()))       # "rules for database passwords"
+        if not found.rows and found.deep and not own:       # it is done inside a database, and there is none yet
+            first = ("db.install", "Install a database server first") if not databases.engines() else ("db.create", "Create a database first") if self.can_look() else ("db.tables", "Open a database")     # their names need the password
+            return [self.job_row(line, first[0], {}, first[1])]
+        if not found or own and (found.who or not found.deep and not found.named):
+            return []
+        rows = inside.lines(self, found, line=line)
+        more = [self.job_row(line, job, said, words) for job, said, words in inside.close_jobs(found)]
+        whole = inside.server_job(found, line)                      # "back up shop", "export crm": a job for the whole database
+        if whole and (not own or whole[0] == best):
+            first = self.job_row(line, *whole)
+            return [*rows, *more] if first[0] in [r[0] for r in rows] else [first, *rows[:3], *more[:3]]       # "open shop" is what the rows do
+        about = (not best.startswith(DB_JOBS) or best.startswith("dbset.")) and not own and (found.table and not found.everyday or found.user and not match.is_here("person", found.user) or found.base and re.search(r"(?i)\bdatabase\b", line) or found.base and best.startswith("dbset.") and not exact)
+        if (own or not found.deep and (sure or not found.named or found.everyday)) and not about:
+            return [*(self.job_row(line, j) for j in jobs[:1 if own or sure else 4]), *rows[:3], *more[:2]]
+        return [*rows, *more[:4 if len(rows) < 3 else 2]]
+
+    def handle_request(self, line, trouble=False):
         if favorites.is_open(self):
             favorites.look_for(self, line)
             return
-        if self.handle_window(line):
+        if not trouble and self.handle_window(line):
             return
         results, fixes = match.match(line)
         away = missing.asked_for(line)
@@ -1053,45 +1153,99 @@ class App(Ui):
             self.say(f"j++ can't do that yet: {away[0]}. In Linux it goes with {away[1]}. For the Linux shell, type L.", bad=True)
             return
         note = ""
+        fixes = match.without_names(line, fixes)
         if fixes:
             note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". "
-        self.search_home(line, results, note)
+        self.search_home(line, results, note, trouble)
 
-    def search_home(self, line, results, note):
+    OWN_SETTING = re.compile(r"(?i)^(?:please\s+)?(?:set|change|show|what\s+is|what's|increase|raise|lower)\s+(?:the\s+)?(?:database\s+)?(?:setting\s+)?([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?:\s*(?:=|\bto\b)\s*(.+?))?\s*\??$")
+
+    def own_setting(self, line, found=None):
+        """"set random_page_cost to 1.5": a setting of the database with its real name, which has no sentence of its own."""
+        m = self.OWN_SETTING.match(line.strip())
+        if not m or match.understand(line) or not databases.engines() or found and found.table:
+            return []
+        said = {"name": m.group(1).lower(), **({"text": m.group(2)} if m.group(2) else {})}
+        return [self.job_row(line, "dbset.any", said, f"The database setting {said['name']}" + (f": {said['text']}" if "text" in said else ""))]
+
+    def search_home(self, line, results, note, trouble=False):
         """Home searches everything: the jobs, the areas and sections, and the names of what is on this server."""
-        def start(job):
-            self.msg = note
-            self.run_action(job, *match.names_in(line, job))
-            if note and not self.msg.startswith("I read"):
-                self.msg = note + self.msg
         single, sure, jump = len(line.split()) == 1, match.sure(results), match.place(line)[0]
-        if sure and not single and match.understand(line):
-            start(results[0][1])
+        jobs = [r[1] for r in results]
+        if trouble:
+            wrong = "What's wrong? Find the cause", "and offer a fix", lambda: doctor.whats_wrong(self, None, line), None
+            self.list_jobs(f'"{line}"', [wrong], [j for j in jobs if j != "services.wrong"] + ["services.wrong"], line)
             return
+        if self.typed_in and not single:                            # typed on a list: the jobs of that list come first
+            rows, clearly = match.within(line, *self.typed_in)
+            if clearly and rows[0][1] not in jobs[:1]:
+                jobs = [rows[0][1]] + [j for j in jobs if j != rows[0][1]]
+                sure = True
         mine, whole = self.by_name(line, own=True)
-        if sure and not single and not whole:                       # with the name it is about that one: "user anita"
-            start(results[0][1])
+        if single and not whole and jump and (not sure or not match.only_shows(jobs[0]) or jobs[0] in match.SCREENS):       # "printer": that section
+            self.run_action(jump)
             return
-        if single and not whole and (sure or jump):
-            start(results[0][1] if sure and (match.only_shows(results[0][1]) or not jump) else jump)     # "printer" and "backup": that section
-            return
-        if not whole:
+        if not whole and not (sure and match.understand(line)):
             mine, whole = self.by_name(line)
-        if whole and len(mine) == 1 and (not single or not results or match.strange(line)):              # "user anita", or just "anita"
+        if whole and len(mine) == 1 and single and (not results or match.strange(line)):              # just "anita"
             mine[0][2]()
             return
-        if not mine and (not results or results[0][0] < 0.15):
+        db = [] if single else self.inside_rows(line, jobs, sure, may_ask=not mine, here=bool(self.typed_in) and self.typed_in[0] == "Databases")
+        if not mine and not db and (not results or results[0][0] < 0.15):
             self.say(note + "I didn't find that. Try other words, a number, or type help. "
                             "If something is broken, type: what's wrong", bad=True)
             return
         odd = match.strange(line)
-        if odd and not mine and results[0][0] < 0.75:
+        if self.own_setting(line):
+            sure = False
+        if odd and not mine and not db and results[0][0] < 0.75:
             note += f'I don\'t know what "{odd[0]}" is. '
-        rows = mine + [(label, where, lambda a=a: self.run_action(a, *match.names_in(line, a)), None) for _, a, label, where in results]
         low = line.lower()
-        if single and match.is_program(low):
-            rows.append((f"Run {low}", "Linux", lambda: self.run_linux(low), None))
-        self.pick_found(f'"{line}"', rows, note + ("Which one did you mean? Pick a number." if rows[1:] else "This one fits."))
+        rows = [*(self.job_row(line, j, note=note) for j in jobs[:1] if sure and not db and not (whole and not match.understand(line))), *db, *mine[:4]] if not (whole and not db) or sure and not single and match.understand(line) else [*mine[:4], *db]
+        last = (f"Run {low}", "Linux", lambda: self.run_linux(low), None) if single and match.is_program(low) else None
+        self.list_jobs(f'"{line}"', rows, jobs if db or mine or not jobs or results[0][0] >= 0.15 else [], line, note, last=last)
+
+    # ---------- real SQL, typed outside a database ----------
+    def goes_inside(self, line):
+        """createuser, mysql -e "...", psql -c "...": Linux commands that send SQL into a database. The line of j++ only stands
+        for Linux jobs, so it says where such a command belongs."""
+        name = inside.through_linux(line)
+        if name:
+            what = "a command into Redis" if name in ("redis-cli", "valkey-cli") else "a command into a database" if name.startswith("mongo") else "SQL into a database"
+            self.say(f"I didn't run that. {name} sends {what}, and that isn't done from here. Press L for the Linux shell and type it there.", bad=True)
+        return bool(name)
+
+    def real_sql(self, line):
+        """Is this SQL for a database, and not a question to the server itself (select * from people)?"""
+        if not dbopen.on_the_server(line) or not self.has_databases():
+            return False
+        if not query.is_query(line):
+            return True
+        named = [w.lower() for w in re.findall(r"(?i)\b(?:from|into|update|table|join|describe|desc)\s+[`\"]?([\w.$-]+)", dbopen.bare_names(line))]
+        if any(query.table_of(w) for w in named):
+            return False
+        return bool(inside.about(self, line).table) or not re.match(r"(?i)\s*(select|with)\b", line)
+
+    def has_databases(self):
+        return bool(databases.engines()) or bool(databases.here())
+
+    SQL_JOBS = [(r"create\s+(database|schema)", "db.create"), (r"drop\s+(database|schema)", "db.drop"),
+                (r"set\s+global|alter\s+system|show\s+.*variables", "db.settings"), (r"show\s+(full\s+)?processlist|kill", "db.running"), (r"(start|stop|show|reset)\s+(slave|replica|master)", "dbcopy.status"), (r"load\s+data|copy|insert", "db.import"), (r"optimize|vacuum|analyze", "db.optimize"), (r"repair|check", "db.check")]
+
+    def sql_here(self, line):
+        """SQL doesn't run on the server line. Show the databases it can be for, and jobs of the server that are close to it."""
+        if not databases.engines():
+            self.say("SQL runs inside a database, and there is none here yet. Type: install a database", bad=True)
+            return
+        found = inside.about(self, line)
+        if not found:
+            found = inside.Found([(db, d, "") for db, tables, _ in inside.names(self, ask=True) for d in list(tables)[:4]][:6], True, False)
+        if dbopen.OF_PSQL.match(line.strip()):
+            found.rows = [r for r in found.rows if r[0].kind == "postgres"] or found.rows
+        rows = inside.lines(self, found, sql=line.strip()) or [("Open a database", "its name is asked", lambda: self.run_action("db.tables", None, {"sql": line.strip()}), None)]
+        jobs = [job for pattern, job in self.SQL_JOBS if re.match(rf"(?i)\s*(?:{pattern})\b", line)]
+        more = [self.job_row("", job, said, words) for job, said, words in inside.close_jobs(found)]
+        self.list_jobs("SQL", [*self.own_setting(line), *rows, *more[:3]], [*jobs, "db.console", "db.list", "db.backup", "db.import"], "", "SQL runs inside a database, pick one. ")
 
     # ---------- the main loop ----------
     def loop(self):
@@ -1184,11 +1338,16 @@ class App(Ui):
                 self.buf = self.after_key(k, self.buf)
 
 
+DB_JOBS = ("db.", "dbuser.", "dbtable.", "dbcopy.", "dbcluster.", "dbset.", "dblook.", "dbfiles.", "dbtime.", "dbquery.", "dbguard.", "dbaudit.", "dbbackup.", "otherdb.", "redis.", "sqlite.", "mongo.")
+MOST_LINES = 9                  # of the list for a sentence: the best one and eight close ones
+
+
 HELP = asc("""How to use j++
 
 Say it: type what you need in plain English and press Enter, like "add a user called anita" or
-  "why is the disk full". Small typos are fixed. If more than one thing fits, you get a list.
-  If you write "not" or "don't", j++ runs nothing.
+  "why is the disk full". Small typos are fixed. You always get a list: the best one on top and up to
+  eight close ones. Enter takes the best one, or pick another. "undo", "help", numbers, places and
+  Linux commands work at once, without a list. If you write "not" or "don't", j++ runs nothing.
 Search: on the home screen, what you type is searched in everything. Inside an area only in that area,
   and inside a section, like IP address, only in the options of that section. One word is enough
   there: in Databases, "backup" shows the jobs for its backups. Esc goes back, to search more.
@@ -1209,8 +1368,12 @@ SQL: ask the server itself, on any screen, like "select name from people where a
   from /var/log where size is over 100 MB". Broken SQL works too, like "select process where runtime > 2
   mins": what was understood stands above the answer. It only reads, and never looks into your
   databases. To see what you can ask, type "select * from tables".
-SQL in a database: open it first, in Databases, "What's in a database". SQL that you type there goes to
-  that database, exactly as you typed it.
+Databases: plain English and the right mouse button stand for Linux commands: install, start, stop,
+  back up, restore, logs, settings, ports. What is inside a database goes with its real command: rows,
+  tables, users and their rights. Open it first, like "open database shop". SQL that you type there
+  goes to that database, exactly as you typed it. In Redis it is a Redis command, like "del cart:7".
+  When you say "add a column to orders" or "add a database user" outside, the top of the list opens
+  the right database, and says how the SQL looks.
 Alerts: the box at the top says "Everything looks good", or in red what is wrong. The disk, the memory
   and the processor turn red above 80%.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
@@ -1274,7 +1437,9 @@ def check():
 # What systemd, or an undo, starts without a screen.
 BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rights-save": rights.save, "--rights-restore": rights.restore,
               "--dhcp-look": netserver.dhcp_look, "--snmp": monitor.background, "--update-apps": appmore.background, "--dyndns": nettools.background, "--countries": fwmore.background,
-              "--scan-viruses": virus.background, "--watch-files": virus.file_background, "--encrypted-backup": vault.background, "--whole-copy": whole.background}
+              "--scan-viruses": virus.background, "--watch-files": virus.file_background, "--encrypted-backup": vault.background, "--whole-copy": whole.background,
+              "--db-measure": dblook.background, "--db-time": dbsafe.background, "--rows-to-sql": dbmove.file_to_sql, "--db-convert": dbmove.convert, "--db-fetch": dbmove.fetch,
+              "--mail-question": dbmove.mail_background, "--daily-report": dbmove.daily_background}
 
 
 def leave_shell():

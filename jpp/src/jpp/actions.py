@@ -119,8 +119,12 @@ def services_boot(ui, target=None):
     name = _pick_service(ui, "Start at boot on or off: which service?", target)
     if not name:
         return
-    now = system.is_enabled(name)
+    now, typed = system.is_enabled(name), getattr(ui, "typed", "").lower()
     verb, back = ("disable", "enable") if now == "enabled" else ("enable", "disable")
+    want = "disable" if re.search(r"\b(?:don't|do not|not|never|stop|off|disable)\b", typed) else "enable" if re.search(r"\b(?:start|run|on|enable)\b", typed) and re.search(r"\b(?:boot|with the server|every start)\b", typed) and " or off" not in typed else verb
+    if want != verb:                    # "start cron at every boot" must not offer to turn it off
+        ui.say(f"{name} {'starts with the server already' if want == 'enable' else 'does not start with the server'}.")
+        return
     if ui.blocked(["systemctl", verb, name]):
         return
     if not ui.confirm(f"Turn start at boot {'off' if verb == 'disable' else 'on'} for {name}?",

@@ -5,12 +5,14 @@ it), the screen's own content, the input box and the keys. Everything is made of
 text, so it works in PuTTY. theme.py has the colours and characters.
 """
 import curses
+import errno
 import getpass
 import os
 import re
 import signal
 import socket
 import sys
+import termios
 import textwrap
 import time
 
@@ -24,6 +26,15 @@ def clean(text):
     """Text that is safe to draw: tabs opened up, colour codes and control characters gone."""
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", asc(text)).expandtabs(4)
     return "".join(ch if ch.isprintable() else " " for ch in text)
+
+
+def window_gone():
+    """Was the window closed, or the connection cut? Then no key comes any more. No terminal at all is something else (a test)."""
+    try:
+        termios.tcgetattr(0)
+    except termios.error as e:
+        return e.args[0] == errno.EIO
+    return False
 
 
 def shorten(text, width):
@@ -125,6 +136,7 @@ class Ui:
     def __init__(self, scr):
         self.scr = scr
         self.buf = ""
+        self.prefill = ""            # what the next page starts with in its line: SQL that was typed before the database was open
         self.back = 0                # how far the pointer stands from the end of what is typed
         self.msg, self.msg_bad, self.details = "", False, None
         self.pending = None          # text typed on a page or list, for the main loop
@@ -230,6 +242,8 @@ class Ui:
         try:
             k = self.scr.get_wch()
         except curses.error:
+            if window_gone():
+                raise SystemExit(1) from None       # else it would ask again at once, for ever, with nobody there
             return None
         except KeyboardInterrupt:
             return "^c"
@@ -802,7 +816,7 @@ class Ui:
         if self.stack:
             self.draw()
 
-    def fail(self, title, text="", command=None):
+    def fail(self, title, text="", command=None, why=None):
         """Something went wrong. The reason shows in the status box; "details" shows all of it."""
         if self.refused:                 # it was never tried, so the reason says it all
             self.say(self.refused, bad=True)
@@ -812,7 +826,7 @@ class Ui:
         if lines:
             telling = [ln for ln in lines if any(w in ln.lower() for w in
                        ("error", "fail", "emerg", "denied", "cannot", "can't", "unable", "invalid", "not "))]
-            short = f"{title}: {(telling or lines)[0]}"
+            short = f"{title}: {why or (telling or lines)[0]}"
         self.msg, self.msg_bad = short, True
         self.details = (title, text, command) if len(lines) > 1 else None
         self.draw()
@@ -894,7 +908,8 @@ class Ui:
 
         things: what the lines are about, for the right mouse button (things.about). Those lines can be
         chosen with a click. One Thing: the whole page is about that."""
-        top, buf, sel, wants, aimed = self.returning(title, 0), "", None, "", None
+        top, buf, sel, wants, aimed = self.returning(title, 0), self.prefill, None, "", None
+        self.prefill = ""
         self.heard = [*self.heard[-7:], str(text)[:4000]]
         raws = clean_lines(text)
         things = getattr(text, "things", None) if things is None else things
@@ -920,6 +935,7 @@ class Ui:
             if wants:
                 on, how, wants = sel if wants != "empty" else None, wants, ""
                 (self.open_thing if how == "open" else self.context)(thing(on), title, top)
+                buf, self.prefill, sel = self.prefill or buf, "", None if self.prefill else sel
                 if self.pending:
                     break
                 continue

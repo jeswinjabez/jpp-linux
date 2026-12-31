@@ -30,9 +30,9 @@ def run(cmd, timeout=15, input_text=None, plain=False):
         return 124, "It took too long, so I stopped waiting."
 
 
-def many(n, word):
-    """1 update, 2 updates, 3 addresses."""
-    return f"{n} {word}" if n == 1 else f"{n} {word}{'es' if word.endswith(('s', 'x', 'ch')) else 's'}"
+def many(n, word, words=""):
+    """1 update, 2 updates, 3 addresses; words: when it is another word, like 2 copies."""
+    return f"{n} {word}" if n == 1 else f"{n} {words or word + ('es' if word.endswith(('s', 'x', 'ch')) else 's')}"
 
 
 _ONE = re.compile(r"(?<![\w.,:/+-])1 (day|hour|minute|second|time|file|table|key|update|server|service|program|app|image|person|line|try|address|connection|backup|job|row)s\b")
@@ -123,6 +123,15 @@ def unit_exists(name):
     code, out = run(["systemctl", "list-unit-files", "--no-legend", f"{name}.service"])
     return any(line.split()[:1] == [f"{name}.service"] for line in out.splitlines()) or \
         run(["systemctl", "show", "-p", "LoadState", "--value", "--", name])[1].strip() == "loaded"       # postgresql@17-main, backup.timer
+
+
+UNIT_FOLDERS = ("/etc/systemd/system", "/run/systemd/system", "/usr/local/lib/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system", "/run/systemd/generator", "/run/systemd/generator.late")
+
+
+def has_unit_file(name):
+    """The same for a service with a file of its own, without asking systemd: every search needs this. A link to /dev/null
+    is what a removed package leaves behind."""
+    return any(os.path.isfile(f"{d}/{name}.service") for d in UNIT_FOLDERS)
 
 
 ACTIVE_STATES = {"active", "inactive", "failed", "activating", "deactivating", "reloading"}

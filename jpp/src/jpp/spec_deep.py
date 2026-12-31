@@ -164,7 +164,7 @@ KEEP = [
         job("kernel.add", "Install another kernel", "", 1, "install another kernel", "install a newer kernel", "install a real time kernel"),
         job("kernel.remove", "Remove old kernels", "", 1, "remove old kernels", "remove a kernel"),
         job("kernel.settings", "Settings of the kernel", "", 0, "show kernel settings", "sysctl settings"),
-        job("kernel.set", "Change a setting of it", "", 1, "change a kernel setting", "set a kernel setting", "change swappiness", "change sysctl", "turn on ip forwarding"),
+        job("kernel.set", "Change a setting of it", "", 1, "change a kernel setting", "set a kernel setting", "change swappiness", "set swappiness to {name}", "set overcommit memory to {name}", "change sysctl", "turn on ip forwarding"),
         job("modules.list", "Drivers and modules", "", 0, "show kernel modules", "which drivers are loaded", "list modules"),
     ], [
         job("modules.load", "Load a module", "", 1, "load a kernel module", "load a driver"),

@@ -67,21 +67,35 @@ class Search(unittest.TestCase):
         self.place = " > ".join(app.stack[-1].crumbs)
         return app
 
+    def best(self, line, **said):
+        """The same, and Enter on the best one of the list."""
+        return self.typed(line, [0, None], **said)
+
     # ---------- one word that is a program too ----------
     def test_one_word_opens_what_jpp_has_for_it(self):
         for word, place in [("docker", "Containers"), ("ssh", "Remote login"), ("mail", "Mail server"), ("mariadb", "Databases"), ("mysql", "Databases"), ("nginx", "Web server"),
                             ("printer", "Printers"), ("https", "HTTPS certificates"), ("certificate", "HTTPS certificates"), ("disk", "Disks and swap"), ("backup", "Backups and snapshots"),
                             ("password", "Passwords"), ("ufw", "Firewall"), ("certbot", "HTTPS certificates"), ("Docker", "Containers")]:
-            self.typed(word)
+            self.best(word)
             self.assertEqual(self.linux, [], word)
             if word == "ufw":
                 self.assertEqual(self.ran, [("fw.show", None)])
             else:
                 self.assertTrue(self.place.endswith("> " + place), f"{word}: {self.place} {self.ran}")
 
+    def test_every_sentence_gives_a_list(self):
+        """The best job on top, and some close ones to choose from."""
+        for line, job in [("add a user called anita", "users.add"), ("open port 80", "fw.open"), ("list databases", "db.list"), ("show the log", None), ("back up the server", "backup.now")]:
+            app = self.typed(line, [None])
+            self.assertEqual((self.ran, len(app.lists)), ([], 1), line)
+            self.assertGreaterEqual(len(app.lists[0][1]), 7, line)
+            self.assertLessEqual(len(app.lists[0][1]), 9, line)
+            self.best(line)
+            self.assertIn(job, (None, self.ran[0][0]), line)
+
     def test_one_word_starts_the_job_that_shows_it(self):
         for word, job in [("cron", "jobs.list"), ("service", "services.all"), ("users", "users.list"), ("databases", "db.list"), ("time", "sys.time"), ("ip address", "net.ip")]:
-            self.typed(word)
+            self.best(word)
             self.assertEqual(([j for j, _ in self.ran], self.linux), ([job], []), word)
 
     def test_a_daemon_never_starts_from_the_search(self):
@@ -135,7 +149,7 @@ class Search(unittest.TestCase):
         for line, thing in [("anita", ("person", "anita")), ("jo", ("person", "jo")), ("user jo", ("person", "jo")), ("show jo", ("person", "jo")), ("blog", ("site", "blog")), ("open blog", ("site", "blog")),
                             ("blog.example.com", ("site", "blog")), ("database shopdb", ("database", "shopdb")), ("shopdb", ("database", "shopdb")), ("web1", ("app", "web1")), ("app web1", ("app", "web1")),
                             ("group devs", ("group", "devs")), ("foobard", ("service", "foobard")), ("Anita", ("person", "anita"))]:
-            self.typed(line)
+            self.best(line)
             self.assertEqual(self.ran, [thing], line)
 
     def test_a_part_of_a_name_gives_a_list(self):
@@ -155,7 +169,7 @@ class Search(unittest.TestCase):
     def test_a_job_with_a_name_is_still_that_job(self):
         self.names.update(people=["anita"], sites=["shop"], services=["nginx"])
         for line, job in [("remove user anita", "users.remove"), ("restart nginx", "web.restart"), ("turn off site shop", "sites.toggle")]:
-            self.typed(line)
+            self.best(line)
             self.assertEqual([j for j, _ in self.ran], [job], line)
 
     def test_nothing_found_says_so(self):

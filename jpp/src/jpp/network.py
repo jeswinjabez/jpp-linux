@@ -880,6 +880,7 @@ def use(ui, target=None, **said):
     """target: one card, or all of them."""
     ui.say("Measuring for 2 seconds...")
     a = traffic()
+    target = target if target in a else None                # "how much traffic has the server": not a card called "has"
     time.sleep(2)
     b = traffic()
     rows = [(n, system.gigabytes(b[n][0]), system.gigabytes(b[n][1]), f"{(b[n][0] - a.get(n, b[n])[0]) * 4 / 1e6:.1f} Mbit/s", f"{(b[n][1] - a.get(n, b[n])[1]) * 4 / 1e6:.1f} Mbit/s")

@@ -108,13 +108,19 @@ def follow(pid, fd, out):
                     except OSError:
                         out = None
             if 0 in ready:
-                data = os.read(0, 4096)
-                if data:
-                    os.write(fd, data)
-                else:
-                    watch.remove(0)
+                try:
+                    data = os.read(0, 4096)
+                except OSError:
+                    data = b""
+                if not data:                    # the window was closed: the shell hears that when its own end is closed
+                    break
+                os.write(fd, data)
     finally:
-        termios.tcsetattr(0, termios.TCSADRAIN, old)
+        os.close(fd)
+        try:
+            termios.tcsetattr(0, termios.TCSADRAIN, old)
+        except termios.error:
+            pass
     return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
 
 

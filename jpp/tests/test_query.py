@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from helpers import QuietApp
-from jpp import databases, menus, query, spec, tables
+from jpp import databases, dbopen, menus, query, spec, tables
 from jpp.steps import ACTIONS, Stop
 from jpp.things import Thing
 
@@ -426,10 +426,11 @@ class Asks(unittest.TestCase):
                 self.assertEqual((a.confirmed, a.pages), ([], []))
 
     def test_unknown_tables(self):
-        with mock.patch.object(databases, "here", lambda: ["x"]):
-            for line in ("select * from customers", "DELETE FROM customers;", "select * from tables"):
-                _, shown = self.ask(line)
-                self.assertEqual(shown[0][0][-1], "Open a database")
+        for there in ([], ["mariadb"]):
+            with mock.patch.object(databases, "here", lambda: there):
+                for line in ("select * from customers", "DELETE FROM customers;", "select * from tables"):
+                    _, shown = self.ask(line)
+                    self.assertEqual(shown[0][0][-1] == "Open a database", bool(there))
         a, _ = self.ask("describe people")
         self.assertIn("last_login", a.pages[0][1])
 
@@ -507,15 +508,15 @@ class OpenDatabase(unittest.TestCase):
             return 0, out
         a.capture = capture
         with mock.patch.object(databases, "databases", lambda ui, db: [("shop", 1, 1), ("blog", 1, 1)]), mock.patch("jpp.history.add"):
-            databases.typed_sql(a, self.Db(kind), "shop", line)
+            dbopen.typed_sql(a, self.Db(kind), "shop", line)
         return a, sent
 
     def test_what_is_sql(self):
         for line in ("select * from stock", "SELECT 1", "show tables;", "describe stock", "insert into stock values (1)", "update stock set n = 2 where id = 1", "delete from stock where id = 1", "drop table stock", "create table x (a int)",
                      "create unique index i on x (a)", "alter table x add b int", "truncate stock", "with a as (select 1) select * from a", "explain select 1", "values (1), (2)"):
-            self.assertTrue(databases.sql_word(line), line)
-        for line in ("show me the tables", "create a table", "create a database", "drop the table stock", "update my server", "delete anita", "insert", "with love", "back", "help", "drop database shop", "create user anita", "select", "sizes of the tables"):
-            self.assertFalse(databases.sql_word(line), line)
+            self.assertTrue(dbopen.sql_word(line), line)
+        for line in ("show me the tables", "create a table", "create a database", "drop the table stock", "update my server", "delete anita", "insert", "with love", "back", "help", "select", "sizes of the tables"):
+            self.assertFalse(dbopen.sql_word(line), line)
 
     def test_reading(self):
         for kind, out in (("mysql", "id\tname\n1\tpen\n2\tink\\nwell\n"), ("postgres", "id\x1fname\x1e1\x1fpen\x1e2\x1fink\nwell\n")):
@@ -534,17 +535,21 @@ class OpenDatabase(unittest.TestCase):
             self.assertEqual(self.send(kind, "drop table stock")[0].confirmed[0][2], 2)
             a, sent = self.send(kind, "update stock set n = 2")
             self.assertEqual((len(a.confirmed), a.confirmed[0][2]), (1, 2))
-            self.assertEqual(sent[-1][1], "update stock set n = 2\n;")
+            self.assertEqual(sent[-1][1], "update stock set n = 2\n;\n")
             self.assertIn("gzip", str(sent[-2][0]))
-        a = self.send("mysql", "delete from blog.posts where id = 1")
-        self.assertEqual((a[0].confirmed, a[1]), ([], []))
-        self.assertIn("Open blog first", a[0].said[-1])
+        a, sent = self.send("mysql", "delete from blog.posts where id = 1")           # another database: that one is saved too
+        self.assertEqual(len(a.confirmed), 1)
+        self.assertIn("blog-before-sql", str(sent))
 
-    def test_what_is_never_sent(self):
+    def test_nothing_changes_without_a_question(self):
+        """Tricks with quotes, comments and ; never get a change past the question, and the rest is sent as read only."""
         for line in ("select 1; drop table stock", "select 1 \\! ls", "select * from stock into outfile '/tmp/x'", "select 1 /*!50000 into outfile '/tmp/x' */", "select 'a\\'; drop table stock; -- '", "select 1 /* /* */ ' */; drop table stock; '"):
             for kind in ("mysql", "postgres"):
-                a, sent = self.send(kind, line)
-                self.assertEqual((sent, a.confirmed), ([], []), line)
+                for part in dbopen.statements(line):
+                    a, sent = self.send(kind, part)
+                    self.assertTrue(a.confirmed or all("READ ONLY" in (t or "") for _, t in sent), (kind, part, sent))
+                    if "\\'" in part or "/* /*" in part:
+                        self.assertTrue(kind == "mysql" or a.confirmed, (kind, part))
 
     def test_the_database_stays_open(self):
         """After an answer the tables are there again, more SQL can be typed under an answer, and anything else leaves."""
@@ -555,12 +560,13 @@ class OpenDatabase(unittest.TestCase):
             pages.append(title)
             ui.pending = typed.pop(0) if typed else None
 
-        def send(ui, db, name, line):
+        def send(ui, db, name, line, place=None):
             sent.append((name, line))
             page("Answer", "")
+            return True
         ui = QuietApp()
         ui.page = page
-        with mock.patch.object(databases, "typed_sql", send), mock.patch.object(databases, "tables_of", lambda *a: [("stock", 1, 1, 1)]), \
+        with mock.patch.object(dbopen, "typed_sql", send), mock.patch.object(databases, "tables_of", lambda *a: [("stock", 1, 1, 1)]), \
                 mock.patch.object(databases, "engine", lambda *a, **k: self.Db("mysql")), mock.patch.object(databases, "database", lambda *a: "shop"):
             ui.run_action("db.tables", "shop")
         self.assertEqual((pages, sent, ui.pending), (["Tables in shop", "Answer", "Answer", "Tables in shop", "Tables in shop"], [("shop", "select 1"), ("shop", "select 2")], "home"))
@@ -588,7 +594,7 @@ class OpenDatabase(unittest.TestCase):
         """The same line on the home screen is a question to the server's own tables, and no database is asked."""
         a = QuietApp()
         a.capture = lambda *x, **y: self.fail("something ran")
-        with mock.patch.object(databases, "here", lambda: ["x"]):
+        with mock.patch.object(databases, "here", lambda: []):
             a.handle_text("select * from stock where id = 1")
         a.running = ""
 
