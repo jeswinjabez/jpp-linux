@@ -34,7 +34,7 @@ WEBSITES = {
             job("sites.logs", "Logs of one site", "Recent visits and errors", 0, "site logs", "website logs",
                 "show logs for site {site}", "show errors for site {site}", "show errors for {site} site"),
             job("sites.test", "Test a site", "Does it load?", 0, "test a site", "test website {domain}", "check site {domain}",
-                "is my site working", "does {domain} load", "open {url}"),
+                "is my site working", "does {domain} load"),
             job("sites.remove", "Remove a site", "Its files stay", 1, "remove a site", "delete site {site}",
                 "delete {site} site", "remove website {site}"),
         ], [
@@ -118,7 +118,7 @@ WEBSITES = {
         sub("Site logs", "Errors \u00b7 Visits \u00b7 Live log \u00b7 Search", [
             job("web.errorlog", "Recent errors", ""),
             job("sitelogs.access", "Recent visits", "", 0, "recent visits", "show visits", "access log"),
-            job("sitelogs.live", "Live log", "Ctrl+C to stop", 0, "live site log", "watch site visits"),
+            job("sitelogs.live", "Live log", "New lines as they come", 0, "live site log", "watch site visits"),
             job("sitelogs.search", "Search", "", 0, "search site logs", "search site logs for {text}"),
             job("sitelogs.top", "Most visited pages", "", 0, "top pages", "most visited pages", "which pages are visited most"),
             job("sitelogs.visitors", "Busiest visitors", "By address", 0, "busiest visitors", "who visits my site most", "who visits my sites",
@@ -486,7 +486,7 @@ CONTAINERS = {
         sub("App logs", "Recent \u00b7 Live \u00b7 Errors \u00b7 Search", [
             job("apps.logs", "Recent", "", 0, "app logs", "show logs of app {app}", "show logs for {app} app",
                 "logs of container {app}"),
-            job("apps.live", "Live", "Ctrl+C to stop", 0, "live app log", "follow logs of app {app}"),
+            job("apps.live", "Live", "New lines as they come", 0, "live app log", "follow logs of app {app}"),
             job("apps.errors", "Only errors", "", 0, "app errors", "show errors of app {app}", "show app errors"),
             job("apps.search", "Search", "", 0, "search app logs", "search app logs for {text}"),
             job("apps.events", "What happened today", "Starts, stops and crashes", 0, "app events", "what happened to the apps today"),
@@ -922,7 +922,7 @@ UPKEEP = {
         sub("Logs", "Errors today \u00b7 Search \u00b7 Live \u00b7 Report", [
             job("logs.errors", "Recent errors", "Without the harmless ones", 0, "recent errors", "show errors from today", "errors today",
                 "show error log"),
-            job("logs.live", "Live log", "Ctrl+C to stop", 0, "live logs", "live log", "follow the log"),
+            job("logs.live", "Live log", "New lines as they come", 0, "live logs", "live log", "follow the log"),
             job("services.logs", "Logs for one service", ""),
             job("logs.search", "Search logs", "", 0, "search the logs", "search logs for {text}", "find {text} in the logs"),
             job("logs.boot", "Logs since the last start", "", 0, "logs since boot", "boot log", "logs since last start"),
@@ -1020,13 +1020,19 @@ BASICS = sub("Server basics", "Restart \u00b7 Shut down \u00b7 Time \u00b7 Langu
 UPKEEP["more"] = []
 BASICS["more"] += [DB.RESTARTS, DB.REPORT, *DB.SHELL_JOBS]
 
+BASICS["more"].insert(0, job("sys.uptime", "Uptime", "How long the server has been running", 0, "uptime", "how long has the server been running", "how long is the server on", "since when is the server running", "show the uptime", "when was the server started"))
+BROWSER = sub("Browser", "Open a website, in this window", [
+    job("browser.open", "Browser", "Open a website, in this window", 0, "browser", "open the browser", "open a browser", "start the browser", "open a website in the browser", "browse the internet", "surf the web", "open {url}", "browse {url}", "visit {url}",
+        "open website {url}", "go to website {url}", "show {url} in the browser")])
+BROWSER["direct"] = True        # the card starts its job, there is no screen in between
+
 BOXES = [
     box("Keep it running", "Services \u00b7 Logs \u00b7 Updates \u00b7 Jobs \u00b7 Alerts \u00b7 Monitoring",
         ["logs.errors", "services.restart", "services.wrong", "updates.install", "sys.reboot"],
         pull(UPKEEP, "Services", "Logs", "Processes", "Updates and sources", "Scheduled jobs", "Alerts") + [MONITOR, BASICS] + pull(UPKEEP, "Kernel and Debian")),
     box("People and access", "People \u00b7 Groups \u00b7 Admin rights \u00b7 Passwords \u00b7 Login keys \u00b7 Roles", USERS["top"], USERS["subs"], USERS["more"]),
-    box("Apps and websites", "Websites \u00b7 Databases \u00b7 Containers \u00b7 Kubernetes \u00b7 Mail", ["sites.add", "db.create", "apps.new", "web.restart", "db.backupall"],
-        [WEBSITES, DATABASES, CONTAINERS] + pull(CONTAINERS, "Kubernetes") + [MAIL]),
+    box("Apps and websites", "Websites \u00b7 Databases \u00b7 Containers \u00b7 Kubernetes \u00b7 Mail \u00b7 Browser", ["sites.add", "db.create", "apps.new", "web.restart", "db.backupall"],
+        [WEBSITES, DATABASES, CONTAINERS] + pull(CONTAINERS, "Kubernetes") + [MAIL, BROWSER]),
     box("Files and storage", "Files \u00b7 Shares \u00b7 Disks \u00b7 Backups \u00b7 Snapshots", ["files.open", "disks.free", "backup.now", "shares.add", "files.find"],
         pull(FILES, "Browse files", "Permissions", "Trash", "Network shares", "Compress", "Sync and cloud") + pull(UPKEEP, "Disks and swap", "Backups and snapshots", "Encrypted backups", "RAID and volumes") + FILES["subs"], FILES["more"]),
     box("Network", "Address \u00b7 DNS \u00b7 Ports \u00b7 Wi-Fi \u00b7 VPN \u00b7 Local network", NETWORKING["top"],

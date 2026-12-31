@@ -8,8 +8,8 @@ import os
 import re
 import time
 
-from . import system
-from .steps import (Put, Run, Stop, action, carry_out, guided, is_database, is_number, lines_of, look, need, q, read, table,
+from . import folders, places, system
+from .steps import (ACTIONS, Put, Run, Stop, action, carry_out, guided, is_database, is_number, lines_of, look, need, q, read, table,
                     there)
 from .things import Thing
 
@@ -632,10 +632,19 @@ def nightly(ui, target=None):
 
 @action("db.backups")
 def backups(ui, target=None):
-    rows = saved(ui)
-    ui.page("Database backups, newest first", table([(time.strftime("%Y-%m-%d %H:%M", time.localtime(t)), system.gigabytes(s), p)
-                                                     for p, s, t in rows], ["When", "Size", "File"], of=[backup_thing(p) for p, _, _ in rows]) or
-            "There are no database backups yet. Type: back up all databases")
+    folders.listed(ui, places.Saved("Database backups", lambda ui: [folders.Tile(os.path.basename(p), "packed", s, t, p, thing=backup_thing(p)) for p, s, t in saved(ui)],
+                                    "There are no database backups yet. Type: back up all databases", ("Apps and websites", "Databases"), where=BACKUPS, gone=backups_gone,
+                                    says=lambda tiles: f"{system.many(len(tiles), 'backup')} of databases, newest first"))
+
+
+def backups_gone(ui, tiles):
+    if len(tiles) == 1:
+        ACTIONS["dbbackup.remove"](ui, tiles[0].path)
+        return
+    left = {database_of(r[0]) for r in saved(ui) if r[0] not in {t.path for t in tiles}}
+    last = sorted({database_of(t.path) for t in tiles} - left)
+    carry_out(ui, f"Delete {len(tiles)} backups?", [Run("rm -f " + " ".join(q(t.path) for t in tiles))], f"{len(tiles)} backups are deleted.",
+              [f"Careful: then there is no backup of {', '.join(last)} any more."] * bool(last) + ["This can't be undone."], level=2, name="delete", undoable=False)
 
 
 def backup_thing(path):

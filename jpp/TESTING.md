@@ -1,14 +1,14 @@
-# Testing j++ 0.11.0 in a Debian virtual machine
+# Testing j++ 0.12.0 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.11.0_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.12.0_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.11.0_all.deb
+       sudo apt install ./jpp_0.12.0_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -17,21 +17,36 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## The first look
 
+- The home screen is live. Type `L` and Enter, then `timeout 20 sh -c 'while :; do :; done' &` and `exit`: the ring for the processor fills up. Stop a service (`sudo systemctl stop nginx`): the number for STOPPED in box 3 turns red. In a bigger window the pictures are bigger.
+- Every number and bar must stay inside its box. Make the window smaller and bigger and look at the edges.
 - The home screen has seven boxes, and Favorites as the eighth. Open Network, then IP address, and type `address`: only the options of that section come. `create a database` isn't there, and a sentence says so. `open databases` or `vpn` takes you there at once. On the home screen, everything is searched.
-- One click on a box chooses it, a double click opens it. Only Esc, or typing `back`, goes one level up. The arrows never leave a screen. In what you typed, Left and Right move the pointer, and only Backspace deletes. `exit` leaves j++.
+- One click on a box chooses it, a double click opens it. The mouse wheel scrolls everything that is longer than the window. Only Esc, or typing `back`, goes one level up. The arrows never leave a screen. In what you typed, Left and Right move the pointer, and only Backspace deletes. `exit` leaves j++.
 - `A` and Enter: the actions, which is everything j++ can do. Type a word to find something, Enter starts it.
 - `?` explains the screen you are on, also in the file list.
 - Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
 - In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
-- Open box 8, Favorites, and type `mailbox`: a click on a line pins it, and a check mark shows it. Nothing else opens or changes. Esc, and it is on the screen: a double click takes you there. Remove it with the right mouse button, with `A` and Enter, or type `remove mailbox from favorites`.
+- Open box 8, Favorites, and type `mailbox`: a click on a line pins it, and a check mark shows it. Nothing else opens or changes. Esc, and it is on the home screen: one click opens it. Remove it with the right mouse button, with `A` and Enter, or type `remove mailbox from favorites`.
 - Search on the home screen: type the name of a person or a website on this server, and it opens. Type `docker`, `ssh` or `printer`: the section for it opens. Every sentence gives a list, with the best job on top and up to eight close ones: Enter takes the best. Type `show disk` and open a line: after you only looked, the list is there again. After a change, the list closes. Esc goes back to the home screen.
 - The line under the greeting shows where you are. Try it: type `all services` on the home screen, then click on `Services` or `Home` in that line. Or press the Up arrow until the line is lit, choose with Left and Right, and press Enter.
 - SQL: type `select name from people`, `slect nme from peple where admn = yes` (the mistakes are corrected), `processes where memory > 100 order by memory desc`, `files from /var/log where size over 1 MB`, `services where state is failed`. And broken ones: `select users where permission = 'admin'`, `select process where runtime > 2 mins`, `display services where (select service status like 'off')`. The line under the title shows what was understood. Enter or a double click on a line opens it. Then `delete from people where name = anita`: nothing is deleted, and the normal job for it is offered. `select * from tables` shows everything you can ask.
 - Databases, outside and inside: make a database `shop` with a table called orders. Then type `add a column to orders` on the home screen: the top line is "Open database shop", and it says why. Open it, and type `ALTER TABLE orders ADD note text;` there. `add a database user` and `empty the database shop` go the same way: the database opens, and the line at the top shows the real command, like `CREATE USER ...`. `select * from` and the name of a table works there too. `update` and `delete` ask first and save the whole database before it; `undo` puts it back.
 - Real SQL outside a database, like `ALTER TABLE orders ADD note text`: nothing runs. A list comes, with one line that says SQL runs inside a database.
 - `open database settings`: every setting in plain words. Each one is also found by itself, like `most connections` or `what is max_connections`.
-- The box at the top says "Everything looks good", or in red what is wrong. Try it: `sudo systemctl kill -s KILL nginx`. The disk, the memory and the processor turn red above 80%.
+- At the top there are only alerts, in red. Try it: `sudo systemctl kill -s KILL nginx`. The disk, the memory and the processor turn red above 80%.
+- From any screen: `ip address`, `disk space`, `who's logged in`, `uptime`, `open ports`. And `go to apps and websites` or `open database` takes you there. Click on the picture at the start of the search box instead of pressing Enter.
+- The right mouse button on an empty place has Refresh on screens that change by themselves (services, logs, disk space, who's logged in), and not on settings.
 - `L` and Enter: the Linux shell. It shows the Linux commands that j++ ran, and starts in the folder you opened last. `j++` or `exit` comes back to where you were, also after `sudo -i`, `bash` or `su` in there.
+
+## Folders, texts and logs
+
+- Type `/etc`: every file is a small box with its real name, its size and the date. One click chooses, a double click opens. The box Back, or the button Back, goes one folder up. Hold Ctrl and click on some, or press "Select several" and click, then press Delete.
+- Click with the right mouse button next to the boxes: New text file, New folder, Find files, Folder size, Biggest first, Newest first, and Classic view for the old list with one line for each file.
+- Make a new text file, type something, press Ctrl+S and Esc. Open it again with a double click. Mark a word with a double click or by dragging, and try the right mouse button: Undo, Cut, Copy, Paste, Delete, Select all. Ctrl+F finds, Ctrl+H replaces. Leave without saving: j++ asks first.
+- To copy a text out of PuTTY to your own computer, hold Shift while you mark it.
+- Keep it running, Logs: open `/var/log` or your older reports, and Live log. A log opens at its end. The time and the name of the program stand apart, errors and warnings have a mark, and "Next error" goes from one to the next.
+- Files and storage, Trash: what you deleted, with its size, when, and where it was. Right mouse button on one: Put it back.
+- `debian.org` on the home screen opens the Browser. j++ asks before it installs w3m. `Q` comes back.
+- With a second server: `add a server`, then look at the box Machines. One click on its name: all boxes show that server, and Esc goes back to this one. Its firewall is only its own.
 
 ## Things to try, area by area
 
@@ -71,13 +86,15 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 1048 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
+Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 1050 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
 
 For 0.10.2 the whole check ran again, on clean copies of Debian 13 in containers. 135 groups of jobs and 39 of the 53 tests of the right-click menus were done for real. Every one of the 910 jobs was opened and left with Esc on Debian 13, and opened on Debian 13 and 12, without a crash. The search was used with real keys on Debian 13, on Debian 12 and in PuTTY for Linux: more than 80 different words and SQL questions, with the results opened by Enter, by number and with a double click. Not done again this time, because a container or its network can't do it: disks, swap, snapshots, RAID, ZFS, encrypted disks, kernels, USB, Wi-Fi, WireGuard, virtual and joined network cards, folders shared with NFS, printers, virtual machines and LXC, Active Directory and other company logins, Kubernetes, the shared port of Docker Swarm, certificates from Let's Encrypt, and downloads like WordPress. For these, the table says when they were tested.
 
 For 0.11.0, 500 daily tasks of somebody who looks after databases were typed into j++ on Debian 13 with real keys. 291 of them were carried out to the end, and the result was checked. For 201 the right screen was opened and read, but not every one was filled in and done. 8 are talks and planning, so nothing for a program. For backups, copies and moves, every row was compared before and after: MariaDB and PostgreSQL, back to a minute, one table out of a backup, encrypted backups, live copies on up to three servers, swapping the main server and its copy, clusters where another server takes over (Galera and Patroni), moving to another server, and from SQL Server. Also MongoDB on three servers, a company login (OpenLDAP) for database users, and the way from 0.10.2 to 0.11.0. Then the tests of all areas ran again, also mail, VPN (WireGuard: only its files) and monitoring, and every job was opened and left with Esc on Debian 13, without a crash. Again a container couldn't do the things that the paragraph above names. Debian 12, PuTTY and ARM: not again for 0.11.0.
 
 After that, 36 of the 500 tasks moved inside the database or Redis: database users and their rights (also saving, copying and bringing them back), emptying a database or Redis, the keys of Redis, and looks into tables. So the jobs for them are gone, and 1048 are left. A database that is moved to another server goes without its users now, and the company login sets up only the server: who may log in is said inside the database. Both were tried with a second server and a real LDAP server. Linux commands that send SQL into a database (createuser, dropdb, mysql -e, psql -c and so on, also behind sudo, a pipe or a file) were typed too: j++ ran none of them and named the Linux shell, and there they worked. For these sentences, the commands that j++ shows were sent to a real MariaDB and a real PostgreSQL. Refused were only commands with a stand-in word like `column` or `name` in them, commands about something that isn't there, and two that the data didn't allow. With real keys: make a user, give rights, change the password, lock and delete the user; empty a database and take it back with one `undo`; look at the keys of Redis, change one and delete all. No password was found in the history or in a log afterwards. Then the tests of the databases (without MongoDB and CouchDB in Docker), every job and every menu of the right mouse button ran again. The other areas were not done for real again after this change.
+
+For 0.12.0 the screens are new, not the jobs behind them. Everything was built first, then the whole check ran on clean copies of Debian 13 and only collected what went wrong, and after the repairs it ran again on new copies. All 1050 jobs were opened, left with Esc and opened again from the menus of the right mouse button, without a crash. The tests of all areas and menus were done for real; those that failed need something a container doesn't have (NFS, printers, special network cards, a whole machine, the shared port of Docker Swarm). With real keys and a real mouse, at 80 x 24, 100 x 30 and 124 x 42: folders, several files at once, the Trash and what lies inside it, packed files, reading, writing and saving texts, logs, the live log, backups and the files in them, database backups, discs, captured traffic, recordings, the live home screen, a second server over SSH and one that doesn't answer, Browser with the real w3m, and a walk through every area. In PuTTY for Linux at 80 x 24 and 100 x 30: home, folders, menus, texts and logs. An open home screen needs about 2 to 3% of one processor. Debian 12 and ARM: not again for 0.12.0.
 
 | Where | What |
 |---|---|
@@ -92,7 +109,7 @@ After that, 36 of the 500 tasks moved inside the database or Redis: database use
 | Debian 12 | The move from Debian 12 to 13, done by j++ on a small system, three times. All 910 jobs were also opened on Debian 12, without a crash. 0.6.0 and 0.7.0 don't start on Debian 12; 0.8.0 does again |
 | A clean Debian 13 with the finished package | The first start and one job of each new area. The jobs behind the right-click menus of the older areas and all 27 repairs of "What's wrong?": for 0.4.0 |
 | Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1. For 0.8.0: every job was opened, and 15 groups of new jobs were done for real (Debian's own network setup, VLAN and routes, which program uses the network, encrypted disks, kernels and their modules, own certificates, the safe, what goes out, the alarm for changed files, encrypted backups, log files, limits, a job when a file changes, keyboard). The copy of the whole server doesn't work on ARM, because Debian has no program for it there; j++ says so. What came with 0.5.0, 0.6.0 and 0.7.0: not on ARM |
-| PuTTY for Linux | The new screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
+| PuTTY for Linux | For 0.12.0: home, folders, menus, texts and logs at 80 x 24 and 100 x 30. Before that, the older screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
 | Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
 | Company login | OpenLDAP: for 0.4.0. Active Directory with a Samba domain controller: only for 0.3.0 |
 | Certificates | With Let's Encrypt's own test server: for 0.4.0 |

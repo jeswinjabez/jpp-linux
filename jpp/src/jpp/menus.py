@@ -80,6 +80,12 @@ EMPTY = {
 }
 
 
+# Lists and pages that say how it is at this moment. Only these can be made again with Refresh.
+LIVE = {"services.all", "services.failed", "services.status", "services.logs", "services.wrong", "logs.errors", "logs.boot", "logs.kernel", "logs.search", "disks.free", "disks.busy", "users.who", "sys.uptime",
+        "proc.cpu", "proc.mem", "proc.tree", "proc.person", "proc.files", "net.ports", "net.connected", "net.use", "db.connected", "db.running", "db.busy", "db.memory", "db.logs", "redis.clients", "apps.list", "apps.use", "apps.logs",
+        "apps.healthy", "compose.logs", "shares.who", "vpn.status", "sec.last", "sec.failed", "sites.logs", "sitelogs.access", "sitelogs.today", "web.errorlog", "web.status", "mailflow.log"}
+
+
 ALONE = {                       # lists with something of their own to do
     "trash.list": [("Empty the Trash", "trash.empty"), "trash.old", "trash.restore"],
     "servers.list": ["servers.add", "servers.check", "servers.run", "servers.update"],
@@ -126,6 +132,25 @@ def card(ui, t):
     if it.kind == "favorites":
         return [Entry(f"Open {it.title}", lambda ui: ui.open_item(t.at))] + favorites.jobs(ui)
     return [Entry(f"Open {it.title}" if it.kind == "pin" else "Open it", lambda ui: ui.open_item(t.at))] + more
+
+
+@menu("pinned", "")
+def pinned(ui, t):
+    """A favorite in its box on the home screen."""
+    return [Entry(f"Open {t.title}" if t.name.startswith("go:") else t.title, lambda ui: ui.run_action(t.name)), favorites.entry(ui, t.name), Entry("Open Favorites", lambda ui: ui.handle_text("favorites"))]
+
+
+@menu("farserver", "Machines", "Many servers")
+def farserver(ui, t):
+    """A server in the box Machines on the home screen. t.name is empty for this server itself."""
+    from . import servers
+    pulse = ui.live.pulse
+    m = pulse.find(t.name)
+    show = Entry("Show it on the home screen", lambda ui: setattr(pulse, "view", t.name or None)) if pulse.viewed.name != t.title else None
+    if not m:
+        return [show, Entry("My servers", "servers.list"), Entry("Add a server", "servers.add")]
+    return [show, Entry("Work on it", lambda ui: servers.work_there(ui, m)) if m.state == "on" else None, Entry("Log in", "servers.login", t.name), Entry("How it is doing", "servers.check", t.name),
+            Entry("Log in without a password", "servers.key", t.name) if m.state == "away" else None, Entry("Groups", "servers.groups", t.name), Entry("Add a server", "servers.add"), Entry("Remove it from the list", "servers.remove", t.name)]
 
 
 @menu("job", "")
@@ -282,8 +307,23 @@ def opened(ui, t):
 @menu("file", "Files and storage", "Browse files", opens=opened)
 def file(ui, t):
     p, fixed = t.name, stays(ui, t.name)
-    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: opened(ui, t)), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
+    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: opened(ui, t)), its_folder(t), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
             Entry("Who can read and change it", "perm.show", p), Entry("Compress", "zip.make", p), Entry("Size and details", "files.details", p)]
+
+
+def its_folder(t):
+    """For something that a search found: where it is."""
+    from .files import open_folder
+    return Entry("Open its folder", lambda ui: open_folder(ui, os.path.dirname(t.name))) if t.found else None
+
+
+def views(ui, t, order=True):
+    """How the folder looks: small boxes or one line for each thing, and what comes first."""
+    if t.wish is None:
+        return []
+    now, classic = ui.settings.get("folder order", "name"), ui.settings.get("folders") == "classic"
+    orders = [Entry(text, wish(t, key)) for key, text in (("size", "Biggest first"), ("date", "Newest first"), ("name", "Sort by name")) if key != now] if order else []
+    return orders + [Entry("Small boxes view", wish(t, "boxes")) if classic else Entry("Classic view, one line for each", wish(t, "classic"))]
 
 
 def go_in(ui, t):
@@ -294,14 +334,14 @@ def go_in(ui, t):
 @menu("folder", "Files and storage", "Browse files", opens=go_in)
 def folder(ui, t):
     p, fixed = t.name, stays(ui, t.name)
-    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: go_in(ui, t)), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
+    return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: go_in(ui, t)), its_folder(t), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
             Entry("Folder size", "disks.biggest", p), Entry("Who can read and change it", "perm.show", p), Entry("Share on the network", "shares.add", p)]
 
 
 @menu("packed", "Files and storage", "Compress", opens="zip.look")
 def packed(ui, t):
     p = t.name
-    return [Entry("Extract here", "zip.extract", p), Entry("Extract to another folder", "zip.into", p), Entry("See what's inside", "zip.look", p), keep("copy", [p]), keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0),
+    return [Entry("Extract here", "zip.extract", p), Entry("Extract to another folder", "zip.into", p), Entry("See what's inside", wish(t, "open") if t.wish is not None else "zip.look", p), its_folder(t), keep("copy", [p]), keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0),
             Entry("Move to the Trash", "files.trash", p, ask=True), Entry("Size and details", "files.details", p)]
 
 
@@ -316,9 +356,14 @@ def here(ui, t):
     from .files import paste_many
     n = len(ui.clip[1]) if ui.clip else 0
     what = "" if not n else f" {os.path.basename(ui.clip[1][0])}" if n == 1 else f" {n} things"
-    return [Entry(f"Paste{what}"[:40], lambda ui: paste_many(ui, *ui.clip, t.name)) if n else None, Entry("New file", lambda ui: new_in(ui, t.name, "file")), Entry("New folder", lambda ui: new_in(ui, t.name, "folder")),
-            Entry("Find a file here", "files.find"), Entry("Folder size", "disks.biggest", t.name), Entry("Select all", wish(t, "all")), Entry("Who can read and change it", "perm.show", t.name),
-            Entry("Choose nothing", wish(t, "none")) if t.chosen else None]
+    return [Entry(f"Paste{what}"[:40], lambda ui: paste_many(ui, *ui.clip, t.name)) if n else None, Entry("New text file", lambda ui: new_in(ui, t.name, "text")), Entry("New folder", lambda ui: new_in(ui, t.name, "folder")),
+            Entry("Select all", wish(t, "all")), Entry("Choose nothing", wish(t, "none")) if t.chosen else None, Entry("Find a file here", "files.find"), Entry("Folder size", "disks.biggest", t.name), *views(ui, t),
+            Entry("Who can read and change it", "perm.show", t.name)]
+
+
+@menu("foundhere", "Files and storage", "Browse files")
+def found_here(ui, t):
+    return [Entry("Select all", wish(t, "all")), Entry("Choose nothing", wish(t, "none")) if t.chosen else None, *views(ui, t, order=False), Entry("Find a file", "files.find")]
 
 
 def new_in(ui, folder, kind):
@@ -329,7 +374,18 @@ def new_in(ui, folder, kind):
 @menu("trashed", "Files and storage", "Trash")
 def trashed(ui, t):
     from .files import delete_for_good, put_back
-    return [Entry("Restore", lambda ui: put_back(ui, t.row)), Entry("Look at it", lambda ui: opened(ui, type(t)("file", t.row[0]))), Entry("Delete for good", lambda ui: delete_for_good(ui, t.row[0]), mark=2)]
+    return [Entry("Put it back", lambda ui: put_back(ui, t.row)), Entry("Look at it", wish(t, "open") if t.wish is not None else lambda ui: opened(ui, type(t)("file", t.row[0]))), Entry("Delete for good", lambda ui: delete_for_good(ui, t.row[0]), mark=2)]
+
+
+@menu("trashes", "Files and storage", "Trash")
+def several_trashed(ui, t):
+    from .files import delete_many, put_many_back
+    return [Entry("Put them back", lambda ui: put_many_back(ui, t.rows)), Entry("Delete them for good", lambda ui: delete_many(ui, t.rows), mark=2), Entry("Choose nothing", wish(t, "none"))]
+
+
+@menu("trashhere", "Files and storage", "Trash")
+def trash_itself(ui, t):
+    return [Entry("Select all", wish(t, "all")), Entry("Choose nothing", wish(t, "none")) if t.chosen else None, Entry("Delete what is older than 30 days", "trash.old"), Entry("Empty the Trash", "trash.empty"), *views(ui, t, order=False)]
 
 
 @menu("share", "Files and storage", "Network shares", opens="shares.who")

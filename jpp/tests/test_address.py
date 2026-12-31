@@ -25,9 +25,9 @@ class Hand(Layers):
             if callable(step):
                 step()
             elif isinstance(step, tuple):
-                line = self.lines()[1]
+                line = self.lines()[0]                              # the address stands in the first row
                 assert step[1] in line, f"{step[1]} isn't in {line!r}"
-                self.keys = code({"click": "left"}.get(step[0], step[0]), 1, line.index(step[1]) + 1) * (2 if step[0] == "left" else 1)
+                self.keys = code({"click": "left"}.get(step[0], step[0]), 0, line.index(step[1]) + 1) * (2 if step[0] == "left" else 1)
             else:
                 self.keys = list(step)
         return super().get_wch()
@@ -52,7 +52,7 @@ class Address(unittest.TestCase):
                 a.stack = list(whole)
                 a.draw()
                 spot = next(s for s in a.spots if s[2] == scr.crumbs)
-                self.assertEqual(a.scr.lines()[1][spot[0] + a.left:spot[1] + a.left], (["Home"] + scr.crumbs[1:])[-1], place)
+                self.assertEqual(a.scr.lines()[0][spot[0] + a.left:spot[1] + a.left], (["Home"] + scr.crumbs[1:])[-1], place)
                 a.go_to(spot[2])
                 self.assertEqual([s.crumbs for s in a.stack], [s.crumbs for s in whole[:n + 1]])
 
@@ -99,7 +99,7 @@ class Address(unittest.TestCase):
             for start in (None, "go:Security", "go:Security/Security updates"):
                 a = make()
                 a.stack = [a.home()] if start is None else a.way_to(start)
-                a.scr = Hand(24, 80, ["security updates waiting\n", "\n", lambda: seen.append(a.scr.lines()[1])])
+                a.scr = Hand(24, 80, ["security updates waiting\n", "\n", lambda: seen.append(a.scr.lines()[0])])
                 with mock.patch.dict(ACTIONS, {"updates.secwait": lambda ui, target=None, **said: fn(ui)}), self.assertRaises(SystemExit):
                     a.loop()
         self.assertEqual(len(seen), 12)
@@ -200,7 +200,7 @@ class Address(unittest.TestCase):
         a = self.go([curses.KEY_UP] * 12 + [curses.KEY_RIGHT], lambda: None, start="go:Security/Security updates")
         a.draw()
         lines = a.scr.lines()
-        self.assertRegex(lines[1], "Home . Security . Security updates")
+        self.assertRegex(lines[0], "Home . Security . Security updates")
         self.assertIn("go there", lines[-2] + lines[-1] + lines[-3])
         a.aim = None
 
@@ -248,7 +248,7 @@ class Address(unittest.TestCase):
                 a = make(rows, cols, corners=corners)
                 a.stack = a.way_to("go:Websites/Sites")
                 a.frame(long + ["All sites (on or off), and a very long name after it"], [[]])
-                line = a.scr.lines()[1]
+                line = a.scr.lines()[0]
                 self.assertRegex(line, "^ *Home ")
                 self.assertLessEqual(len(line.rstrip()), cols - 1)
                 for x0, x1, to in a.spots:

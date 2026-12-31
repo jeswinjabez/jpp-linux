@@ -284,7 +284,7 @@ def pack_and_unpack():
     for job, ending in (("zip.make", "zip"), ("zip.tar", "tar.gz")):
         do(job, f"{d}/a dir")
         assert os.path.exists(f"{d}/a dir.{ending}"), sh(f"ls {d}")
-        has(do("zip.look", f"{d}/a dir.{ending}").text, "x.txt")
+        has(do("zip.look", f"{d}/a dir.{ending}").text, "a dir", "6 bytes")
         ui = do("zip.extract", f"{d}/a dir.{ending}")
         found = glob.glob(f"{d}/*/**/x.txt", recursive=True)
         assert len(found) == 2, f"{found} {ui.text}"
@@ -1109,7 +1109,7 @@ def a_backup_on_another_server():
             break
         time.sleep(0.5)
     eq(len(found), 1, sh("find /home/yann/backups", ok=False))
-    has(do("show my backups", "papers2", "What, when").text, "127.0.0.1")
+    has(do("show my backups").text, "127.0.0.1")
     # the old server is gone: everything comes back from the other one
     no_backup("papers2")
     sh(f"rm -rf {d} /etc/jpp/servers.json")
@@ -1866,9 +1866,9 @@ def always_let_in_and_free():
 def old_backups():
     to = "/var/backups/jpp/once"
     sh(f"rm -rf {to}; mkdir -p {to}; for i in 1 50 60 70; do head -c 20000 /dev/urandom > {to}/b$i; touch -d \"$i days ago\" {to}/b$i; done")
-    do("delete old backups", "made by hand", "30")
+    do("delete old backups", "?made by hand", "30")
     eq(sh(f"ls {to}"), "b1")
-    has(do("delete old backups", "made by hand", "0").text, "always stays")
+    has(do("delete old backups", "?made by hand", "0").text, "always stays")
     eq(sh(f"ls {to}"), "b1")
 
 

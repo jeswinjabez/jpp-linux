@@ -3,7 +3,6 @@
 Ctrl+C and Ctrl+X only remember the file. Nothing happens on the disk until
 Ctrl+V. Pasting never overwrites without asking, and can be undone.
 """
-import curses
 import json
 import os
 import re
@@ -13,11 +12,11 @@ import tarfile
 import time
 import zipfile
 
-from . import configs, history, system
-from .steps import (ACTIONS, Put, Run, absolute, action, carry_out, free_path, guided, is_host, lines_of, look, menu, need, needs_admin,
+from . import configs, folders, history, notepad, places, system
+from .steps import (ACTIONS, Run, absolute, action, carry_out, free_path, guided, is_host, lines_of, look, need, needs_admin,
                     table, there)
-from .things import Again, Thing
-from .ui import S, WORDS, Here
+from .theme import S
+from .things import Thing
 
 q = shlex.quote
 TRASH = os.path.join(history.DIR, "trash")
@@ -212,98 +211,40 @@ def listing(ui, folder):
     return sorted(rows, key=lambda r: (not r[1], r[0].startswith("."), r[0].lower()))
 
 
-def view(ui, path):
-    """Show a text file, or say what else it is."""
-    try:
-        size = os.stat(path).st_size
-        with open(path, "rb") as f:
-            data = f.read(400_000)
-    except PermissionError:
-        code, text = ui.capture(["head", "-c", "400000", path], root=True)
-        if code != 0:
-            ui.fail(f"Couldn't open {path}", text)
-            return
-        size, data = len(text), text.encode()
-    except OSError as e:
-        ui.say(f"Couldn't open {path}: {e.strerror}", bad=True)
-        return
-    if b"\0" in data[:8000]:
-        code, kind = system.run(["file", "-b", path])
-        ui.say(f"{os.path.basename(path)} isn't text" + (f": {kind.strip()[:100]}" if code == 0 else "") +
-               f" ({system.gigabytes(size)}).")
-        return
-    text = data.decode(errors="replace")
-    ui.page(os.path.basename(path), text + ("\n\n(only the first part is shown)" if size > len(data) else ""),
-            command=f"cat {path}")
+def view(ui, path, find=""):
+    """Open a text file in the text window, or say what else it is. find: start at this text."""
+    notepad.open_file(ui, path, find)
 
 
 # ---------- the folder screen ----------
-
-HELP = """This screen shows a folder.
-
-Enter or Right: open a folder or read a file. The line .. is one folder up. Esc: back to where you were.
-One click chooses a line, a double click opens it. The right button shows what you can do with it, and next to
-the names it shows what you can do with the folder, like Paste. Ctrl+A chooses everything here.
-
-Ctrl+C: copy. Ctrl+X: cut, to move it. Ctrl+V: paste into the folder that is open.
-Ctrl+R: give it another name. Del: move it to the Trash. Ctrl+N: make a new file or folder.
-
-In the input box you can type:
-    part of a name          shows only what fits
-    /var/www or ../shop     goes to that folder
-    new folder reports      and other plain English, like: zip shop, or who can open shop
-    ls -l                   any Linux command, it runs in this folder
-
-Everything here can be taken back: type undo."""
-
 
 def open_folder(ui, target=None, hint="", pick=None):
     """The folder screen. With pick ("file", "folder" or "any") it gives back what was chosen."""
     folder = absolute(target) if target else getattr(ui, "folder", None) or os.path.expanduser("~")
     if not os.path.isdir(folder):
         folder = "/"
-    if hint:
-        ui.msg, ui.msg_bad = hint, False
-    behind = ui.backdrop
-    curses.raw()                    # so Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+Z reach j++ as keys
-    try:
-        return _browse(ui, folder, pick)
-    finally:
-        ui.backdrop = behind
-        curses.noraw()
-        curses.cbreak()
+    if ui.leaving():
+        return None
+    return folders.show(ui, places.Folder(folder, pick), hint) if pick else folders.listed(ui, places.Folder(folder), hint=hint)
+
+
+def folder_named(ui, line):
+    """The folder that "open the folder papers" means: in the folder that is open, or in the home folder. None when there is none."""
+    m = re.search(r"(?i)\b(?:open|show|browse|into|in|to|folder|directory)\s+(?:the\s+|my\s+)?(?:files\s+(?:in|of)\s+)?(?:the\s+)?(?:folder\s+|directory\s+)?(?:called\s+|named\s+)?(.+?)(?:\s+(?:folder|directory))?\s*$", line)
+    for top in (getattr(ui, "folder", None), os.path.expanduser("~")):
+        if m and top and os.path.isdir(os.path.join(top, m.group(1))):
+            return os.path.join(top, m.group(1))
+    return None
 
 
 def pick(ui, kind="any"):
-    """Choose a file or folder with the arrows. Returns its path, or None."""
-    return open_folder(ui, hint={"file": "Open the folder and press Enter on the file.",
-                                 "folder": "Open the folder you mean, then pick the first line: this folder.",
-                                 "any": "Press Enter on a file. For a folder: open it, then pick the first line."}[kind], pick=kind)
-
-
-def outside(fn, *args):
-    """Run something that isn't the folder list with Ctrl+C meaning "stop" again."""
-    curses.noraw()
-    curses.cbreak()
-    try:
-        return fn(*args)
-    finally:
-        curses.raw()
-
-
-def is_a_path(text):
-    return text in ("~", "..", "/") or bool(re.match(r"(/|~/|\.\.?/)", text)) and " " not in text.replace("\\ ", "")
+    """Choose a file or folder. Returns its path, or None."""
+    return open_folder(ui, hint={"file": "Double click the file, or press Enter on it.",
+                                 "folder": "Open the folder you mean, and then the first box: Use this folder.",
+                                 "any": "Double click a file. For a folder: open it, and then the first box: Use this folder."}[kind], pick=kind)
 
 
 PACKED = re.compile(r"\.(zip|tgz|tbz2?|txz|7z|rar|tar(\.\w+)?)$", re.I)
-
-
-def the_thing(folder, entry, many, wish):
-    """What a line of the folder screen is about, for its menu. What the menu wants from the screen goes in wish."""
-    path = os.path.join(folder, entry[0])
-    if entry[0] in many and len(many) > 1:
-        return Thing("files", folder, title=f"{len(many)} things", paths=[os.path.join(folder, n) for n in sorted(many)], wish=wish)
-    return file_thing(path, entry[1], wish)
 
 
 def file_thing(path, is_folder=None, wish=None):
@@ -318,233 +259,6 @@ def take(ui, mode, paths):
     what = os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} things"
     if ui.running and not ui.running.startswith("files.open") or not getattr(ui, "folder", None):
         ui.say(f"{'Copied' if mode == 'copy' else 'Cut'} {what}. Open the folder where it goes, and paste it there with the right mouse button or Ctrl+V.")
-
-
-THIS = "\0"             # the line "use this folder", which can't be the name of a file
-
-
-def _browse(ui, folder, choosing=None):
-    buf, sel, scroll, last, rows, stale, land = "", None, 0, None, [], True, None
-    many, wants, wish, aimed, was = set(), "", [], None, None          # many: the names chosen with "Select all"
-    d = S["dot"]
-    while True:
-        if stale:
-            try:
-                rows = listing(ui, folder)
-            except OSError as e:
-                ui.say(f"Couldn't open {folder}: {e.strerror}", bad=True)
-                if not last or last == folder:
-                    return None
-                folder = last
-                continue
-            many = many & {r[0] for r in rows} if last == folder else set()
-            last, stale = folder, False
-            ui.folder = folder
-            if was is not None:                          # after a menu: stand on what is new
-                new_ones = [r[0] for r in rows if r[0] not in was]
-                land, was = new_ones[0] if len(new_ones) == 1 else land, None
-        entries = ([(THIS, True, 0, 0)] if choosing in ("folder", "any") else []) + \
-            ([("..", True, 0, 0)] if folder != "/" else []) + rows
-        first = len(entries) - len(rows)
-        if land is not None:                             # stand on this name
-            sel = next((n for n, r in enumerate(entries) if r[0] == land), first)
-            land = None
-        if sel is None:
-            sel = 0 if choosing == "folder" else first
-        words = buf.lower().strip()
-        shown = [i for i, r in enumerate(entries) if words in r[0].lower()] if words and not words.isdigit() \
-            else list(range(len(entries)))
-        sel = max(0, min(sel, len(shown) - 1))
-        width = ui.scr.getmaxyx()[1] - 41
-        texts = []
-        for name, is_dir, size, when in entries:
-            cut = ui.clip and os.path.join(folder, name) in ui.clip[1]
-            label = name + ("/" if is_dir and name != ".." else "") + \
-                (f"  ({'copied' if ui.clip[0] == 'copy' else 'cut'})" if cut else "")
-            texts.append(f"Use this folder: {folder}" if name == THIS else "..  (one folder up)" if name == ".." else
-                         f"{label[:width - 1]:<{width}}{'' if is_dir else system.gigabytes(size):>9}  "
-                         f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(when)) if when else ''}")
-        status = [(f"{folder} {d} {len(rows)} {'thing' if len(rows) == 1 else 'things'}", "ok")]
-        if ui.clip and not choosing:
-            status.append((f"{'Copied' if ui.clip[0] == 'copy' else 'Cut'}: {ui.clip[1][0] if len(ui.clip[1]) == 1 else str(len(ui.clip[1])) + ' things'} {d} "
-                           f"Ctrl+V puts {'it' if len(ui.clip[1]) == 1 else 'them'} in the open folder", "plain"))
-        if many:
-            status.insert(1, (f"{system.many(len(many), 'thing')} chosen {d} Esc lets go", "warn"))
-        crumbs = ["j++", "Files and storage", "Browse files", os.path.basename(folder) or "/"]
-        drawn = ui.pick_rows(shown, texts, sel, lambda i: "yellow" if entries[i][0] in many else "blue" if entries[i][1] else None)
-        ui.backdrop = (crumbs, drawn, status, [folder, ""])
-        keys = [("Enter", "open"), ("?", "help"), ("Esc", "back")]
-        if not choosing:
-            keys = [("Enter", "open"), ("^C", "copy"), ("^X", "cut"), ("^V", "paste"), ("^R", "rename"), ("Del", "trash"),
-                    ("^N", "new"), ("?", "help"), ("Esc", "back")]
-        scroll, top, fits = ui.frame(
-            crumbs, drawn, "", status, buf=buf, scroll=scroll,
-            focus=(sel, sel), right=[folder, ""], keys=keys)
-        picked = entries[shown[sel]] if shown else None
-        if wants:                                        # the menu of the right button, with its line chosen
-            thing = the_thing(folder, picked, many, wish) if wants == "line" else Thing("here", folder, title=os.path.basename(folder) or "/", wish=wish, chosen=bool(many))
-            wants, was = "", {r[0] for r in rows}
-            try:
-                os.chdir(folder)
-            except OSError:
-                pass
-            outside(ui.safely, lambda: ui.context(thing))
-            stale, k = True, "enter" if "open" in wish else "menu"
-            many = {r[0] for r in rows} if "all" in wish else set() if "none" in wish else many
-            wish.clear()
-        else:
-            k, y, what = ui._mouse_key(ui.getkey())
-        if k in (None, "", "resize"):
-            continue
-        path = os.path.normpath(os.path.join(folder, picked[0])) if picked and picked[0] != THIS else None
-        real = picked and picked[0] not in (THIS, "..")
-
-        def go(where):
-            nonlocal folder, buf, sel, scroll, stale, land
-            ui.msg, ui.details = "", None
-            if folder != "/" and where == os.path.dirname(folder):
-                land = os.path.basename(folder)          # stand on the folder we came out of
-            folder, stale, buf, sel, scroll = where, True, "", None, 0
-
-        def open_entry(entry):
-            """Returns the chosen path when something was picked."""
-            nonlocal buf
-            if entry[0] == THIS:
-                return folder
-            where = os.path.normpath(os.path.join(folder, entry[0]))
-            if entry[1]:
-                go(where)
-            elif choosing in ("file", "any"):
-                return where
-            elif choosing != "folder":
-                ui.msg, ui.details, buf = "", None, ""
-                outside(zip_look if PACKED.search(where) else view, ui, where)
-            return None
-
-        def do(fn, *args):
-            """Run a job of j++ in this folder and look again."""
-            nonlocal stale
-            try:
-                os.chdir(folder)
-            except OSError:
-                pass
-            before, deep = ui.stack, len(ui.stack)
-            outside(ui.safely, lambda: fn(*args))
-            if not ui.pending and (ui.stack is not before or len(before) > deep):
-                ui.pending = Here()             # it opened a screen of its own, so the folder closes
-            stale = True
-
-        if k in ("esc", "^c") and buf:
-            buf = ""
-        elif k == "esc" and many:
-            many = set()
-        elif k == "^a" and not choosing:
-            many = {r[0] for r in rows}
-        elif k in ("^c", "^x", "delete") and many:
-            paths = [os.path.join(folder, r[0]) for r in rows if r[0] in many]
-            if k == "delete":
-                do(trash_many, ui, paths)
-            else:
-                take(ui, "copy" if k == "^c" else "move", paths)
-                many = set()
-        elif k in ("esc", "place"):
-            ui.msg, ui.details = "", None
-            return None
-        elif k == "?" and not buf:
-            outside(ui.page, "Help for this folder", HELP)
-        elif k in ("^c", "^x", "^r", "delete") and not choosing:
-            if not real:
-                ui.say("Choose a file or folder first, with the arrows or a click.", bad=True)
-            elif k in ("^c", "^x"):
-                take(ui, "copy" if k == "^c" else "move", [path])
-            elif k == "^r":
-                before = {r[0] for r in rows}
-                do(rename, ui, path)
-                try:
-                    land = next((r[0] for r in listing(ui, folder) if r[0] not in before), picked[0])
-                except OSError:
-                    pass
-            else:
-                do(trash, ui, path)
-        elif k == "^c":
-            return None
-        elif k == "^n" and not choosing:
-            do(new, ui, None, folder)
-        elif k == "^v" and not choosing:
-            name = outside(paste, ui, folder)
-            stale = True
-            if name:
-                buf, land = "", name
-        elif k == "enter" and words.isdigit():
-            if 0 < int(words) <= len(entries):
-                chosen = open_entry(entries[int(words) - 1])
-                if chosen:
-                    return chosen
-            buf = ""
-        elif k == "enter" and words and (is_a_path(buf.strip()) or not shown or words in WORDS):
-            text, buf = buf.strip(), ""
-            where = os.path.normpath(os.path.join(folder, os.path.expanduser(text)))
-            if is_a_path(text) and os.path.isdir(where):
-                go(where)
-            elif is_a_path(text) and os.path.isfile(where):
-                if choosing in ("file", "any"):
-                    return where
-                go(os.path.dirname(where))
-                land = os.path.basename(where)
-            elif is_a_path(text):
-                ui.say(f"There's no file or folder called {text}.", bad=True)
-            elif words == "back":
-                return None
-            elif words == "help":
-                outside(ui.page, "Help for this folder", HELP)
-            elif choosing or words in ("menu", "home", "exit", "quit"):
-                ui.pending = text
-                return None
-            else:
-                do(ui.handle_text, text)
-        elif (k == "enter" or k == "right" and not buf) and picked:
-            chosen = open_entry(picked)
-            if chosen:
-                return chosen
-        elif k == "down":
-            sel += 1
-        elif k == "up" and sel <= 0:
-            ui.look_up()
-        elif k == "up":
-            sel = max(0, sel - 1)
-        elif k == "pgdn":
-            sel += fits
-        elif k == "pgup":
-            sel = max(0, sel - fits)
-        elif k == "home":
-            sel = 0
-        elif k == "end":
-            sel = len(shown)
-        elif k == "mouse":
-            j = y - top + scroll
-            if what in ("up", "down"):
-                sel = max(0, sel + (3 if what == "down" else -3))
-            else:
-                on = j if top <= y < top + fits and 0 <= j < len(shown) else None
-                if what == "double" and aimed is not None and aimed < len(shown):
-                    chosen = open_entry(entries[shown[aimed]])      # the line of the first click
-                    if chosen:
-                        return chosen
-                elif on is not None:
-                    sel = on
-                if what in ("click", "right") and not (on is not None and what == "right" and entries[shown[on]][0] in many):
-                    many = set()
-                if what == "right" and not choosing:
-                    wants = "line" if on is not None and entries[shown[on]][0] not in ("..", THIS) else "empty"
-                aimed = on if what == "click" else None
-        else:
-            buf = ui.after_key(k, buf)
-        while ui.pending:                               # typed on a file or a list that was open
-            text = ui.pending.strip()
-            if choosing or text.lower() in ("menu", "home", "exit", "quit"):
-                return None
-            ui.pending = None
-            do(ui.handle_text, text)
 
 
 # ---------- the jobs ----------
@@ -590,12 +304,17 @@ def new_(ui, target=None, **said):
 def _new(ui, w, target=None, **said):
     folder = getattr(ui, "folder", None) or os.path.expanduser("~")
     words = getattr(ui, "typed", "").lower()
-    kind = w.pick("What", [("folder", "Folder"), ("file", "Text file, opened for writing"), ("empty", "Empty file")],
-                  given="empty" if "empty" in words.split() and not said.get("kind") else said.get("kind") or "folder" if said.get("kind") or re.search(r"\bfolder\b|\bdirectory\b", words) else "file" if re.search(r"\bfile\b", words) else None)
-    text = w.ask("Name", f"Name of the new {'file' if kind == 'empty' else kind}, in {folder}:", given=target,
+    meant = "empty" if "empty" in words.split() else "folder" if re.search(r"\bfolder\b|\bdirectory\b", words) else "text" if re.search(r"\btext\b|\btxt\b", words) else "file" if re.search(r"\bfile\b", words) else None
+    kind = w.pick("What", [("text", "Text file (.txt), it opens to write in"), ("folder", "Folder"), ("file", "Any other file, it opens to write in"), ("empty", "Empty file")], given=said.get("kind") or meant)
+    text = w.ask("Name", f"Name of the new {'file' if kind == 'empty' else 'text file' if kind == 'text' else kind}, in {folder}:", given=target,
                  check=lambda t: free_path(absolute(t)) if "/" in t else good_name(folder)(t))
     path = absolute(text) if "/" in text else os.path.join(folder, text)
-    if kind == "file":
+    if kind == "text" and "." not in os.path.basename(path):
+        path += ".txt"
+        if os.path.lexists(path):
+            ui.say(f"There's already something called {os.path.basename(path)} here.", bad=True)
+            return
+    if kind in ("file", "text"):
         edit(ui, path)
         return
     if kind == "empty":
@@ -762,26 +481,38 @@ def put_back(ui, row):
               f"{to} is back.", ask=careful(to))
 
 
+def put_many_back(ui, rows):
+    """Put several things back where they were."""
+    if not rows:
+        ui.say("Choose what to put back first, with a click.", bad=True)
+    elif len(rows) == 1:
+        put_back(ui, rows[0])
+    else:
+        steps, taken, lost = [], set(), 0
+        for where, was, _ in rows:
+            folder, name = os.path.split(was)
+            if not was.startswith("/") or not os.path.isdir(folder):
+                lost += 1
+                continue
+            to = os.path.join(folder, free_name(folder, name))
+            while to in taken:
+                stem, ext = os.path.splitext(to)
+                to = f"{stem} (again){ext}"
+            taken.add(to)
+            steps.append(Run(f"mv -T -- {q(where)} {q(to)}", undo=f"mv -T -- {q(to)} {q(where)}", root=needs_admin(folder) or needs_root("move", where, folder), timeout=None))
+        if not steps:
+            ui.say("The folders of these aren't there any more. Put them back one by one, then j++ asks where.", bad=True)
+            return
+        carry_out(ui, f"Put {len(steps)} things back?", steps, f"{len(steps)} things are back where they were." + (f" {lost} are still in the Trash: their folder is gone." if lost else ""), ask=careful(*taken))
+
+
 @action("trash.list")
 def trash_list(ui, target=None):
-    while True:
-        rows = in_trash()
-        if not rows:
-            ui.say("The Trash is empty.")
-            return
-        try:
-            i = ui.choose("Trash", _trash_lines(rows),
-                          things=[Thing("trashed", os.path.basename(r[0]), row=r) for r in rows])
-        except Again:
-            continue
-        if i is None:
-            return
-        name = os.path.basename(rows[i][0])
-        menu(ui, name, [("Put it back", lambda: put_back(ui, rows[i])),
-                        ("Look at it", lambda: open_(ui, rows[i][0])),
-                        ("Delete it for good", lambda: delete_for_good(ui, rows[i][0]))], about=Thing("trashed", name, row=rows[i]))
-        if ui.pending:
-            return
+    folders.listed(ui, places.Trash())
+
+
+def delete_many(ui, rows):
+    _empty(ui, rows, f"Delete {len(rows)} things for good?", f"{len(rows)} things are deleted.")
 
 
 def delete_for_good(ui, path):
@@ -795,6 +526,9 @@ def trash_restore(ui, w, target=None, **said):
     rows = in_trash()
     name = said.get("name") or target
     fits = [r for r in rows if name and name.lower() in os.path.basename(r[0]).lower()] or rows
+    if len(fits) > 1 and not w.form.answers and not ui.must_ask:      # the Trash itself shows more than a list can
+        trash_list(ui)
+        return
     i = w.pick("What", list(zip(range(len(fits)), _trash_lines(fits))), given=0 if len(fits) == 1 and name else None,
                empty="The Trash is empty. For something from a backup, type: restore from backup")
     put_back(ui, fits[i])
@@ -832,35 +566,17 @@ def trash_empty(ui, target=None):
 SKIP = ["(", "-path", "/proc", "-o", "-path", "/sys", "-o", "-path", "/run", "-o", "-path", "/dev", ")", "-prune", "-o"]
 
 
-def found_menu(ui, title, paths, texts=None, empty="Nothing found."):
-    """A list of files. Picking one gives the things to do with it."""
+def found_menu(ui, title, paths, notes=None, empty="Nothing found.", find="", said=""):
+    """Files that a search found, as boxes. notes: {path: words for the line under the name}. find: open them at this text."""
+    paths = list(dict.fromkeys(paths))
     if not paths:
         ui.say(empty)
         return
-    paths, texts = list(paths), list(texts or paths)
     thrown = [inside(p, TRASH) for p in paths]
-    if all(thrown):
-        texts = [t + "   (in the Trash)" for t in texts]
-    else:                                                   # who looks for a file doesn't mean the Trash
-        paths, texts = [p for p, x in zip(paths, thrown) if not x], [t for t, x in zip(texts, thrown) if not x]
-    while paths and not ui.pending:
-        try:
-            i = ui.choose(title, texts, things=[file_thing(p) for p in paths])
-        except Again:
-            texts = [t for p, t in zip(paths, texts) if os.path.lexists(p)]
-            paths = [p for p in paths if os.path.lexists(p)]
-            continue
-        if i is None:
-            return
-        path = paths[i]
-        was = os.path.lexists(path)
-        folder = path if os.path.isdir(path) else os.path.dirname(path)
-        menu(ui, path, [("Read it" if folder != path else "Open it", lambda: open_(ui, path)),
-                        ("Open its folder", lambda: open_folder(ui, os.path.dirname(path))),
-                        ("Details", lambda: details(ui, path)), ("Move it to the Trash", lambda: trash(ui, path))], about=file_thing(path))
-        if was and not os.path.lexists(path):               # in the Trash now
-            texts = [t for p, t in zip(paths, texts) if p != path]
-            paths = [p for p in paths if p != path]
+    if not all(thrown):                                     # who looks for a file doesn't mean the Trash
+        paths = [p for p, x in zip(paths, thrown) if not x]
+    ui.msg = ""
+    folders.listed(ui, places.Found(title, paths, notes, find, said))
 
 
 @action("files.find")
@@ -886,9 +602,11 @@ def text_in(ui, w, target=None, **said):
     folder = w.path("In which folder", "In which folder?", "folder", given=said.get("path"))
     ui.say(f"Looking for {word}...")
     ok, out = look(ui, "grep", "-rIinsF", "-m", "3", "--exclude-dir=.git", "--", word, folder, timeout=90, root=needs_admin(folder, write=False))
-    hits = [ln.split(":", 2) for ln in out.splitlines() if ln.count(":") > 1][:400]
-    texts = [f"{os.path.relpath(p, folder)}  {n}  {t.strip()[:160]}" for p, n, t in hits]
-    found_menu(ui, f"Files with {word}", [h[0] for h in hits], texts, empty=f"No text file in {folder} has {word} in it.")
+    hits = [ln.split(":", 2) for ln in out.splitlines() if ln.count(":") > 1][:900]
+    notes = {}
+    for p, n, t in hits:
+        notes.setdefault(p, f"line {n}: {t.strip()[:160]}")
+    found_menu(ui, f"Files with {word}", notes, notes, empty=f"No text file in {folder} has {word} in it.", find=word)
 
 
 @action("files.big")
@@ -900,8 +618,7 @@ def big(ui, target=None, **said):
     thrown = sum(s for s, p in rows if inside(p, TRASH))
     if thrown:
         ui.say(f"The Trash holds {system.gigabytes(thrown)} of big files. To get that room back, type: empty the trash")
-    found_menu(ui, "Biggest files", [p for _, p in rows], lines_of([(system.gigabytes(s), p) for s, p in rows]),
-               empty="No file is bigger than 10 MB.")
+    found_menu(ui, "Biggest files", [p for _, p in rows], {p: f"{system.gigabytes(s)}" for s, p in rows}, empty="No file is bigger than 10 MB.")
 
 
 @action("files.recent")
@@ -912,8 +629,7 @@ def recent(ui, target=None, **said):
     ok, out = look(ui, "find", folder, "-xdev", "(", *SKIP[1:-3], "-o", *noise, ")", "-prune", "-o", "-type", "f", "-mtime", "-1",
                    "-printf", r"%T@\t%p\n", root=needs_admin(folder, write=False) or folder == "/", timeout=120)
     rows = sorted(((float(t), p) for t, p in (ln.split("\t", 1) for ln in out.splitlines() if "\t" in ln)), reverse=True)[:300]
-    found_menu(ui, "Changed in the last 24 hours", [p for _, p in rows],
-               lines_of([(time.strftime("%H:%M", time.localtime(t)), p) for t, p in rows]),
+    found_menu(ui, "Changed in the last 24 hours", [p for _, p in rows], {p: time.strftime("changed at %H:%M", time.localtime(t)) for t, p in rows},
                empty="No files were changed in the last 24 hours (logs and temporary files don't count).")
 
 
@@ -924,41 +640,7 @@ def biggest(ui, target=None, **said):
     if not os.path.isdir(start):
         ui.say(f"There's no folder {start}.", bad=True)
         return
-    folder, came = start, []
-    while True:
-        ui.say(f"Measuring {folder}. This can take a minute...")
-        ok, out = look(ui, "du", "-axB1", "--max-depth=1", folder, root=True, timeout=600)
-        ui.msg = ""
-        rows = sorted(((int(s), p) for s, p in (ln.split("\t", 1) for ln in out.splitlines() if re.match(r"\d+\t/", ln))), reverse=True)
-        whole = next((s for s, p in rows if p == folder), 0) or 1
-        rows = [(s, p) for s, p in rows if p != folder and s > 4096][:200]
-        if not rows:
-            ui.say(f"{folder} is empty, or you may not look inside.")
-            if not came:
-                return
-            folder = came.pop()
-            continue
-        texts = lines_of([(system.gigabytes(s), (S["full"] * max(1, round(20 * s / whole))).ljust(20),
-                           (os.path.basename(p) or p) + ("/" if os.path.isdir(p) else "")) for s, p in rows])
-        try:
-            i = ui.choose(f"Size of {folder}", texts,
-                          status=[(f"{folder} takes {system.gigabytes(whole)}", "ok")], things=[file_thing(p) for _, p in rows])
-        except Again:
-            continue
-        typed = (ui.pending or "").strip()
-        if i is None and re.match(r"(/|~|\.\.?(/|$))", typed) and os.path.isdir(os.path.join(folder, os.path.expanduser(typed))):
-            ui.pending = None
-            came.append(folder)
-            folder = os.path.normpath(os.path.join(folder, os.path.expanduser(typed)))
-        elif i is None:
-            if ui.pending or not came:
-                return
-            folder = came.pop()
-        elif os.path.isdir(rows[i][1]):
-            came.append(folder)
-            folder = rows[i][1]
-        else:
-            found_menu(ui, "File", [rows[i][1]], [texts[i]])
+    folders.listed(ui, places.Sizes(start))
 
 
 # ---------- reading and changing one file ----------
@@ -972,38 +654,15 @@ def service_of(path):
 
 
 def edit(ui, path):
-    """Change a text file with a preview and undo. A new one is made when it isn't there."""
+    """Change a text file, in the text window. A new one is made when it isn't there, and settings are checked when they are saved."""
     from .actions import edit_settings
     if service_of(path):
         edit_settings(ui, path, os.path.basename(path), service_of(path))
         return
-    old, locked = "", needs_admin(path)
     if os.path.lexists(path):
-        ok, old = look(ui, "head", "-c", "2000000", path, root=needs_admin(path, write=False))
-        if not ok:
-            ui.fail(f"Couldn't read {path}", old)
-            return
-        if "\0" in old or "\ufffd" in old:
-            view(ui, path)
-            return
-        if len(old) >= 2000000:
-            ui.say(f"{path} is too big to edit here. It opens for reading with: less {path}", bad=True)
-            return
-    if not ui.may_change(f"edit {path}"):
-        return
-    folder = history.backup_dir()
-    tmp = os.path.join(folder, os.path.basename(path))
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
-        f.write(old)
-    ui.interactive(f"{configs.free_editor()} {q(tmp)}", wait=False)
-    with open(tmp) as f:
-        text = f.read()
-    shutil.rmtree(folder)
-    if text == old:
-        ui.say("No changes, so nothing was saved.")
-        return
-    carry_out(ui, f"Save {os.path.basename(path)}?", [Put(path, text, root=locked)], f"Saved {path}.",
-              ask=bool(old) or careful(path))
+        notepad.open_file(ui, path)
+    else:
+        notepad.new_file(ui, path)
 
 
 DB_FILES = ("pg_hba.conf", "postgresql.conf", "my.cnf", "mariadb.cnf", "pg_ident.conf")
@@ -1020,10 +679,7 @@ def edit_(ui, w, target=None, **said):
         if w.yes("What", f"{os.path.basename(path)} isn't there yet: make it", "Stop"):
             edit(ui, path)
         return
-    words = getattr(ui, "typed", "").lower()
-    what = w.pick("What", [("read", "Read it"), ("edit", "Change it   (with a preview and undo)")],
-                  given="read" if re.match(r"(read|show|see|view)\b", words) else "edit" if re.match(r"(edit|change)\b", words) else None)
-    (view if what == "read" else edit)(ui, path)
+    edit(ui, path)
 
 
 @action("files.compare")
@@ -1240,17 +896,6 @@ def zip_look(ui, w, target=None, **said):
     if not kind:
         open_(ui, path)
         return
-    try:
-        if kind == "zip":
-            with zipfile.ZipFile(path) as z:
-                rows = [(system.gigabytes(i.file_size), i.filename) for i in z.infolist()]
-        elif kind == "tar":
-            with tarfile.open(path) as t:
-                rows = [(system.gigabytes(m.size), m.name + ("/" if m.isdir() else "")) for m in t]
-        else:
-            ui.say(f"j++ can't look inside a .{kind} file. Type: extract {path}")
-            return
-    except (OSError, zipfile.BadZipFile, tarfile.TarError, EOFError) as e:
-        ui.say(f"{os.path.basename(path)} can't be read: {e}", bad=True)
-        return
-    ui.page(f"Inside {os.path.basename(path)}", table(rows) or "It is empty.")
+    inside_it = places.Packed(path)
+    if inside_it.look(ui):
+        folders.listed(ui, inside_it)

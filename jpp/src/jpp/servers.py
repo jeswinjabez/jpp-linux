@@ -240,6 +240,22 @@ def login(ui, w, target=None, **said):
         ui.say(f"The connection to {s['name']} ended with an error.", bad=True)
 
 
+def work_there(ui, m, box=""):
+    """The boxes show another server, and somebody opens one. The jobs of this j++ work on this server, so go there first.
+    m: the server, from pulse.py."""
+    if m.state != "on":
+        ui.say(f"{m.name}: {m.why or 'still connecting'}", bad=m.state == "away")
+        return
+    there = m.facts.get("jpp") == "yes"
+    login = f"ssh -t -p {m.server['port']} {q(m.server['user'] + '@' + m.server['host'])}"
+    rows = [(f"Open j++ on {m.name}", lambda: ui.interactive(f"{login} j++", wait=False))] if there else []
+    rows += [(f"Open Linux on {m.name}", lambda: ui.interactive(login, note="Type exit to come back to j++.", wait=False)), ("Go back to this server", lambda: setattr(ui.live.pulse, "view", None))]
+    i = ui.choose(f"{box} on {m.name}" if box else m.name, [r[0] for r in rows],
+                  "" if there else f"j++ isn't on {m.name} yet, so its boxes only show how it is doing. Install j++ there to change something.")
+    if i is not None:
+        rows[i][1]()
+
+
 # ---------- jobs on many ----------
 
 PROBE = r"""

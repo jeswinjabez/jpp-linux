@@ -47,6 +47,7 @@ class Paper:
 COUNTS = {n: live.Count("1 running", "nginx running \u00b7 1 site, 1 on", card=["1 site running"]) for n in spec.BY_NAME}
 GOOD = (True, [], 41, 12)
 BAD = (False, [{"kind": "service", "name": "nginx", "text": "nginx stopped"}], 97, 12)
+EMPTY_BOX = r"[\u2502|] \S{2} +[\u2502|]"             # the search picture, and nothing typed
 SIZES = [(24, 80), (18, 50), (18, 60), (20, 72), (24, 76), (30, 100), (36, 120), (45, 160), (60, 240), (24, 132)]
 
 
@@ -88,8 +89,8 @@ class Drawing(unittest.TestCase):
                             with self.subTest(size=(rows, cols), screen=scr.crumbs, sel=sel, corners=corners):
                                 a.draw()
                                 text = a.scr.text()
-                                self.assertIn("j++", text)
-                                self.assertIn(">", text)
+                                self.assertIn("Home", text)
+                                self.assertRegex(text, EMPTY_BOX)
                                 if scr.sel:                     # the chosen card is on the screen
                                     self.assertIn(scr.sel, a.regions)
 
@@ -110,16 +111,16 @@ class Drawing(unittest.TestCase):
                     text = "".join(seen)
                     self.assertNotIn("Enter opens", text)
                     self.assertNotIn("all actions", text)
-                    self.assertRegex(text, r"[\u2502|] > +[\u2502|]")             # and nothing stands in the search box
+                    self.assertRegex(text, EMPTY_BOX)             # and nothing stands in the search box
 
     def test_putty_default_size(self):
         a = make(24, 80)
         a.draw()
         text = a.scr.text()
-        for word in ["Everything looks good", "Disk", "Memory", "CPU", "Linux", "exit", "1 running", "Favorites"] + \
-                [w for x in spec.BOXES for w in x["name"].split()]:                     # a long name takes two lines
+        for word in ["CPU", "MEM", "DISK", "USERS", "STOPPED", "FREE", "PORTS", "FIREWALL", "ONLINE", "FAVORITES", "linux", "quit"]:
             self.assertIn(word, text)
-        self.assertEqual(text.count("\u256d"), len(spec.BOXES) + 3)       # the cards, Favorites, the status panel and the input box
+        self.assertNotIn("good", text)                                     # nothing is wrong, so nothing is said about it
+        self.assertEqual(text.count("\u256d"), len(spec.BOXES) + 2)       # the boxes, Favorites and the search box
         for area in spec.AREAS:                            # no scrolling needed, and Esc and L are on the key bar
             a.stack = [a.home(), a.area_screen(area)]
             a.draw()
@@ -135,7 +136,7 @@ class Drawing(unittest.TestCase):
             for scr in self.screens(a):
                 a.stack = [a.home()] + [scr] * (len(scr.crumbs) > 1)
                 a.draw()
-                self.assertRegex(a.scr.lines()[-3], r"^ *[\u2502|] > +[\u2502|]", (rows, cols, scr.crumbs))
+                self.assertRegex(a.scr.lines()[-3], "^ *" + EMPTY_BOX, (rows, cols, scr.crumbs))
 
     def test_the_dot_is_green_when_all_is_well_and_red_for_an_alert(self):
         for size in ((24, 80), (20, 60)):
@@ -153,11 +154,11 @@ class Drawing(unittest.TestCase):
         self.assertNotEqual(theme.FULL["lift"], 16)
 
     def test_red_starts_above_80_percent(self):
-        for percent, tone in ((80, "green"), (81, "red"), (100, "red")):
+        for percent, tone in ((80, "orange"), (81, "red"), (100, "red")):
             a = make()
             a.at = lambda fg="text", bg="base", bold=False: fg
             a.meters = lambda: [("CPU", percent)]
-            self.assertIn(tone, [t for text, t in a.bars(76) if theme.S["full"] in text])
+            self.assertIn(tone, [t for text, t in a.bars(76) if theme.S["full_dot"] in text])
 
     def test_esc_on_the_home_screen_says_nothing(self):
         a = make()
@@ -181,7 +182,7 @@ class Drawing(unittest.TestCase):
             self.assertTrue(a.scr.text().isascii(), scr.crumbs)
 
     def test_only_characters_that_puttys_font_has(self):
-        usual = set("\u250c\u2510\u2514\u2518\u2500\u2502\u2588\u2591\u25cf\u25ba\u203a\u00b7\u2026\u2020\u2021"
+        usual = set("\u2584\u25cb\u2022\u02d9\u25a0\u25ac\u2261\u25c4\u25b2\u25bc\u250c\u2510\u2514\u2518\u2500\u2502\u2588\u2591\u25cf\u25ba\u203a\u00b7\u2026\u2020\u2021"
                     "\u2190\u2191\u2192\u2193\u2019")
         a = make(corners="square")
         for scr in self.screens(a):
@@ -222,7 +223,7 @@ class Keys(unittest.TestCase):
             self.assertEqual((key, ui.scr.keys), (name, []), repr(typed))
 
     def test_unknown_codes_never_become_text(self):
-        for typed in ["\x1b[?6c", "\x1b[>0;136;0c", "\x1b[24~", "\x1b[1;5D", "\x1b[[E", "\x1bx", "\x1b[200~"]:
+        for typed in ["\x1b[?6c", "\x1b[>0;136;0c", "\x1b[24~", "\x1b[1;7D", "\x1b[[E", "\x1bx"]:
             key, ui = self.key(typed)
             self.assertEqual((key, ui.scr.keys), ("", []), repr(typed))
 
@@ -248,7 +249,7 @@ class Keys(unittest.TestCase):
             a.scr.keys = ["\x1b"]
             with mock.patch.object(a.scr, "get_wch", side_effect=["\x1b", curses.error("nothing more")]):
                 show()
-            self.assertRegex(a.scr.text(), r"\u2502 > +\u2502")
+            self.assertRegex(a.scr.text(), EMPTY_BOX)
 
 
 class Terminals(unittest.TestCase):

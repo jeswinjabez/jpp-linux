@@ -16,7 +16,7 @@ import termios
 import textwrap
 import time
 
-from . import system, theme
+from . import __version__, dots, loglines, system, theme
 from .form import Back
 from .theme import S, asc
 from .things import Thing, about
@@ -54,13 +54,15 @@ WORDS = {"back", "menu", "home", "help", "undo", "search", "exit", "quit", "deta
 # "No services have failed." has a word of trouble in it and is none.
 GOOD_NEWS = re.compile(r"(no(?! (such|space|route|permission|access|memory))|nothing|none|0)\b[^:,]{0,50}$", re.I)
 # Letters that work like a key: type it, then Enter.
-LETTERS = {"L": "Linux shell", "A": "actions", "U": "undo", "Q": "exit j++", "/": "search",
+LETTERS = {"L": "Linux shell", "A": "actions", "F": "favorites", "U": "undo", "Q": "exit j++", "/": "search",
            "?": "help for this screen"}
 
 KEYS = {curses.KEY_UP: "up", curses.KEY_DOWN: "down", curses.KEY_LEFT: "left", curses.KEY_RIGHT: "right",
         curses.KEY_ENTER: "enter", curses.KEY_BACKSPACE: "backspace", curses.KEY_NPAGE: "pgdn",
         curses.KEY_PPAGE: "pgup", curses.KEY_HOME: "home", curses.KEY_END: "end", curses.KEY_F1: "f1",
-        curses.KEY_MOUSE: "mouse", curses.KEY_RESIZE: "resize", curses.KEY_BTAB: "btab", curses.KEY_DC: "delete"}
+        curses.KEY_MOUSE: "mouse", curses.KEY_RESIZE: "resize", curses.KEY_BTAB: "btab", curses.KEY_DC: "delete", curses.KEY_F3: "f3",
+        curses.KEY_SLEFT: "s-left", curses.KEY_SRIGHT: "s-right", curses.KEY_SR: "s-up", curses.KEY_SF: "s-down", curses.KEY_SHOME: "s-home", curses.KEY_SEND: "s-end"}
+NAMED = {"kHOM5": "^home", "kEND5": "^end", "kLFT5": "^left", "kRIT5": "^right", "kUP": "s-up", "kDN": "s-down"}       # keys that curses only knows by name
 CHARS = {"\n": "enter", "\r": "enter", "\x7f": "backspace", "\b": "backspace", "\t": "tab"}
 # What PuTTY and others send for keys that curses doesn't know under the name "xterm".
 CODES = {"[A": "up", "[B": "down", "[C": "right", "[D": "left", "OA": "up", "OB": "down", "OC": "right", "OD": "left",
@@ -68,10 +70,12 @@ CODES = {"[A": "up", "[B": "down", "[C": "right", "[D": "left", "OA": "up", "OB"
          "[5~": "pgup", "[6~": "pgdn", "[3~": "delete", "[Z": "btab", "[11~": "f1", "[[A": "f1", "OP": "f1",
          "OM": "enter", "Oj": "*", "Ok": "+", "Ol": "+", "Om": "-", "On": ".", "Oo": "/", "OX": "="}
 CODES.update({"O" + chr(ord("p") + n): str(n) for n in range(10)})          # the number pad
+CODES.update({"[1;5H": "^home", "[1;5F": "^end", "[1;5C": "^right", "[1;5D": "^left", "[13~": "f3", "OR": "f3", "[[C": "f3",
+              **{f"[1;2{c}": f"s-{k}" for c, k in zip("ABCDHF", ("up", "down", "right", "left", "home", "end"))}})
 
 # Keys at the bottom that can be clicked, and the key each one stands for.
-CLICKS = {"Esc": "esc", "Enter": "enter", "?": "?", "Q": "Q", "L": "L", "A": "A", "U": "U", "/": "/", "Tab": "tab",
-          "PgUp PgDn": "pgdn", "^C": "^c", "^X": "^x", "^V": "^v", "^R": "^r", "^N": "^n", "Del": "delete"}
+CLICKS = {"Esc": "esc", "Enter": "enter", "?": "?", "Q": "Q", "L": "L", "A": "A", "U": "U", "F": "F", "/": "/", "Tab": "tab",
+          "PgUp PgDn": "pgdn", "^C": "^c", "^X": "^x", "^V": "^v", "^R": "^r", "^N": "^n", "^S": "^s", "^F": "^f", "Del": "delete"}
 
 MOVES = ("up", "down", "pgup", "pgdn", "home", "end")
 FORM_HELP = ("This form has all the questions of the job together. Nothing changes before you say yes.\n\n"
@@ -92,11 +96,25 @@ class Item:
     def __init__(self, num, title, body="", kind="", data=None, mark="", accent=None):
         self.num, self.title, self.body, self.kind, self.data = num, title, body, kind, data
         self.mark, self.accent = mark, accent
+        self.look, self.group = "job", ""       # on a screen with small boxes: its picture, and the heading above it
 
     @property
     def key(self):
         """The key that opens it: the numbers of the keyboard from left to right, so 0 comes after 9."""
         return "" if self.num is None else "1234567890-="[self.num - 1] if self.num <= 12 else str(self.num)
+
+
+class Rows(list):
+    """The rows of a screen with cards, that knows which rows belong together."""
+
+    def __init__(self, rows, regions, box=None):
+        super().__init__(rows)
+        self.box, self.parts = box, sorted({(r[0], r[1]) for r in regions.values()})
+
+    def block(self, row, top):
+        if self.box is not None:
+            return self.box.block(row, top)
+        return next((p for p in self.parts if p[0] <= row <= p[1]), None)
 
 
 class Screen:
@@ -106,7 +124,8 @@ class Screen:
         self.crumbs, self.lead = crumbs, lead
         self.items = [Item(None, "status", kind="status")] + items
         self.status, self.note, self.legend = status, note, legend
-        self.accent = accent or "green"
+        self.accent = accent or "orange"
+        self.tiles, self.box = False, None         # small boxes like in a folder, instead of cards
         self.show = []            # lines to show as they are, like a piece of a settings file
         self.sel = 1 if items else 0
         self.scroll = 0
@@ -142,7 +161,7 @@ class Ui:
         self.pending = None          # text typed on a page or list, for the main loop
         self.heard = []              # the last texts that j++ showed. What they say to type works in every window
         self.refused = None
-        self.backdrop = None         # (title, rows, status, top right) drawn instead of the screen
+        self.backdrop = None         # (title, rows, status, top right, more for frame()) drawn instead of the screen
         self.form = None             # the questions of the job that runs now
         self.walk = None             # what it asks them with
         self.purpose = ""            # what somebody just said yes to
@@ -150,7 +169,7 @@ class Ui:
         self.hushed = False           # while j++ only looks for names (lookup.quietly), nothing is drawn
         self.patient = False         # may a timer say that it takes a moment? Only on a real screen
         self.acted_at = 0            # when a number did something at once
-        self.regions, self.hot, self.spots, self.left = {}, [], [], 1
+        self.regions, self.hot, self.spots, self.left, self.fits = {}, [], [], 1, 1
         self.aim = None              # the arrows are on the line at the top: which name of self.spots is chosen
         self.lines = []              # which line of a list each row on the screen is
         self.stack = []
@@ -158,6 +177,17 @@ class Ui:
         self.clicked = (0, 0, None)
         self.last_click, self.waiting = (0, 0, 0), []       # waiting: clicks that came together with another one
         self.pointer = (0, 0)        # where the mouse was with the last click
+        self.did = None              # what that click was: click, double or right
+        self.ctrl_click = "right"    # Ctrl and a click: for a mouse with one button. In a folder it is "ctrl" and chooses several
+        self.follows = False         # is the mouse followed while its button is down?
+        self.raw = False             # do Ctrl+C, Ctrl+Z and Ctrl+S reach j++ as keys? In folders and texts they do
+        self.painter = None          # draws the screen instead of j++: the text window
+        self.tick = 1000             # how long to wait for a key before the screen is drawn again
+        self.idle = False            # nobody pressed anything since the screen was drawn
+        self.later = None            # a key that was read already
+        self.about = None            # what the whole page that is open is about, if it is about one thing
+        self.pasted = self.text_clip = ""       # what the terminal pasted, and what was copied in a text window
+        self.rubout = None           # is Backspace another key than Ctrl+H here?
         self.refill = None           # (title, answers) of the form that a list came from, when it is made again
         self.after = None            # what to show again when a list is made anew, after a job from its menu
         self.colours = theme.Colours()
@@ -202,6 +232,35 @@ class Ui:
         except curses.error:
             pass
 
+    def follow_mouse(self, on):
+        """Tell about the mouse too while its button is held down, to mark a piece of text."""
+        self.follows = on and self.mouse
+        try:
+            if self.follows:
+                curses.mousemask(curses.BUTTON1_PRESSED | curses.BUTTON1_RELEASED | curses.BUTTON3_PRESSED | curses.REPORT_MOUSE_POSITION | curses.BUTTON_CTRL | curses.BUTTON_SHIFT |
+                                 getattr(curses, "BUTTON4_PRESSED", 0) | getattr(curses, "BUTTON5_PRESSED", 0))      # no "clicked", or ncurses makes one of a quick press and release
+                curses.mouseinterval(0)
+            else:
+                curses.mousemask(0)
+                self.set_mouse(self.mouse)
+            self.scr.refresh()
+            if self.mouse:
+                os.write(sys.__stdout__.fileno(), b"\x1b[?1002h" if self.follows else b"\x1b[?1002l\x1b[?1000h")
+        except (curses.error, OSError, ValueError, AttributeError):
+            pass
+
+    def raw_keys(self, on):
+        """on: Ctrl+C, Ctrl+Z, Ctrl+S and the like are keys. Off: Ctrl+C stops what runs."""
+        self.raw = on
+        try:
+            if on:
+                curses.raw()
+            else:
+                curses.noraw()
+                curses.cbreak()
+        except curses.error:
+            pass
+
     def soon(self, seconds=0.0):
         """When nothing new is on the screen after so many seconds, say that it goes on (still_busy). 0: never mind."""
         if self.patient:
@@ -213,6 +272,10 @@ class Ui:
             if not curses.isendwin():
                 H, W = self.scr.getmaxyx()
                 room = min(W - 2 - self.left * 2, WIDEST) - 6
+                if self.painter:
+                    self.put(H - 2, self.left, asc("One moment\u2026"), self.at("soft"))
+                    self.scr.refresh()
+                    return
                 self.put(H - 3, self.left + 4, shorten(asc("One moment\u2026"), room).ljust(room), self.at("soft", "panel"))
                 self.scr.refresh()
         except curses.error:
@@ -222,6 +285,7 @@ class Ui:
         """A key as text: "a", "up", "enter", "esc", "^c"... None when a second passed without one."""
         self.soon()
         k = self.next_key()
+        self.idle = k is None
         if k:
             self.soon(0.4)
         return k
@@ -230,7 +294,7 @@ class Ui:
         if self.waiting:
             self.clicked = self.waiting.pop(0)
             return "mouse"
-        k = self._key()
+        k, self.later = self.later or self._key(), None
         if k is None:
             return None
         at, self.acted_at = self.acted_at, 0
@@ -249,13 +313,31 @@ class Ui:
             return "^c"
         if k == curses.KEY_MOUSE:
             return self._events()
+        if k in (curses.KEY_BACKSPACE, "\x7f"):
+            self.rubout = True
         if isinstance(k, int):
-            return KEYS.get(k, "")
+            return KEYS.get(k) or NAMED.get(self.key_name(k), "")
+        if k == "\b" and self.painter and self.has_rubout():
+            return "^h"                                     # Ctrl+H: replace
         if k == "\x1b":
             return self._code()
         if k in CHARS:
             return CHARS[k]
         return "^" + chr(ord(k) + 96) if ord(k) < 32 else k
+
+    def key_name(self, k):
+        try:
+            return curses.keyname(k).decode("ascii", "replace")
+        except (curses.error, ValueError):
+            return ""
+
+    def has_rubout(self):
+        if self.rubout is None:
+            try:
+                self.rubout = curses.erasechar() == b"\x7f"
+            except curses.error:
+                self.rubout = False
+        return self.rubout
 
     def _next(self):
         try:
@@ -279,6 +361,15 @@ class Ui:
                     code += ch
                     if not ch or ("@" <= ch <= "~" and code != "[["):
                         break
+                if code == "[200~":                         # what the terminal pastes comes between two marks
+                    text = ""
+                    while not text.endswith("\x1b[201~"):
+                        ch = self._next()
+                        if not ch:
+                            break
+                        text += ch
+                    self.pasted = text.removesuffix("\x1b[201~")
+                    return "pasted"
                 if code == "[M":                            # a mouse report in the old style
                     b, x, y = [ord(self._next() or " ") - 32 for _ in range(3)]
                     return self._mouse(b, x, y, b & 3 != 3)
@@ -287,10 +378,12 @@ class Ui:
                     return self._mouse(*map(int, m.groups()[:3]), m.group(4) == "M")
             return CODES.get(code, "")
         finally:
-            self.scr.timeout(1000)
+            self.scr.timeout(self.tick)
 
     def _mouse(self, button, x, y, down):
-        what = {64: "up", 65: "down"}.get(button) or ({0: "click", 2: "right", 16: "right"}.get(button) if down else None)
+        what = {64: "up", 65: "down"}.get(button) or ({0: "click", 2: "right", 16: self.ctrl_click}.get(button) if down else None)
+        if self.follows and not what:
+            what = "drag" if button & 32 else "release" if not down else None
         if not what:
             return ""
         self.clicked = (y - 1, x - 1, self.twice(what, y - 1, x - 1))
@@ -305,9 +398,10 @@ class Ui:
                 _, x, y, _, b = curses.getmouse()
             except curses.error:
                 break
-            right = b & curses.BUTTON3_PRESSED or b & curses.BUTTON1_PRESSED and b & curses.BUTTON_CTRL       # Ctrl and a click: for a mouse with one button
             what = "up" if b & getattr(curses, "BUTTON4_PRESSED", 0) else "down" if b & getattr(curses, "BUTTON5_PRESSED", 0) else \
-                "right" if right else "click" if b & curses.BUTTON1_PRESSED else None
+                "right" if b & curses.BUTTON3_PRESSED else self.ctrl_click if b & curses.BUTTON1_PRESSED and b & curses.BUTTON_CTRL else \
+                "shift" if self.follows and b & curses.BUTTON1_PRESSED and b & curses.BUTTON_SHIFT else "click" if b & curses.BUTTON1_PRESSED else \
+                "release" if self.follows and b & curses.BUTTON1_RELEASED else "drag" if self.follows and b & curses.REPORT_MOUSE_POSITION else None
             if what:
                 found.insert(0, (y, x, what))
         self.waiting += [(y, x, self.twice(what, y, x)) for y, x, what in found]
@@ -318,6 +412,8 @@ class Ui:
 
     def twice(self, what, y, x):
         """Two clicks at the same place, shortly after each other, are a double click. A third one starts again."""
+        if what in ("release", "drag"):
+            return what
         now = time.monotonic()
         then, row, col = self.last_click
         again = what == "click" and row == y and abs(col - x) < 2 and now - then < 0.6
@@ -357,11 +453,11 @@ class Ui:
     def caps(self, keys, width):
         """The keys at the bottom: (key, what it does, a shorter word). Short words and then fewer keys
         when there is no room."""
-        cap, word = self.at("white", "cap", True), self.at("faint")
+        cap, word = self.at("orange", bold=True), self.at("soft")
         keys = [(asc(k[0]), k[1], k[-1]) for k in keys]
 
         def size(gap=1):
-            return sum(len(k) + len(t) + 3 + gap for k, t, _ in keys) - gap
+            return sum(len(k) + len(t) + 1 + gap for k, t, _ in keys) - gap
         for n in reversed(range(len(keys))):
             if size() > width:
                 keys[n] = (keys[n][0], keys[n][2], keys[n][2])
@@ -370,10 +466,10 @@ class Ui:
                 keys = [k for k in keys if k[0] != least]
         while len(keys) > 1 and size() > width:
             keys.pop(-2)
-        gap = " " * (2 if size(2) <= width else 1)
+        gap = " " * next((n for n in (4, 3, 2) if size(n) <= width), 1)
         row = []
         for k, t, _ in keys:
-            row += [(f" {k} ", cap), (f" {t}{gap}", word)]
+            row += [(k, cap), (f" {t}{gap}", word)]
         return row
 
     def put(self, y, x, text, attr=0):
@@ -406,22 +502,19 @@ class Ui:
         """A short word that must be seen everywhere, like LOOK ONLY."""
         return ""
 
-    def header(self, w):
-        now = time.localtime()
-        part = "morning" if 5 <= now.tm_hour < 12 else "afternoon" if 12 <= now.tm_hour < 18 else "evening"
-        left = [(" j++ ", self.at("dark", "green", True)), (f"  Good {part}, ", self.at("soft")),
-                (clean(getpass.getuser()), self.at("text", bold=True))]
-        if self.badge():
-            left += [("  ", 0), (f" {self.badge()} ", self.at("dark", "yellow", True))]
-        host, clock = clean(socket.gethostname()), time.strftime("%H:%M", now)
-        day = f"{time.strftime('%a', now)} {now.tm_mday} {time.strftime('%b', now)}"
-        used = sum(len(t) for t, _ in left)
-        for more in ([host, day, clock], [host, clock], [clock]):
-            tail = asc(" \u00b7 ".join(more))
-            if used + len(tail) + 2 <= w:
-                head = [(tail[:len(more[0])], self.at("green")), (tail[len(more[0]):], self.at("faint"))]
-                return left + [(" " * (w - used - len(tail)), 0)] + head
-        return left
+    def alerts(self):
+        """How many things are wrong. App knows."""
+        return 0
+
+    def corner(self, home=False):
+        """The right side of the line at the top, the longest first: who is logged in where, the version, alerts, the time."""
+        clock = [(time.strftime("%H:%M"), self.at("faint"))]
+        many = self.alerts()
+        wrong = [(S["on"] + " ", self.at("red", bold=True)), (f"{many} alert{'s' * (many != 1)}  ", self.at("red", bold=True))] if many else []
+        version = [(f"j++ {__version__}  ", self.at("faint"))]
+        who = [(f"{clean(getpass.getuser())}{'' if home else '@' + clean(socket.gethostname())}  ", self.at("faint"))]
+        badge = [(f" {self.badge()} ", self.at("dark", "yellow", True)), ("  ", 0)] if self.badge() else []
+        return [badge + who + version + wrong + clock, badge + version + wrong + clock, badge + wrong + clock, badge + wrong, badge]
 
     def where(self):
         """The names of the screens that a list, a page or a question belongs to."""
@@ -431,12 +524,22 @@ class Ui:
         """Is there a screen with this address? App knows."""
         return False
 
+    def shown_server(self):
+        """The name of the server that the home screen is about."""
+        return socket.gethostname()
+
     def path(self, crumbs, w, right, accent):
-        """Home > Upkeep > Services, with something short on the right. A click on a name goes there: self.spots says
-        where the names stand, as (from, to, crumbs). self.aim: the one that the arrows chose."""
+        """Home > Upkeep > Services, and on the right the first of the rows that fits. A click on a name goes there: self.spots
+        says where the names stand, as (from, to, crumbs). self.aim: the one that the arrows chose."""
         parts = [(clean(n), list(crumbs[:i + 1])) for i, n in enumerate(["Home"] + list(crumbs[1:]))]
         gap = f" {S['sep']} "
-        while len(parts) > 2 and len(gap.join(n for n, _ in parts)) > w:       # Home stays, the names after it make room
+
+        def wide(row):
+            return sum(len(t) for t, _ in row)
+        need = len(gap.join(n for n, _ in parts))
+        side = next((r for r in right if need + wide(r) + 2 <= w), right[-1] if right else [])
+        room = w - wide(side) - 2
+        while len(parts) > 2 and len(gap.join(n for n, _ in parts)) > room:       # Home stays, the names after it make room
             hidden = 2 if parts[1][0] == S["dots"] else 1
             if len(parts) == hidden + 1:
                 break
@@ -447,15 +550,43 @@ class Ui:
                 self.spots.append((at, at + len(name), to))
             at += len(name) + len(gap)
         text = gap.join(names[:-1]) + (gap if len(names) > 1 else "")
-        last = shorten(names[-1], max(5, w - len(text)))
-        room = w - len(text) - len(last) - 2
-        side = next((t for t in map(clean, right) if len(t) <= room), "")
+        last = shorten(names[-1], max(5, room - len(text)))
         row = [(text, self.at("faint")), (last, self.at(accent, bold=True))]
+        if len(crumbs) == 1:                                  # Home > web-01: the server that the boxes are about
+            server = shorten(clean(self.shown_server()), max(5, room - len(last) - len(gap)))
+            row, text, last = [(last, self.at(accent, bold=True)), (gap, self.at("faint")), (server, self.at("white", bold=True))], last + gap, server
         if self.aim is not None and self.spots:
             self.aim = min(self.aim, len(self.spots) - 1)
             a, b, whole = *self.spots[self.aim][:2], text + last
             row = [(whole[:a], self.at("faint")), (whole[a:b], self.at("text", "lift", True)), (whole[b:], self.at("faint"))]
-        return row + [(" " * (room + 2 - len(side)), 0), (side, self.at("faint"))]
+        return row + [(" " * (w - len(text) - len(last) - wide(side)), 0), *side]
+
+    def tool_row(self, tools, w, y, x):
+        """Small buttons in one row, like Back and Delete in a folder. Fewer when there is no room, the last ones go first."""
+        row, col = [], 0
+        for text, key, on in tools:
+            text = f" {clean(text)} "
+            if col + len(text) > w:
+                break
+            row += [(text, self.at("dark", "orange", True) if on else self.at("text", "chip")), (" ", 0)]
+            self.hot.append((y, x + col, x + col + len(text), ("key", key)))
+            col += len(text) + 1
+        return row
+
+    def overview(self, w, selected):
+        """The line under Home: what is wrong, or a message. Up to three lines when the message is long."""
+        text, tone = self.msg, "red" if self.msg_bad else "white"
+        if not text:
+            text, mood = self.status_base("health")[0]
+            tone = {"bad": "red", "warn": "yellow"}.get(mood)
+            if not tone:
+                return [[(" J++ SERVER OVERVIEW ", self.at("text", "lift", True) if selected else self.at("faint", bold=True))]]
+        rows = self.wrap(text, w - 3)
+        if len(rows) > 3 or self.details and self.msg:
+            self.details = self.details or ("Message", text, None)
+            rows = rows[:2] + [asc("Type details to read it all.")]
+        fill = "lift" if selected else "base"
+        return [[((S["on"] + " ") if not n and tone in ("red", "yellow") else "  " if tone in ("red", "yellow") else " ", self.at(tone, fill, True)), (ln, self.at(tone, fill, True))] for n, ln in enumerate(rows)]
 
     def status_base(self, status):
         """[(text, "ok" | "warn" | "bad" | "plain")] for the status panel. App fills this in."""
@@ -466,22 +597,18 @@ class Ui:
         return []
 
     def bars(self, width):
-        """Disk, memory and processor as thin bars, in one row."""
+        """Disk, memory and processor as thin bars of dots, in one row."""
         found = [(n, p) for n, p in self.meters() if p is not None]
         if not found:
             return None
         each = (width - 3 * (len(found) - 1)) // len(found)
         row = []
         for n, (name, percent) in enumerate(found):
-            size = max(4, each - len(name) - 7)
-            full = min(size, max(1 if percent else 0, round(percent * size / 100)))
-            tone = "red" if percent > system.BUSY else "green"
-            text = f" {percent}%"
-            pad = each - len(name) - 1 - size - len(text)
+            tone, text = "red" if percent > system.BUSY else "orange", f" {percent}%".rjust(5)
+            size = max(4, each - len(name) - 1 - len(text))
             row += [("   ", self.at("text", "panel"))] if n else []
-            row += [(name + " ", self.at("soft", "panel")), (S["full"] * full, self.at(tone, "panel")),
-                    (S["rest"] * (size - full), self.at("track", "panel")),
-                    (text + " " * pad, self.at("red" if percent > system.BUSY else "text", "panel", percent > system.BUSY))]
+            row += [(name + " ", self.at("soft", "panel")), *dots.text_bar(size, percent, tone, lambda t: self.at(t, "panel")),
+                    (text, self.at("red" if percent > system.BUSY else "text", "panel", percent > system.BUSY))]
         return row
 
     def status_rows(self, status, w, selected=False, most=6, bars=True):
@@ -503,7 +630,7 @@ class Ui:
         bad = mood == "bad"
         if self.msg:
             bad = bad or self.msg_bad
-            attr = self.at("red" if self.msg_bad else "teal", "panel", self.msg_bad)
+            attr = self.at("red" if self.msg_bad else "white", "panel", True)
             rows = self.wrap(self.msg, w - 4)
             lines = lines[:max(0, most - min(2, len(rows)))]        # there is always room for the message
             room = max(1, most - len(lines))
@@ -514,8 +641,8 @@ class Ui:
             elif self.details:
                 rows[-1:] = self.wrap(rows[-1] + " Type details to read it all.", w - 4)
             lines += [[(ln, attr)] for ln in rows]
-        border = self.at("green" if selected else "red" if bad else "line", bold=selected)
-        tone = {"ok": "green", "bad": "red", "warn": "yellow"}.get(mood, "blue")
+        border = self.at("orange" if selected else "red" if bad else "line", bold=selected)
+        tone = {"ok": "green", "bad": "red", "warn": "yellow"}.get(mood, "faint")
         dot = [(f" {S[mood] if mood in ('ok', 'bad') else S['on']} ", self.at(tone, bold=True))] if head else []
         left = dot + [(head + " ", self.at("red" if mood == "bad" else "text", bold=True))] if dot else []
         for text, tint in short:                              # a small window has no room for the bars
@@ -523,7 +650,7 @@ class Ui:
             if sum(len(t) for t, _ in left + piece) <= w - 4:
                 left += piece
         up = system.uptime()
-        side = [(f" up {up} ", self.at("faint"))] if up and not isinstance(status, list) else []
+        side = [(f" up {up} ", self.at("faint"))] if up and not isinstance(status, list) and f"up {up}" not in head else []
         if bars and mood == "bad" and not isinstance(status, list):
             side = [(" type fix, then Enter ", self.at("yellow"))]
         if not lines:
@@ -532,13 +659,15 @@ class Ui:
         return self.box(w, left, lines[:max(1, most)], border, side)
 
     def frame(self, crumbs, body, lead="", status="health", selected=False, prompt="", buf="", keys=None,
-              scroll=0, focus=None, color=None, right=None, hidden=False, accent="green", cards=False,
-              buttons=None, hint="", cursor=None):
+              scroll=0, focus=None, color=None, right=None, hidden=False, accent="orange", cards=False,
+              buttons=None, hint="", cursor=None, tools=None):
         """Draw a whole screen. Returns (scroll, row where the body starts, body rows that fit).
 
-        body: rows, or a function (width, height) that gives rows. cards: a screen with cards. The input box is
+        body: rows, or a function (width, height) that gives rows. Rows with a block(row, top) are boxes: a box is drawn
+        whole or not at all. cards: a screen with cards. The input box is
         always right above the keys. buttons: [(key, text, colour)] instead of it, right under the question.
-        cursor: a function that says where in the body somebody types, as (row, column)."""
+        cursor: a function that says where in the body somebody types, as (row, column). tools: [(text, key, on)] for a
+        row of small buttons above the body; a click on one counts as its key."""
         self.soon()
         self.scr.erase()
         H, W = self.scr.getmaxyx()
@@ -555,19 +684,23 @@ class Ui:
         small, roomy = H < 23, H >= 30
         gap = [[]] if roomy else []
         lead = clean(lead)
-        rows = [self.header(w)]
-        side = list(right or self.title_right())
-        if lead and len(lead) + 22 + len(f" {S['sep']} ".join(crumbs)) <= w:
-            side, lead = [lead], ""
-        rows += [self.path(crumbs, w, side, accent)]
-        self.hot += [(len(rows) - 1, x + a, x + b, ("place", to)) for a, b, to in self.spots]
-        if lead:
-            rows.append([(shorten(lead, w), self.at("soft"))])
-        rows += gap
+        home = cards and len(crumbs) == 1
+        rows = [self.path(crumbs, w, self.corner(home), accent)]
+        self.hot += [(0, x + a, x + b, ("place", to)) for a, b, to in self.spots]
         foot = 4 + (1 if roomy else 0)
-        status_top = len(rows)
-        rows += self.status_rows(status, w, selected, most=max(1, min(6, H - foot - len(rows) - 8)),
-                                 bars=cards and not small) + gap
+        if home:                                             # the boxes say it all: only an alert or a message stands above them
+            status_top = 1
+            rows += self.overview(w, selected) + gap
+        else:
+            lead = shorten(lead, w)
+            side = next((t for t in map(clean, right or self.title_right()) if len(lead) + len(t) + 2 <= w), "")
+            rows.append([(lead, self.at("soft")), (" " * (w - len(lead) - len(side)), 0), (side, self.at("faint"))])
+            rows += gap
+            status_top = len(rows)
+            rows += self.status_rows(status, w, selected, most=max(1, min(6, H - foot - len(rows) - 8)),
+                                     bars=cards and not small) + gap
+        if tools:
+            rows.append(self.tool_row(tools, w, len(rows), x))
         top = len(rows)
         for y, row in enumerate(rows):
             self.draw_row(y, row, x)
@@ -579,13 +712,14 @@ class Ui:
                 scroll = focus[0]
             elif focus[1] >= scroll + view:
                 scroll = focus[1] - view + 1
-        scroll = max(0, min(scroll, len(body) - view))
-        for n in range(view):
+        self.fits = view
+        scroll, shown = self.uncut(body, max(0, scroll), view, focus)
+        for n in range(shown):
             if scroll + n < len(body):
                 self.draw_row(top + n, body[scroll + n], x)
         if len(body) > view:                                 # where you are in a long list
             size = max(1, view * view // len(body))
-            at = round(scroll * (view - size) / (len(body) - view))
+            at = min(view - size, round(scroll * (view - size) / (len(body) - view)))
             for n in range(view):
                 on = at <= n < at + size
                 self.put(top + n, min(W - 1, x + w), S["full"] if on else S["v"], self.at("faint" if on else "line"))
@@ -601,23 +735,46 @@ class Ui:
         if typing:
             at = (top + typing[0] - scroll, x + typing[1])
         try:
-            curses.curs_set(0 if hidden or self.aim is not None or buttons and not typing else 1)
+            seen = 0 if hidden or self.aim is not None or buttons and not typing else 1
+            curses.curs_set(0 if self.idle else seen)       # while numbers move by themselves, the pointer doesn't run along
             self.scr.move(*at)
+            if self.idle and seen:
+                self.scr.refresh()
+                curses.curs_set(1)
         except curses.error:
             pass
         self.scr.refresh()
         self.status_at = (status_top, top - 1 - len(gap))
-        return scroll, top, view
+        return scroll, top, shown
+
+    def uncut(self, body, scroll, view, focus):
+        """Where to start, and how many rows to show, so no box is cut in two at the top or at the bottom."""
+        block, rest = getattr(body, "block", None), max(0, len(body) - view)
+        if not block or not rest:
+            return min(scroll, rest), view
+        cut = block(rest, True)
+        scroll = min(scroll, cut[1] + 1 if cut and cut[0] < rest and cut[1] - cut[0] < view else rest)       # the last page may have a gap at its end
+        cut = block(scroll, True) if scroll else None
+        if cut and cut[0] < scroll and cut[1] - cut[0] < view:
+            last = focus[1] if focus else len(body) - 1
+            scroll = cut[0] if last < cut[0] + view else cut[1] + 1
+        end = scroll + view
+        while end < len(body):
+            cut = block(end - 1, False)
+            if not cut or cut[1] < end or cut[0] <= scroll:
+                break
+            end = cut[0]
+        return scroll, end - scroll
 
     def pressed(self):
         """What a mouse click means: (row, column, what). A click on a key at the bottom or on a button
         is given back as that key, in what: ("key", key). A click on a name in the line at the top: ("place", crumbs)."""
         y, x, what = self.getclick()
         self.pointer = (y, x)
-        if what in ("click", "double"):
-            does = self.under(y, x)
-            if does and (does[0] != "place" or what == "click"):       # the second click of a double click goes nowhere else
-                return y, x, does
+        self.did = what
+        does = self.under(y, x) if what in ("click", "double", "right") else None
+        if does and (what != "right" or does[0] in ("server", "pin")) and (does[0] != "place" or what == "click"):       # the second click of a double click goes nowhere else
+            return y, x, does
         return y, x, what
 
     def under(self, y, x):
@@ -659,12 +816,15 @@ class Ui:
                 self.hot.append((y + 1, start, start + len(key) + len(text) + 4, ("key", key.lower())))
             self.draw_row(y + 1, row, x)
             return y + 1, x
-        tone = color or "green"
+        tone = color or "orange"
         border = self.at(color or "line", bold=bool(color))
         fill = "panel"
-        room = w - 7
+        room = w - 6
+        icon = S["find"]                                     # a click on it searches, like Enter
+        room -= len(icon)
         shown, at = self.in_view(buf, room)
-        line = [(">", self.at(tone, fill, True)), (" ", self.at("text", fill))]
+        line = [(icon, self.at(tone, fill, True)), (" ", self.at("text", fill))]
+        self.hot.append((y + 1, x + 1, x + 3 + len(icon), ("key", "enter")))
         if buf or not hint:
             line += [(shown, self.at("text", fill, True))]
         else:
@@ -672,21 +832,25 @@ class Ui:
         left = [(f" {shorten(clean(prompt), w - 8)} ", self.at(tone, bold=True))] if prompt else []
         for n, r in enumerate(self.box(w, left, [line], border)):
             self.draw_row(y + n, r, x)
-        return y + 1, x + 4 + at
+        return y + 1, x + 3 + len(icon) + at
 
     def keybar(self):
         """The keys of a screen with cards: [(key, what it does)]."""
         n = len(self.stack[-1].items) - 1 if self.stack else 0
         home = len(self.stack) < 2
         last = max(self.stack[-1].items, key=lambda it: it.num or 0).key if n > 1 else ""
-        keys = [("1" + ("…" if last in "0-=" else "-") + last if last not in ("", "1") else "Enter", "open"), ("A", "actions")]
-        keys += [("/", "search", "find"), ("U", "undo"), ("?", "help"), ("L", "Linux shell", "Linux")]
-        return keys + ([] if home else [("Esc", "back")]) + [("Q", "exit")]
+        keys = [("A", "actions"), ("L", "linux"), ("/", "search", "find"), ("1" + ("…" if last in "0-=" else "-") + last if last not in ("", "1") else "Enter", "open box" if home else "open", "open")]
+        keys += [("F", "favorites")] if home else []
+        return keys + [("U", "undo"), ("?", "help")] + ([] if home else [("Esc", "back")]) + [("Q", "quit")]
 
     # ---------- cards ----------
     def card_line(self, item):
         """([texts, longest first], colour) for the line under a card's name. None: use its description."""
         return None
+
+    def content(self, scr, w, room):
+        """What stands on a screen: rows, {item number: where it is} and what else a click finds. App draws the home screen."""
+        return (*self.build(scr, w, room), [])
 
     def build(self, scr, w, room):
         """The cards of a screen. Returns rows and {item number: where it is}."""
@@ -711,8 +875,10 @@ class Ui:
         if scr.legend and any(it.mark for _, it in items):
             under = [[(asc(f"{S['dag']} asks first   {S['ddag']} can't be undone: type the name to go ahead"), self.at("faint"))]]
         # As much text on the cards as fits on the screen, but at least one line.
-        for most, airy in ([(99, False)] if whole else [(3, True), (3, False), (2, True), (2, False), (1, False)]):
-            rows, regions = self.lay_out(items, scr, widths, gap, most, len(top), airy)
+        ways = [(99, False)] if whole else [(3, True), (3, False), (2, True), (2, False), (1, False)]
+        pictures = len(scr.crumbs) == 2 and any(it.title in dots.PICTURE for _, it in items) and min(widths) - 4 >= dots.size()[0] + 14      # only on the first screen of a box
+        for most, airy, art in [(*way, True) for way in ways if pictures] + [(*way, False) for way in ways]:
+            rows, regions = self.lay_out(items, scr, widths, gap, most, len(top), airy, art=art)
             air = [[]] if under and most > 1 else []
             if len(top) + len(rows) + len(air + under) <= room:
                 under = air + under
@@ -726,21 +892,20 @@ class Ui:
         spare = room - len(top) - len(rows)
         return top + rows + (under[:spare] if spare > 0 else []), regions
 
-    def lay_out(self, items, scr, widths, gap, most, start, airy=False, few=0):
-        """few: so many rows at the end have cards with only a name."""
+    def lay_out(self, items, scr, widths, gap, most, start, airy=False, few=0, art=False):
+        """few: so many rows at the end have cards with only a name. art: with a picture made of dots on each card."""
         rows, regions, cols = [], {}, len(widths)
         for k in range(0, len(items), cols):
             if airy and k and cols > 1:
                 rows.append([])
             group = items[k:k + cols]
             words = 0 if few and k // cols >= (len(items) - 1) // cols + 1 - few else most
-            drawn = [self.card(it, cw, scr.sel == i, it.accent or scr.accent, words)
+            drawn = [self.card(it, cw, scr.sel == i, it.accent or scr.accent, words, art)
                      for cw, (i, it) in zip(widths, group)]
             tallest = max(len(lines) for _, lines, _, _ in drawn)
             boxes, x0 = [], 0
             for cw, (i, it), (left, lines, border, right) in zip(widths, group, drawn):
-                fill = "lift" if scr.sel == i else "panel"
-                boxes.append(self.box(cw, left, lines + [""] * (tallest - len(lines)), border, right, fill))
+                boxes.append(self.box(cw, left, lines + [""] * (tallest - len(lines)), border, right))
                 regions[i] = (start + len(rows), start + len(rows) + tallest + 1, x0, x0 + cw)
                 x0 += cw + gap
             for line in range(tallest + 2):
@@ -750,11 +915,23 @@ class Ui:
                 rows.append(row)
         return rows, regions
 
-    def card(self, it, cw, on, accent, most):
+    def card(self, it, cw, on, accent, most, art=False):
         """The pieces of one card: (left of the edge, lines, border colour, right of the edge)."""
-        fill = "lift" if on else "panel"
+        if art:
+            fill, (wide, high) = "panel", dots.size()
+            picture = dots.picture(it.title, lambda tone: self.at(tone or "text", fill)) or [[] for _ in range(high)]
+            called = len(self.wrap(it.title, cw - wide - 5))
+            left, words, border, right = self.card(it, cw - wide - 2, on, accent, max(most, high - 1) if most > 2 else max(0, high - called))
+            words = [[]] * max(0, (high - len(words)) // 2) + words              # the words stand in the middle next to it
+            lines = []
+            for n in range(max(high, len(words))):
+                row = list(picture[n]) if n < high else []
+                row.append((" " * (wide + 2 - sum(len(t) for t, _ in row)), self.at("text", fill)))
+                lines.append(row + (words[n] if n < len(words) else []))
+            return left, lines, border, right
+        fill = "panel"
         border = self.at(accent if on else "line", bold=on)
-        left = [(f" {it.key} ", self.at("dark", accent, True))] if it.num is not None else []
+        left = [(f" {it.key} ", self.at(accent if on else "faint", bold=on))] if it.num is not None else []
         room = cw - 3                                       # the space on the right may be used too
         name = self.at(accent if on else "white", fill, True)
         lines = [[(ln, name)] for ln in self.wrap(it.title, room)]
@@ -785,19 +962,23 @@ class Ui:
         if self.hushed:
             return
         scr = self.stack[-1]
-        if self.backdrop:                    # a folder is open: keep it on the screen
-            crumbs, rows, status, side = self.backdrop
-            self.frame(crumbs, rows, "", status, prompt=prompt or "", buf=buf or "", keys=keys, color=color, right=side, hint=hint)
+        if self.painter and prompt is None:
+            self.painter()
             return
-        found = {}
+        if self.backdrop:                    # a folder is open: keep it on the screen
+            crumbs, rows, status, side, more = self.backdrop
+            self.frame(crumbs, rows, status=status, prompt=prompt or "", buf=buf or "", color=color, right=side, hint=hint, **{"lead": "", **more, **({"keys": keys} if keys else {})})
+            return
+        found, spots = {}, []
 
         def body(w, room):
-            rows, regions = self.build(scr, w, room)
+            rows, regions, clicks = self.content(scr, w, room)
+            spots.extend(clicks)
             found.update(regions)
             focus = regions.get(scr.sel)
             if focus and scr.sel <= scr.cols:
                 focus = (0, focus[1])        # at the first cards, also show the note above them
-            return rows, focus[:2] if focus else None
+            return Rows(rows, regions, getattr(scr, "box", None) if scr.tiles else None), focus[:2] if focus else None
         scr.scroll, top, view = self.frame(
             self.where() if prompt else scr.crumbs, body, scr.lead, scr.status, scr.sel == 0, prompt, self.buf if buf is None else buf, keys,
             scr.scroll, None, color, accent=scr.accent, cards=True, hint=hint)
@@ -805,8 +986,9 @@ class Ui:
             return
         self.regions = {0: self.status_at + (0, 999)}
         for k, (r0, r1, x0, x1) in found.items():
-            if r1 >= scr.scroll and r0 < scr.scroll + view:
+            if r1 >= scr.scroll and r0 < scr.scroll + max(1, view):
                 self.regions[k] = (top + r0 - scr.scroll, top + r1 - scr.scroll, x0, x1)
+        self.hot += [(top + r - scr.scroll, self.left + a, self.left + b, does) for r, a, b, does in spots if scr.scroll <= r < scr.scroll + view]
 
     # ---------- messages ----------
     def say(self, text, bad=False):
@@ -919,21 +1101,22 @@ class Ui:
             return whole if n is None else about(things, n, raws[n])
         while True:
             W = self.scr.getmaxyx()[1]
-            lines, whose = [], []
+            lines, whose = [], []                # a line is a text, or a row with colours
             for n, raw in enumerate(raws):
-                lines += [raw] if len(raw) <= W - 3 else \
-                    textwrap.wrap(raw, W - 3, subsequent_indent="  ", replace_whitespace=False,
-                                  drop_whitespace=False) or [""]
+                lines += self.log_rows(raw, W - 3) or ([raw] if len(raw) <= W - 3 else
+                                                       textwrap.wrap(raw, W - 3, subsequent_indent="  ", replace_whitespace=False,
+                                                                     drop_whitespace=False) or [""])
                 whose += [n] * (len(lines) - len(whose))
             keys = [("\u2191\u2193", "scroll"), ("PgUp PgDn", "page"), ("?", "help"),
                     ("Esc", f"back {S['dot']} {len(lines)} line" + ("s" if len(lines) != 1 else ""))]
             if sel is not None:
                 keys = [("Enter", "open")] + keys[1:]
-            top, first, view = self.frame(self._crumbs(title), [self.text_row(ln) if whose[j] != sel else self.chosen_row(ln, W - 2)
+            top, first, view = self.frame(self._crumbs(title), [(ln if isinstance(ln, list) else self.text_row(ln)) if whose[j] != sel else self.chosen_row(ln, W - 2)
                                                                 for j, ln in enumerate(lines)],
                                           f"$ {command}" if command else "", status, buf=buf, keys=keys, scroll=top)
             if wants:
                 on, how, wants = sel if wants != "empty" else None, wants, ""
+                self.about = whole
                 (self.open_thing if how == "open" else self.context)(thing(on), title, top)
                 buf, self.prefill, sel = self.prefill or buf, "", None if self.prefill else sel
                 if self.pending:
@@ -986,7 +1169,39 @@ class Ui:
             if self.pending:
                 break
 
+    def log_rows(self, line, width):
+        """A line of a log: the time, the program and the text stand apart, errors are red and warnings yellow. A long one goes on
+        below its text. None: it isn't a line of a log."""
+        if not line[:1] in "[0123456789JFMASONDTW" or not line or line[0] == "[" and not line[1:2].isdigit() and line[1:2] != " " and not line[1:4].isalpha():
+            return None
+        found = loglines.read(line, False)
+        if not found.starts:
+            return None
+        from .doctor import harmless
+        quiet = harmless(line)
+        tones = {"name": "orange", "time": "faint", "strong": "white", "bad": "red", "warn": "yellow", "good": "green", "faint": "faint"}
+        usual = "faint" if quiet else {"bad": "white", "warn": "white"}.get(found.level, "text")
+        indent, rows = min(found.message, width // 3), []
+        for n, (a, b) in enumerate(loglines.fold(line, width, indent)):
+            row, at = [(" " * indent, self.at("text"))] if n else [], a
+            for start, end, tone, bold in found.spans:
+                start, end = max(start, at), min(end, b)
+                if start < end:
+                    row += [(line[at:start], self.at(usual)), (line[start:end], self.at("faint" if quiet else tones[tone], bold=bold))]
+                    at = end
+            rows.append([part for part in row + [(line[at:b], self.at(usual))] if part[0]])
+        return rows
+
+    def browse(self, window):
+        """Show a window with boxes, like a folder. Gives back what was chosen."""
+        return window.run()
+
+    def read(self, window, tell=""):
+        """Show a text in its own window, to read or to write in."""
+        return window.run(tell)
+
     def chosen_row(self, line, width):
+        line = "".join(t for t, _ in line) if isinstance(line, list) else line
         return [(line[:width].ljust(width), self.at("text", "lift", True))]
 
     # ---------- the menu of the right mouse button ----------
@@ -1011,7 +1226,7 @@ class Ui:
         try:
             self.scr.erase()
             H, W = self.scr.getmaxyx()
-            self.put(0, 0, shorten("To copy it: drag over the text below with the left mouse button.", W - 1), self.at("green", bold=True))
+            self.put(0, 0, shorten("To copy it: drag over the text below with the left mouse button.", W - 1), self.at("orange", bold=True))
             self.put(1, 0, shorten("PuTTY copies it when you let go. In other windows: Ctrl+Shift+C.", W - 1), self.at("soft"))
             lines = [text[n:n + W - 1] for n in range(0, len(text), W - 1)][:max(1, H - 6)] or [""]     # without a frame, so nothing else gets copied
             for n, ln in enumerate(lines):
@@ -1037,7 +1252,7 @@ class Ui:
         view = min(len(lines), H - 3)
         top, left = max(0, min(y, H - view - 3)), max(1, min(x + 1, W - wide - 2))
         sel, first = 0, 0
-        border = self.at("green", "panel", True)
+        border = self.at("orange", "panel", True)
         while True:
             first = max(min(first, sel), sel - view + 1)
             rows = [[(S["tl"] + S["h"], border), (f" {shorten(clean(title), wide - 6)} ", self.at("text", "panel", True))]]
@@ -1047,7 +1262,7 @@ class Ui:
                 on = n == sel
                 fill = "lift" if on else "panel"
                 text = shorten(text, wide - 4 - 2 * bool(mark))
-                rows.append([(S["v"], border), ((S["sel"] if on else " ")[:1], self.at("green", fill, True)),
+                rows.append([(S["v"], border), ((S["sel"] if on else " ")[:1], self.at("orange", fill, True)),
                              (text, self.at("soft" if n == len(lines) - 1 and not on else "text", fill, on)),
                              (f" {mark}" if mark else "", self.at("red" if mark == S["ddag"] else "yellow", fill, True)),
                              (" " * (wide - 3 - len(text) - 2 * bool(mark)), self.at("text", fill)), (S["v"], border)])
@@ -1089,12 +1304,12 @@ class Ui:
     def text_row(self, line):
         """A line of a page, with a little colour where it helps reading."""
         if line.startswith("## "):
-            return [(line[3:], self.at("green", bold=True))]
+            return [(line[3:], self.at("orange", bold=True))]
         if line.startswith("$ "):
-            return [(line, self.at("teal"))]
+            return [(line, self.at("faint"))]
         m = re.match(r"([A-Z][A-Za-z' ,-]{2,24}[:?])(\s.*)", line)      # "Numbers: press 1 to 9..." in the help
         if m:
-            return [(m.group(1), self.at("blue", bold=True)), (m.group(2), 0)]
+            return [(m.group(1), self.at("white", bold=True)), (m.group(2), 0)]
         from .doctor import harmless
         if harmless(line) or GOOD_NEWS.match(line.strip()):         # every healthy server writes these
             return [(line, self.at("faint") if harmless(line) else 0)]
@@ -1123,7 +1338,7 @@ class Ui:
                     if rows:
                         rows.append([])
                         self.lines.append(None)
-                    rows.append([(clean(heads[head]), self.at("green", bold=True))])
+                    rows.append([(clean(heads[head]), self.at("orange", bold=True))])
                     self.lines.append(None)
                     seen = head
             on = j == sel
@@ -1131,7 +1346,7 @@ class Ui:
             text = clean(items[i])
             text = (text if len(text) <= w - 6 else text[:w - 6 - len(S["dots"])] + S["dots"]).ljust(w - 6)
             attr = self.at((tint and tint(i)) or "text", fill, on)
-            row = [((S["sel"] if on else " ")[:1], self.at("green", fill, True)), (f"{i + 1:>3}  ", self.at("faint", fill))]
+            row = [((S["sel"] if on else " ")[:1], self.at("orange", fill, True)), (f"{i + 1:>3}  ", self.at("faint", fill))]
             m = re.search(r"(?<=\s\s)(\w+)(?=\s\s)", text)
             if m and m.group(1) in self.STATES:
                 row += [(text[:m.start()], attr), (m.group(1), self.at(self.STATES[m.group(1)], fill)),
@@ -1302,7 +1517,7 @@ class Ui:
             done = sum(form.answers[f.key].done for f in form.fields)
             scroll, top, view = self.frame(
                 self._crumbs(form.title), body, "", [("Fill in the form. Nothing changes before you say yes" if self.scr.getmaxyx()[1] >= 72 else "Nothing changes before you say yes", "plain")], scroll=scroll,
-                buttons=[("Enter", "Check it" if last else "Next question", "green"), ("Esc", back[0].upper() + back[1:], "yellow")],
+                buttons=[("Enter", "Check it" if last else "Next question", "orange"), ("Esc", back[0].upper() + back[1:], "soft")],
                 right=[f"{done} of {len(form.fields) + len(form.later())} filled in", ""], keys=keys + [("^C", "stop"), ("Esc", back, "back")],
                 cursor=lambda: spot[0])
             k, y, what = self._mouse_key(self.getkey())
@@ -1402,7 +1617,7 @@ class Ui:
         for n, f in enumerate(form.fields):
             answer, name = form.answers[f.key], shorten(clean(f.name), wide)
             on = f is field
-            mark, tone = (S["sel"], "green") if on else (S["ok"], "green") if answer.done else (" ", "faint")
+            mark, tone = (S["sel"], "orange") if on else (S["ok"], "green") if answer.done else (" ", "faint")
             row = [text(f"{mark:<2}", tone, bold=True), text(f"{name:<{wide}}  ", "text" if on or answer.done else "soft", bold=on)]
             if not on:
                 value = clean(form.shown(f))
@@ -1429,7 +1644,7 @@ class Ui:
             else:
                 note = f.hint if f.kind == "pick" else f.question + (" You may leave this empty." if f.optional and not f.blank else "")
             for ln in self.wrap(note, inner - 4)[:3] if note else []:
-                rows.append([text("    "), text(ln, "blue")])
+                rows.append([text("    "), text(ln, "soft")])
                 lines.append(("field", n))
             if f.kind == "pick":
                 most = max(3, view - 2 - len(form.fields) - len(later) - (len(rows) - n - 1))
@@ -1442,7 +1657,7 @@ class Ui:
                     fill, here = ("lift", True) if j == sel else ("panel", False)
                     line = shorten(clean(f.pairs[i][1]), inner - 8 - digits)
                     head, gap, rest = line.partition("  ")
-                    rows.append([text("    "), text(f"{S['sel'] if here else ' '} ", "green", fill, True), text(f"{i + 1:>{digits}}  ", "faint", fill),
+                    rows.append([text("    "), text(f"{S['sel'] if here else ' '} ", "orange", fill, True), text(f"{i + 1:>{digits}}  ", "faint", fill),
                                  text(head, "text", fill, here), text(gap + rest, "soft", fill),
                                  text(" " * (inner - 8 - digits - len(line)), "text", fill)])
                     lines.append(("option", i))
@@ -1456,7 +1671,7 @@ class Ui:
             rows.append([text("  "), text(shorten(clean(name), wide), "faint"), text(shorten("  (after the ones above)", room), "faint")])
             lines.append(None)
         lines.append(None)
-        border = self.at("green", bold=True)
+        border = self.at("orange", bold=True)
         return self.box(w, [(f" {shorten(clean(form.title), w - 8)} ", border)], rows, border), focus
 
     def ask(self, question, default="", secret=False, empty=False):
@@ -1538,7 +1753,7 @@ class Ui:
             for text in text.split("\n"):
                 for ln in self.wrap_code(text, w - 4):
                     kind = "green" if ln.startswith("+") else "red" if ln.startswith("-") else \
-                        "teal" if ln.startswith(("    ", "This runs: ")) else "text"
+                        "soft" if ln.startswith(("    ", "This runs: ")) else "text"
                     body.append([(ln, self.at(kind, "panel"))])
             head = shorten(clean(mark + title), w - 8)
             rows = self.box(w, [(f" {head} ", self.at(tone, bold=True))], body or [""], self.at(tone, bold=True))
@@ -1597,10 +1812,24 @@ class Ui:
                 return idx
         return None
 
+    def wheel(self, down):
+        """The mouse wheel on a screen with cards or small boxes."""
+        scr = self.stack[-1]
+        if scr.tiles and scr.box:
+            scr.box.sel = max(0, scr.sel - 1)
+            sel, scr.scroll = scr.box.turn(scr.scroll, self.fits, down)
+            scr.sel = sel + 1
+        else:
+            self.move("down" if down else "up")
+
     def move(self, key):
         """Arrow keys on the cards go where they point. They never leave the screen: only Esc goes back."""
         scr = self.stack[-1]
         last, sel, cols = len(scr.items) - 1, scr.sel, scr.cols
+        if scr.tiles and scr.box and sel:
+            to = scr.box.move(key, 0)
+            scr.sel = 0 if to is None else to + 1
+            return
         if key == "right":
             sel = min(last, sel + 1)
         elif key == "left":

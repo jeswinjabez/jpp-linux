@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 _SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
@@ -81,6 +82,32 @@ class QuietApp(App):
                 form.take(f, text)
             form.settle()
         raise AssertionError(f"asks for ever: {form.title}, {f.name}")
+
+    def browse(self, window):
+        """A window with boxes: what stands on them counts as a page. The next answer closes it, or is what gets chosen."""
+        src = window.src
+        try:
+            tiles = src.tiles(self)
+        except OSError as e:
+            self.say(f"Couldn't open {src.where}: {e.strerror}", bad=True)
+            return None
+        self.tiles = tiles
+        QuietApp.page(self, src.crumbs(self)[-1], "\n".join([src.says([t for t in tiles if t.real])] + [f"{t.name}  {t.second()}  {t.more}".rstrip() for t in tiles] if tiles else [src.note]))
+        answer = self.answers.pop(0) if self.answers and (src.picks or self.answers[0] is None) else None
+        return answer if src.picks else None
+
+    def read(self, window, tell=""):
+        """A text in its own window. With an editor in $EDITOR, that one writes in it."""
+        self.pages.append((window.title, "\n".join(window.note.lines)))
+        if window.saver and not window.why and os.environ.get("EDITOR"):
+            with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+                f.write("\n".join(window.note.lines))
+            subprocess.run([os.environ["EDITOR"], f.name], check=True)
+            with open(f.name) as f:
+                new = f.read()
+            os.unlink(f.name)
+            if new != "\n".join(window.note.lines):
+                window.saver(new)
 
     def press_enter(self, text):
         pass

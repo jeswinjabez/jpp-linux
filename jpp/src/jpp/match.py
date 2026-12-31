@@ -432,6 +432,23 @@ def place(line, area=""):
     return next((w for w in found if w.startswith(f"go:{area}/")), found[0]), asked
 
 
+# ---------- five looks at the server that are wanted from every window ----------
+
+QUICK = {
+    "net.ip": r"(?:show |what'?s |what is )?(?:me )?(?:my |the |this |our )?(?:server'?s? |own )?ip(?: address(?:es)?| addr)?(?: of (?:the|this|my) server| here)?",
+    "disks.free": r"(?:show |check |how much )?(?:me )?(?:the )?(?:free )?(?:disk|storage) (?:space|usage|room)(?: left| free| is left| is free)?|(?:how much )?(?:free )?space(?: left| is left| is free)|free space|how full is the disk|is the disk full",
+    "users.who": r"(?:show |see |list )?(?:me )?who(?:'?s| is| are)? (?:logged ?(?:in|on)|online|here)(?: now| right now)?|logged ?in(?: now| users| people)?|(?:users|people) (?:logged ?in|online)",
+    "sys.uptime": r"(?:show |what is |what'?s )?(?:me )?(?:the |my )?(?:server |system )?uptime(?: of (?:the|this|my) server)?|how long (?:has|is) (?:the|this|my) server (?:been )?(?:up|on|running)|(?:running|up) since when",
+    "net.ports": r"(?:show |list |which |what )?(?:me )?(?:the |all )?(?:open|listening|used) ports(?: are open)?|(?:which|what) ports are (?:open|used|listening)",
+}
+
+
+def quick(text):
+    """The job of these five that somebody means, or None."""
+    plain = " ".join(text.replace("\u2019", "'").lower().split()).rstrip(".!?\u2026")
+    return next((a for a, words_ in QUICK.items() if re.fullmatch(words_, plain)), None)
+
+
 # ---------- only the jobs of the window that is open ----------
 
 _WINDOWS = {}
@@ -677,7 +694,7 @@ MOSTLY_LINUX = {"make", "reset", "zip", "unzip", "split", "join", "cut", "paste"
 # Programs that show something useful when they are typed alone. Any other name of a program that j++ knows, like "nginx",
 # "docker" or "mail", is a search on its own: Linux would only complain, or start a service a second time.
 ALONE = set("""ls dir vdir pwd cd ll la top htop btop atop iotop iftop nethogs glances nmon mc ncdu ranger nano vim vi emacs micro
-tmux screen byobu bash sh zsh fish dash python python3 node bc w who whoami id last lastb lastlog date cal uptime hostname
+tmux screen byobu bash sh zsh fish dash python python3 node bc w who whoami id last lastb lastlog date cal hostname
 hostnamectl timedatectl localectl loginctl systemctl journalctl dmesg free df du lsblk lsusb lspci lscpu lsmem lsmod lsof lsns
 blkid findmnt mount swapon vmstat iostat mpstat pidstat nproc arch uname env printenv alias clear reset tty exit logout su
 ifconfig route arp netstat ss nmtui nmcli locale tree finger passwd neofetch fastfetch screenfetch inxi lshw dmidecode psql

@@ -6,7 +6,7 @@ import pwd
 import re
 import time
 
-from . import system
+from . import folders, places, system
 from .steps import Put, Run, action, carry_out, guided, is_number, lines_of, look, need, q, read, table
 from .things import Thing
 
@@ -242,6 +242,11 @@ def casts(ui):
 @action("record.list")
 def record_list(ui, target=None):
     rows = casts(ui)
+    if rows:
+        folders.listed(ui, places.Saved("Recorded sessions", lambda ui: [folders.Tile(f, "live", size, path=f"{STORE}/{f}", note=f"{time.strftime('%d %b %H:%M', time.localtime(t))}   {int(s // 60)}:{int(s % 60):02d} long", more=f"{n}: {what}" if what else n,
+                                                                                      thing=Thing("recording", f, person=n)) for f, n, t, s, size, what in casts(ui)], "Nothing is recorded yet.", ("People and access", "Limits and sessions"), where=STORE, wide=34,
+                                        says=lambda tiles: f"Recorded: {', '.join(recorded())}" if recorded() else "Nobody is recorded now"))
+        return
     text = table([(time.strftime("%d %b %H:%M", time.localtime(t)), n, f"{int(s // 60)}:{int(s % 60):02d}", system.gigabytes(size), what[:40]) for _, n, t, s, size, what in rows], ["When", "Who", "Long", "", ""], of=[Thing("recording", r[0], person=r[1]) for r in rows])
     now = recorded()
     ui.page("Recorded sessions", (f"Recorded: {', '.join(now)}\n\n" if now else "Nobody is recorded. Type: record a person\n\n") + (text or ("" if not now else "Nothing yet. It starts with the next login.")))

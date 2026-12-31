@@ -9,8 +9,8 @@ import os
 import re
 import shlex
 
-from . import configs, doctor, history, lookonly, report, system
-from .steps import ACTIONS, Put, Run, action, carry_out, guided, is_domain, is_name, matches, need, shell, table
+from . import configs, doctor, history, lookonly, notepad, places, report, system
+from .steps import ACTIONS, Put, Run, action, carry_out, guided, is_domain, is_name, look, matches, need, shell, table
 from .things import Thing
 
 q = shlex.quote
@@ -316,15 +316,13 @@ def updates_clean(ui, target=None):
 
 
 def logs_live(ui, target=None):
-    ui.interactive("journalctl -f -n 30", root=True, wait=True,
-                   note="Press Ctrl+C to stop the live log.")
+    notepad.live(ui, "Live log", ["journalctl", "-q", "-f", "-n", "200"], root=True)
 
 
 def logs_search(ui, target=None):
     word = target or ui.ask("Search the logs for:")
     if word:
-        _show(ui, f"Log lines with {word}, newest first", ["journalctl", "-q", "--no-pager", "-r", "-n", "300", "-g", re.escape(word)], root=True,
-              empty=f"No log line has {word} in it.", things=upkeep_line)
+        places.search_logs(ui, word)
 
 
 def upkeep_line(text):
@@ -478,43 +476,39 @@ def sites_toggle(ui, target=None):
 
 
 def edit_settings(ui, path, what, service=None, line=None):
-    """Edit a settings file safely: copy, edit, preview the change, check, save, undo."""
-    code, old = ui.capture(["cat", path], root=True)
-    if code != 0:
-        ui.fail(f"Couldn't read {path}", old)
+    """Edit a settings file safely in the text window: preview the change, check it, save it, undo. When there is a mistake in
+    it, the old settings come back and the text stays open."""
+    found = notepad.load(ui, path, end=False)
+    if not found or found.part:
         return
-    if not ui.may_change(f"edit {path}"):
-        return
-    editor = configs.free_editor()
-    os.makedirs(history.DIR, exist_ok=True)
-    tmp = os.path.join(history.DIR, "edit-" + os.path.basename(path))
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        f.write(old)
-    at = f"+{line} " if line and re.match(r"(nano|vi|vim|nvim|micro|emacs)\b", os.path.basename(editor)) else ""
-    ui.interactive(f"{editor} {at}{q(tmp)}", wait=False)
-    with open(tmp) as f:
-        new = f.read()
-    os.unlink(tmp)
-    if new == old:
-        ui.say("No changes, so nothing was saved.")
-        return
+    now = [found.text]
+
+    def save(new):
+        ok = save_settings(ui, path, what, service, now[0], new)
+        now[0] = new if ok else now[0]
+        return ok
+    notepad.edit_text(ui, os.path.basename(path), found.text, save, path, int(line) if line and str(line).isdigit() else None)
+
+
+def save_settings(ui, path, what, service, old, new):
+    """True when the new settings are saved and in use."""
     diff = list(difflib.unified_diff(old.splitlines(), new.splitlines(), "before", "after", lineterm=""))
     checks = configs.KNOWN.get(configs.known_name(service or ""), (None, None))[1]
     if not ui.confirm(f"Save these changes to {what}?", ["Preview (- removed, + added):", ""] + diff +
                       ["", f"I check the settings before {service} uses them, and you can undo." if checks else
                        "You can undo this."], 1):
         ui.say("Not saved.")
-        return
+        return False
     code, out, back = doctor.write_file(ui, path, new)
     if code != 0:
         ui.fail(f"Couldn't save {path}", out)
-        return
+        return False
     ok, out = configs.check(service or "", lambda cmd: ui.capture(cmd, root=True))
     if ok is False:
         for c in back:
             ui.capture(["sh", "-c", c], root=True)
         ui.fail("The settings had a mistake, so I put the old ones back", out, " ".join(checks))
-        return
+        return False
     use = f"systemctl try-reload-or-restart {q(service)}" if service else "true"
     if service:
         failed = system.is_active(service) != "active"
@@ -528,6 +522,7 @@ def edit_settings(ui, path, what, service=None, line=None):
                 undo=back + [use], undo_what=f"Put back the old {what}", root=True)
     if code == 0:
         ui.say(f"Saved{f' and {service} uses it now' if service else ''}. Type undo to put the old version back.")
+    return True
 
 
 def sites_settings(ui, target=None):
@@ -537,17 +532,14 @@ def sites_settings(ui, target=None):
 
 
 def sites_logs(ui, target=None):
-    from . import websites
+    from . import files
     s = _pick_site(ui, "Logs for which site?", target)
     if not s:
         return
     logs = [v for v in system.site_values(s[2], "access_log") + system.site_values(s[2], "error_log")
             if v.startswith("/")] or ["/var/log/nginx/access.log", "/var/log/nginx/error.log"]
-    parts = []
-    for path in logs:
-        code, out = ui.capture(["tail", "-n", "40", path], root=True)
-        parts.append(f"# {path}\n{out.strip() or 'Empty.'}")
-    ui.page(f"Logs for {s[0]}", "\n\n".join(parts), things=websites.log_line)
+    ok, out = look(ui, "sh", "-c", 'for f in "$@"; do ls -1t "$f"* 2>/dev/null; done; true', "sh", *logs, root=True)       # also the older ones, access.log.1 and access.log.2.gz
+    files.found_menu(ui, f"Logs of {s[0]}", [ln for ln in out.splitlines() if ln.startswith("/")], empty=f"There are no logs of {s[0]} yet.")
 
 
 def web_restart(ui, target=None):

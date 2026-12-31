@@ -13,10 +13,10 @@ import socket
 import subprocess
 import time
 
-from . import history, system
+from . import folders, history, places, system
 from .jobs import ask_when
 from .steps import (ACTIONS, SELF, Put, Run, absolute, action, carry_out, guided, is_host, is_name, is_number, is_person, is_port, lines_of, look,
-                    menu, need, q, table, there)
+                    need, q, table, there)
 from .things import Thing
 
 SETS = "/etc/jpp/backups"
@@ -313,9 +313,7 @@ def copies(ui, w, target=None, **said):
     rows = [r for r in rows if r[2]]
     name = w.pick("Which backup", list(zip([r[0] for r in rows], lines_of([(n, a, how_many(t)) for n, a, t in rows]))), given=target or (rows[0][0] if len(rows) == 1 else None),
                   empty="Nothing is saved yet. Type: set up a backup, or: take a snapshot")
-    found = next(r[2] for r in rows if r[0] == name)
-    ui.page("Snapshots" if name == "snapshots" else f"Kept copies of {name}"[:60], table([(day(t[1]), system.gigabytes(t[2]), t[3]) for t in found], ["When", "Size", "For"], of=[copy_thing(name, t) for t in found]) +
-            "\n\nEach one is complete. Files that didn't change are shared, so together they take less room than it looks.", status=[(how_many(found), "ok")])
+    folders.listed(ui, copies_view(next(s for s in sets() + [SNAPSHOTS] if s["name"] == name)))
 
 
 def kept(ui, w, target=None):
@@ -457,30 +455,44 @@ def show(ui, target=None):
     if not rows and not files and not snaps:
         ui.say("There are no backups yet. Type: set up a backup")
         return
-    options = [(s["name"], s["words"], last_words(s["name"])) for s in rows]
-    if snaps:
-        options.append(("snapshots", "copies of the system", f"{len(snaps)}, last {time.strftime('%d %b %H:%M', time.localtime(snaps[0][1]))}"))
-    if files:
-        options.append(("single files", "made by hand", f"{len(files)}, last {time.strftime('%d %b %H:%M', time.localtime(float(files[0][0])))}"))
-    bad = [s["name"] for s in rows if status(s["name"]) and not status(s["name"])["ok"]]
-    about = [Thing("backup", s["name"], title=f"The backup {s['name']}") for s in rows] + [Thing("snapshots", "snapshots", title="Snapshots")] * bool(snaps) + [None] * bool(files)
-    i = ui.choose("Backups", lines_of(options), things=about, status=[(f"{', '.join(bad)} failed the last time" if bad else "The backups are fine" if rows else "Nothing is saved by itself yet", "bad" if bad else "ok" if rows else "warn")])
-    if i is None:
-        return
-    if i < len(rows):
-        s = rows[i]
-        t = times(ui, s)
+    folders.listed(ui, places.Saved("Backups", saved_here, "Nothing is saved any more.", PLACE, tool=(("Back up now", lambda ui, tiles: ACTIONS["backup.now"](ui)), ("New backup", lambda ui, tiles: ACTIONS["backup.new"](ui))),
+                                    says=lambda tiles: f"{', '.join(bad)} failed the last time" if (bad := [s["name"] for s in sets() if status(s["name"]) and not status(s["name"])["ok"]]) else "The backups" if rows else "Nothing is saved by itself yet"))
 
-        def details():
-            ui.page(f"The backup {s['name']}", table([("What", ", ".join(s["folders"] + (["all databases"] if s["databases"] else []))), ("When", s["words"]), ("Where", f"{s['to']}/{s['name']}"),
-                                                     ("Also on", f"{s['away']['host']}" if s.get("away") else "no other server yet"), ("Keeps", f"the last {s['keep']}"), ("Last run", last_words(s["name"]))]) +
-                    "\n\n## Kept now\n" + (table([(day(x[1]), system.gigabytes(x[2])) for x in t], of=[copy_thing(s["name"], x) for x in t]) or "Nothing yet."))
-        menu(ui, f"The backup {s['name']}", [("What, when and where", details), ("Back up now", lambda: run_now(ui, s["name"])), ("Restore", lambda: ACTIONS["backup.restore"](ui, s["name"])), ("Test it", lambda: ACTIONS["backup.check"](ui, s["name"])),
-                                             ("Also copy to another server", lambda: ACTIONS["backup.away"](ui, s["name"])), ("Stop this backup", lambda: ACTIONS["backup.remove"](ui, s["name"]))], about=about[i])
-    elif options[i][0] == "snapshots":
-        ACTIONS["snap.back"](ui)
-    else:
-        ui.page("Backups made by hand", table([(time.strftime("%Y-%m-%d %H:%M", time.localtime(float(t))), system.gigabytes(int(n)), p) for t, n, p in files], ["When", "Size", "File"], of=lambda r: file_thing(r[2])))
+
+PLACE = ("Files and storage", "Backups and snapshots")
+
+
+def saved_here(ui):
+    """The boxes of all backups: those that run by themselves, the snapshots, and files made by hand."""
+    found = [folders.Tile(s["name"], "folder", note=s["words"], more=last_words(s["name"]), thing=Thing("backup", s["name"], title=f"The backup {s['name']}"), group="Saved by themselves",
+                          data=lambda ui, s=s: copies_view(s)) for s in sets()]
+    snaps = times(ui, SNAPSHOTS)
+    if snaps:
+        found.append(folders.Tile("snapshots", "folder", note=system.many(len(snaps), "copy", "copies") + " of the system", more=f"the last one {time.strftime('%d %b %H:%M', time.localtime(snaps[0][1]))}", thing=Thing("snapshots", "snapshots", title="Snapshots"),
+                                  group="Snapshots", data=lambda ui: copies_view(SNAPSHOTS)))
+    ok, out = look(ui, "find", f"{TO}/once", f"{TO}/databases", "-maxdepth", "1", "-type", "f", "-printf", "%T@ %s %p\n", root=True)
+    for t, n, p in sorted((ln.split(" ", 2) for ln in out.splitlines() if re.match(r"[\d.]+ \d+ /", ln)), reverse=True):
+        found.append(folders.Tile(os.path.basename(p), "packed", int(n), float(t), p, more=os.path.dirname(p), thing=file_thing(p), group="Made by hand"))
+    return found
+
+
+def copies_view(s):
+    """What one backup keeps now, as folders by their date. Opening one shows the files in it."""
+    n = s["name"]
+
+    def rows(ui):
+        return [folders.Tile(time.strftime("%Y-%m-%d %H:%M", time.localtime(t[1])), "folder", t[2], None, t[0], more=t[3], thing=copy_thing(n, t), data=lambda ui, t=t: places.Inside(t[0], t[0], (*PLACE, n, os.path.basename(t[0])))) for t in times(ui, s)]
+    tool = (("Restore", lambda ui, tiles: ACTIONS["snap.back"](ui) if n == "snapshots" else ACTIONS["backup.restore"](ui, n)),)
+    if n != "snapshots":
+        tool = (("Back up now", lambda ui, tiles: run_now(ui, n)), *tool, ("Test it", lambda ui, tiles: ACTIONS["backup.check"](ui, n)), ("What, when and where", lambda ui, tiles: details(ui, s)))
+    return places.Saved(n, rows, "Nothing yet. Type: back up now", PLACE, tool=tool, where=f"{s['to']}/{n}", says=lambda tiles: f"{system.many(len(tiles), 'copy', 'copies')} kept, newest first")
+
+
+def details(ui, s):
+    t = times(ui, s)
+    ui.page(f"The backup {s['name']}", table([("What", ", ".join(s["folders"] + (["all databases"] if s["databases"] else []))), ("When", s["words"]), ("Where", f"{s['to']}/{s['name']}"),
+                                             ("Also on", f"{s['away']['host']}" if s.get("away") else "no other server yet"), ("Keeps", f"the last {s['keep']}"), ("Last run", last_words(s["name"]))]) +
+            "\n\n## Kept now\n" + (table([(day(x[1]), system.gigabytes(x[2])) for x in t], of=[copy_thing(s["name"], x) for x in t]) or "Nothing yet."))
 
 
 def where_to(w, known, given=None):

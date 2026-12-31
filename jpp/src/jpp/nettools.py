@@ -9,7 +9,7 @@ import re
 import socket
 import time
 
-from . import system
+from . import folders, places, system
 from .network import cards, main_card, pick_card
 from .steps import Put, Run, action, carry_out, guided, is_domain, is_host, is_port, is_url, lines_of, look, need, q, read, table
 from .things import Thing
@@ -55,12 +55,20 @@ def packets(ui, file, more=""):
     return out
 
 
+def recorded(ui):
+    """[(file, size)] of the captures, newest first."""
+    ok, out = look(ui, "sh", "-c", f"cd {CAPTURES} 2>/dev/null && ls -1t *.pcap | xargs -r stat -c '%n %s'", root=True)
+    return [ln.split() for ln in out.splitlines() if len(ln.split()) == 2 and ln.split()[1].isdigit()]
+
+
 @action("cap.list")
 @guided("Captured traffic", "Which one")
 def captures(ui, w, target=None, **said):
-    ok, out = look(ui, "sh", "-c", f"cd {CAPTURES} 2>/dev/null && ls -1t *.pcap | xargs -r stat -c '%n %s'", root=True)
-    rows = [ln.split() for ln in out.splitlines() if len(ln.split()) == 2 and ln.split()[1].isdigit()]
+    rows = recorded(ui)
     texts = lines_of([(f"{n[6:8]}.{n[4:6]}. {n[9:11]}:{n[11:13]}", system.gigabytes(int(s))) for n, s in rows])
+    if len(rows) > 1 and not target:
+        folders.listed(ui, places.Saved("Captured traffic", lambda ui: [folders.Tile(n, "other", int(s), path=f"{CAPTURES}/{n}", thing=Thing("capture", n)) for n, s in recorded(ui)], "Nothing is captured any more.", ("Network",), where=CAPTURES))
+        return
     name = w.pick("Which one", list(zip([r[0] for r in rows], texts)), given=target, empty="Nothing was captured yet. Type: capture traffic")
     text = packets(ui, f"{CAPTURES}/{name}")
     pairs = collections.Counter()

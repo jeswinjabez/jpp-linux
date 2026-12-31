@@ -3,7 +3,7 @@ replace, short names for commands, own folders for programs. Also what a website
 import os
 import re
 
-from . import history, system
+from . import history, notepad, system
 from .steps import Put, Run, absolute, action, carry_out, guided, is_number, look, need, needs_admin, q, read, table, there
 
 BIG = 5_000_000
@@ -63,7 +63,7 @@ def first(ui, w, target=None, **said):
 @guided("Follow a file while it grows", "Which file")
 def follow(ui, w, target=None, **said):
     path = a_file(w, said, target)
-    ui.interactive(f"tail -n 30 -F {q(path)}", root=needs_admin(path, write=False), note="New lines show up here. Press Ctrl+C to stop.")
+    notepad.live(ui, os.path.basename(path), ["tail", "-n", "200", "-F", path], root=needs_admin(path, write=False))
 
 
 @action("text.sort")

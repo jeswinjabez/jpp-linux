@@ -103,16 +103,7 @@ def create(ui, service=None, problem=""):
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
         f.write("\n".join(out) + "\n")
     history.add("Created a report", f"write {path}")
+    from . import notepad
+    notepad.open_file(ui, path, tell=f"Saved in {path}. To send it to somebody, type: download {path}")
     ui.say(f"Report saved: {path}")
-    ui.page("Your report", "\n".join([
-        f"Saved in {path}", "",
-        "Send this file to somebody who knows Linux. From your own computer you can fetch it with:", "",
-        f"    scp {system.me()}@{_address()}:{path} .", "",
-        "Read it through first. Passwords and keys were taken out where j++ recognised them,",
-        "but names and addresses are still in it.", "", "-" * 40, ""] + out))
     return path
-
-
-def _address():
-    code, out = system.run(["hostname", "-I"])
-    return out.split()[0] if code == 0 and out.split() else "SERVER"

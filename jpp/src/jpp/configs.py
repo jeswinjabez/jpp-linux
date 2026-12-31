@@ -6,7 +6,6 @@ later, "What's wrong?" can offer that copy back.
 """
 import os
 import re
-import shutil
 
 from . import history, system
 
@@ -106,10 +105,3 @@ def check(service, run):
     if code == 0:
         keep_working(service, checked=True)
     return code == 0, out.strip()
-
-
-def free_editor():
-    ed = os.environ.get("EDITOR")
-    if ed and shutil.which(ed.split()[0]):
-        return ed
-    return "nano" if system.have("nano") else "vi"

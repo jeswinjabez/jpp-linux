@@ -28,16 +28,22 @@ UTF8 = "UTF8" in (locale.nl_langinfo(locale.CODESET) or "").upper().replace("-",
 SQUARE = dict(tl="\u250c", tr="\u2510", bl="\u2514", br="\u2518")
 ROUND = dict(tl="\u256d", tr="\u256e", bl="\u2570", br="\u256f")
 UNICODE = dict(SQUARE, h="\u2500", v="\u2502", dot="\u00b7", ok="\u25cf", bad="\u25cf", dag="\u2020", ddag="\u2021",
-               sep="\u203a", sel="\u25ba", on="\u25cf", full="\u2588", rest="\u2591", dots="\u2026")
+               sep="\u203a", sel="\u25ba", on="\u25cf", full="\u2588", rest="\u2591", dots="\u2026", high="\u02d9", full_dot="\u2022", empty="\u00b7",
+               find="\u25cb\u2500", back="\u25c4", play="\u25ba", text="\u2261", up="\u2191", down="\u2193", star="\u2022", bullet="\u2022")
 ASCII = dict(tl="+", tr="+", bl="+", br="+", h="-", v="|", dot="-", ok="OK", bad="X", dag="*", ddag="**", sep=">",
-             sel=">", on="*", full="#", rest=".", dots="...")
+             sel=">", on="*", full="#", rest=".", dots="...", high="'", full_dot="#", empty=".", find="o-", back="<", play=">", text="=", up="^", down="v", star="*", bullet="*")
 S = dict(UNICODE if UTF8 else ASCII)
 
 PLAIN = {"\u00b7": "-", "\u2020": "*", "\u2021": "**", "\u203a": ">", "\u2019": "'", "\u2713": "OK", "\u2717": "X",
          "\u2190": "<-", "\u2191": "^", "\u2193": "v", "\u2192": "->", "\u2026": "...", "\u25cf": "*", "\u25ba": ">",
          "\u2588": "#", "\u2591": ".", "\u2500": "-", "\u2502": "|", "\u201c": '"', "\u201d": '"', "\u2018": "'",
-         "\u2013": "-", "\u2014": "-", "\u2022": "*"}
+         "\u2013": "-", "\u2014": "-", "\u2022": "*", "\u25c4": "<", "\u2261": "=", "\u02d9": "'", "\u25cb": "o"}
 _plain = not UTF8
+_fine = False                   # dots in Braille letters, 8 in each. PuTTY's usual fonts don't have them
+
+
+def fine_dots():
+    return _fine and not _plain
 
 
 def asc(text):
@@ -48,14 +54,16 @@ def asc(text):
     return text
 
 
-def characters(corners):
-    """corners: "round", "square" or "plain" (no line characters at all)."""
-    global _plain
-    _plain = corners == "plain" or not UTF8
+def characters(corners, fine=False):
+    """corners: "round", "square" or "plain" (no line characters at all). fine: small dots, for a font that has them."""
+    global _plain, _fine
+    _plain, _fine = corners == "plain" or not UTF8, fine
     S.clear()
     S.update(ASCII if _plain else UNICODE)
     if not _plain and corners == "round":
         S.update(ROUND)
+    if fine_dots():
+        S.update(find="\u282a\u2895", star="\u2605")
 
 
 # ---------- which terminal is this? ----------
@@ -124,19 +132,20 @@ def better_term(term):
 
 # ---------- colours ----------
 
-# 256-colour numbers, close to the Catppuccin Mocha palette, on pitch black. Only what is chosen has a grey ground.
-FULL = dict(base=16, panel=16, lift=236, chip=237, cap=239, text=189, soft=146, faint=103, line=60, track=240,
-            dark=233, blue=111, peach=216, yellow=222, teal=116, green=150, red=196, white=231,
-            sky=117, coral=209, lime=192)
+# 256-colour numbers: orange and white on pitch black. Only what is chosen has a grey ground. Red is only for what is wrong
+# or more than 80% full, green only for what is on. The names that start with "ink" are for the page of the text window:
+# dark letters on light paper, like in a word processor.
+FULL = dict(base=16, panel=16, lift=236, chip=237, text=254, soft=250, faint=245, line=239, track=238,
+            dark=16, orange=202, white=231, yellow=220, green=77, red=196,
+            paper=254, mark=153, ink=235, ink_soft=243, ink_name=24, ink_red=124, ink_yellow=94, ink_green=22)
 # The 8 standard colours: (number, bold). Plain dark blue can't be read on black, so it is never used for text.
 SIMPLE = dict(text=(-1, 0), soft=(-1, 0), faint=(-1, 0), line=(-1, 0), track=(-1, 0), white=(7, 1),
-              blue=(6, 1), peach=(3, 0), yellow=(3, 1), teal=(6, 0), green=(2, 1), red=(1, 1),
-              sky=(6, 1), coral=(3, 0), lime=(2, 1))
-ACCENTS = ("blue", "peach", "yellow", "teal", "green", "coral", "sky", "lime")      # the boxes of the home screen. Red is only for what is wrong
+              orange=(3, 0), yellow=(3, 1), green=(2, 1), red=(1, 1),
+              ink=(0, 0), ink_soft=(0, 0), ink_name=(4, 0), ink_red=(1, 0), ink_yellow=(0, 0), ink_green=(2, 0))
 
 
 class Colours:
-    """Colour attributes by name: at("green"), at("text", "lift"), at("dark", "blue", bold=True)."""
+    """Colour attributes by name: at("green"), at("text", "lift"), at("dark", "orange", bold=True)."""
 
     def __init__(self):
         self.depth, self.pairs = 0, {}
@@ -165,10 +174,14 @@ class Colours:
         extra = curses.A_BOLD if bold else 0
         if self.depth == 256:
             return self._pair(FULL[fg], FULL[bg]) | extra
-        if fg == "dark" or bg == "cap":                    # black text on a coloured tile or a light key cap
+        if bg in ("paper", "mark"):                        # the page of the text window: black on white, and what is marked the other way round
+            if self.depth == 0:
+                return curses.A_REVERSE if bg == "paper" else curses.A_NORMAL
+            return self._pair(SIMPLE[fg][0], 7) if bg == "paper" else self._pair(7, 4)
+        if fg == "dark":                                   # black text on a coloured tile
             if self.depth == 0:
                 return curses.A_REVERSE
-            return self._pair(0, 7 if bg == "cap" else SIMPLE[bg][0])       # bold black would turn grey in PuTTY
+            return self._pair(0, SIMPLE[bg][0])            # bold black would turn grey in PuTTY
         if bg == "lift":
             extra |= curses.A_BOLD
         if self.depth == 0:

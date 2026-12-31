@@ -13,7 +13,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import actions, history, system
+from . import actions, history, notepad, system
 from .steps import (Put, Run, Stop, action, carry_out, guided, is_domain, is_email, is_name, is_number, is_port, is_url, lines_of, look,
                     need, q, read, table, there)
 from .theme import S
@@ -932,7 +932,7 @@ def errors_today(ui, w, target=None, **said):
 
 @action("sitelogs.live")
 def live_visits(ui, target=None):
-    ui.interactive(f"tail -n 5 -F {LOGS}/*.log", root=True, note="Press Ctrl+C to stop.")
+    notepad.live(ui, "Live site logs", ["sh", "-c", f"exec tail -q -n 50 -F {LOGS}/*.log"], root=True)
 
 
 @action("sitelogs.search")
