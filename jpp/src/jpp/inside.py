@@ -5,10 +5,74 @@ database users, never what is in them. For Redis it is the same, with its own co
 """
 import os
 import re
+import shlex
 import time
 
-from . import databases, lookup, match, system
+from . import databases, guard, lookup, match, system
 from .things import Thing
+
+# ---------- SQL sent into a database with a Linux command ----------
+
+MAKERS = {"createdb", "createuser", "dropdb", "dropuser"}               # each of them sends one line of SQL
+CLIENTS = {"mysql", "mariadb", "psql", "sqlite3", "redis-cli", "valkey-cli", "mongosh", "mongo", "mysqladmin", "mariadb-admin", "mysqlimport", "mariadb-import"}
+WITH_VALUE = {"-h", "-p", "-s", "-a", "-u", "-n", "-r", "-i", "-t", "--user", "--pass", "--sni", "--cacert", "--cert", "--key", "-cmd", "-separator"}
+ADMIN_SQL = ("create", "drop", "password", "old-password", "flush-", "reload", "refresh", "kill")
+AS_SOMEBODY = re.compile(r"^(?:.*\s)?(?:runuser|setpriv|docker|podman|ssh|chroot|nsenter)\s.*?\s(?=(?:/\S*/)?(?:" + "|".join(sorted(MAKERS | CLIENTS)) + r")\b)", re.S)
+
+
+def _sends(argv, fed):
+    """Does this command send something into a database? fed: it gets its lines from a file or from another command."""
+    name, args = os.path.basename(argv[0]), argv[1:]
+    if any(a in ("--help", "--version", "-V", "-?") for a in args):
+        return False
+    if name in MAKERS or name in ("mysqlimport", "mariadb-import"):
+        return True
+    if name == "psql":
+        return fed or any(re.match(r"-[A-Za-z]*[cf]|--(command|file)\b", a) for a in args)
+    if name in ("mysql", "mariadb"):
+        return fed or any(re.match(r"-[BNsrtvfqEHXA]*e|--(execute|init-command)\b", a) for a in args)
+    if name in ("mysqladmin", "mariadb-admin"):
+        return any(a.startswith(ADMIN_SQL) for a in args)
+    if name in ("mongosh", "mongo"):
+        return fed or any(a.startswith("--eval") or a in ("-f", "--file") or a.endswith(".js") for a in args)
+    plain = [a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] not in WITH_VALUE)]
+    if name == "sqlite3":
+        return fed or len(plain) > 1
+    return fed or "--eval" in args or bool(plain) and plain[0].lower() not in ("info", "ping", "monitor")           # redis-cli
+
+
+def through_linux(line):
+    """The program that sends SQL (or a command of Redis) into a database in this Linux line, like createuser or mysql -e.
+    None when there is none: a client that only opens, mysqldump and mysqladmin status are Linux jobs."""
+    if not re.search(r"\b(?:" + "|".join(sorted(MAKERS | CLIENTS)) + r")\b", line):
+        return None
+    try:
+        tokens = guard._tokens(line)
+    except ValueError:                          # a quote isn't closed
+        tokens = [("word", w) for w in line.replace("'", " ").replace('"', " ").split()]
+    part, fed, piped = [], False, False
+    for kind, text in [*tokens, ("op", ";")]:
+        if kind == "sub":
+            if through_linux(text):
+                return through_linux(text)
+        elif kind == "op" and text in ("<", "<<", "<<<"):
+            fed = True
+        elif kind == "op" and text in guard.SEPARATORS:
+            for c in guard.expand(part) if part else []:
+                argv = c.argv
+                while argv and os.path.basename(argv[0]) not in MAKERS | CLIENTS:
+                    behind = AS_SOMEBODY.match(shlex.join(argv))            # runuser -u postgres -- psql ..., docker exec db mysql ...
+                    if not behind:
+                        argv = []
+                        break
+                    argv = shlex.split(shlex.join(argv)[behind.end():])
+                if argv and _sends(argv, fed or piped):
+                    return os.path.basename(argv[0])
+            part, fed, piped = [], False, text in ("|", "|&")
+        elif kind == "word":
+            part.append(text)
+    return None
+
 
 KEPT = 60           # seconds that the names are good for
 _seen = {}          # {service: (when, {database: [tables]}, {database user: from where})}

@@ -701,6 +701,8 @@ class App(Ui):
             self.stack = [self.stack[0]]
             self.say("You're in j++. This is the home screen.")
             return
+        if self.goes_inside(line):
+            return
         self.warned = None
         if self.lock.locked and line in ("top", "htop"):
             line = {"top": "top -s", "htop": "htop --readonly"}[line]     # without their kill keys
@@ -972,6 +974,8 @@ class App(Ui):
         low = line.lower()
         if low != "details":
             self.msg, self.msg_bad, self.details = "", False, None
+        if match.route(line) != "trouble" and self.goes_inside(line):
+            return
         if self.real_sql(line):
             self.sql_here(line)
             return
@@ -1202,6 +1206,15 @@ class App(Ui):
         self.list_jobs(f'"{line}"', rows, jobs if db or mine or not jobs or results[0][0] >= 0.15 else [], line, note, last=last)
 
     # ---------- real SQL, typed outside a database ----------
+    def goes_inside(self, line):
+        """createuser, mysql -e "...", psql -c "...": Linux commands that send SQL into a database. The line of j++ only stands
+        for Linux jobs, so it says where such a command belongs."""
+        name = inside.through_linux(line)
+        if name:
+            what = "a command into Redis" if name in ("redis-cli", "valkey-cli") else "a command into a database" if name.startswith("mongo") else "SQL into a database"
+            self.say(f"I didn't run that. {name} sends {what}, and that isn't done from here. Press L for the Linux shell and type it there.", bad=True)
+        return bool(name)
+
     def real_sql(self, line):
         """Is this SQL for a database, and not a question to the server itself (select * from people)?"""
         if not dbopen.on_the_server(line) or not self.has_databases():

@@ -34,6 +34,22 @@ class Inside(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_sql_through_linux_belongs_into_the_linux_shell(self):
+        for line, name in (("createuser anna", "createuser"), ("sudo -u postgres createdb shop", "createdb"), ("dropdb shop", "dropdb"), ("su - postgres -c 'dropuser anna'", "dropuser"),
+                           ("mysql -e 'drop database x'", "mysql"), ("sudo mariadb shop -Ne \"select 1\"", "mariadb"), ("mysql -uroot -p shop --execute='select 1'", "mysql"), ("echo 'select 1' | sudo mysql shop", "mysql"),
+                           ("mysql shop < shop.sql", "mysql"), ("mysql shop <<< 'select 1'", "mysql"), ("psql shop -c 'select 1'", "psql"), ("runuser -u postgres -- psql -tAc 'select 1' shop", "psql"),
+                           ("psql -f x.sql shop", "psql"), ("bash -c 'mysql -e \"x\"'", "mysql"), ("docker exec -i db mysql -e 'select 1'", "mysql"), ("redis-cli flushall", "redis-cli"), ("redis-cli -p 6380 set a b", "redis-cli"),
+                           ("sqlite3 a.db 'delete from x'", "sqlite3"), ("echo $(mysql -e 'select 1')", "mysql"), ("cd /tmp && zcat a.sql.gz | mysql shop", "mysql"), ("mysqladmin create shop", "mysqladmin"),
+                           ("mongosh --eval 'db.x.drop()'", "mongosh"), ("l createuser anna", "createuser"), ("mysql -e 'drop database x", "mysql")):
+            app = helpers.QuietApp()
+            app.leave = lambda: self.fail(f"{line} was run")
+            app.handle_text(line)
+            self.assertIn(f"{name} sends", app.msg, line)
+            self.assertIn("Press L", app.msg)
+        for line in ("mysql", "mysql -u root -p shop", "psql -l", "sudo -u postgres psql shop", "mysqldump shop > shop.sql", "pg_dump shop | gzip > a.gz", "mysqladmin status", "systemctl restart mysql", "psql --version",
+                     "createuser --help", "apt install psql", "man createuser", "grep mysql /etc/services", "redis-cli", "redis-cli -h 10.0.0.5", "sqlite3 a.db", "install mysql", "mysql shop | tee a", "cd /tmp; mysql", "which createdb"):
+            self.assertIsNone(inside.through_linux(line), line)
+
     def top(self, line, area=""):
         """(first line of the list, the hint that goes along)"""
         shown, started = [], []
