@@ -138,7 +138,7 @@ def path_(ui, w, target=None, **said):
         ui.say(f"Programs in {folder} are found already.")
         return
     rc = home_file(".bashrc")
-    carry_out(ui, f"Find programs in {folder}?", [put_line(ui, rc, f"export PATH=\"$PATH:{folder}\"", rf'^export PATH="\$PATH:{re.escape(folder)}"$')], f"From the next login on, programs in {folder} start by their name.", ["Only for you. Others don't notice.", f"The files there must be allowed to run. If one isn't, type: make {folder}/NAME runnable"])
+    carry_out(ui, f"Find programs in {folder}?", [put_line(ui, rc, f"export PATH=\"$PATH:{folder}\"", rf'^export PATH="\$PATH:{re.escape(folder)}"$')], f"From the next login on, programs in {folder} start by their name.", ["Only for you. Others don't notice.", f"The files there must be allowed to run. If one isn't, type: make {folder}/NAME executable"])
 
 
 @action("shell.umask")

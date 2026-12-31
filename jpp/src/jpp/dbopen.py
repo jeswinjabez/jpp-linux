@@ -30,7 +30,7 @@ STARTS = {
     "describe": r"\S+(?: \S+)?$", "desc": r"\S+(?: \S+)?$", "checksum": r"tables?\b",
     "insert": r"(?:low_priority |delayed |high_priority |ignore )*into\b", "update": r".*\bset\b", "delete": r"(?:low_priority |quick |ignore )*(?:from\b|.+\bfrom\b.+\bwhere\b)", "replace": r"into\b", "truncate": r"\S+", "merge": r"into\b",
     "create": THINGS, "alter": THINGS, "drop": THINGS, "rename": r"(?:tables?|user)\b", "comment": r"on\b", "security": r"label\b",
-    "analyze": rf"(?:(?:no_write_to_binlog |local )?table\b|verbose\b|\(|{NAME}(?:\s*\(.*\))?$)", "analyse": rf"{NAME}", "optimize": r"(?:no_write_to_binlog |local )?table\b", "repair": r"(?:no_write_to_binlog |local )?table\b", "check": r"tables?\b",
+    "analyze": rf"(?:(?:no_write_to_binlog |local )?table\b|verbose\b|\(|(?:format\s*=\s*\w+\s+)?(?:select|with|insert|update|delete|replace)\b.+|{NAME}(?:\s*\(.*\))?$)", "analyse": rf"{NAME}", "optimize": r"(?:no_write_to_binlog |local )?table\b", "repair": r"(?:no_write_to_binlog |local )?table\b", "check": r"tables?\b",
     "vacuum": rf"(?:$|full\b|verbose\b|freeze\b|analy[sz]e\b|\(|{NAME}$)", "reindex": r"\S", "cluster": rf"(?:$|{NAME})", "refresh": r"materialized\b", "checkpoint": r"$",
     "grant": r".+\b(?:on|to)\b", "revoke": r".+\bfrom\b", "set": rf"(?:global|session|persist|persist_only|local|@@?[\w.]+|names|role|transaction|password|default|constraints|character|charset|statement|{NAME}\s*(?:=|\bto\b))", "reset": r"(?:master|slave|replica|query cache|all|persist|session|role|[a-z]+_\w+)\b", "flush": r"(?:no_write_to_binlog |local )*(?:tables?|privileges|logs|hosts|status|binary|engine|error|general|slow|relay|query|user_resources|ssl|userstat|optimizer_costs)\b",
     "call": r"\w", "do": r"[\$'(\w]", "execute": r"\w", "prepare": r"\w+\s+(?:from|as|\()", "deallocate": r"\w", "declare": r"\w+ .*cursor\b", "fetch": r".*\b(?:from|in)\b", "close": r"[\w]+$", "handler": r"\w+ (?:open|read|close)\b",
@@ -77,10 +77,13 @@ def on_the_server(line):
     text = " ".join(line.split()).rstrip("; ")
     if word in ("select", "with", "values", "show", "describe", "desc", "kill", "use", "do", "check", "close", "begin", "end", "abort", "start", "stop", "lock", "unlock", "execute", "notify", "listen", "attach", "detach", "import", "reset", "set", "call", "analyze", "analyse", "table", "discard", "fetch", "cluster", "load", "repair", "cache", "xa", "pragma", "unlisten"):
         sure = {"select": r"(?i)select .+ from |select .*\(", "with": r"(?i)with \w+ as \(", "values": r"(?i)values ?\(", "show": r"(?i)show (?:create (?:table|view|procedure|function|database)|columns from|index(?:es)? (?:from|on)|keys from|full tables|table status|engine |engines|triggers|events|grants|variables|(?:global|session) \w+|binary logs|master status|(?:slave|replica) status|processlist|procedure status|function status|plugins)\b", "start": r"(?i)start (?:transaction|slave|replica|all slaves)$", "stop": r"(?i)stop (?:slave|replica|all slaves)$",
-                "begin": r"(?i)begin(?: work| transaction)?$", "lock": r"(?i)lock tables? \S+ (?:read|write|in)\b", "unlock": r"(?i)unlock tables$", "set": r"(?i)set (?:global|session|persist|names|role|password|@@?\w+|\w+ ?= ?\S)", "call": r"(?i)call [\w.`]+ ?\(", "analyze": r"(?i)analyze (?:table|verbose) ", "load": r"(?i)load data ", "repair": r"(?i)repair table ", "check": r"(?i)check table ", "do": r"(?i)do (?:\$\$|\$\w+\$|')", "import": r"(?i)import foreign schema ", "table": r"(?i)table \w+;$",
+                "begin": r"(?i)begin(?: work| transaction)?$", "lock": r"(?i)lock tables? \S+ (?:read|write|in)\b", "unlock": r"(?i)unlock tables$", "set": r"(?i)set (?:global|session|persist|names|role|password|@@?\w+|\w+ ?= ?\S)", "call": r"(?i)call [\w.`]+ ?\(", "analyze": r"(?i)analyze (?:table|verbose|select|with|format ?= ?\w+) ", "load": r"(?i)load data ", "repair": r"(?i)repair table ", "check": r"(?i)check table ", "do": r"(?i)do (?:\$\$|\$\w+\$|')", "import": r"(?i)import foreign schema ", "table": r"(?i)table \w+;$",
                 "reset": r"(?i)reset (?:master|slave|replica|query cache)$", "xa": r"(?i)xa (?:start|end|prepare|commit|rollback|recover)", "describe": r"(?i)describe [\w.`]+$", "desc": r"(?i)desc [\w.`]+$", "execute": r"(?i)execute \w+(?: using |\()", "cluster": r"(?i)cluster \w+ using ", "fetch": r"(?i)fetch (?:next|all|forward|\d+) .*from "}.get(word)
         return bool(sure and re.match(sure, line.strip() if word == "table" else text))
     if word in ("create", "alter", "drop", "rename", "truncate", "update", "delete", "comment", "copy", "vacuum", "reindex", "purge", "flush", "grant", "revoke", "optimize"):
+        from . import match
+        if re.match(r"(?i)create (?:database|schema|user|role) ", text) and not re.search(r"[=;'\"`(]", line) and match.understand(line):
+            return False                    # "create database shop2 with its own user"
         return as_sql(word, text)
     return True
 
@@ -207,6 +210,7 @@ def tables(ui, w, target=None, **said):
 
 def opened(ui, db, name, typed="", hint=""):
     """The page of an opened database. typed: SQL that was typed before it was open. hint: how its SQL looks."""
+    from . import inside, match
     place = {"name": name, "session": None}
     ui.prefill = typed
     if hint:
@@ -220,8 +224,22 @@ def opened(ui, db, name, typed="", hint=""):
                                                     of=lambda r: Thing("table", r[0], database=place["name"], server=db.service, path=place["name"] if db.kind == "sqlite" else None))
                 or "This database is empty.", status=status)
 
+    def in_words(line):
+        """Plain English about what is in this database, like "add a column to orders": how that looks in SQL, or "".
+        Plain English doesn't change what is in a database."""
+        if db.kind == "sqlite" or is_command(line, True) or match.understand(line) or match.place(line)[0]:
+            return ""
+        found = inside.about(ui, line)
+        here = next((r for r in found.rows if r[0].service == db.service and r[1] == place["name"]), None)
+        if not here or not (found.deep or here[2] and not found.everyday) or inside.server_job(found, line):
+            return ""
+        return "Inside a database it goes with SQL. " + (inside.hint(db, line, here[2], place["name"]) or "Type SQL here.").replace("Here it is SQL, like:", "Here, like:")
+
     def send(line):
         text = line.strip()
+        if in_words(text):
+            ui.say(in_words(text))
+            return
         if A_FILE.match(text):
             run_file(ui, db, place["name"], A_FILE.match(text).group(1).strip().rstrip(";").strip("'\""))
             return
@@ -229,7 +247,7 @@ def opened(ui, db, name, typed="", hint=""):
             if place.get("asked"):
                 ACTIONS["dbquery.save"](ui, None, database=place["name"], server=db.service, sql=place["asked"], name=SAVE_AS.match(text).group(1))
             else:
-                ui.say("Ask a question first, like: SELECT * FROM orders. Then type: save as NAME", bad=True)
+                ui.say("Ask a question first, like: SELECT * FROM orders. After that you can type: save as NAME", bad=True)
             return
         word = sql_word(text, True)
         if not OF_PSQL.match(text) and word != sql_word(text):
@@ -243,7 +261,7 @@ def opened(ui, db, name, typed="", hint=""):
             if ui.pending:
                 return
     try:
-        stay_open(ui, draw, lambda line: is_command(line, True) or bool(A_FILE.match(line.strip()) or SAVE_AS.match(line.strip())), send)
+        stay_open(ui, draw, lambda line: is_command(line, True) or bool(A_FILE.match(line.strip()) or SAVE_AS.match(line.strip()) or line.strip() and in_words(line.strip())), send)
     finally:
         leave(ui, place)
 
@@ -296,6 +314,8 @@ def typed_sql(ui, db, name, text, place=None):
         return False
     if word == "use" and db.kind == "mysql":
         return switch(ui, db, text.split()[1].strip("`"), place)
+    if word == "analyze" and re.match(r"(?is)analyze\s+(?:format\s*=\s*\w+\s+)?(?:select|with)\b", inner.strip()):
+        word = "explain"                # MariaDB: runs the question, and says how long each part took
     if place["session"] or IN_ONE_LINE.match(inner.strip()):
         return in_session(ui, db, name, text, inner, word, place)
     if reads(db, word, inner, text):

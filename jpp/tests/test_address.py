@@ -90,7 +90,7 @@ class Address(unittest.TestCase):
     def job(self, fn, *steps, start=None, size=(24, 80)):
         """Run fn as the job "Security updates waiting", found from the search box of the home screen."""
         with mock.patch.dict(ACTIONS, {"updates.secwait": lambda ui, target=None, **said: fn(ui)}):
-            return self.go("security updates waiting\n", *steps, start=start, size=size)
+            return self.go("security updates waiting\n", "\n", *steps, start=start, size=size)
 
     def test_the_whole_address_after_a_search(self):
         seen = []
@@ -99,7 +99,7 @@ class Address(unittest.TestCase):
             for start in (None, "go:Security", "go:Security/Security updates"):
                 a = make()
                 a.stack = [a.home()] if start is None else a.way_to(start)
-                a.scr = Hand(24, 80, ["security updates waiting\n", lambda: seen.append(a.scr.lines()[1])])
+                a.scr = Hand(24, 80, ["security updates waiting\n", "\n", lambda: seen.append(a.scr.lines()[1])])
                 with mock.patch.dict(ACTIONS, {"updates.secwait": lambda ui, target=None, **said: fn(ui)}), self.assertRaises(SystemExit):
                     a.loop()
         self.assertEqual(len(seen), 12)
@@ -133,7 +133,7 @@ class Address(unittest.TestCase):
         self.assertEqual((done, a.stack[-1].crumbs, a.msg), ([True], ["j++"], "It is new now."))
 
     def test_a_form(self):
-        a = self.go("add a person\n", "ann", ("click", "People and access"))
+        a = self.go("add a person\n", "\n", "ann", ("click", "People and access"))
         self.assertEqual((a.stack[-1].crumbs, a.msg, a.form), (["j++", "People and access"], "", None))
 
     def test_an_open_folder(self):

@@ -50,7 +50,7 @@ def guessers(ui, w, target=None, **said):
         port = ask(ui, db, "SELECT @@port;" if db.kind == "mysql" else "SHOW port;")[0][0]
         if db.kind == "mysql":
             plan += [Put(MY_FILTER, "# Written by j++\n[Definition]\nfailregex = Access denied for user '[^']*'@'<HOST>'\nignoreregex =\n", "644"), Put(f"{dbserver.folder_of(db)}/99-jpp-warnings.cnf", "# Written by j++: wrong passwords go into the log\n[mysqld]\nlog_warnings = 2\n", "644"), sql(db, "SET GLOBAL log_warnings = 2;")]
-            logged = ask(ui, db, "SELECT @@log_error;")[0]
+            logged = (ask(ui, db, "SELECT @@log_error;") or [[""]])[0]
             place = f"logpath = {logged[0] if logged and logged[0].startswith('/') else '/var/lib/mysql/' + logged[0]}\nbackend = auto" if logged and logged[0] else f"backend = systemd\njournalmatch = _SYSTEMD_UNIT={db.service}.service"
             text += f"\n[jpp-mariadb]\nenabled = true\nfilter = jpp-mariadb\nport = {port}\n{place}\nmaxretry = {tries}\nfindtime = 10m\nbantime = {span}\n"
         else:
@@ -76,7 +76,7 @@ def ldap(ui, w, target=None, **said):
             return
         joined = directory.connected(ui)
         if not joined:
-            ui.say("Connect the server itself first, then the database can use the same login. Type: connect to the company login")
+            ui.say("Connect the server itself first, then the database can use the same login. Type: join the company domain")
             return
         who = w.ask("Who", "The name of the person in the company login:", given=said.get("dbuser") or said.get("person"), check=lambda t: None if re.fullmatch(r"[\w.@-]{1,60}", t) else "Letters, numbers, dots and dashes only.")
         plan = [Put("/etc/pam.d/jpp-mariadb", "# Written by j++: database users log in with the company password\nauth required pam_sss.so\naccount required pam_sss.so\n", "644")]
@@ -342,7 +342,7 @@ def hba_first(ui, db, name, lines):
 @guided("Rules for one database user", "Which user", "What", "How much")
 def user_rules(ui, w, target=None, **said):
     from .databases import account, remember, user
-    typed = getattr(ui, "typed", "").lower()
+    typed = re.sub(rf"\b{re.escape(str(said.get('dbuser') or target or ''))}\b", " ", getattr(ui, "whole", "").lower())
     db = engine(ui, w, user=said.get("dbuser") or target, service=said.get("server"))
     name = user(ui, w, db, said.get("dbuser") or target)
     my = db.kind == "mysql"

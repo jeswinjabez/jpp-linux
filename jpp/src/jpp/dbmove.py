@@ -811,7 +811,7 @@ def daily(ui, w, target=None, **said):
         if i == 0:
             ui.page("The report", report_text())
         elif i == 1:
-            carry_out(ui, "Send the report", [Run(f"{SELF} --daily-report", timeout=120)], "The report is on its way.", ask=False, undoable=False)
+            carry_out(ui, "Send the report", [Run(f"{SELF} --daily-report", timeout=120)], "The report is on its way.", undoable=False)
         elif i == 2:
             carry_out(ui, "Stop the daily report?", [Run("systemctl disable -q --now jpp-job-report.timer", undo="systemctl enable -q --now jpp-job-report.timer"), *[Run(f"mv {UNITS}/jpp-job-report.{x} /etc/jpp/", undo=f"mv /etc/jpp/jpp-job-report.{x} {UNITS}/") for x in ("timer", "service")], jobs.RELOAD], "The report isn't sent any more.")
         return
@@ -820,7 +820,7 @@ def daily(ui, w, target=None, **said):
     from .dblook import measure_steps
     if databases.engines() and not os.path.exists(f"{UNITS}/jpp-dbmeasure.timer"):
         ui.ready()
-        if carry_out(ui, "Write down how busy the databases are", measure_steps(), "The numbers are written down.", ask=False) is False:
+        if carry_out(ui, "Write down how busy the databases are", measure_steps(), "The numbers are written down.") is False:
             return
     dbsafe.by_itself(ui, "report", f"Send a report {when.words}?", f"{SELF} --daily-report", when, f"The report comes {when.words}, to where the alerts go.", ["The server, its services, backups, databases, their growth and the alerts of the day, in a few lines."])
 

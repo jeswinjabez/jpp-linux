@@ -45,11 +45,46 @@ def forget():
     _seen.clear()
 
 
+def where(ui, line, said):
+    """The names of a sentence, with the database server and the database that they belong to, when there is only one."""
+    if "server" in said or not ({"table", "database", "dbuser"} & set(said)) or not databases.engines():
+        return said
+    fits = set()
+    for db, tables, people in names(ui):
+        if "database" in said:
+            fits |= {(db.service, d) for d in tables if d.lower() == said["database"].lower()}
+        elif "table" in said:
+            fits |= {(db.service, d) for d, some in tables.items() if said["table"].lower() in [t.lower() for t in some]}
+        elif said["dbuser"] in people:
+            fits.add((db.service, ""))
+    if len(fits) != 1:
+        return said
+    service, d = fits.pop()
+    return {**said, "server": service, **({"database": d} if d else {})}
+
+
+# What is done with a whole database, as its sentence begins. These stay jobs of the server.
+SERVER_JOBS = [(r"back\s?up|save", "db.backup", "Back up database {d}"), (r"restore|bring back", "db.restore", "Restore {d}"), (r"export|download|dump", "db.export", "Export {d} to a file"), (r"empty|clear", "db.empty", "Empty database {d}"),
+               (r"how big is|how large is|size of", "db.list", "All databases, with their size"), (r"(?:delete|drop|remove)", "db.drop", "Delete database {d}"), (r"copy", "db.copy", "Copy database {d}"), (r"rename", "db.rename", "Rename database {d}"),
+               (r"open|show", "db.tables", "Open database {d}"), (r"who (?:can|may) use", "dbuser.list", "All database users, and what they may use")]
+
+
+def server_job(found, line):
+    """(job, what it must know, words) when a sentence does something with a whole database that it names, or None."""
+    if not found.rows or not found.named or found.deep or found.table or found.user:
+        return None
+    db, d, _ = found.rows[0]
+    for start, job, words in SERVER_JOBS:
+        if re.match(rf"(?i)(?:please\s+)?(?:{start})\s+(?:the\s+|my\s+)?(?:database\s+)?{re.escape(d)}(?:\s+database)?\s*(?:now|please)?[.?!]?$", line.strip()):
+            return job, {"server": db.service, "database": d}, words.replace("{d}", d)
+    return None
+
+
 # Words that only make sense inside a database.
 DEEP = re.compile(r"""(?ix)\b(?: columns? | ind(?:ex(?:es)?|ices) (?!\.|\s+page) | triggers? | (?:stored\s+)?procedures? | (?:a|the|every|slow|stored)\s+function | materiali[sz]ed | primary\s+keys? | foreign\s+keys? | foreign\s+data | unique\s+(?:rule|key|index) | constraints? | check\s+(?:rule|that\s+the\s+price)
     | partitions?\s+(?:of|for|to|from|by|in)\s+(?:the\s+)?(?:table\s+)?\w+ | split\s+(?:the\s+)?(?:table\s+)?\w+\s+(?:by|into)\s+(?:month|year|partitions?|day) | sequences? | schemas? | tablespaces? | auto[ -]?increment | row[ -]level | publications? | subscriptions?\s+(?:of|to)\s+the\s+database | transactions? | wraparound | deadlocks?
     | (?:a|the|every|new|materialized)\s+view\b(?!\s+of\s+the\s+server) | views | rows? | records? (?=\s+(?:in|from|of|to)\s+(?:the\s+)?table) | tables? | innodb | myisam | engine\s+of | event\s+scheduler | prepared | query\s+plan | explain | full\s?text | null | duplicates?\s+in | bloat(?:ed)? | vacuum | autovacuum | statistics\s+of\s+(?:all\s+)?quer(?:y|ies) | replication\s+slots?
-    | extensions?\s+(?:of|in|to|from)\s+(?:the\s+)?(?:database|postgres\w*) | (?:the|an?|postgres\w*)\s+extensions?\b(?!\s+of\s+(?:the\s+)?(?:file|browser)) | average\s+of | sum\s+of | add\s+up )\b""")
+    | only\s+\d+\s+connections?\s+(?:to|for)\s+(?:the\s+)?(?:database\s+)? | (?:make|set)\s+(?:the\s+)?database\s+\w+\s+(?:to\s+)?read[ -]?only | (?:give|take)\s+the\s+role | extensions?\s+(?:of|in|to|from)\s+(?:the\s+)?(?:database|postgres\w*) | (?:the|an?|postgres\w*)\s+extensions?\b(?!\s+of\s+(?:the\s+)?(?:file|browser)) | average\s+of | sum\s+of | add\s+up )\b""")
 # ... unless the sentence is about one of these.
 ELSEWHERE = re.compile(r"(?i)\b(?:rout(?:e|es|ing)\s+tables?|dns|zone|file ?name|php\s+extension|firefox|browser|partition table|nginx|website|index\.(?:html|php)|(?:disk|usb|sd[a-z]\d?|nvme\w*|swap|boot|root)\s+partitions?|partitions?\s+(?:of|on|for)\s+(?:the\s+)?(?:disk|usb|sd[a-z]|nvme\w*|server)|iptables|mail(?:box)?|spreadsheet)\b")
 LOOKS = re.compile(r"(?i)^(?:show|list|see|look|find|which|what|how|where|who|count|display|is|are|get|search|open|view)\b")
@@ -73,10 +108,10 @@ EVERYDAY = {"users", "user", "groups", "group", "logs", "log", "files", "file", 
 
 class Found:
     """Where a sentence belongs. rows: [(database server, database, its table that was named or "")]. named: a name of
-    this server was said. deep: it is about something inside a database."""
+    this server was said. base: that of a database itself. deep: it is about something inside a database."""
 
-    def __init__(self, rows, deep, named, table="", user="", everyday=False):
-        self.rows, self.deep, self.named, self.table, self.user, self.everyday = rows, deep, named, table, user, everyday
+    def __init__(self, rows, deep, named, table="", user="", everyday=False, base=False):
+        self.rows, self.deep, self.named, self.table, self.user, self.everyday, self.base = rows, deep, named, table, user, everyday, base
 
     def __bool__(self):
         return bool(self.rows)
@@ -93,8 +128,10 @@ def about(ui, line):
     if not databases.engines() or len(line.split()) < 2:
         return NONE
     known = names(ui, ask=deep and len(line.split()) > 2)
-    words = said_names(line)
+    words = said_names(re.sub(r"(?<!\S)(?:~?/\S+|\S+\.(?:sql|csv|json|gz|zip|txt|conf|cnf|xlsx))(?!\S)", " ", line))       # a file isn't a table, also with its name
     dbs = [(db, d) for db, tables, _ in known for d in tables if d.lower() in words]
+    m = re.match(r"(?i)run\s+[a-z]\w*\s+in\s+(?:the\s+)?(?:database\s+)?(\w+)", line)
+    deep = deep or bool(m and m.group(1).lower() in [d.lower() for _, d in dbs])         # "run clean_up in shop every night"
     plain = any(w in ("table", "tables", "column", "columns", "index", "indexes", "rows", "row") for w in words)
     hits, everyday = [], False
     for db, tables, _ in known:
@@ -112,7 +149,7 @@ def about(ui, line):
     if dbs:
         inside = [h for h in hits if (h[0].service, h[1]) in [(db.service, d) for db, d in dbs]]
         rows = [(db, d, next((t for b, e, t, _ in inside if (b.service, e) == (db.service, d)), "")) for db, d in dbs]
-        return Found(rows, deep, True, next((r[2] for r in rows if r[2]), ""))
+        return Found(rows, deep, True, next((r[2] for r in rows if r[2]), ""), base=True)
     if hits and not away:
         return Found([h[:3] for h in hits], deep, True, hits[0][2], everyday=everyday)
     user = next((w for _, _, people in known for w in words if w in {p.lower() for p in people} and w not in EVERYDAY), "")
@@ -133,7 +170,7 @@ def lines(ui, found, sql="", line=""):
     out = []
     for db, d, t in found.rows[:6]:
         why = f"it has a table called {t}" if t else db.name
-        said = {"server": db.service, "database": d, "sql": sql, "hint": "" if sql else hint(db, line, t)}
+        said = {"server": db.service, "database": d, "sql": sql, "hint": "" if sql else hint(db, line, t, d)}
         out.append((f"Open database {d}", why, lambda s=said: ui.run_action("db.tables", None, s), Thing("database", d, server=db.service)))
     return out
 
@@ -156,7 +193,8 @@ def close_jobs(found):
 
 # (what the sentence says, for MariaDB, for PostgreSQL). {t} is the table that was named. "=" is the same as the one before.
 HINTS = [(re.compile(rf"(?i){p}"), my, my if pg == "=" else pg) for p, my, pg in [
-    (r"\b(add|new|create)\b.*\bcolumn", "ALTER TABLE {t} ADD COLUMN name VARCHAR(100);", "ALTER TABLE {t} ADD COLUMN name text;"),
+    (r"\bonly \d+ connections?\b", None, "ALTER DATABASE {d} CONNECTION LIMIT 20;"), (r"\bdatabase\b.*\bread[ -]?only\b", None, "ALTER DATABASE {d} SET default_transaction_read_only = on;"), (r"\brole\b.*\bto\b", "GRANT role TO 'name'@'localhost';", "GRANT role TO name;"), (r"\brole\b.*\bfrom\b", "REVOKE role FROM 'name'@'localhost';", "REVOKE role FROM name;"),
+    (r"^run \w+ in\b.*\bevery\b", "CREATE EVENT name ON SCHEDULE EVERY 1 DAY DO CALL name();", None), (r"\b(add|new|create)\b.*\bcolumn", "ALTER TABLE {t} ADD COLUMN name VARCHAR(100);", "ALTER TABLE {t} ADD COLUMN name text;"),
     (r"\b(remove|delete|drop)\b.*\bcolumn", "ALTER TABLE {t} DROP COLUMN name;", "="), (r"\brename\b.*\bcolumn", "ALTER TABLE {t} RENAME COLUMN old TO new;", "="),
     (r"\b(type|required|not null|null)\b.*\bcolumn|\bcolumn\b.*\b(type|required|null)\b|\bmake\b.*\brequired", "ALTER TABLE {t} MODIFY name VARCHAR(100) NOT NULL;", "ALTER TABLE {t} ALTER COLUMN name SET NOT NULL;"),
     (r"\bdefault\b", "ALTER TABLE {t} ALTER COLUMN name SET DEFAULT 'value';", "="), (r"\bfull ?text\b", "ALTER TABLE {t} ADD FULLTEXT INDEX name (column);", "CREATE INDEX name ON {t} USING gin (to_tsvector('english', column));"),
@@ -194,7 +232,7 @@ HINTS = [(re.compile(rf"(?i){p}"), my, my if pg == "=" else pg) for p, my, pg in
 ]]
 
 
-def hint(db, line, table=""):
+def hint(db, line, table="", name=""):
     """How the SQL for a sentence looks, or "" when there is no sentence."""
     if not line:
         return ""
@@ -203,5 +241,5 @@ def hint(db, line, table=""):
             said = my if db.kind == "mysql" else pg
             if said is None or not table and pattern.pattern == "(?i)":
                 return "Type SQL here."
-            return "Here it is SQL, like: " + said.replace("{t}", table or "table")
+            return "Here it is SQL, like: " + said.replace("{t}", table or "table").replace("{d}", name or "name")
     return ""

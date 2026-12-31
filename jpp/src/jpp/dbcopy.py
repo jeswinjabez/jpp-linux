@@ -66,8 +66,10 @@ def is_copy(ui, db):
     return rows[0][0] if rows and rows[0][0] else "another server"
 
 
-def the_db(ui, w):
-    db = engine(ui, w)
+def the_db(ui, w, new=False):
+    """The database server. With two of them it is the one that has a live copy already, unless a new copy is made."""
+    some = [e for e in databases.engines() if not new and system.is_active(e.service) == "active" and (peers(ui, e) or is_copy(ui, e))]
+    db = engine(ui, w, service=some[0].service if len(some) == 1 else None)
     if db.service == "mysql":
         ui.say("j++ makes live copies of MariaDB and PostgreSQL, not of MySQL.", bad=True)
         return None
@@ -177,7 +179,9 @@ def bases_there(db):
 
 
 def installing(package):
-    return f"export DEBIAN_FRONTEND=noninteractive; dpkg -s {package} >/dev/null 2>&1 || {{ apt-get update -q; apt-get install -y {package}; }}"
+    """A shell line that installs what is missing. A half finished install from before is repaired first, and a failure is one."""
+    return (f"export DEBIAN_FRONTEND=noninteractive; [ \"$(dpkg-query -W -f '${{db:Status-Abbrev}}\\n' {package} 2>/dev/null | grep -c '^ii')\" = {len(package.split())} ] || "
+            f"{{ dpkg --force-confold --configure -a; apt-get update -q; apt-get install -y -f -o Dpkg::Options::=--force-confold; apt-get install -y -o Dpkg::Options::=--force-confold {package} || exit 1; }}")
 
 
 def package_of(ui, db):
@@ -203,7 +207,7 @@ def rejoin(ui, w, target=None, **said):
 
 
 def make(ui, w, given=None, only=None, force=False):
-    db = the_db(ui, w)
+    db = the_db(ui, w, new=True)
     if not db:
         return
     if is_copy(ui, db):
@@ -427,7 +431,7 @@ def late(ui, w, target=None, **said):
     p = pick_peer(ui, w, db, said.get("server") or target, whole=True)
     if not p:
         return
-    m = re.search(r"(\d+|an?|one|two|three) (minute|hour)", getattr(ui, "typed", "").lower())
+    m = re.search(r"(\d+|an?|one|two|three) (minute|hour)", getattr(ui, "whole", "").lower())
     given = str({"a": 1, "an": 1, "one": 1, "two": 2, "three": 3}.get(m.group(1)) or int(m.group(1))) if m else None
     given = str(int(given) * (60 if m.group(2) == "hour" else 1)) if m else None
     n = w.ask("How late", "How many minutes shall it be behind? 0: not late any more", "60", check=is_number(0, 10080), given=given)
@@ -443,7 +447,7 @@ def slots(ui, target=None):
     db = engine(ui, None, ("postgres",))
     rows = ask(ui, db, "SELECT slot_name, slot_type, coalesce(database, ''), CASE WHEN active THEN 'in use' ELSE 'NOT IN USE' END, pg_size_pretty(pg_wal_lsn_diff(CASE WHEN pg_is_in_recovery() THEN pg_last_wal_receive_lsn() ELSE pg_current_wal_lsn() END, restart_lsn)), coalesce(wal_status, '') FROM pg_replication_slots ORDER BY 1;")
     idle = [r for r in rows if len(r) > 3 and r[3] == "NOT IN USE"]
-    ui.page("Replication slots", (table(rows, ["Slot", "Kind", "Database", "", "Kept for it", "State"]) + ("\n\nA slot that nobody uses makes PostgreSQL keep all changes, until the disk is full. When its copy is gone for good, type: open postgresql, and there: SELECT pg_drop_replication_slot('" + idle[0][0] + "');" if idle else "")) if rows else "There are none. Each live copy has one.")
+    ui.page("Replication slots", (table(rows, ["Slot", "Kind", "Database", "", "Kept for it", "State"]) + ("\n\nA slot that nobody uses makes PostgreSQL keep all changes, until the disk is full. When its copy is gone for good, type: open a database, and there: SELECT pg_drop_replication_slot('" + idle[0][0] + "');" if idle else "")) if rows else "There are none. Each live copy has one.")
 
 
 @action("dbcopy.compare")
@@ -547,4 +551,11 @@ def remove(ui, w, target=None, **said):
     text = re.sub(rf"(?m)^#: peer {re.escape(name)}\b.*\n", "", read(ui, conf(db)) or "")
     end = [Run(f"rm -f {conf(db)}"), Run(f"systemctl restart {units(db)}", timeout=200)] if last else [Put(conf(db), text, "644")]
     plan = [*([Run(servers.far(s, there), show=f"(on {name}) stop following this server", fine=True, timeout=200)] if s else []), *mine, *rest, *end, *([] if last or db.kind == "mysql" else [sql(db, "SELECT pg_reload_conf();", show="load the settings again")]), *router.close(ui, *[f"allow from {ip} to any port {port} proto tcp" for ip in hosts])]
+    from . import balance
+    rows = balance.groups(ui)
+    shared = next((g for g in rows if g.name == f"{db.service}-read"), None)
+    if shared and p.ip:                 # nobody shall be sent to a copy that isn't one any more
+        stay = [x for x in shared.servers if not x[1].startswith(p.ip + ":")]
+        shared.servers, keep = stay or shared.servers, any(x[0] != "here" for x in stay)
+        plan += balance.store(ui, rows) if keep else balance.without(ui, rows, [shared])
     carry_out(ui, f"Stop the live copy on {name}?", plan, f"{name} doesn't follow this server any more. It keeps the databases as they were.", [STOPS] if last else [], undoable=False)

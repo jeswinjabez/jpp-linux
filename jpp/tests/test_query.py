@@ -426,10 +426,11 @@ class Asks(unittest.TestCase):
                 self.assertEqual((a.confirmed, a.pages), ([], []))
 
     def test_unknown_tables(self):
-        with mock.patch.object(databases, "here", lambda: []):
-            for line in ("select * from customers", "DELETE FROM customers;", "select * from tables"):
-                _, shown = self.ask(line)
-                self.assertEqual(shown[0][0][-1], "Open a database")
+        for there in ([], ["mariadb"]):
+            with mock.patch.object(databases, "here", lambda: there):
+                for line in ("select * from customers", "DELETE FROM customers;", "select * from tables"):
+                    _, shown = self.ask(line)
+                    self.assertEqual(shown[0][0][-1] == "Open a database", bool(there))
         a, _ = self.ask("describe people")
         self.assertIn("last_login", a.pages[0][1])
 

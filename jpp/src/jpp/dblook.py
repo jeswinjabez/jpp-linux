@@ -126,6 +126,31 @@ def units_of(service):
     return [ln.split()[0] for ln in out.splitlines() if ln.split() and ln.split()[0] != "postgresql.service"]
 
 
+@action("db.endconn")
+@guided("End connections to the database", "Which connections")
+def end_connections(ui, w, target=None, **said):
+    """One connection, all of one user, or all to one database. Programs that need the database connect again by themselves."""
+    db = engine(ui, w, database=said.get("database"), user=said.get("dbuser"), service=said.get("server"))
+    if db.kind == "mysql":
+        rows = ask(ui, db, "SELECT id, user, COALESCE(db, '-'), SUBSTRING_INDEX(host, ':', 1), command, time FROM information_schema.processlist WHERE id <> CONNECTION_ID() AND user NOT IN ('system user', 'event_scheduler') ORDER BY 6 DESC;")
+    else:
+        rows = ask(ui, db, "SELECT pid, coalesce(usename, '-'), coalesce(datname, '-'), coalesce(client_addr::text, 'this server'), coalesce(state, '-'), coalesce(extract(epoch FROM now() - state_change)::int, 0) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid() ORDER BY 6 DESC;")
+    if not rows:
+        ui.say(f"Nobody is connected to {db.name} right now.")
+        return
+    some = [(f"user:{u}", f"All of {u}   {system.many(sum(r[1] == u for r in rows), 'connection')}") for u in sorted({r[1] for r in rows})]
+    some += [(f"db:{d}", f"All to the database {d}   {system.many(sum(r[2] == d for r in rows), 'connection')}") for d in sorted({r[2] for r in rows} - {"-"})]
+    some += list(zip([f"id:{r[0]}" for r in rows], lines_of([(r[1], r[2], f"from {r[3]}", r[4], f"for {r[5]} s") for r in rows])))
+    given = f"user:{said['dbuser']}" if said.get("dbuser") else f"db:{said['database']}" if said.get("database") else None
+    if given and given not in [k for k, _ in some]:
+        ui.say(f"{said.get('dbuser') or said.get('database')} has no connection right now.")
+        return
+    kind, _, name = w.pick("Which connections", some, given=given).partition(":")
+    mine = [r for r in rows if name == {"user": r[1], "db": r[2], "id": r[0]}[kind]]
+    text = "; ".join(f"KILL {r[0]}" for r in mine) + ";" if db.kind == "mysql" else f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid IN ({', '.join(r[0] for r in mine)});"
+    carry_out(ui, f"End {system.many(len(mine), 'connection')}?", [sql(db, text)], f"{system.many(len(mine), 'connection')} ended.", [f"{r[1]} from {r[3]}, {r[4]} for {r[5]} s" for r in mine[:10]] + ["What they were just doing is taken back. Programs usually connect again by themselves."], undoable=False)
+
+
 @action("db.memory")
 def memory(ui, target=None):
     """Memory and processor time of each database server."""
@@ -204,7 +229,7 @@ def unused(ui, target=None):
         since = (re.findall(r"^(\d{4}-\d\d-\d\d)", out) or [""])[0]
     rows = [(n, "connected now" if n in now else seen.get(n, "not seen")) for n in names]
     rows.sort(key=lambda r: (r[1] != "not seen", r[1]))
-    note = f"The record of logins goes back to {since}." if since else "" if written else "Logins aren't written down yet, so only who is connected right now can be seen. Type: record all logins. Look here again in a few weeks."
+    note = f"The record of logins goes back to {since}." if since else "" if written else "Logins aren't written down yet, so only who is connected right now can be seen. Type: record all logins of the database. Look here again in a few weeks."
     ui.page(f"When database users logged in last ({db.name})", (table(rows, ["User", "Last login"], of=lambda r: Thing("dbuser", r[0], server=db.service)) or "There are no database users yet.") + (f"\n\n{note}" if note else ""))
 
 
@@ -322,7 +347,7 @@ def state(ui, db):
     ok, text = look(ui, "df", "--output=pcent", folder, root=True)
     full = int((re.findall(r"(\d+)%", text) or ["0"])[0])
     if full >= 90:
-        out.append((4, f"The disk with the data is {full}% full.", "show what uses the disk"))
+        out.append((4, f"The disk with the data is {full}% full.", "what is filling the disk"))
     wait = waits_for_disk()
     if wait >= 20:
         out.append((3, f"The processor waits for the disk {wait}% of the time.", "how fast is the disk"))
@@ -587,7 +612,7 @@ def measure_on(ui, target=None):
         carry_out(ui, "Stop writing the numbers of the databases down?", [Run("systemctl disable -q --now jpp-dbmeasure.timer", undo="systemctl enable -q --now jpp-dbmeasure.timer")] + [Run(f"mv /etc/systemd/system/jpp-dbmeasure.{x} /etc/jpp/", undo=f"mv /etc/jpp/jpp-dbmeasure.{x} /etc/systemd/system/") for x in ("timer", "service")] + [Run("systemctl daemon-reload", undo="systemctl daemon-reload")],
                   "Nothing is written down any more. The old numbers stay.")
         return
-    carry_out(ui, "Write down how busy the databases are?", measure_steps(), "The numbers are written down every 5 minutes. For charts, type: charts of the database", ["Connections, questions, sizes: only numbers, never what is in the databases.", "90 days are kept."], ask=False)
+    carry_out(ui, "Write down how busy the databases are?", measure_steps(), "The numbers are written down every 5 minutes. For charts, type: charts of the database", ["Connections, questions, sizes: only numbers, never what is in the databases.", "90 days are kept."])
 
 
 def scaled(rows, value, width, height=6, seconds=86400):
@@ -696,7 +721,7 @@ def forecast(ui, target=None):
     used, size, free = points[-1][1], points[-1][2], os.statvfs("/").f_bavail * os.statvfs("/").f_frsize
     days = free / slope / 86400 if slope > 0 else None
     said = "It doesn't grow, so it won't be full." if not days or days > 3650 else f"In about {round(days)} days, around {time.strftime('%d %B %Y', time.localtime(time.time() + days * 86400))}." if days >= 1 else "TODAY, if it goes on like this."
-    ui.page("When will the disk be full?", said + "\n\n" + table([("Used", f"{system.gigabytes(int(used))} of {system.gigabytes(int(size))}"), ("Free", system.gigabytes(free)), ("Grows each day", system.gigabytes(int(max(0, slope) * 86400))), ("Measured for", f"{(points[-1][0] - points[0][0]) / 86400:.1f} days")]) + "\n\nTo see what takes the room, type: what uses the disk")
+    ui.page("When will the disk be full?", said + "\n\n" + table([("Used", f"{system.gigabytes(int(used))} of {system.gigabytes(int(size))}"), ("Free", system.gigabytes(free)), ("Grows each day", system.gigabytes(int(max(0, slope) * 86400))), ("Measured for", f"{(points[-1][0] - points[0][0]) / 86400:.1f} days")]) + "\n\nTo see what takes the room, type: what is filling the disk")
 
 
 # ---------- a size limit for one database ----------
@@ -995,7 +1020,7 @@ def full_disk(ui, target=None):
         rows = [(f"Packages that were downloaded for updates   {size[0]}", lambda: Run("apt-get clean")), (f"Old entries of the server's log   {size[1]}", lambda: Run("journalctl --vacuum-size=100M")),
                 (f"Old log files that were packed away   {size[2]}", lambda: Run("find /var/log \\( -name '*.gz' -o -name '*.[1-9]' \\) -mtime +1 -delete")), (f"Memory of programs that crashed   {size[5]}", lambda: Run("find /var/lib/systemd/coredump -type f -delete"))]
         stopped = [s for s in databases.here() if s != "redis-server" and (system.is_active(s) != "active" or s == "postgresql" and not units_of(s))]
-        extra = [("Old backups that j++ made   " + size[3], "backup.deleteold"), ("The biggest files on the disk", "files.big")] + [(f"Start {databases.SERVICES[s]} again", s) for s in stopped]
+        extra = [("Old backups that j++ made   " + size[3], "backup.old"), ("The biggest files on the disk", "files.big")] + [(f"Start {databases.SERVICES[s]} again", s) for s in stopped]
         i = ui.choose("The disk is full: what can go?", [a for a, _ in rows] + [a for a, _ in extra], status=[(f"{system.gigabytes(int(free)) if free.isdigit() else '?'} are free ({full} full). Never delete anything in pg_wal by hand ({size[4]}): the database needs it to start.", "warn")])
         if i is None:
             return
@@ -1005,7 +1030,7 @@ def full_disk(ui, target=None):
             ui.run_action(extra[i - len(rows)][1])
         else:
             s = extra[i - len(rows)][1]
-            if carry_out(ui, f"Start {databases.SERVICES[s]} again?", [Run("systemctl reset-failed '" + s + "*'", fine=True), Run(f"systemctl restart {' '.join(system.with_parts(s))}", timeout=300)], f"{databases.SERVICES[s]} is started.", ask=False, undoable=False) and s == "postgresql":
+            if carry_out(ui, f"Start {databases.SERVICES[s]} again?", [Run("systemctl reset-failed '" + s + "*'", fine=True), Run(f"systemctl restart {' '.join(system.with_parts(s))}", timeout=300)], f"{databases.SERVICES[s]} is started.", undoable=False) and s == "postgresql":
                 db = databases.Postgres(s)
                 slots = ask(ui, db, "SELECT slot_name, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) FROM pg_replication_slots WHERE NOT active;")
                 fails = ask(ui, db, "SELECT failed_count FROM pg_stat_archiver WHERE last_failed_time > coalesce(last_archived_time, 'epoch');")

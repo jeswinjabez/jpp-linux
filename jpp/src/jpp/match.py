@@ -120,8 +120,8 @@ class Sentence:
         """tokens: [(as typed, simple form)]. Returns the names found, or None."""
         def go(i, j, found):
             start = i
-            while i < len(tokens) and tokens[i][1] in STOP_WORDS and not (j < len(self.parts) and self.parts[j][0] == "slot"
-                                                                       and self.parts[j][1] in WIDE):
+            wide = j < len(self.parts) and self.parts[j][0] == "slot" and self.parts[j][1] in WIDE
+            while i < len(tokens) and tokens[i][1] in STOP_WORDS and not (wide and tokens[i][0].lower() not in (self.joint.get(j) or ())):
                 i += 1
             if j == len(self.parts):
                 return found if i == len(tokens) else None
@@ -213,7 +213,7 @@ def understand(text):
             score = 1.5 + 0.2 * len(s.literals) + 0.12 * exact + 0.3 * ("server" in s.slots) + 0.05 * len(s.slots) - (0.15 if "text" in s.slots else 0)
             values = {w for v in said.values() for w in re.findall(r"[a-z']+", v.lower())}
             asked = raw - (values - s.exact)
-            score += 0.4 * len(asked & s.exact) / len(asked | s.exact)      # the very same words decide between two that fit
+            score += 0.4 * len(asked & s.exact) / len(asked | s.exact) + 0.1 * (not s.slots)      # the very same words decide between two that fit
             if score > found.get(s.action, (0,))[0]:
                 found[s.action] = (score, s.action, said)
         if found:
@@ -221,10 +221,16 @@ def understand(text):
     return sorted(found.values(), key=lambda r: -r[0])
 
 
+SHORT = {"show", "open", "list", "stop", "make", "find", "copy", "move", "read", "edit", "user", "disk", "port", "file", "back", "test", "mail", "give", "take"}
+
+
 def fix_typo(word):
     """Return (word, fixed) where fixed says a typo was corrected."""
     if len(word) <= 2 or word in _CANON or word in _VOCAB_SET or word in STOP_WORDS:
         return word, False
+    swapped = [word[:i] + word[i + 1] + word[i] + word[i + 2:] for i in range(1, len(word) - 1)] if len(word) == 4 else []
+    if any(w in SHORT for w in swapped):                    # "shwo" and "opne"
+        return next(w for w in swapped if w in SHORT), True
     if any(ch.isdigit() for ch in word) or "." in word or "/" in word or len(word) < 5:
         return word, False
     if any(v.startswith(word) for v in _VOCAB):
@@ -390,7 +396,7 @@ def place(line, area=""):
     area that is open comes first. (None, False) when it is about something else."""
     text = " ".join(re.sub(r"[?!.,]", " ", line.lower()).split())
     said = OPENING.sub("", text)
-    asked = said != text and not understand(line)           # "open trash" shows what is in it
+    asked = said != text and (said in ("database", "databases") or not understand(line))           # "open trash" shows what is in it
     said = re.sub(r" (?:area|section|page|screen|part|side)$", "", said)
     found = PLACES.get(said) or PLACES.get(said.removesuffix("s")) or PLACES.get(said + "s") or []
     if not found:
@@ -609,6 +615,8 @@ _NEGATED = re.compile(r"\b(does|do|is|are|can|will) not\b|\b(doesn't|don't|isn't
 def is_trouble(line):
     """Is this somebody describing a problem ("nginx won't start") or pasting an error?"""
     line = line.replace("\u2019", "'").strip()
+    if re.match(r"(?i)(?:which|show|list|find) .+ (?:are|is|was|were) (?:not|never) (?:used|read|needed)\b", line):
+        return False                    # "which indexes are not used" asks something
     tokens = line.lower().split()
     if not tokens or tokens[0] in _QUOTERS or tokens[0] in ("never", "don't", "dont"):
         return False

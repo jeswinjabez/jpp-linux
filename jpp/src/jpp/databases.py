@@ -135,6 +135,9 @@ def engine(ui, w=None, kinds=("mysql", "postgres"), database=None, user=None, se
     """The database server to use. With two of them: the one that has this database or user, else it asks."""
     found = [e for e in engines() if e.kind in kinds]
     found = [e for e in found if e.service == service] or found
+    line = getattr(ui, "whole", "")             # "restart postgresql" and "the log of mariadb" say which one
+    names = {k for k, p in (("postgres", r"(?i)\bpostgres\w*"), ("mysql", r"(?i)\b(?:mariadb|mysql)\b")) if re.search(p, line)}
+    found = [e for e in found if e.kind in names] or found if len(names) == 1 and not service else found
     if not found:
         ui.say("There's no database server here yet. Type: install a database" if not here() else
                "This works with MariaDB, MySQL and PostgreSQL, and there's none here.")
@@ -394,7 +397,9 @@ def restart(ui, target=None):
             acts += [(f"Restart {SERVICES[s]}", "services.restart", s), (f"Stop {SERVICES[s]}", "services.stop", s)]
         else:
             acts.append((f"Start {SERVICES[s]}", "services.start", s))
-    i = ui.choose("Start, stop or restart", [a[0] for a in acts])
+    line = getattr(ui, "whole", "").lower()
+    meant = [i for i, a in enumerate(acts) if re.search(rf"\b{a[0].split()[0].lower()}\b", line) and re.search({"postgresql": r"postgres", "redis-server": r"redis"}.get(a[2], r"mariadb|mysql"), line)]
+    i = meant[0] if len(meant) == 1 else ui.choose("Start, stop or restart", [a[0] for a in acts])
     if i is not None:
         name, what, s = acts[i]
         if what != "services.restart" or ui.confirm(f"{name}?", ["Programs that use it lose their connection for a moment.",
@@ -409,6 +414,13 @@ def install(ui, w, target=None, **said):
     given = "mariadb" if re.search(r"mariadb|mysql", typed) else "postgresql" if "postgres" in typed else "redis" if "redis" in typed else None
     kinds = [("mariadb", "MariaDB   (most websites and shops, also fits MySQL)"), ("postgresql", "PostgreSQL   (many business apps)"),
              ("redis", "Redis   (fast memory for apps)")]
+    if re.search(r"\bclient\b", getattr(ui, "whole", "").lower()):
+        kind = w.pick("Which one", [("mariadb-client", "MariaDB and MySQL"), ("postgresql-client", "PostgreSQL"), ("redis-tools", "Redis")], given={"mariadb": "mariadb-client", "postgresql": "postgresql-client", "redis": "redis-tools"}.get(given))
+        if system.installed(kind):
+            ui.say(f"{kind} is installed already. To open a database of another server in Linux: {'psql -h ADDRESS -U NAME' if 'postgres' in kind else 'redis-cli -h ADDRESS' if 'redis' in kind else 'mariadb -h ADDRESS -u NAME -p'}")
+        else:
+            need(ui, kind, "Only the program to reach a database on another server, without a database server here.", {"redis-tools": "redis-cli", "mariadb-client": "mariadb"}.get(kind, "psql"))
+        return
     kind = w.pick("Which one", kinds, given=given)
     package, program = {"mariadb": ("mariadb-server", "mariadbd"), "postgresql": ("postgresql", "psql"),
                         "redis": ("redis-server", "redis-server")}[kind]
@@ -422,7 +434,8 @@ def install(ui, w, target=None, **said):
 @action("db.remove")
 @guided("Remove a database server", "Which one")
 def uninstall(ui, w, target=None, **said):
-    s = w.pick("Which one", [(s, SERVICES[s]) for s in here()], empty="There's no database server here.")
+    line = getattr(ui, "whole", "").lower()
+    s = w.pick("Which one", [(s, SERVICES[s]) for s in here()], given=next((s for s in here() if re.search({"postgresql": "postgres", "redis-server": "redis"}.get(s, s), line)), None), empty="There's no database server here.")
     package = {"mariadb": "mariadb-server", "mysql": "mysql-server", "postgresql": "postgresql"}.get(s, s)
     ok, out = look(ui, "dpkg-query", "-W", "-f", "${Package} ${db:Status-Abbrev}\\n", f"{package}*")
     names = " ".join(sorted(ln.split()[0] for ln in out.splitlines() if " ii" in ln)) or package
@@ -445,6 +458,15 @@ def copy(ui, w, target=None, **said):
         Run(f"set -o pipefail; ({db.dump_line(name)}) | ({db.load_line(new)})", timeout=7200)], f"{new} is a copy of {name}.")
 
 
+def data_folder(service):
+    """Where a database server keeps its data."""
+    if service == "postgresql":
+        return " ".join(sorted(re.sub(r"['\s]", "", v) for f in glob.glob("/etc/postgresql/*/*/postgresql.conf") if os.access(f, os.R_OK) for v in re.findall(r"(?m)^data_directory\s*=\s*(\S+)", open(f).read()))) or "/var/lib/postgresql"
+    if service == "redis-server":
+        return "/var/lib/redis"
+    return next((v.rstrip("/") for f in sorted(glob.glob("/etc/mysql/**/*.cnf", recursive=True), reverse=True) if os.access(f, os.R_OK) for v in re.findall(r"(?m)^datadir\s*=\s*(\S+)", open(f).read())), "/var/lib/mysql")
+
+
 @action("db.status")
 def status(ui, target=None):
     rows = []
@@ -460,8 +482,8 @@ def status(ui, target=None):
             version = "-"
         mem = p.get("MemoryCurrent", "")
         rows.append((SERVICES[s], "running" if active else "stopped", version, system.gigabytes(int(mem)) if mem.isdigit() else "-",
-                     p.get("ActiveEnterTimestamp", "")))
-    ui.page("Database servers", table(rows, ["Server", "", "Version", "Memory", "Running since"], of=[Thing("dbserver", s, title=SERVICES[s]) for s in here()]) or
+                     p.get("ActiveEnterTimestamp", ""), data_folder(s)))
+    ui.page("Database servers", table(rows, ["Server", "", "Version", "Memory", "Running since", "Data"], of=[Thing("dbserver", s, title=SERVICES[s]) for s in here()]) or
             "There's no database server here yet. Type: install a database")
 
 
@@ -652,13 +674,13 @@ def user_add(ui, w, target=None, **said):
                  check=lambda t: is_database(t) or (f"{t} is already there." if t in taken else None))
     word, made = w.password()
     rows = [(r[0], r[0]) for r in databases(ui, db)] + [("", "None yet")]
-    typed = getattr(ui, "typed", "").lower()
-    on = w.pick("Which database", rows)
+    typed = getattr(ui, "whole", "").lower()
+    on = w.pick("Which database", rows, given=said.get("database"))
     host = re.search(r"\bfrom (\d+(?:\.\d+){3}|anywhere|everywhere)\b", typed) if db.kind == "mysql" else None
     host = "%" if host and "where" in host.group(1) else host.group(1) if host else "localhost"
     plan = user_steps(ui, db, name, word, host)
     if on:
-        plan += give_steps(db, name, on, w.pick("What may they do", [("all", "Everything in it"), ("read", "Only read")], given="read" if re.search(r"\bonly read|read only|only reading", typed) else None), [f"{lit(name)}@{lit(host)}"])
+        plan += give_steps(db, name, on, w.pick("What may they do", [("all", "Everything in it"), ("read", "Only read")], given="read" if re.search(r"\bonly read|read[ -]only|only reading", typed) else None), [f"{lit(name)}@{lit(host)}"])
     if carry_out(ui, f"Add the database user {name}?", plan, f"{name} can use {on or 'the database server'} now.") and made:
         ui.page("The new password", f"User:      {name}\nPassword:  {word}\n\nWrite it down now. j++ doesn't keep it.")
 
@@ -778,7 +800,7 @@ def remote(ui, w, target=None, **said):
 
 def saved(ui):
     """[(path, size, time)] of database backups, newest first."""
-    ok, out = look(ui, "find", BACKUPS, "/var/backups/jpp", "-name", "*.sql.gz", "-printf", r"%T@ %s %p\n", root=True)
+    ok, out = look(ui, "find", BACKUPS, "/var/backups/jpp", "-name", "*.sql.gz", "-not", "-regex", r".*/databases/\(time\|files\|tables\|structure\|users\)/.*", "-printf", r"%T@ %s %p\n", root=True)
     rows = {}
     for ln in out.splitlines():
         m = re.match(r"([\d.]+) (\d+) (/.*)", ln)
@@ -875,12 +897,14 @@ def restore(ui, w, target=None, **said):
     made = made_by(ui, said["path"]) if said.get("path") else None
     db = engine(ui, w, **({"kinds": (made,)} if made else {}), service=said.get("server"))
     path = one_backup(ui, w, said.get("path"), said.get("database"))[0]
-    put_back(ui, w, db, path, database_of(path))
+    old, line = database_of(path), getattr(ui, "whole", "").lower()
+    names = [r[0] for r in databases(ui, db)] if "new database" in line else []
+    put_back(ui, w, db, path, next(f"{old}_{n}" for n in ["restored", *range(2, 99)] if f"{old}_{n}" not in names) if names else old, given=said.get("name"))
 
 
-def put_back(ui, w, db, path, old):
+def put_back(ui, w, db, path, old, given=None):
     """Load a dump into a database, after saving what is in it now."""
-    name = w.ask("Into which database", "Put it into which database?", old, check=is_database)
+    name = w.ask("Into which database", "Put it into which database?", old, given=given, check=is_database)
     if other_kind(ui, db, path):
         return
     exists = name in [r[0] for r in databases(ui, db)]
@@ -1051,7 +1075,7 @@ def optimize(ui, target=None):
 def limit(ui, w, target=None, **said):
     db = engine(ui, w)
     now = ask(ui, db, "SELECT @@max_connections;" if db.kind == "mysql" else "SHOW max_connections;")[0][0]
-    n = w.ask("How many", f"How many connections at once? It is {now} now.", check=is_number(10, 10000))
+    n = w.ask("How many", f"How many connections at once? It is {now} now.", given=said.get("n") or (re.findall(r"\d+", said.get("text", "")) or [None])[0], check=is_number(10, 10000))
     if db.kind == "mysql":
         folder = "/etc/mysql/mariadb.conf.d" if os.path.isdir("/etc/mysql/mariadb.conf.d") else "/etc/mysql/conf.d"
         plan = [Put(f"{folder}/99-jpp-connections.cnf", f"[mysqld]\nmax_connections = {n}\n"),

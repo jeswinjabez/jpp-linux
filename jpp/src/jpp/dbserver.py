@@ -51,9 +51,11 @@ def tune(ui, w, target=None, **said):
         now = int(ask(ui, db, "SELECT setting::bigint * 8 / 1024 FROM pg_settings WHERE name = 'shared_buffers';")[0][0])
     shares = [(max(64, int(total * p)), t) for p, t in (((0.5, "half of the memory: this server does little else"), (0.25, "a quarter: websites run here too"), (0.1, "a tenth: the database is small")) if db.kind == "mysql" else
                                                       ((0.25, "a quarter of the memory: this server does little else"), (0.12, "an eighth: websites run here too"), (0.05, "a small part: the database is small")))]
-    mb = w.pick("How much", [(n, f"{n} MB   {t}") for n, t in shares] + [(0, "Another amount")], hint=f"{db.name} keeps rows it often needs in {now} MB of memory now. This server has {total} MB.")
+    from .dbsettings import from_words
+    told = from_words(ui, "mb", said)
+    mb = 0 if told else w.pick("How much", [(n, f"{n} MB   {t}") for n, t in shares] + [(0, "Another amount")], hint=f"{db.name} keeps rows it often needs in {now} MB of memory now. This server has {total} MB.")
     if not mb:
-        mb = int(w.ask("MB", "How many MB?", str(now), check=lambda t: is_number(16, 10000000)(t) or (f"This server has only {total} MB." if int(t) > total * 0.8 else None)))
+        mb = int(w.ask("MB", "How many MB?", str(now), given=told, check=lambda t: is_number(16, 10000000)(t) or (f"This server has only {total} MB." if int(t) > total * 0.8 else None)))
     if db.kind == "mysql":
         path = f"{folder_of(db)}/99-jpp-memory.cnf"
         text = f"# Written by j++: Databases, Database server, Memory\n[mysqld]\ninnodb_buffer_pool_size = {mb}M\ninnodb_log_file_size = {max(48, min(2048, mb // 4))}M\n"
@@ -341,8 +343,9 @@ def redis_memory(ui, w, target=None, **said):
     if not system.unit_exists("redis-server"):
         ui.say("Redis isn't here. Type: install redis")
         return
+    from .dbsettings import from_words
     now = int((re.findall(r"maxmemory:(\d+)", redis(ui, "info", "memory")) or [0])[0]) // 1048576
-    mb = w.ask("How much", f"The most memory Redis may use, in MB. Now: {f'{now} MB' if now else 'no limit'}. 0 means no limit. This server has {total_memory()} MB.", given=re.sub(r"\D", "", said.get("size") or "") or None, check=is_number(0, 10000000))
+    mb = w.ask("How much", f"The most memory Redis may use, in MB. Now: {f'{now} MB' if now else 'no limit'}. 0 means no limit. This server has {total_memory()} MB.", given=from_words(ui, "mb", said), check=is_number(0, 10000000))
     way = w.pick("When it is full", [("allkeys-lru", "It forgets what wasn't used for the longest time. Good for copies that can be made again"), ("volatile-lru", "It forgets only what has an end date"), ("noeviction", "It takes nothing new and says so. Nothing is lost")]) if mb != "0" else None
     redis_store(ui, {"maxmemory": f"{mb}mb" if mb != "0" else None, "maxmemory-policy": way}, f"Allow Redis {f'{mb} MB' if mb != '0' else 'as much memory as it wants'}?", f"Redis uses {f'at most {mb} MB' if mb != '0' else 'as much memory as it wants'}.", ["Redis restarts for this. What it holds is kept."])
 

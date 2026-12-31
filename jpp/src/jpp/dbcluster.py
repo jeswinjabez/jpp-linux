@@ -123,7 +123,8 @@ def address(ui, w, target=None, **said):
         g.servers = [[m["name"], f"{m['ip']}:{port}", True] for m in members]
     if carry_out(ui, "One address for the database cluster?", plan + balance.store(ui, [*groups, *new]), f"Programs use port {at} of this server." + (f" For only reading: port {int(at) + 1}." if kind == "patroni" else ""), ["When one server fails, new connections go to another one."]):
         ui.page("What is where", (f"Changing and reading:  this server, port {at}\nOnly reading:          this server, port {int(at) + 1}\n" if kind == "patroni" else f"This server, port {at}\n") + "\nWhen THIS server fails, that port is gone too. Many programs can keep a list of addresses instead:\n\n    " +
-                (f"postgresql://USER@{','.join(m['ip'] for m in members)}/DATABASE?target_session_attrs=read-write" if kind == "patroni" else ", ".join(m["ip"] for m in members)) + "\n\nOr give two servers one address: type one address for two servers.")
+                (f"postgresql://USER@{','.join(m['ip'] for m in members)}/DATABASE?target_session_attrs=read-write" if kind == "patroni" else ", ".join(m["ip"] for m in members)) + "\n\nOr give two servers one address: type one address for two servers."
+                + ("" if kind == "patroni" else f"\n\nThe databases see the visits as coming from this server ({next((m['ip'] for m in members if m['name'] == my_name()), members[0]['ip'])}). So the database user must be allowed from there: type let a database user connect from another server."))
 
 
 @action("dbcluster.remove")
@@ -151,8 +152,14 @@ def remove(ui, w, target=None, **said):
         plan = [*far(f"redis-cli -a \"$(sed -n 's/^requirepass //p' {dbserver.ROWN})\" --no-auth-warning REPLICAOF NO ONE; sed -i '/^replicaof /d' {dbserver.ROWN}", "stop following this server")]
         rest = "The other server keeps what it has, but gets no changes any more."
     else:
-        plan = [*far(f"docker rm -f {c['app']}", "stop MongoDB there"), Run(f"docker exec {c['app']} sh -c {q(mongo('c = rs.conf(); c.members = c.members.filter(m => m.host == \"' + c['members'][0]['ip'] + ':' + c['port'] + '\"); c.version++; rs.reconfig(c, {force: true})'))}", show="this server goes on alone")]
+        alone = mongo('c = rs.conf(); c.members = c.members.filter(m => m.host == "' + c["members"][0]["ip"] + ":" + c["port"] + '"); c.version++; rs.reconfig(c, {force: true})')
+        plan = [*far(f"docker rm -f {c['app']}", "stop MongoDB there"), Run(f"docker exec {c['app']} sh -c {q(alone)}", show="this server goes on alone")]
         rest = "This server goes on alone, with all data."
+    if kind in ("patroni", "galera"):               # the one address for it would only complain from now on
+        from . import balance
+        rows = balance.groups(ui)
+        gone = [g for g in rows if g.name in (("db-main", "db-read") if kind == "patroni" else ("db-cluster",))]
+        plan += balance.without(ui, rows, gone) if gone else []
     carry_out(ui, f"Take {words[kind]} apart?", [*plan, keep(kind, None)], f"{words[kind][0].upper() + words[kind][1:]} is gone.", [rest], level=2, undoable=False)
 
 
@@ -202,7 +209,7 @@ def galera(ui, w, target=None, **said):
     bare = [f"{a}.{b}" for a, b in ask(ui, db, f"SELECT t.table_schema, t.table_name FROM information_schema.tables t LEFT JOIN information_schema.table_constraints c ON c.table_schema = t.table_schema AND c.table_name = t.table_name AND c.constraint_type = 'PRIMARY KEY' WHERE t.table_type = 'BASE TABLE' AND c.table_name IS NULL AND t.table_schema NOT IN ({', '.join(lit(x) for x in databases.SYSTEM)});")]
     ports = ["3306/tcp", "4567/tcp", "4567/udp", "4568/tcp", "4444/tcp"]
     rules = [f"allow from {ip} to any port {p.split('/')[0]} proto {p.split('/')[1]}" for _, ip in far for p in ports]
-    install = "export DEBIAN_FRONTEND=noninteractive; dpkg -s mariadb-server galera-4 rsync >/dev/null 2>&1 || { apt-get update -q; apt-get install -y mariadb-server galera-4 rsync; }"
+    install = dbcopy.installing("mariadb-server galera-4 rsync")
     plan = [Run(install, show="apt-get install galera-4 rsync", timeout=1200)]
     plan += [Run(servers.far(s, install), show=f"(on {s['name']}) apt-get install mariadb-server galera-4 rsync", timeout=1200) for s, _ in far]
     plan += [Run(servers.far(s, door([x for x in ips if x != ip], ports)), show=f"(on {s['name']}) let the other servers in") for s, ip in far] + router.allow(ui, *rules)
@@ -385,7 +392,7 @@ def patroni(ui, w, target=None, **said):
     ports = ["5432/tcp", "8008/tcp", "2380/tcp"]
     pack = f"postgresql-{ver} patroni etcd-server etcd-client python3-etcd"
     # Debian starts what it installs. etcd and patroni get their settings first
-    install = f"export DEBIAN_FRONTEND=noninteractive; dpkg -s {pack} >/dev/null 2>&1 || {{ apt-get update -q; apt-get install -y {pack}; }}; systemctl stop etcd patroni 2>/dev/null; true"
+    install = f"{dbcopy.installing(pack)}; systemctl stop etcd patroni 2>/dev/null; true"
     again = f"install -d /etc/systemd/system/{unit}.service.d && printf '[Unit]\\nAfter=etcd.service\\nWants=etcd.service\\n[Service]\\nRestart=on-failure\\nRestartSec=5\\nTimeoutSec=120\\n' > /etc/systemd/system/{unit}.service.d/jpp.conf && systemctl daemon-reload"
 
     def prepare(name, ip):
@@ -415,15 +422,19 @@ def patroni(ui, w, target=None, **said):
 
 
 @action("dbcluster.switch")
+def switch(ui, target=None, **said):
+    if load().get("galera") and not load().get("patroni"):
+        ui.say("In a Galera cluster every server takes changes, so there is nothing to swap.")
+    elif not load().get("patroni"):
+        from .steps import ACTIONS
+        ACTIONS["dbcopy.swap"](ui, target, **said)
+    else:
+        lead(ui, target, **said)
+
+
 @guided("Let another server of the cluster take the changes", "Which server")
-def switch(ui, w, target=None, **said):
-    c = load().get("patroni")
-    if not c:
-        if load().get("galera"):
-            ui.say("In a Galera cluster every server takes changes, so there is nothing to swap.")
-        else:
-            ui.run_action("dbcopy.swap")
-        return
+def lead(ui, w, target=None, **said):
+    c = load()["patroni"]
     now = members(ui, c)
     top = next((m["Member"] for m in now if m["Role"] == "Leader"), "")
     to = w.pick("Which server", [(m["Member"], f"{m['Member']}   {m.get('Host', '')}") for m in now if m["Role"] != "Leader" and m["State"] in ("streaming", "running")], given=said.get("server") or target, empty="No other server is ready.")
@@ -548,9 +559,11 @@ def mongo_set(ui, w, target=None, **said):
         plan += [Run(servers.far(s, "command -v docker >/dev/null || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -y docker.io; }; docker pull -q " + image), show=f"(on {s['name']}) docker pull {image}", timeout=2400), Run(servers.far(s, keyfile), data=key, show=f"(on {s['name']}) the common key"),
                  Run(servers.far(s, run()), undo=servers.far(s, f"docker rm -f {app}"), show=f"(on {s['name']}) docker run {image} --replSet jpp"), *[Run(servers.far(s, g.shell), show=f"(on {s['name']}) only the other servers may reach it", fine=True) for g in guard], Run(servers.far(s, wait), show=f"(on {s['name']}) wait until it answers", timeout=100)]
     members_ = ", ".join(f"{{_id: {n}, host: '{ip}:{port}', priority: {2 if n == 0 else 1}}}" for n, ip in enumerate(ips))
+    begin = 'rs.initiate({_id: "jpp", members: [' + members_ + ']})'
+    ready = 'print(rs.status().members.filter(m => m.stateStr == "PRIMARY" || m.stateStr == "SECONDARY").length)'
     plan += [Run(keyfile, data=key, show="the common key"), Run(f"docker stop {app} && docker rename {app} {app}-before-set", undo=f"docker rename {app}-before-set {app}; docker start {app}", timeout=120), Run(run("--env-file /dev/stdin "), data=env, undo=f"docker rm -f {app}", show=f"docker run {image} --replSet jpp"),
-             *otherdb.guard_steps(app, [27017], ",".join(sorted({x for x in ips[1:] + ([old] if old else [])}))), Run(wait, show="wait until it answers", timeout=100), Run(f"docker exec {app} sh -c {q(mongo('rs.initiate({_id: \"jpp\", members: [' + members_ + ']})'))}", show="rs.initiate(...): tell them about each other"),
-             Run(f"for i in $(seq 120); do [ \"$(docker exec {app} sh -c {q(mongo('print(rs.status().members.filter(m => m.stateStr == \"PRIMARY\" || m.stateStr == \"SECONDARY\").length)'))} | tail -1)\" = {len(ips)} ] && exit 0; sleep 2; done; exit 1", show="wait until every server has its copy", timeout=300), Run(f"docker rm {app}-before-set"),
+             *otherdb.guard_steps(app, [27017], ",".join(sorted({x for x in ips[1:] + ([old] if old else [])}))), Run(wait, show="wait until it answers", timeout=100), Run(f"docker exec {app} sh -c {q(mongo(begin))}", show="rs.initiate(...): tell them about each other"),
+             Run(f"for i in $(seq 120); do [ \"$(docker exec {app} sh -c {q(mongo(ready))} | tail -1)\" = {len(ips)} ] && exit 0; sleep 2; done; exit 1", show="wait until every server has its copy", timeout=300), Run(f"docker rm {app}-before-set"),
              keep("mongodb", {"app": app, "port": port, "members": [{"name": n, "ip": ip} for n, ip in zip([my_name(), *[s["name"] for s, _ in far]], ips)]})]
     user = (re.findall(r"MONGO_INITDB_ROOT_USERNAME=(.*)", env) or ["admin"])[0]
     if carry_out(ui, f"Run {app} on {len(ips)} servers?", plan, "The replica set works.", ["MongoDB is off for a moment. Its data stays, and goes to the other servers too.", "One takes the changes. When it fails, another one takes over by itself.", "The servers talk without encryption: use this inside your own network only."], undoable=False):

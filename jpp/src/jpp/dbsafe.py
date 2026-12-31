@@ -38,8 +38,8 @@ def structure_line(db, name):
 def structure(ui, w, target=None, **said):
     db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
     name = databases.database(ui, w, db, said.get("database") or target)
-    path = f"{BACKUPS}/{name}-structure-{stamp()}.sql.gz"
-    carry_out(ui, f"Back up the structure of {name}", [Run(f"install -d -m 700 {BACKUPS}"), Run(f"set -o pipefail; umask 077; ({structure_line(db, name)}) | gzip > {q(path)}", undo=f"rm -f {q(path)}", timeout=3600)],
+    path = f"{BACKUPS}/structure/{name}-{stamp()}.sql.gz"         # in a folder of its own: putting it back would empty the tables
+    carry_out(ui, f"Back up the structure of {name}", [Run(f"install -d -m 700 {BACKUPS} {BACKUPS}/structure"), Run(f"set -o pipefail; umask 077; ({structure_line(db, name)}) | gzip > {q(path)}", undo=f"rm -f {q(path)}", timeout=3600)],
               f"The structure of {name}, without its rows, is in {path}.", ["Tables, indexes, views, procedures: everything but the rows."], ask=False)
 
 
@@ -351,7 +351,7 @@ def time_restore(ui, w, target=None, **said):
     if not some:
         ui.say("The first full copy isn't ready yet. Type: state of going back in time")
         return
-    first, typed = some[-1][1], getattr(ui, "typed", "")
+    first, typed = some[-1][1], getattr(ui, "whole", "")
 
     def check(t):
         at = moment(t)
@@ -391,7 +391,7 @@ def time_restore(ui, w, target=None, **said):
         safe = f"{BACKUPS}/{name}-before-restore-{s}.sql.gz"
         plan += [*databases.dump_steps(db, name, safe), Run(f"set -o pipefail; {db.empty_line(name)} && ({db.dump_line(new)}) | ({db.load_line(name)})", undo=databases.fill(db, name, safe), show=f"put it into {name}", timeout=7200), sql(db, f"DROP DATABASE {db.ident(new)};")]
     carry_out(ui, f"Bring {name} back to {show}?", plan, f"{name} is as it was at {show}." if place == "same" else f"{new} has everything of {name} as it was at {show}. To pick from it, type: open database {name if db.kind == 'mysql' else new}",
-              [f"What changed in {name} after {show} is taken out of it. It is saved first."] if place == "same" else [f"{name} itself stays as it is."] + ([f"Inside {name} you can then type, for example: INSERT INTO customers SELECT * FROM {new}.customers WHERE id = 7;"] if db.kind == "mysql" else []), level=2 if place == "same" else 1, name=name, undoable=place == "same" or True)
+              [f"What changed in {name} after {show} is taken out of it. It is saved first."] if place == "same" else [f"{name} itself stays as it is."] + ([f"Inside {name} you can then type, for example: INSERT INTO customers SELECT * FROM {new}.customers WHERE id = 7;"] if db.kind == "mysql" else []), level=2 if place == "same" else 1, name=name, undoable=True)
 
 
 # ---------- one table out of a backup ----------
@@ -450,7 +450,7 @@ def change_time(ui, w, target=None, **said):
     from . import backup
     s = backup.pick(ui, w, target, "Which backup")
     name = s["name"]
-    typed = getattr(ui, "typed", "").lower()
+    typed = getattr(ui, "whole", "").lower()
     clock = re.search(r"\b(?:to|at)\s+(\d{1,2}(?::\d\d)?\s*(?:am|pm)?)\b", typed)
     when = jobs.ask_when(w, "week" if "week" in typed else "month" if "month" in typed else None, at=(re.search(r"\d\d:\d\d", s.get("words", "")) or re.match("", "")).group() or (jobs.clock(clock.group(1)) if clock else "") or "03:00")
     timer = read(ui, f"{UNITS}/jpp-backup-{name}.timer") or ""
@@ -483,7 +483,7 @@ def cloud(ui, w, target=None, **said):
                                                                                  Run("systemctl enable -q --now jpp-dbcloud.timer", undo="systemctl disable -q --now jpp-dbcloud.timer")], f"The database backups go to {goal}, {when.words}.",
                  ["Only what isn't there yet is copied. What you delete here stays there.", "They are packed, but not locked with a password. For that, type: make an encrypted backup"]):
         if ui.choose("Copy them now?", ["Yes, now", "No, wait for the first time"]) == 0:
-            carry_out(ui, "Copy the database backups now", [Run("systemctl start jpp-dbcloud.service || { journalctl -q -u jpp-dbcloud -n 8 -o cat --no-pager; exit 1; }", show="systemctl start jpp-dbcloud", timeout=36000)], f"The backups are in {goal}.", ask=False, undoable=False)
+            carry_out(ui, "Copy the database backups now", [Run("systemctl start jpp-dbcloud.service || { journalctl -q -u jpp-dbcloud -n 8 -o cat --no-pager; exit 1; }", show="systemctl start jpp-dbcloud", timeout=36000)], f"The backups are in {goal}.", undoable=False)
 
 
 def backup_sets():
@@ -531,7 +531,7 @@ def rename(ui, w, target=None, **said):
 @guided("Create a database with another character set", "Name", "Character set", "Sorted")
 def create_as(ui, w, target=None, **said):
     db = engine(ui, w)
-    typed = getattr(ui, "typed", "").lower()
+    typed = getattr(ui, "whole", "").lower()
     names = [r[0] for r in databases.databases(ui, db)]
     name = w.ask("Name", "Name of the new database:", given=said.get("database") or target, check=lambda t: is_database(t) or (f"{t} is already there." if t in names else None))
     if db.kind == "mysql":

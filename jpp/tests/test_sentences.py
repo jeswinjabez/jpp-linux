@@ -324,6 +324,8 @@ class Sentences(unittest.TestCase):
                                  r"(?=[\"\\]|\. |\.$|\)|, or: |, or\b|, and\b|$)", text):
                 hint = re.sub(r"\{[^{}]*\}", lambda k: "/srv/data" if k.group() in ("{path}", "{first}") else "80" if "port" in k.group() else "notes.txt" if f.endswith("files.py") else "anita", m.group(1))
                 hint = hint.strip().rstrip(".").replace("NAME", "anita").replace("DOMAIN", "shop.example.com").replace("PATH", "/srv/data")
+                if hint.startswith(("save as ", "db.")):                    # only inside an opened database
+                    continue
                 if hint.startswith(("application/json", "sudo", "ssh-", "exit", "undo", "j++", "lock", "theme", "details")):
                     continue
                 with self.subTest(hint, file=os.path.basename(f)):

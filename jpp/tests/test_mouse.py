@@ -95,6 +95,7 @@ class Job:
 
 
 THINGS["task"] = Thing("task", "nightly", job=Job())
+THINGS.update(rediskey=Thing("rediskey", "cart:1"), dbquestion=Thing("dbquestion", "sales"), dbfiles=Thing("dbfiles", "/var/backups/jpp/databases/files/a"))
 
 
 class Clicks(unittest.TestCase):

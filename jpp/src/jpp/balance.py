@@ -26,7 +26,8 @@ class Group:
             out += ["    option httpchk", f"    http-check send meth GET uri {self.check.split()[1]}", "    http-check expect status 200", "    default-server on-marked-down shutdown-sessions"]
         else:
             out += [f"    option {self.check or 'tcp-check'}"]
-        out += ["    timeout client 5m", "    timeout server 5m"]
+        # when no server is left, haproxy tells it to every open window in the middle of the screen: as an error it only goes into the log
+        out += ["    timeout client 5m", "    timeout server 5m", "    no log", "    log /dev/log local0 info err"]
         for n, a, on in self.servers:
             out.append(f"    server {n} {a} check{' port 8008' * self.check.startswith('patroni ')} inter 3s fall 2 rise 2" + (f" cookie {n}" if self.kind == "http" and self.way == "source" else "") + ("" if on else " disabled"))
         return "\n".join(out) + "\n"
@@ -55,6 +56,13 @@ def store(ui, rows, old=()):
     doors = [f"allow {g.port}/tcp" for g in rows]
     return steps + [Run(f"haproxy -c -q -f /etc/haproxy/haproxy.cfg -f {CONF}", explain=lambda out: next((re.sub(r"^\[\w+\]\s+\(\d+\) : ", "", ln) for ln in out.splitlines() if "ALERT" in ln), None)),
                     Run("systemctl enable -q haproxy"), Run(again, undo=again), *router.allow(ui, *doors), *router.close(ui, *[f"allow {g.port}/tcp" for g in old if f"allow {g.port}/tcp" not in doors])]
+
+
+def without(ui, rows, gone):
+    """Steps that take groups out. Without any left, haproxy is turned off: it doesn't start with nothing to do."""
+    left = [g for g in rows if g not in gone]
+    return store(ui, left, gone) if left else [Run("systemctl disable -q --now haproxy", undo="systemctl enable -q --now haproxy"), Run(f"mv {CONF} {CONF}.off && sed -i 's# *-f {CONF}##' {EXTRA}", undo=f"mv {CONF}.off {CONF} && {{ grep -q '^EXTRAOPTS=' {EXTRA} && sed -i 's#^EXTRAOPTS=\"\\(.*\\)\"#EXTRAOPTS=\"\\1 -f {CONF}\"#' {EXTRA} || echo 'EXTRAOPTS=\"-f {CONF}\"' >> {EXTRA}; }}"),
+                                              *router.close(ui, *[f"allow {g.port}/tcp" for g in gone])]
 
 
 def there(ui):
@@ -206,9 +214,7 @@ def remove(ui, w, target=None, **said):
     if not rows:
         return
     g = pick(ui, w, rows, target)
-    left = [x for x in rows if x is not g]
-    plan = store(ui, left, [g]) if left else [Run("systemctl disable -q --now haproxy", undo="systemctl enable -q --now haproxy"), Run(f"mv {CONF} {CONF}.off && sed -i 's# *-f {CONF}##' {EXTRA}", undo=f"mv {CONF}.off {CONF} && {{ grep -q '^EXTRAOPTS=' {EXTRA} && sed -i 's#^EXTRAOPTS=\"\\(.*\\)\"#EXTRAOPTS=\"\\1 -f {CONF}\"#' {EXTRA} || echo 'EXTRAOPTS=\"-f {CONF}\"' >> {EXTRA}; }}"),
-                                              *router.close(ui, f"allow {g.port}/tcp")]
+    plan = without(ui, rows, [g])
     carry_out(ui, f"Stop sharing the visits of {g.name}?", plan, f"Port {g.port} of this server doesn't answer any more.", ["The servers themselves keep running. Visitors must reach them another way now."])
 
 

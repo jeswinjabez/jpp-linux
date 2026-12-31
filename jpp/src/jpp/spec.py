@@ -201,7 +201,7 @@ DATABASES = {
                 "reset database password of {dbuser}", "change password of database user {dbuser}"),
             job("dbuser.remove", "Remove a database user", "Databases stay", 1, "remove a database user",
                 "delete database user {dbuser}"),
-            job("db.connected", "Who is connected now", "", 0, "who is connected to the database", "database connections", "how many database connections are open", "which connections are idle", "end a database connection", "from where do programs connect to the database"),
+            job("db.connected", "Who is connected now", "", 0, "who is connected to the database", "database connections", "how many database connections are open", "which connections are idle", "from where do programs connect to the database"),
             job("db.remote", "Allow other servers to connect", "On or off", 1, "remote database access",
                 "allow remote database access", "let other servers use the database", "let database user {dbuser} connect from another server"),
         ], [
@@ -1083,7 +1083,7 @@ for _area, _screen, _job in every():
     if _job["action"] not in JOBS or _job["say"]:
         JOBS[_job["action"]] = _job
     if _job["say"]:
-        PHRASES[_job["action"]] = list(_job["say"])
+        PHRASES[_job["action"]] = [*_job["say"], *(p for p in DB.SAYINGS.get(_job["action"], ()) if p not in _job["say"])]
 
 # Words that mean the same thing when typed. The first word is the one j++ uses.
 SYNONYMS = {

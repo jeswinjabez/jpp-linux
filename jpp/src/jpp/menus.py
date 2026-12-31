@@ -249,7 +249,7 @@ def dbquestion(ui, t):
 def dbuser(ui, t):
     s = told(t, dbuser=t.name)
     return [Entry("What they can reach", "dbuser.show", said=s), Entry("Reset password", "dbuser.password", said=s), Entry("Give access", "dbuser.give", said=s), Entry("Take access away", "dbuser.take", said=s),
-            Entry("Lock or unlock" if t.locked is None else "Unlock" if t.locked else "Lock", "dbuser.lock", said=s), Entry("Rules: from where, encrypted, limits", "dbuser.rules", said=s),
+            Entry("Lock or unlock" if t.locked is None else "Unlock" if t.locked else "Lock", "dbuser.lock", said=s), Entry("Rules: from where, encrypted, limits", "dbuser.rules", said=s), Entry("End their connections", "db.endconn", said=s),
             Entry("Remove the user", "dbuser.remove", said=s)]
 
 

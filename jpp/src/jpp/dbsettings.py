@@ -1,5 +1,6 @@
 """One screen with every setting of the database servers, in plain words, with what it is now. Each one can also be found
 with the search. Nobody has to know the names of the settings or their file."""
+import difflib
 import os
 import re
 
@@ -90,6 +91,8 @@ def now_words(s, db, have):
         return "off" if text in ("off", "") else "on"
     if kind == "onoff":
         return "on" if is_on(text) else "off"
+    if str(kind).startswith("n:"):
+        return number(text, "sec")
     if kind in ("mb", "sec", "min"):
         n = number(text, kind)
         return {"mb": f"{n} MB", "sec": "no limit" if n == "0" and s.key in ("longest",) else "off" if n == "0" and text == "-1" else f"{n} seconds", "min": "never" if n == "0" else f"{n} minutes"}[kind]
@@ -155,17 +158,21 @@ def a_server(ui, w, s, said=()):
     return engine(ui, w, kinds, service=dict(said).get("server"))
 
 
+PARTS = {"mb": [(r"k(?:i?b|ilobytes?)?", 1 / 1024), (r"m(?:i?b|egabytes?)?", 1), (r"g(?:i?b|igabytes?)?", 1024), (r"t(?:i?b|erabytes?)?", 1048576)],
+         "sec": [(r"ms|milliseconds?", 0.001), (r"s|secs?|seconds?", 1), (r"m|mins?|minutes?", 60), (r"h|hours?", 3600), (r"d|days?", 86400)]}
+
+
 def from_words(ui, kind, said):
     """The value in a sentence like "set work_mem to 64 MB"."""
-    typed = getattr(ui, "typed", "").lower()
-    if kind == "mb" and said.get("size"):
-        n = int(re.match(r"\d+", said["size"]).group())
-        unit = said["size"][len(str(n)):].strip().lower()[:1]
-        return str(max(1, {"g": n * 1024, "k": n // 1024}.get(unit, n)))
-    if said.get("n") and kind in ("sec", "min") or said.get("n") and str(kind).startswith("n:"):
-        n = int(said["n"])
-        hours, minutes, seconds = (bool(re.search(p, typed)) for p in (r"\bhours?\b", r"\bminutes?\b|\bmin\b", r"\bseconds?\b|\bsec\b"))
-        return str(n * 60 if kind == "min" and hours else n * 3600 if kind == "sec" and hours else n * 60 if kind == "sec" and minutes else max(1, n // 60) if kind == "min" and seconds else n)
+    typed = " ".join([getattr(ui, "typed", ""), *(str(v) for v in said.values())]).lower()      # its names were taken out of the line
+    number_said = next((m for m in (re.search(r"(?<![\w.])(\d+(?:\.\d+)?)\s*([a-z]*)", str(said.get(k, "")).lower()) for k in ("size", "n", "text")) if m), None)
+    if number_said and (kind in ("mb", "sec", "min") or str(kind).startswith("n:")):
+        n, unit = float(number_said.group(1)), number_said.group(2)
+        some = PARTS["mb" if kind == "mb" else "sec"]
+        own = [f for p, f in some if unit and re.fullmatch(p, unit)] or [f for p, f in some if len(p) > 1 and re.search(rf"\b(?:{p})\b", re.sub(r"\b[a-z]\b", " ", typed))] or [60 if kind == "min" else 1]
+        if kind in ("mb", "sec", "min"):
+            n = n * own[0] / (60 if kind == "min" else 1)
+        return str(max(int(n), 1 if n else 0)) if kind != "sec" or n == int(n) else str(n)
     if kind == "onoff" and re.search(r"\b(on|off|enable|disable)\b", typed):
         return "1" if re.search(r"\b(on|enable)\b", typed) else "0"
     if isinstance(kind, list):
@@ -199,7 +206,7 @@ def change(ui, w, key, said):
             value = w.ask("Zone", "Which one? Like Europe/Paris:", check=lambda t: None if os.path.exists(f"/usr/share/zoneinfo/{t}") and "/" in t else "I don't know that one. Like: Europe/Paris")
     else:
         low, high = (int(x) for x in kind[2:].split("-")) if kind.startswith("n:") else (0, 100000000)
-        first = number(have.get(name, "0"), kind) if kind in ("mb", "sec", "min") else have.get(name, "0")
+        first = number(have.get(name, "0"), kind) if kind in ("mb", "sec", "min") else number(have.get(name, "0"), "sec")
         value = w.ask({"mb": "MB", "sec": "Seconds", "min": "Minutes"}.get(kind, "How many"), f"{s.question} It is {was} now.", first, check=lambda t: None if kind == "sec" and re.fullmatch(r"\d+(\.\d+)?", t) else is_number(low, high)(t), given=given)
     if s.key == "querystats":
         query_stats(ui, db, have, value)
@@ -232,6 +239,47 @@ def register():
 
 
 register()
+
+
+# ---------- any other setting ----------
+
+@action("dbset.any")
+@guided("Any other setting, by its name", "Which database server", "Name", "Value")
+def any_setting(ui, w, target=None, **said):
+    """For somebody who knows the name of a setting that isn't on the screen."""
+    want = (said.get("name") or target or "").lower()
+    up = [e for e in databases.engines() if system.is_active(e.service) == "active"]
+    here = [e for e in up if want and want in values(ui, e)]
+    db = engine(ui, w, service=said.get("server") or (here[0].service if len(here) == 1 else None))
+    have = values(ui, db)
+
+    def known(t):
+        t = t.strip().lower()
+        near = difflib.get_close_matches(t, have, n=3, cutoff=0.6) or [n for n in have if t and t in n][:3]
+        return None if t in have else f"{db.name} has no setting called {t}." + (f" Is it one of these? {', '.join(near)}" if near else "")
+    name = w.ask("Name", "The name of the setting, like innodb_io_capacity or random_page_cost:", given=want or None, check=known).strip().lower()
+    own = next((s.key for s in ALL if name in [x[0] for x in (s.my, s.pg) if x]), None)
+    if own:
+        change(ui, w, own, {**said, "server": db.service})
+        return
+    was = have[name]
+    if db.kind == "postgres":
+        kind = ask(ui, db, f"SELECT context FROM pg_settings WHERE name = {lit(name)};")[0][0]
+    else:
+        rows = ask(ui, db, f"SELECT read_only FROM information_schema.system_variables WHERE variable_name = {lit(name.upper())};") if db.service == "mariadb" else []
+        kind = "postmaster" if not rows or rows[0][0] == "YES" else "sighup"
+    if kind == "internal":
+        ui.say(f"{name} is {was or 'empty'}. It is fixed in the program, so it can't be changed.")
+        return
+    value = w.ask("Value", f"{name} is {was or 'empty'} now. What shall it be?", was, given=said.get("text"), check=lambda t: "No line breaks or quotes, please." if re.search(r"[\n'\"\\\\]", t) else None).strip()
+    if db.kind == "mysql":
+        m = re.fullmatch(r"(\d+)\s*([kmgKMG])[bB]?", value)
+        value = str(int(m.group(1)) * {"k": 1024, "m": 1048576, "g": 1073741824}[m.group(2).lower()]) if m else value
+        plan = [Put(f"{dbserver.folder_of(db)}/99-jpp-any-{name}.cnf", f"# Written by j++: Database settings\n[mysqld]\n{name} = {value}\n", "644")]
+        plan += [dbserver.restart(db)] if kind == "postmaster" else [sql(db, f"SET GLOBAL {name} = {quoted(value)};", undo=f"SET GLOBAL {name} = {quoted(was)};")]
+    else:
+        plan = [sql(db, f"ALTER SYSTEM SET {name} = {lit(value)};", undo=f"ALTER SYSTEM SET {name} = {lit(was)};"), dbserver.restart(db) if kind == "postmaster" else sql(db, "SELECT pg_reload_conf();", undo="SELECT pg_reload_conf();", show="load the settings again")]
+    carry_out(ui, f"Set {name} to {value}?", plan, f"{name} is {value} now. It was {was or 'empty'}.", [f"In {db.name}. Now it is {was or 'empty'}.", "j++ doesn't know this setting, so it can't say if the value is a good one. The database refuses a wrong one, and then everything stays as it was.", RESTARTS if kind == "postmaster" else AT_ONCE])
 
 
 # ---------- port and address ----------
@@ -468,7 +516,7 @@ def screen(ui, target=None, **said):
             does += [("redis.password", None), ("redis.memory", None), ("redis.aof", None)]
         heads[len(rows)] = "Both the database and the server"
         rows += [("Files it may keep open", ""), ("Huge pages", "off" if os.path.exists(HUGE) else "as Debian sets them"), ("Advice for better settings", ""), ("Check the settings files for mistakes", ""), ("Edit the settings file yourself", "")]
-        does += [("dbset.files", None), ("dbset.huge", None), ("db.advice", None), ("dbset.check", None), ("db.file", None)]
+        does += [("dbset.files", None), ("dbset.huge", None), ("db.advice", None), ("dbset.check", None), ("dbset.any", None), ("db.file", None)]
         i = ui.choose("Database settings", lines_of(rows), heads=heads if len(heads) > 1 else None, start=at)
         if i is None:
             return
