@@ -85,6 +85,8 @@ THINGS = {
     "login": Thing("login", "anita", ip="10.0.0.9", line="anita 10.0.0.9"), "update": Thing("update", "openssl", security=True), "change": Thing("change", "Made a site", entry={}, who="anita", ip="10.0.0.9", when="29 Dec", undo=["true"], command="true"),
     "service": Thing("service", "nginx"), "process": Thing("process", "1", program="init", unit="init.scope"), "disk": Thing("disk", "/data", dev="/dev/vdb1", folder="/data", fs="ext4"), "swap": Thing("swap", "/swapfile", on=True),
     "package": Thing("package", "bash"), "source": Thing("source", "0", title="Debian", on=True), "logline": Thing("logline", "Dec 29 14:30:05 vm nginx: can't open file", when="Dec 29 14:30:05", who="nginx", said="can't open file"),
+    "pinned": Thing("pinned", "firewall.status", title="Firewall"), "farserver": Thing("farserver", "web1"), "foundhere": Thing("foundhere", "/srv", wish=[]), "trashes": Thing("trashes", "2 things", rows=[("/t/a.txt", "/srv/a.txt", 1)]),
+    "trashhere": Thing("trashhere", "Trash", wish=[]),
     "backup": Thing("backup", "nightly"), "snapshots": Thing("snapshots", "snapshots"), "copy": Thing("copy", "/backup/x", of="nightly"), "saved": Thing("saved", "/var/lib/jpp/x"), "alert": Thing("alert", "nginx", what="service"),
 }
 
@@ -166,7 +168,7 @@ class Clicks(unittest.TestCase):
         for size in ((24, 80), (45, 160)):
             a = app(*size)
             a.draw()
-            y, x = find(a, "Network")
+            y, x = find(a, "NETWORK")
             one, two = code("left", y, x), code("left", y, x) * 2
             b = self.run_home(size, one)
             self.assertEqual((len(b.stack), b.stack[0].items[b.stack[0].sel].title), (1, "Network"))
@@ -297,7 +299,7 @@ class Pointer(unittest.TestCase):
                 for back in (0, 1, 3, 120):
                     a.back, a.buf = back, typed
                     a.draw()
-                    row = next(ln for ln in a.scr.lines() if " > " in ln)
+                    row = a.scr.lines()[-3]
                     self.assertEqual(len(row), 79, row)
                     here = row[spots[-1]]
                     if back in (1, 3):

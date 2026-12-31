@@ -9,10 +9,12 @@ import re
 import shutil
 import threading
 
-from . import configs, system
+from . import configs, pulse, system
 
 EVERY = 20                      # seconds between two looks
 DATABASES = ("mariadb", "mysql", "postgresql", "redis-server", "mongod")
+ASKED = (*DATABASES, "nginx", "apache2", "nftables", "firewalld", "ssh", "sshd", "wg-quick@vpn0", "openvpn-server@vpn0", "dnsmasq", "jpp-router", "squid", "chrony",
+         "postfix", "dovecot", "rspamd", "prometheus", *configs.KNOWN)          # the services that a look asks about
 
 
 class Count:
@@ -172,15 +174,17 @@ class Live:
     TOGETHER = {"Websites": ("site", None), "Databases": ("database", None), "Containers": ("app", None), "Mail server": ("mailbox", "mailboxes")}
 
     def __init__(self):
-        self.counts, self.version = {}, 0
+        self.counts, self.version, self.pulse = {}, 0, pulse.Pulse()
         self._updates, self._updates_for = None, None
         self._wake = threading.Event()
 
     def start(self):
         threading.Thread(target=self._loop, daemon=True).start()
+        self.pulse.start()
 
     def refresh(self):
         self._wake.set()
+        self.pulse.refresh()
 
     def _set(self, name, count):
         old = self.counts.get(name)
@@ -190,12 +194,13 @@ class Live:
 
     def _loop(self):
         while True:
-            self.look()
-            for service in configs.KNOWN:
-                try:
-                    configs.keep_working(service)
-                except Exception:
-                    pass
+            with system.asked_once(ASKED):
+                self.look()
+                for service in configs.KNOWN:
+                    try:
+                        configs.keep_working(service)
+                    except Exception:
+                        pass
             self._wake.wait(EVERY)
             self._wake.clear()
 

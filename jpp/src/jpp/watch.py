@@ -134,11 +134,18 @@ def watched_services():
     return [n for n in found if n != "ssh" or system.is_active("ssh.socket") != "active"]
 
 
-def cpu_percent():
-    cpu = system.Cpu()
-    cpu.look()
-    time.sleep(3)
-    return cpu.look()
+def _cpu_so_far():
+    with open("/proc/stat") as f:
+        n = [int(x) for x in f.readline().split()[1:9]]
+    return n[3] + n[4], sum(n)
+
+
+def cpu_percent(seconds=3):
+    """How busy the processor is, over a few seconds."""
+    idle, total = _cpu_so_far()
+    time.sleep(seconds)
+    idle_now, total_now = _cpu_so_far()
+    return max(0, min(100, round(100 * (1 - (idle_now - idle) / max(1, total_now - total)))))
 
 
 def background(argv):

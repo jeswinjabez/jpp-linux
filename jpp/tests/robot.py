@@ -17,7 +17,9 @@ import tempfile
 import time
 import traceback
 
-if __name__ == "__main__" and sys.argv[1:2] in (["look"], ["esc"], ["menus"]):
+if __name__ == "__main__" and sys.argv[1:2] not in (["look"], ["esc"], ["menus"], ["do"]):
+    sys.exit(__doc__)
+if __name__ == "__main__" and sys.argv[1] != "do":
     os.environ["HOME"] = tempfile.mkdtemp(prefix="jpp-robot-")          # before j++ looks where it is
 
 from helpers import QuietApp
@@ -111,6 +113,32 @@ class Robot(QuietApp):
         self.things += [(about(things, n, t), self.running) for n, t in enumerate(clean_lines(text))]
         self.log.append(f"page {title!r}\n      " + text[:1500].replace("\n", "\n      "))
         super().page(title, text, command, status)
+
+    def browse(self, window):
+        self.count()
+        src = window.src
+        chosen = super().browse(window)
+        self.log.append(f"boxes {src.crumbs(self)[-1]!r}\n      " + self.pages[-1][1][:1500].replace("\n", "\n      "))
+        found = [src.thing(t) for t in self.tiles if t.real] + [src.here(self, False)]
+        for t in found:
+            if t is not None:
+                t.more["wish"] = []                            # what the menu wants from the window with the boxes
+        self.things += [(t, self.running) for t in found]
+        for t in self.tiles[:40]:                              # what is drawn on each box
+            assert isinstance(t.name, str) and isinstance(t.second(), str) and isinstance(t.kind, str) and isinstance(t.more, str), vars(t)
+        if self.mode == "look" and not src.picks and self.tiles and self.asked < 6:
+            t = self.dice.choice(self.tiles[:12])
+            if t.real:
+                self.log.append(f"open the box {t.name!r}")
+                deeper = src.open(self, t)
+                if deeper:
+                    self.browse(type(window)(self, deeper))
+        return chosen
+
+    def read(self, window, tell=""):
+        self.log.append(f"text {window.title!r} {window.why}\n      " + "\n      ".join(window.note.lines[:20])[:1500])
+        assert window.feed or window.note.lines, window.title
+        super().read(window, tell)
 
     def say(self, text, bad=False):
         assert isinstance(text, str)

@@ -194,7 +194,7 @@ mysql shopdb
 psql shopdb
 python3 app.py
 lsblk
-uptime
+uptime -p
 whoami
 id
 id anita

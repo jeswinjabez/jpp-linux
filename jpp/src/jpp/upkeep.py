@@ -1531,6 +1531,14 @@ def version(ui, target=None):
     ui.page("System version", table(rows))
 
 
+@action("sys.uptime")
+def uptime(ui, target=None):
+    since = time.time() - float((read(ui, "/proc/uptime") or "0").split()[0])
+    one, five, quarter = os.getloadavg()
+    ui.page("Uptime", table([("Running for", system.uptime()), ("Started", time.strftime("%A %d %B %Y, %H:%M", time.localtime(since))), ("Processors", str(os.cpu_count())),
+                             ("Busy now", f"{one:.2f} programs at once. In the last 5 minutes {five:.2f}, in the last 15 minutes {quarter:.2f}.")]) + "\n\nTo see when it restarted before, type: when did the server restart")
+
+
 @action("sys.language")
 @guided("Language of the server", "Language")
 def language(ui, w, target=None, **said):

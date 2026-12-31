@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import time
 
-from . import databases, dbserver, jobs, system
+from . import databases, dbserver, folders, jobs, places, system
 from .databases import BACKUPS, ask, engine, lit, sql
 from .steps import SELF, Put, Run, action, carry_out, guided, is_database, lines_of, look, need, q, read, table, there
 from .things import Thing
@@ -92,10 +92,10 @@ def files_backup(ui, w, target=None, **said):
 
 @action("dbfiles.list")
 def files_list(ui, target=None):
-    out = []
-    for db in databases.engines():
-        out += [(when_text(p), db.name, "everything" if k == "full" else "only the changes", f"{s} MB", p) for p, k, s in file_copies(ui, db)]
-    ui.page("Copies of the files, newest first", table(out, ["When", "Server", "What", "Size", "Folder"], of=[Thing("dbfiles", r[4]) for r in out]) or "There are none yet. Type: make a physical backup of the database")
+    def rows(ui):
+        return [folders.Tile(os.path.basename(p), "folder", path=p, note=f"{when_text(p)}   {s} MB", more=f"{db.name}, {'everything' if k == 'full' else 'only the changes'}", thing=Thing("dbfiles", p))
+                for db in databases.engines() for p, k, s in file_copies(ui, db)]
+    folders.listed(ui, places.Saved("Copies of the files", rows, "There are none yet. Type: make a physical backup of the database", ("Apps and websites", "Databases"), says=lambda tiles: "Copies of the files, newest first"))
 
 
 @action("dbfiles.restore")

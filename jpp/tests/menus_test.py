@@ -232,7 +232,7 @@ def files():
     # the trash, and back
     has(pick(there(f"{d}/b.txt"), "Move to the Trash").text, "confirm ")
     assert not os.path.exists(f"{d}/b.txt")
-    pick(thing("trash.list", "trashed", "b.txt"), "Restore")
+    pick(thing("trash.list", "trashed", "b.txt"), "Put it back")
     eq(at.read_text(f"{d}/b.txt"), "two\n")
     pick(there(f"{d}/b.txt"), "Move to the Trash")
     bin_ = thing("trash.list", "trashed", "b.txt")
@@ -247,7 +247,7 @@ def files():
     sh(f"mkdir {d}/other; mv {packed[0]} {d}/other/to.zip; cd {d}; zip -q -r other/to.zip to/sub")
     t = there(f"{d}/other/to.zip")
     eq(t.kind, "packed")
-    has(pick(t, "See what's inside").text, "c.txt")
+    has(pick(t, "See what's inside").text, "things inside to.zip", "to", "new.txt")
     pick(t, "Extract here")
     assert glob.glob(f"{d}/other/**/c.txt", recursive=True), sh(f"find {d}")
     pick(t, "Extract to another folder", f"{d}/far")

@@ -8,7 +8,7 @@ import platform
 import re
 import shutil
 
-from . import history, system
+from . import folders, history, places, system
 from .steps import Run, action, carry_out, guided, is_name, is_number, is_person, is_url, lines_of, look, need, q, table
 from .things import Thing
 
@@ -661,16 +661,15 @@ def snap_remove(ui, w, target=None, **said):
 
 @action("iso.list")
 def iso_list(ui, target=None):
-    rows = []
-    for f in discs(ui):
-        try:
-            rows.append((os.path.basename(f), system.gigabytes(os.path.getsize(f)), os.path.dirname(f)))
-        except OSError:
-            continue
-    if not rows:
+    def rows(ui):
+        found = [places.tile_for(f, False, more=os.path.dirname(f)) for f in discs(ui)]
+        for t in found:
+            t.thing = Thing("iso", t.name, path=t.path)
+        return found
+    if not discs(ui):
         ui.say("There are no installation discs (.iso files) here. Type: download an installation disc")
         return
-    ui.page("Installation discs", table(rows, ["Disc", "Size", "Folder"], of=lambda r: Thing("iso", r[0], path=os.path.join(r[2], r[0]))))
+    folders.listed(ui, places.Saved("Installation discs", rows, "There are no installation discs any more.", ("Machines",)))
 
 
 DEBIAN_ISO = "https://cdimage.debian.org/debian-cd/current/{0}/iso-cd/"

@@ -1,10 +1,12 @@
 """Reading the state of the machine: health, services, people, web server."""
+import contextlib
 import glob
 import os
 import pwd
 import re
 import shutil
 import subprocess
+import threading
 import time
 
 from . import guard
@@ -16,12 +18,12 @@ def run(cmd, timeout=15, input_text=None, plain=False):
     plain=True asks for English output, for when j++ reads the text itself."""
     env = dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="") if plain else None
     # Without input the command gets an empty one, so it can't take keys typed in j++.
-    source = {"input": input_text} if input_text is not None else {"stdin": subprocess.DEVNULL}
+    # Letters that aren't UTF-8 go in just as they were read ("surrogateescape"), so a file isn't changed by saving it.
+    source = {"input": input_text.encode("utf-8", "surrogateescape")} if input_text is not None else {"stdin": subprocess.DEVNULL}
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
-                           errors="replace", env=env, **source)
-        out = (p.stdout or "") + (p.stderr or "")
-        return p.returncode, out
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout, env=env, **source)
+        out = ((p.stdout or b"") + (p.stderr or b"")).decode("utf-8", "replace")
+        return p.returncode, out.replace("\r\n", "\n").replace("\r", "\n")
     except FileNotFoundError:
         return 127, f"{cmd[0]}: not installed"
     except OSError as e:
@@ -117,9 +119,31 @@ def failed_services():
     return names
 
 
+_asked = threading.local()          # what systemd said about services, for the block below
+UNIT = ("LoadState", "ActiveState", "UnitFileState", "ActiveEnterTimestampMonotonic")
+
+
+@contextlib.contextmanager
+def asked_once(names):
+    """In this block, what the others here say about these services comes from one question to systemd, not from one for each."""
+    names = list(dict.fromkeys(names))
+    _asked.units = dict(zip(names, show_units([f"{n}.service" for n in names], *UNIT))) if have("systemctl") else {}
+    try:
+        yield
+    finally:
+        _asked.units = {}
+
+
+def _told(name):
+    """What asked_once knows about a service, or None."""
+    return getattr(_asked, "units", {}).get(name.removesuffix(".service")) or None
+
+
 def unit_exists(name):
     if not have("systemctl"):
         return False
+    if _told(name):
+        return _told(name).get("LoadState") != "not-found"
     code, out = run(["systemctl", "list-unit-files", "--no-legend", f"{name}.service"])
     return any(line.split()[:1] == [f"{name}.service"] for line in out.splitlines()) or \
         run(["systemctl", "show", "-p", "LoadState", "--value", "--", name])[1].strip() == "loaded"       # postgresql@17-main, backup.timer
@@ -140,6 +164,8 @@ ENABLED_STATES = {"enabled", "disabled", "static", "masked", "indirect", "genera
 
 
 def is_active(name):
+    if _told(name):
+        return _told(name).get("ActiveState", "unknown")
     code, out = run(["systemctl", "is-active", name])
     word = out.strip().split("\n")[0].strip()
     return word if word in ACTIVE_STATES else "unknown"
@@ -189,6 +215,8 @@ def with_parts(name):
 
 
 def is_enabled(name):
+    if _told(name):
+        return _told(name).get("UnitFileState") or "unknown"
     code, out = run(["systemctl", "is-enabled", name])
     word = out.strip().split("\n")[0].strip()
     return word if word in ENABLED_STATES else "unknown"
@@ -215,25 +243,6 @@ def uptime():
             n = minutes // size
             return f"{n} {word}" if n == 1 else f"{n} {word}s"
     return f"{minutes} min"
-
-
-class Cpu:
-    """How busy the processor was since the last question, in percent."""
-
-    def __init__(self):
-        self.idle, self.total, self.percent = 0, 0, None
-
-    def look(self):
-        try:
-            with open("/proc/stat") as f:
-                numbers = [int(x) for x in f.readline().split()[1:9]]
-        except (OSError, ValueError):
-            return self.percent
-        idle, total = numbers[3] + numbers[4], sum(numbers)
-        if total > self.total:
-            self.percent = round(100 * (1 - (idle - self.idle) / (total - self.total)))
-        self.idle, self.total = idle, total
-        return self.percent
 
 
 BUSY = 80                       # above this many percent, the disk, the memory and the processor are red
@@ -392,6 +401,8 @@ def installed(package):
 
 def show_unit(name, *props):
     """Properties of a service, like {"ActiveState": "failed", "User": "www-data"}."""
+    if _told(name) and set(props) <= set(UNIT):
+        return {p: _told(name).get(p, "") for p in props}
     code, out = run(["systemctl", "show", name if "." in name else f"{name}.service"] +
                     [f"-p{p}" for p in props], plain=True)
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)

@@ -65,7 +65,7 @@ def screen(ui):
     from .ui import Item, Screen
     items = [Item(n, *facts(p), "pin", p) for n, p in enumerate(pins(ui), 1)]
     items.append(Item(len(items) + 1, "Add a favorite", "", "add"))
-    return Screen(["j++", NAME], "", items, status="health", accent=ui.accent_of(NAME))
+    return Screen(["j++", NAME], "", items, status="health")
 
 
 def is_open(ui):

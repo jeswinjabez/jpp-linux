@@ -6,17 +6,19 @@ import os
 import re
 import shlex
 import signal
+import socket
 import subprocess
 import sys
+import threading
 import time
 
-from . import __version__, backup, dbopen, doctor, favorites, files, guard, history, inside, live, lookonly, lookup, match, menus, missing, network, query, rights, roles, spec, system, theme, watch
+from . import __version__, backup, browser, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, spec, system, theme, watch
 from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, locks, loghost,
-               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, servers, shares, sitetools, standby, storage, swarm, sync, systems, textjobs,
+               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, shares, sitetools, standby, storage, swarm, sync, systems, textjobs,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .report import redact
-from .theme import ACCENTS, S, asc
+from .theme import S, asc
 from .things import Again, Thing
 from .ui import LETTERS, Here, Item, Place, Screen, Ui, clean
 
@@ -126,7 +128,6 @@ class App(Ui):
         super().__init__(scr)
         self.settings = load_settings()
         self.terminal = terminal or theme.Terminal()
-        self.cpu, self.cpu_time = system.Cpu(), 0
         self.dress()
         self.mouse = self.settings.get("mouse", True)
         self.health_cache, self.health_time = None, 0
@@ -153,26 +154,45 @@ class App(Ui):
 
     # ---------- status ----------
     def health(self, force=False):
-        if force or self.health_cache is None or time.time() - self.health_time > 20:
+        if force or self.health_cache is None:
             self.health_cache = system.health()
             self.health_time = time.time()
+        elif time.time() - self.health_time > 20:           # look again, but don't let the screen wait for it
+            self.health_time = time.time()
+            threading.Thread(target=self.look_again, args=(self.health_cache,), daemon=True).start()
         return self.health_cache
 
+    def look_again(self, before):
+        found = system.health()
+        if self.health_cache is before:                     # a job may have changed something in the meantime
+            self.health_cache = found
+
     def health_line(self):
+        m = self.live.pulse.viewed
+        if not m.here and len(self.stack) == 1:                 # the boxes are about another server
+            if m.state != "on":
+                return f"{m.name}: {m.why}" if m.state == "away" else asc(f"Connecting to {m.name}\u2026"), "bad" if m.state == "away" else "plain"
+            wrong = m.alerts()
+            return (f"{m.name}: {wrong[0]}" + (f" (+{len(wrong) - 1} more)" if len(wrong) > 1 else ""), "bad") if wrong else ("", "ok")
         ok, problems, disk, mem = self.health()
         if ok:
-            return "Everything looks good", "ok"
+            return f"{socket.gethostname()} \u00b7 up {system.uptime()}", "ok"
         loud = watch.loud(problems)
         first = loud or problems
         more = f" (+{len(first) - 1} more)" if len(first) > 1 else ""
         return ("" if loud else "Seen: ") + first[0]["text"] + more, "bad" if loud else "warn"
 
+    def alerts(self):
+        """How many things are wrong on the server that is shown. What somebody has seen already doesn't count."""
+        m = self.live.pulse.viewed
+        return len(m.alerts()) if not m.here and len(self.stack) == 1 else len(watch.loud(self.health()[1]))
+
+    def shown_server(self):
+        return self.live.pulse.viewed.name
+
     def meters(self):
-        _, _, disk, mem = self.health()
-        if time.monotonic() - self.cpu_time > 2:
-            self.cpu_time = time.monotonic()
-            self.cpu.look()
-        return [("Disk", disk), ("Memory", mem), ("CPU", self.cpu.percent)]
+        here, (_, _, disk, mem) = self.live.pulse.here, self.health()
+        return [("Disk", disk), ("Memory", mem if here.mem is None else here.mem), ("CPU", here.cpu)]
 
     def status_base(self, status):
         """"health", the name of an area, or a ready list of (text, mood)."""
@@ -246,11 +266,11 @@ class App(Ui):
         look = self.settings.get("look", {}).get(kind, {})
         nested = os.environ.get("TERM", "").startswith(("tmux", "screen"))      # tmux hides what is around it
         usual = "square" if kind in ("putty", "linux") or nested else "round"
-        theme.characters("plain" if not self.terminal.utf8 else look.get("corners", usual))
+        theme.characters("plain" if not self.terminal.utf8 else look.get("corners", usual), look.get("fine", kind == "other"))
         self.simple = look.get("simple", False)
 
     def pick_look(self, first=False):
-        """Three boxes to compare. Only the person at the screen can see which one is drawn well."""
+        """Three boxes and two kinds of dots to compare. Only the person at the screen can see which one is drawn well."""
         while True:
             samples = []
             for n, (name, glyphs) in enumerate((("Round", theme.ROUND), ("Square", theme.SQUARE), ("Plain", theme.ASCII))):
@@ -258,61 +278,83 @@ class App(Ui):
                 samples.append([glyphs["tl"] + line * 12 + glyphs["tr"], f"{side} {n + 1}  {name:<7} {side}",
                                 glyphs["bl"] + line * 12 + glyphs["br"]])
             rows = [[("Which box has neat corners and closed lines on your screen?", self.at("text", bold=True))], []]
-            rows += [[("   ".join(s[n] for s in samples), self.at("blue"))] for n in range(3)]
+            rows += [[("   ".join(s[n] for s in samples), self.at("orange"))] for n in range(3)]
             rows += [[], [("Round is the nicest. If its corners are missing or odd, take Square.", self.at("soft"))]]
             keys = [("1", "round"), ("2", "square"), ("3", "plain"), ("Esc", "keep it")]
             if not first:
-                rows += [[], [("4  All colours    ", self.at("green" if not self.simple else "soft")),
-                              ("5  Only simple colours, if the screen looks wrong", self.at("green" if self.simple else "soft"))]]
-                keys[3:3] = [("4 5", "colours")]
+                fine = theme.fine_dots()
+                rows += [[], [("4  All colours    ", self.at("orange" if not self.simple else "soft")),
+                              ("5  Only simple colours, if the screen looks wrong", self.at("orange" if self.simple else "soft"))],
+                         [], [("6  Small dots  ", self.at("orange" if fine else "soft")), ("\u28e0\u28fe\u28f7\u28c4 \u28ce\u28f1 \u28ff\u28ff\u28ff", self.at("white")),
+                              ("   if you see dots here, and no empty boxes", self.at("soft"))],
+                         [("7  Big dots    ", self.at("soft" if fine else "orange")), (".::. ::::", self.at("white")), ("   work with every font", self.at("soft"))]]
+                keys[3:3] = [("4 5", "colours"), ("6 7", "dots")]
             self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=keys)
             k, _, _ = self._mouse_key(self.getkey())
             k = "esc" if k == "place" else k
-            if k in ("1", "2", "3", "4", "5", "esc", "enter", "^c"):
+            if k in ("1", "2", "3", "4", "5", "6", "7", "esc", "enter", "^c"):
                 look = self.settings.setdefault("look", {}).setdefault(self.terminal.kind, {})
                 if k in ("1", "2", "3"):
                     look["corners"] = ("round", "square", "plain")[int(k) - 1]
                 elif k in ("4", "5") and not first:
                     look["simple"] = k == "5"
+                elif k in ("6", "7") and not first:
+                    look["fine"] = k == "6"
                 elif first:
                     look["corners"] = "square"
                 save_settings(self.settings)
                 self.dress()
                 self.start_colours()
                 self.say("Type theme to change this later." if first else "This is how j++ looks here from now on.")
-                if k not in ("4", "5"):
+                if k not in ("4", "5", "6", "7"):
                     return
 
     # ---------- screens ----------
     def home(self):
         """Seven boxes, and what this person pinned as the eighth."""
-        items = [Item(n, a["name"], a["items"], "area", a, accent=self.accent_of(a["name"])) for n, a in enumerate(spec.BOXES, 1)]
-        return Screen(["j++"], "", items + [Item(len(items) + 1, favorites.NAME, favorites.line(self), "favorites", accent=self.accent_of(favorites.NAME))])
+        items = [Item(n, a["name"], a["items"], "area", a) for n, a in enumerate(spec.BOXES, 1)]
+        return Screen(["j++"], "", items + [Item(len(items) + 1, favorites.NAME, favorites.line(self), "favorites")])
 
-    def accent_of(self, area):
-        """The colour of a box, and of everything in it."""
-        names = [a["name"] for a in spec.BOXES] + [favorites.NAME]
-        return ACCENTS[names.index(area)] if area in names else self.accent_of(spec.BY_NAME[area]["inside"])
+    def content(self, scr, w, room):
+        return homeboxes.screen(self, scr, w, room) if len(self.stack) == 1 else folders.screen(self, scr, w) if scr.tiles else super().content(scr, w, room)
 
     def area_screen(self, a):
         """The cards of a box or a topic. A topic in a box is an area with screens of its own."""
-        items = [Item(i, c["name"], c["items"], "area", c) if "subs" in c else Item(i, c["name"], c["items"], "sub", (a, c)) for i, c in enumerate(a["cards"], 1)]
+        items = [Item(i, c["name"], c["items"], "area", c) if "subs" in c else Item(i, c["name"], c["items"], "option", c["options"][0]) if c.get("direct") else
+                 Item(i, c["name"], c["items"], "sub", (a, c)) for i, c in enumerate(a["cards"], 1)]
         if a["more"]:
             items.append(Item(max(9, len(items) + 1), "More", " \u00b7 ".join(m["label"] for m in a["more"]), "more", a["more"]))
-        return Screen(["j++"] + [n for n in (a["inside"], a["name"]) if n], "", items, status=a["name"], accent=self.accent_of(a["name"]))
+        return Screen(["j++"] + [n for n in (a["inside"], a["name"]) if n], "", items, status=a["name"])
 
     def sub_screen(self, a, sub):
+        if sub["name"] == "Logs":
+            return self.logs_screen(a, sub)
         return Screen(["j++"] + [n for n in (a["inside"], a["name"], sub["name"]) if n], "", option_items(sub["options"], sub["more"]),
-                      status=a["name"], legend=True, accent=self.accent_of(a["name"]))
+                      status=a["name"], legend=True)
+
+    def logs_screen(self, a, sub):
+        """The folders where logs are saved, and what j++ can do with logs, all as small boxes like in a folder."""
+        found = []
+        for path, what in places.log_folders():
+            it = Item(None, path.replace(os.path.expanduser("~"), "~", 1), what, "call", lambda path=path: places.open_log_folder(self, path))
+            it.look, it.group = "folder", "Folders with logs"
+            found.append(it)
+        for it in option_items(sub["options"], sub["more"]):
+            job = it.data["action"] if it.kind == "option" else ""
+            it.look, it.group = {"logs.live": "live", "logs.search": "find", "report.create": "job", "": "other"}.get(job, "text"), "Look at the logs"
+            found.append(it)
+        scr = Screen(["j++", a["name"], sub["name"]], "", found, status=a["name"])
+        scr.tiles = True
+        return scr
 
     def more_screen(self, scr, more):
-        return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status, legend=True, accent=scr.accent)
+        return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status, legend=True)
 
     def way_to(self, place):
         """All screens from the home screen to a place, like "go:Websites/Sites"."""
         area, sub, _ = match.SCREENS[place]
         above = [self.area_screen(spec.BY_NAME[area["inside"]])] if area["inside"] else []
-        return [self.stack[0]] + above + [self.area_screen(area)] + ([self.sub_screen(area, sub)] if sub else [])
+        return [self.stack[0]] + above + [self.area_screen(area)] + ([self.sub_screen(area, sub)] if sub and not sub.get("direct") else [])
 
     def show(self, screen):
         self.stack.append(screen)
@@ -528,6 +570,10 @@ class App(Ui):
                 self.show_health()
             return
         self.msg, self.details = "", None
+        far = self.live.pulse.viewed
+        if len(self.stack) == 1 and not far.here and it.title != "Machines" and it.kind != "favorites":      # the jobs of j++ work on this server
+            servers.work_there(self, far, it.title)
+            return
         if it.kind == "area":
             self.stack.append(self.area_screen(it.data))
         elif it.kind == "sub":
@@ -552,7 +598,7 @@ class App(Ui):
     def show_health(self):
         ok, problems, disk, mem = self.health(force=True)
         if ok:
-            self.page("Status", f"Everything looks good.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
+            self.page("Status", f"No alerts.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
                                 f"Running for {system.uptime()}.\nNo services have failed.")
         else:
             self.open_fixes(problems)
@@ -589,6 +635,8 @@ class App(Ui):
                 _, _, area, screen = menus.screen_jobs(self)
         else:
             name, entries, area, screen = menus.screen_jobs(self)
+        if title and self.running in menus.LIVE and thing in (None, self.about):
+            entries = [menus.Entry("Refresh", lambda ui: setattr(ui, "changed", True)), *entries]
         if not self.running and thing and thing.kind == "card" and thing.item.kind == "area":
             area, screen = thing.item.data["name"], ""
         i = self.popup(*self.pointer, name, [(e.label, mark_for(e.mark)) for e in entries] + [(f"More jobs{S['dots']}", "")])
@@ -627,7 +675,9 @@ class App(Ui):
             self.typed = self.whole = ""
         for name in {str(v) for v in (said or {}).values()}:        # "give reader1 access" doesn't say "read"
             self.typed = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", " ", self.typed, count=1)
-        if action_id in match.SCREENS:
+        if action_id in match.SCREENS and (match.SCREENS[action_id][1] or {}).get("direct"):
+            self.run_action(match.SCREENS[action_id][1]["options"][0]["action"])
+        elif action_id in match.SCREENS:
             self.stack = self.way_to(action_id)
         else:
             before, self.running, told, self.told = self.running, action_id, self.told, said or {}
@@ -676,7 +726,39 @@ class App(Ui):
         it = self.stack[-1].items[idx]
         return Thing("card", it.title, item=it, at=idx)
 
+    # ---------- what can be clicked in the boxes of the home screen ----------
+    def spot(self, does, what):
+        """A click on a server, on a favorite, or on a line with an arrow. True when the click was for that."""
+        kind, name = does
+        if kind == "server":
+            pulse = self.live.pulse
+            if what == "right":
+                self.safely(lambda: self.context(Thing("farserver", name, title=name or socket.gethostname())))
+            elif what == "click":                           # one click: all boxes show that server
+                pulse.view = name or None
+                self.msg, self.details, self.aimed = "", None, None
+            elif what == "double" and name:
+                pulse.view = name
+                self.safely(lambda: servers.work_there(self, pulse.viewed))
+            return True
+        if kind not in ("pin", "open") or what == "double":
+            return kind in ("pin", "open")
+        if what == "right":
+            if kind == "pin":
+                self.safely(lambda: self.context(Thing("pinned", name, title=favorites.facts(name)[0])))
+            return kind == "pin"
+        if name == "favorites":
+            self.stack = [self.stack[0], favorites.screen(self)]
+        elif kind == "open" and not self.live.pulse.viewed.here and "Machines" not in name:
+            servers.work_there(self, self.live.pulse.viewed)
+        else:
+            self.msg, self.details = "", None
+            self.run_action(name)
+        return True
+
     def go_back(self):
+        if len(self.stack) == 1:
+            self.live.pulse.view = None                     # Esc on the home screen: back to this server
         if len(self.stack) > 1:
             self.stack.pop()
         self.msg, self.details = "", None
@@ -845,6 +927,7 @@ class App(Ui):
         if self.msg == "Stopped. Nothing was changed.":         # of course: they went somewhere else
             self.msg = ""
         if self.stack[-1].crumbs == crumbs:
+            self.live.pulse.view = None if len(crumbs) == 1 else self.live.pulse.view
             return
         self.buf = ""
         known = next((n for n, scr in enumerate(self.stack) if scr.crumbs == crumbs), None)
@@ -960,8 +1043,8 @@ class App(Ui):
         if line in "Ll":
             self.linux_shell()
             return
-        if line in "AaUuQq":
-            line = {"A": "actions", "U": "undo", "Q": "exit"}[line.upper()]
+        if line in "AaUuQqFf":
+            line = {"A": "actions", "U": "undo", "Q": "exit", "F": "favorites"}[line.upper()]
         elif re.fullmatch(r"(/|~/|\.{1,2}/)\S*|~|\.\.", line) and line != "/" and \
                 (os.path.lexists(os.path.expanduser(line)) or "/" in line[1:]):
             self.msg, self.details = "", None
@@ -1003,6 +1086,9 @@ class App(Ui):
         if low.startswith("l ") and len(line) > 2:
             self.run_linux(line[2:])
             return
+        if self.window()[0] in ("", "Apps and websites") and browser.is_address(line) and not self.own_site(line):
+            self.run_action("browser.open", None, {"url": line})
+            return
         jump, asked = match.place(line, self.window()[0])
         if asked:                       # "open databases" and "go to vpn" work in every window
             self.run_action(jump)
@@ -1015,6 +1101,11 @@ class App(Ui):
             self.say("You wrote \"not\", so I didn't run anything. Tell me what you'd like instead.")
             return
         self.handle_request(line, kind == "trouble")
+
+    def own_site(self, line):
+        """Is this the address of a website on this server? Then there is more to do with it than looking."""
+        host = re.sub(r"(?i)^https?://", "", line).split("/")[0].split(":")[0].lower()
+        return not line.lower().startswith("http") and lookup.things(self, host, ("sites",))[1]
 
     def ask_server(self, line):
         """A question in SQL, or in words like it, about the server itself. It only reads."""
@@ -1034,6 +1125,8 @@ class App(Ui):
         target, names = (None, said) if said is not None else match.names_in(line, action)
         if said is None and names and action.startswith(DB_JOBS) and not any("{server}" in p for p in spec.PHRASES.get(action, ())):
             names = inside.where(self, line, names)
+        if action == "files.open" and said is None and not target and files.folder_named(self, line):
+            target, words = files.folder_named(self, line), f"{label}: {os.path.basename(files.folder_named(self, line))}"
         exact = said is None and next((v for _, a, v in match.understand(line) if a == action and v), None)
         shown = [str(v) for v in (exact or {}).values() if len(exact) == 1 or not str(v).isdigit()]            # "shop", not "shop, 5" for 5 minutes
         name = words or label + (f": {', '.join(shown)}" if 0 < len(shown) < 4 else "")
@@ -1085,6 +1178,10 @@ class App(Ui):
         if not area:
             return False
         rows, clearly = match.within(line, area, screen)
+        quick = match.quick(line)
+        if quick:                                           # five looks at the server that are wanted from everywhere
+            self.list_jobs(f'"{line}"', [self.job_row(line, quick)], [r[1] for r in rows if r[1] != quick], line)
+            return True
         jump, _ = match.place(line, area)
         if jump in (f"go:{area}", f"go:{area}/{screen}"):
             jump = None                                     # there already
@@ -1278,18 +1375,23 @@ class App(Ui):
             if k == "mouse":
                 y, x, what = self.pressed()
                 if isinstance(what, tuple) and what[0] == "place":
-                    if what[1] != scr.crumbs:
-                        self.msg, self.details, self.aimed = "", None, None
-                        self.go_to(what[1])
+                    self.msg, self.details, self.aimed = "", None, None
+                    self.go_to(what[1])
+                    continue
+                if isinstance(what, tuple) and what[0] in ("server", "pin", "open"):
+                    self.spot(what, self.did)
                     continue
                 if isinstance(what, tuple):
                     k = what[1] or ""
                     if k in LETTERS and k != "?":
                         self.safely(lambda: self.handle_text(k if k != "/" else "search"))
                         continue
+                    if k == "enter" and not self.buf.strip():       # the search icon, with nothing typed yet
+                        self.safely(lambda: self.handle_text("search"))
+                        continue
                 else:
                     if what in ("up", "down"):
-                        self.move(what)
+                        self.wheel(what == "down")
                     elif what:
                         idx = self.click(y, x)
                         if what == "double" and self.aimed is not None:
@@ -1348,9 +1450,13 @@ Say it: type what you need in plain English and press Enter, like "add a user ca
   "why is the disk full". Small typos are fixed. You always get a list: the best one on top and up to
   eight close ones. Enter takes the best one, or pick another. "undo", "help", numbers, places and
   Linux commands work at once, without a list. If you write "not" or "don't", j++ runs nothing.
+Home: each box shows how the server is doing now. The bars and the graph move by themselves. Stopped
+  things, and all that is over 80%, are red.
 Search: on the home screen, what you type is searched in everything. Inside an area only in that area,
   and inside a section, like IP address, only in the options of that section. One word is enough
-  there: in Databases, "backup" shows the jobs for its backups. Esc goes back, to search more.
+  there: in Databases, "backup" shows the jobs for its backups. Esc goes back, to search more. A click
+  on the search picture at the left is the same as Enter. Five looks work from everywhere: "ip
+  address", "disk space", "who's logged in", "uptime" and "open ports".
 Places: the name of an area or a section works everywhere and takes you there at once, without Esc.
   Like "databases", "open vpn", "logs" or "go to firewall".
 Forms: a job shows all its questions together in one short form. Enter goes to the next one, Esc one
@@ -1374,11 +1480,13 @@ Databases: plain English and the right mouse button stand for Linux commands: in
   goes to that database, exactly as you typed it. In Redis it is a Redis command, like "del cart:7".
   When you say "add a column to orders" or "add a database user" outside, the top of the list opens
   the right database, and says how the SQL looks.
-Alerts: the box at the top says "Everything looks good", or in red what is wrong. The disk, the memory
-  and the processor turn red above 80%.
+Alerts: the line at the top says in red what is wrong. When nothing is wrong, it says nothing. The disk,
+  the memory and the processor turn red above 80%.
+Servers: the box Machines shows your servers. One click on a server, and all boxes on the home screen
+  are about that one. A double click works on it. Esc on the home screen is back to this server.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
   Only Backspace deletes.
-Mouse: one click chooses, a double click opens. The right button shows what you can do with the thing
+Mouse: one click chooses, a double click opens. The wheel scrolls everywhere. The right button shows what you can do with the thing
   under it, like a site, a person or a service. Next to things, it shows the jobs of that screen. The
   last line, "More jobs", is the whole list of A. Esc closes the menu.
   The line at the top, like Home > Security > Security updates, says where you are. One click on a
@@ -1397,8 +1505,15 @@ Something is broken? Say it: "nginx won't start", "no internet", "what's wrong",
   error message. j++ explains the cause and offers a fix. Nothing is fixed without asking you.
   If it can't tell, "create a report" puts the logs an expert needs into one file.
 
-Files: type a folder, like /var/log, to open it. Ctrl+C copies, Ctrl+X cuts and Ctrl+V pastes. The
-  other keys are at the bottom of the screen, and ? explains them.
+Files: type a folder, like /var/log, to open it. Everything in it is a small box with its name and its
+  size. A double click opens it, and the box Back goes one folder up. Ctrl and a click chooses several,
+  Delete takes all of them. The right button next to the boxes has a new text file, sorting by size,
+  and the classic view with one line for each file. Logs, the Trash, backups and what a search found
+  look the same.
+Texts: a text file or a log opens as a clean page. Write in it, and Ctrl+S saves. The right button has
+  Undo, Cut, Copy, Paste, Delete and Select all. In a log, errors are red and warnings yellow, and
+  "Next error" jumps to them. F1 shows all keys there.
+Browser: in Apps and websites. Or type a web address, like debian.org.
 
 Undo: what j++ changes can be undone with "undo", or later in Security \u203a History. When something
   can't be undone, j++ says so first and you type its name to go ahead.
@@ -1413,8 +1528,9 @@ People: an operator may restart services and read logs, a viewer may only look. 
 Lock-out guard: j++ refuses to block remote login (SSH, port 22) or to remove the last admin.
   The Linux shell (L) is not guarded.
 
-Theme: type "theme" to choose round or square corners, or simple colours. PuTTY can only draw
-  round corners when its font has them (Window > Appearance), like DejaVu Sans Mono.
+Theme: type "theme" to choose round or square corners, small or big dots, or simple colours. PuTTY can
+  only draw round corners and small dots when its font has them (Window > Appearance), like DejaVu
+  Sans Mono.
 
 Copying text: hold Shift while you select it, because the mouse works in j++. Shift and the right
   button is the menu or the paste of your own terminal. "mouse off" gives the whole mouse back to the

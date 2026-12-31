@@ -5,7 +5,7 @@ import os
 import re
 import time
 
-from . import system
+from . import notepad, system
 from .files import free_name
 from .steps import (Put, Run, Stop, absolute, action, carry_out, guided, is_name, is_port, lines_of, look, matches, menu, need, q, read, table,
                     there)
@@ -483,7 +483,7 @@ def logs(ui, w, target=None, **said):
 @guided("Live app log", "Which app")
 def live(ui, w, target=None, **said):
     e, name = engine(ui), app(ui, w, said.get("app") or target, running=True)
-    ui.interactive(f"{e} logs -f --tail 30 {q(name)}", root=root_for(e), note="Press Ctrl+C to stop.")
+    notepad.live(ui, f"Live log of {name}", [e, "logs", "-f", "--tail", "200", "-t", name], root=root_for(e))
 
 
 def _grep(ui, names, pattern):
