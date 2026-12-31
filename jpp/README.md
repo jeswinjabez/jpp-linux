@@ -4,6 +4,32 @@ A plain-English home screen for Debian servers, right in the terminal.
 
 Say what you need in plain English ("add a user called anita", "back up the database every night", "why is the disk full") and j++ walks you through the steps. It shows exactly what will happen before anything changes, and most changes can be undone. Any Linux command still runs as it is. No AI, just matching of words, so it works offline and gives the same answer every time.
 
+## Install
+
+On Debian 12 or 13, copy this line into the terminal:
+
+```
+sudo apt update && sudo apt install -y wget && wget -nv -O- https://raw.githubusercontent.com/jeswinjabez/jpp-linux/main/install.sh | sh
+```
+
+Then type `j++`. It is free, and it gets the newest release. The same line later brings j++ up to date.
+
+- **Windows:** j++ runs in WSL, the Linux inside Windows. Open PowerShell, type `wsl --install -d Debian`, restart Windows if it asks you to, open Debian from the Start menu, and paste the line there.
+- **Mac:** use a virtual machine with Debian 13, for example with the free app UTM. Paste the line there.
+- **Ubuntu:** 24.04 or newer can install it with the same line. j++ is made for Debian and only tested there, so some jobs may not work.
+- **"sudo: command not found":** type `su -` and the password of root. Then paste the line without the two words `sudo`.
+- **By hand:** download the `.deb` file from the [newest release](https://github.com/jeswinjabez/jpp-linux/releases/latest), then `sudo apt install ./` and the name of the file.
+
+j++ looks after the Linux that it is installed in. In WSL or a virtual machine that is not Windows or macOS itself. [install.sh](../install.sh) shows what the line does.
+
+Open j++ on every login (optional):
+
+```
+sudo mkdir -p /etc/jpp && sudo touch /etc/jpp/autostart
+```
+
+Remove it: `sudo apt remove jpp`
+
 ![The home screen of j++ in PuTTY](docs/home.png)
 
 ## What it can do
@@ -48,23 +74,6 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 - **Lock-out guard:** j++ refuses commands that would block remote login (SSH) or remove the last admin.
 - **Linux shell:** `L` and Enter opens the normal shell. It shows the Linux commands that j++ ran, and starts in the folder you opened last. Type `exit` or `j++` to come back.
 - **Theme:** type `theme` to choose round or square corners, or simple colours. j++ asks once in PuTTY, because only you can see which corners your font draws well.
-
-## Install (Debian 12 or 13)
-
-Download `jpp_0.10.2_all.deb` from the Releases page, then:
-
-```
-sudo apt install ./jpp_0.10.2_all.deb
-j++
-```
-
-Open j++ on every login (optional):
-
-```
-sudo mkdir -p /etc/jpp && sudo touch /etc/jpp/autostart
-```
-
-Remove it: `sudo apt remove jpp`
 
 ## Status
 
