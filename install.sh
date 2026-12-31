@@ -39,7 +39,7 @@ main() {
     elif command -v sudo > /dev/null; then
         admin=sudo
     else
-        stop "This needs admin rights, and sudo isn't on this server. Type  su -  and the password of root, then the same line again."
+        stop "This needs admin rights, and sudo isn't on this server. Type  su -  and the password of root, then this line again, without the words sudo in it."
     fi
 
     page=$(where_it_goes_on "$REPO/releases/latest")
