@@ -337,6 +337,8 @@ for _a, _s, _o in spec.every():
 
 _LABELS = {}
 for _a, _s, _o in spec.every():
+    if _a is spec.SETTINGS:         # shorter names, which only count in there
+        continue
     _same = _LABELS.setdefault(_o["label"].lower().rstrip("?"), [])
     if _o["action"] not in [_r[0] for _r in _same]:
         _same.append((_o["action"], _o["label"], f"{_a['name']} \u203a {_s}"))
@@ -485,7 +487,7 @@ def within(text, area, screen="", limit=9):
     for topic, sub, o in rows:
         jobs.setdefault(o["action"], (f"{topic} \u203a {sub}", o))
     plain = " ".join(text.replace("\u2019", "'").lower().split()).rstrip(".!?\u2026")
-    label = next((a for a, _, _ in _LABELS.get(plain, []) if a in jobs), None)
+    label = next((a for a, (_, o) in jobs.items() if o["label"].lower().rstrip("?") == plain), None)
     asked, scored, clearly = set(key_words(text)[0]), {}, False
     if label:                                                   # the name of a job, as it is in the lists
         scored, clearly = {label: 2.5}, True

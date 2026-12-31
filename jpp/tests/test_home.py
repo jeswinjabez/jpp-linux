@@ -1,11 +1,15 @@
 """The home screen: live numbers in dots, everything inside its box, several servers, and what works from everywhere."""
 import os
+import re
 import shlex
+import tempfile
+import time
 import unittest
 from unittest import mock
 
 from test_mouse import app, code, find
-from jpp import browser, dots, homeboxes, lookup, match, menus, pulse, spec, system, theme
+from jpp import browser, containers, dots, homeboxes, lookup, match, menus, pulse, spec, system, theme
+from jpp.steps import ACTIONS
 
 SIZES = ((20, 60), (24, 80), (30, 100), (24, 124), (42, 124), (50, 160), (60, 220))
 QUICK = "cpu  100 0 50 800 50 0 0 0\nMemTotal: 1000 kB\nMemAvailable: 600 kB\nup 90000\ntalks 12\nnet 1000 500"
@@ -26,7 +30,7 @@ def lively(a, cpu=37, mem=41, disk=71, names=("web1", "a-server-with-a-long-name
         m.facts = {"firewall": "on", "ssh": "on", "tries": "123456", "updates": "1234", "ports": "123", "vpn": "on", "ping": "1234.5", "shares": "12", "sites": "123", "people": "1234", "online": "12", **facts}
         m.certs = [3]
         for i in range(400):
-            for q, v in ((m.cpus, i % 100), (m.downs, i * 10 ** 7), (m.ups, i * 10 ** 5), (m.talked, i % 40)):
+            for q, v in ((m.cpus, i % 100), (m.downs, i * 10 ** 7), (m.ups, i * 10 ** 5), (m.moved, (i / 2, 10 ** 6 * (i % 40)))):
                 q.append(v)
         m.down_now, m.up_now = 123456789012, 98765432
     return p
@@ -122,6 +126,32 @@ class Home(unittest.TestCase):
                 a.draw()
         self.assertEqual(drawn, ["orange", "red", None])
 
+    def test_five_people_orange_is_here_white_exists_grey_is_free(self):
+        for users, here, root, want in ((3, 1, 0, "grey grey white white orange"), (4, 1, 0, "grey white white white orange"), (0, 0, 0, "grey grey grey grey grey"), (2, 0, 1, "grey grey white white orange"),
+                                        (24, 1, 0, "white white white white orange"), (24, 7, 0, "white orange orange orange orange"), (5, 5, 0, "orange orange orange orange orange"), (1, 0, 0, "grey grey grey grey white")):
+            tones = []
+            a = app(42, 124)
+            lively(a, users=str(users), here=str(here), rooted=str(root))
+            with mock.patch.object(homeboxes.Sketch, "dot", autospec=True, side_effect=lambda s, x, y, tone: tones.append((x, tone))):
+                homeboxes.people(homeboxes.Box(a, 38, 10))
+            seen = [next(t for x, t in tones[n * 28:]) for n in range(5)]
+            self.assertEqual(" ".join("grey" if t == "track" else t for t in seen), want, (users, here, root))
+
+    def test_who_counts_as_here(self):
+        part = "ids=$(" + pulse.SLOW.split("ids=$(", 1)[1].split("\nunits=", 1)[0]
+        with tempfile.TemporaryDirectory() as d:
+            rows = {"1": ("anita", "user", "active"), "2": ("anita", "user", "online"), "3": ("ben", "manager", "active"), "4": ("carl", "background", "active"), "5": ("dora", "user", "closing"), "6": ("root", "user", "active"),
+                    "7": ("lightdm", "greeter", "active"), "8": ("emil", "user", "active")}
+            blocks = "\n\n".join(f"Id={i}\nName={n}\nClass={c}\nState={s}" for i, (n, c, s) in rows.items())
+            with open(f"{d}/loginctl", "w") as f:
+                f.write(f"#!/bin/sh\nif [ $1 = list-sessions ]; then echo '      1 1000 anita - 5 user pts/0 no -'; else cat <<'E'\n{blocks}\nE\nfi\n")
+            with open(f"{d}/id", "w") as f:
+                f.write("#!/bin/sh\necho frida\n")
+            for f in ("loginctl", "id"):
+                os.chmod(f"{d}/{f}", 0o755)
+            for start, want in (("", "here 2\nrooted 1\n"), ("own=8; ", "here 1\nrooted 1\n"), ("me=yes; unset SUDO_USER; ", "here 3\nrooted 1\n"), ("me=yes; SUDO_USER=anita; ", "here 2\nrooted 1\n")):
+                self.assertEqual(system.run(["sh", "-c", f"PATH={d}:$PATH; {start}{part}"])[1], want, start)
+
     def test_a_disk_has_no_file_as_its_name(self):
         code_, out = system.run(["sh", "-c", pulse.SLOW], timeout=60)
         names = [ln.split(" ", 3)[3] for ln in out.splitlines() if ln.startswith("disk ")]
@@ -144,6 +174,168 @@ class Home(unittest.TestCase):
         p.view = "web1"
         a.go_back()
         self.assertTrue(p.viewed.here)
+
+    # ---------- a click on a number or a picture goes to its own place ----------
+    GOES = {"DISK": "Disks and swap", "LOGS": "Logs", "USERS": "People", "GROUPS": "Groups", "LOCKED": "People", "SITES": "Sites", "FREE": "Disks and swap", "BACKUP": "Backups and snapshots",
+            "SHARES": "Network shares", "PORTS": "Ports", "VPN": "VPN", "PING": "Test a connection", "IN ": "Traffic", "OUT ": "Traffic", "UPDATES": "Updates and sources", "CERTS": "HTTPS certificates",
+            "SSH": "Remote login", "FIREWALL": "Firewall", "FAILED LOGINS": "Who logged in", "ONLINE": "Many servers", "VMS": "Virtual machines", "PODS": "Kubernetes", "VOLUME": "Traffic", "CONN": "Ports", "AVG": "Traffic"}
+    STARTS = {"UP": ("proc.top", "cpu"), "CPU": ("proc.top", "cpu"), "MEM": ("proc.top", "memory"), "RUNNING": ("apps.state", "running"), "STOPPED": ("apps.state", "stopped")}
+
+    def clicked(self, a, *presses):
+        """What a click there does: the place where j++ is then, and the job that it started."""
+        started, before = [], a.run_action
+
+        def run(name, target=None, said=None):
+            if name.startswith("go:"):
+                before(name, target, said)
+            else:
+                started.append((name, target))
+        with mock.patch.object(a, "run_action", side_effect=run):
+            a.scr.keys, a.scr.ends = [k for y, x in presses for k in code("left", y, x)], True
+            with self.assertRaises(SystemExit):
+                a.loop()
+        return a.stack[-1].crumbs, started
+
+    def test_every_number_goes_to_its_own_place(self):
+        for word in [*self.GOES, *self.STARTS]:
+            for below in (0, 1) if word not in ("IN ", "OUT ", "VOLUME", "CONN", "AVG") else (0,):
+                for twice in (1, 2):
+                    with self.subTest(word=word, below=below, twice=twice):
+                        a = app(42, 124)
+                        lively(a)
+                        a.draw()
+                        y, x = next((y, m.start()) for y, ln in enumerate(a.scr.lines()) if y > 5 for m in re.finditer(rf"\b{word}", ln))
+                        crumbs, started = self.clicked(a, *[(y + below, x)] * twice)
+                        if word in self.STARTS:
+                            self.assertEqual(started, [self.STARTS[word]])
+                        else:
+                            self.assertEqual((crumbs[-1], started), (self.GOES[word], []))
+                            self.assertFalse(a.stack[-1].scroll)
+
+    def test_the_visits_go_to_the_site_logs(self):
+        a = app(42, 124)
+        lively(a)
+        with mock.patch.object(pulse.Machine, "requests", return_value=([1, 5, 9] * 8, 5, 1200000)):
+            a.draw()
+            self.assertIn("REQUESTS / MIN 9", inside(a, "Apps and websites")[9])
+            self.assertIn("AVG 5.0  VOLUME 1.2 MB", inside(a, "Apps and websites")[10])
+            for word in ("REQUESTS / MIN", "VOLUME", "AVG"):
+                self.assertEqual(self.clicked(a, find(a, word))[0][-1], "Site logs")
+                a.stack, a.spent, a.last_click = a.stack[:1], None, (0, 0, 0)
+                a.draw()
+
+    def test_the_bars_are_measured_against_the_average(self):
+        a = app(42, 124)
+        lively(a)
+        numbers = [0, 10, 20, 40, 80, 400] + [20] * 18
+        for found in ("requests", "traffic"):
+            with mock.patch.object(pulse.Machine, "requests", return_value=None), mock.patch.object(pulse.Machine, found, return_value=(numbers, 20, 5)):
+                box = homeboxes.Box(a, homeboxes.WIDE, homeboxes.HIGH)
+                dots_ = {}
+                with mock.patch.object(homeboxes.Sketch, "dot", lambda s, x, y, tone="white": dots_.setdefault(x // 2, []).append(tone)):
+                    homeboxes.apps(box)
+                high = [len(dots_[i]) for i in range(24)]
+                self.assertEqual((high[0], dots_[0]), (1, ["track"]))
+                self.assertTrue(high[1] < high[2] < high[3] == high[4] == high[5] == 10 and high[2] == 5 and set(high[6:]) == {5}, high)
+                self.assertEqual([dots_[i][0] for i in (20, 21, 23)], ["white", "orange", "orange"])
+
+    def test_visits_and_volume_come_from_the_logs_of_all_sites(self):
+        m = pulse.Machine({"name": "x", "host": "", "user": "", "port": 22, "groups": []})
+        self.assertIsNone(m.requests(4))
+        m.slow(["clock 01/Jan/2027:00:02:30", "visits 31/Dec/2026:23:58 6 600", "visits 01/Jan/2027:00:01 3 30", "visits 31/Dec/2026:20:00 9 9", "lately 2 50"])
+        self.assertEqual(m.requests(5), ([6, 0, 0, 3, 2], 9 / 4, 50))
+        m.slow(["clock 01/Jan/2027:00:03:30", "visits 01/Jan/2027:00:01 1 10", "visits 01/Jan/2027:00:02 4 40", "lately 0 0"])      # the end of the log knows less about 00:01
+        self.assertEqual(m.requests(3), ([3, 4, 0], 13 / 5, 0))
+        with tempfile.TemporaryDirectory() as d:
+            for web, lines in (("nginx", {"access.log": 1, "shop.access.log": 3, "shop.error.log": 9}), ("apache2", {"other_vhosts_access.log": 2})):
+                os.mkdir(f"{d}/{web}")
+                for name, n in lines.items():
+                    with open(f"{d}/{web}/{name}", "w") as f:
+                        now = time.strftime("%d/%b/%Y:%H:%M:%S +0000")
+                        f.write((("shop.test:80 " if "vhosts" in name else "") + f'10.0.0.7 - - [{now}] "GET /a?b=[1] HTTP/1.1" 200 1000 "-" "curl"\n') * n)
+            out = system.run(["sh", "-c", "export LC_ALL=C; turn=0\n" + pulse.SLOW.replace("/var/log/", d + "/")], timeout=60)[1]
+        self.assertRegex(out, r"(?m)^lately 6 6000$")
+        self.assertEqual(sum(int(ln.split()[2]) for ln in out.splitlines() if ln.startswith("visits ")), 6)
+
+    def test_the_volume_without_visits(self):
+        m = pulse.Machine({"name": "x", "host": "", "user": "", "port": 22, "groups": []})
+        self.assertIsNone(m.traffic(4))
+        for at in range(100, 140):
+            m.moved.append((at, 1000 if at < 130 else 4000))
+        numbers, usual, lately = m.traffic(5)
+        self.assertEqual((numbers, usual, lately), ([0, 60000, 60000, 60000, 240000], 105000, 105000))
+
+    # ---------- the name of the server ----------
+    def test_a_click_on_the_name_of_the_server_shows_the_others(self):
+        for size in ((24, 80), (42, 124)):
+            a = app(*size)
+            p = lively(a, names=("db-01", "app-02"))
+            p.here.name, p.others[1].state = "web-01", "away"
+            a.draw()
+            y, x = find(a, "web-01")
+            self.assertEqual(y, 0)
+            seen, wants = [], [1, 0, None, 3]
+            jobs = []
+            with mock.patch.object(a, "popup", side_effect=lambda y, x, title, rows: seen.append(rows) or wants[len(seen) - 1]), mock.patch.object(a, "run_action", side_effect=lambda *r: jobs.append(r)):
+                for shown in ("db-01", "web-01", "web-01", "web-01"):
+                    a.spent, a.last_click, a.scr.keys, a.scr.ends = None, (0, 0, 0), code("left", y, x), True
+                    with self.assertRaises(SystemExit):
+                        a.loop()
+                    self.assertEqual(p.viewed.name, shown)
+                    self.assertTrue(a.scr.lines()[0].startswith(f" Home > {shown}"))
+            self.assertEqual([r[0].split()[0] for r in seen[0]], ["web-01", "db-01", "app-02", "Add"])
+            self.assertEqual([bool(r[1]) for r in seen[1]], [False, True, False, False])
+            self.assertIn("doesn't answer", seen[0][2][0])
+            self.assertEqual(jobs, [("servers.add",)])
+
+    def test_the_name_and_what_is_empty_belong_to_the_box(self):
+        a = app(42, 124)
+        lively(a)
+        a.draw()
+        y, x = find(a, "NETWORK")
+        self.assertEqual(self.clicked(a, (y, x)), (["j++"], []))
+        self.assertEqual(a.stack[-1].items[a.stack[-1].sel].title, "Network")
+        a.last_click = (0, 0, 0)
+        self.assertEqual(self.clicked(a, (y, x), (y, x)), (["j++", "Network"], []))
+
+    def test_every_target_is_there_and_stays_in_its_box(self):
+        seen = set()
+        for size in SIZES:
+            a = app(*size)
+            lively(a, updates="5")
+            _, regions, spots = homeboxes.screen(a, a.stack[-1], min(size[1] - 2, 4 * homeboxes.WIDE + 3), size[0] - 6)
+            for row, left, right, does in spots:
+                self.assertTrue(any(r0 < row < r1 and x0 < left < right <= x1 - 1 for r0, r1, x0, x1 in regions.values()), (size, row, left, right, does))
+                if does[0] == "open" and does[1] != "favorites":
+                    seen.add(does)
+                    self.assertTrue(all(n in match.SCREENS if n.startswith("go:") else n in ACTIONS for n in does[1:3 if len(does) == 4 else 2]), does)
+        self.assertGreater(len(seen), 20)
+
+    def test_the_numbers_of_another_server_are_about_that_one(self):
+        for word, there in (("PORTS", True), ("VMS", True), ("ONLINE", False)):
+            a = app(42, 124)
+            lively(a).view = "web1"
+            a.draw()
+            with mock.patch("jpp.app.servers.work_there") as asks:
+                crumbs, started = self.clicked(a, find(a, word))
+            self.assertEqual((asks.called, len(crumbs) == 1, started), (there, there, []), word)
+
+    def test_the_lists_of_what_runs_and_what_is_stopped(self):
+        a = app(42, 124)
+        here = a.live.pulse.here
+        here.apps, here.boxes = {"nginx": True, "mariadb": False}, {"running": 1, "exited": 1, "created": 1}
+        ps = [("shop", "img", "running", "Up 3 days", ""), ("old", "img", "exited", "Exited (1) 2 days ago", ""), ("new", "img", "created", "Created", "")]
+        seen = []
+        with mock.patch.object(containers, "apps", return_value=ps), mock.patch.object(system, "is_active", side_effect=lambda n: "active" if n == "nginx" else "failed"), \
+                mock.patch.object(system, "list_services", return_value=[("nginx", "running", "A web server")]), \
+                mock.patch.object(a, "choose", side_effect=lambda title, rows, *r, things=None, **k: seen.append((title, [t.name for t in things], [t.kind for t in things]))):
+            for which in ("running", "stopped", None):
+                a.run_action("apps.state", which)
+            here.apps, here.boxes = {"nginx": True}, {}
+            a.run_action("apps.state", "stopped")
+        self.assertEqual(seen, [("Running", ["nginx", "shop"], ["service", "app"]), ("Stopped", ["mariadb", "old"], ["service", "app"]),
+                                ("Running and stopped", ["mariadb", "old", "nginx", "shop"], ["service", "app", "service", "app"])])
+        self.assertEqual(a.msg, "No app is stopped.")
 
     def test_the_numbers_come_from_the_script(self):
         m = pulse.Machine({"name": "x", "host": "", "user": "", "port": 22, "groups": []})

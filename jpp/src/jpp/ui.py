@@ -54,8 +54,10 @@ WORDS = {"back", "menu", "home", "help", "undo", "search", "exit", "quit", "deta
 # "No services have failed." has a word of trouble in it and is none.
 GOOD_NEWS = re.compile(r"(no(?! (such|space|route|permission|access|memory))|nothing|none|0)\b[^:,]{0,50}$", re.I)
 # Letters that work like a key: type it, then Enter.
-LETTERS = {"L": "Linux shell", "A": "actions", "F": "favorites", "U": "undo", "Q": "exit j++", "/": "search",
+LETTERS = {"L": "Linux shell", "A": "actions", "F": "favorites", "S": "settings", "U": "undo", "Q": "exit j++", "/": "search",
            "?": "help for this screen"}
+
+SETTINGS = ["j++", "Settings"]      # where the icon in the line at the top goes
 
 KEYS = {curses.KEY_UP: "up", curses.KEY_DOWN: "down", curses.KEY_LEFT: "left", curses.KEY_RIGHT: "right",
         curses.KEY_ENTER: "enter", curses.KEY_BACKSPACE: "backspace", curses.KEY_NPAGE: "pgdn",
@@ -181,6 +183,7 @@ class Ui:
         self.walk = None             # what it asks them with
         self.purpose = ""            # what somebody just said yes to
         self.went_back = False       # the last question was left with Esc, not with a no
+        self.on_back = False         # this Esc was a click on Back
         self.hushed = False           # while j++ only looks for names (lookup.quietly), nothing is drawn
         self.patient = False         # may a timer say that it takes a moment? Only on a real screen
         self.acted_at = 0            # when a number did something at once
@@ -190,6 +193,7 @@ class Ui:
         self.stack = []
         self.mouse = True
         self.clicked = (0, 0, None)
+        self.spent = None            # when the click was that opened something
         self.last_click, self.waiting = (0, 0, 0), []       # waiting: clicks that came together with another one
         self.pointer = (0, 0)        # where the mouse was with the last click
         self.did = None              # what that click was: click, double or right
@@ -303,6 +307,7 @@ class Ui:
         return k
 
     def next_key(self):
+        self.on_back = False
         if self.waiting:
             self.clicked = self.waiting.pop(0)
             return "mouse"
@@ -430,7 +435,15 @@ class Ui:
         then, row, col = self.last_click
         again = what == "click" and row == y and abs(col - x) < 2 and now - then < 0.6
         self.last_click = (now, y, x) if what == "click" and not again else (0, 0, 0)
+        if again and self.spent == then:
+            return None
         return "double" if again else what
+
+    def one_click(self):
+        """One click opens something. For somebody who clicks twice, the second one does nothing: not again the same, and nothing
+        with what is under the pointer by then."""
+        self.spent = self.last_click[0]
+        self.waiting = [w for w in self.waiting if w[2] != "double"]
 
     def getclick(self):
         """(row, column, what) for a mouse event. what: click, double, right, up, down or None."""
@@ -522,16 +535,27 @@ class Ui:
         """The right side of the line at the top, the longest first: who is logged in where, the version, alerts, the time."""
         clock = [(time.strftime("%H:%M"), self.at("faint"))]
         many = self.alerts()
+        gear = [(S["gear"], self.at("orange", bold=True)), ("  ", 0)]
+        named = [(S["gear"] + " Settings", self.at("orange", bold=True)), ("   ", 0)]
         if home:
             gap, version = [("   ", 0)], [(f"j++ {__version__}", self.at("faint"))]
             wrong = [(S["on"] + " ", self.at("red")), (f"{many} alert{'s' * (many != 1)}", self.at("faint"))] + gap if many else []
             badge = [(f" {self.badge()} ", self.at("dark", "yellow", True))] + gap if self.badge() else []
-            return [badge + version + gap + wrong + clock, badge + wrong + clock, badge + wrong[:-1], badge[:-1]]
+            return [badge + named + version + gap + wrong + clock, badge + gear + version + gap + wrong + clock, badge + gear + wrong + clock, badge + gear + wrong[:-1], badge + gear[:-1]]
         wrong = [(S["on"] + " ", self.at("red", bold=True)), (f"{many} alert{'s' * (many != 1)}  ", self.at("red", bold=True))] if many else []
         version = [(f"j++ {__version__}  ", self.at("faint"))]
         who = [(f"{clean(getpass.getuser())}@{clean(socket.gethostname())}  ", self.at("faint"))]
         badge = [(f" {self.badge()} ", self.at("dark", "yellow", True)), ("  ", 0)] if self.badge() else []
-        return [badge + who + version + wrong + clock, badge + version + wrong + clock, badge + wrong + clock, badge + wrong, badge]
+        return [badge + who + named + version + wrong + clock, badge + named + version + wrong + clock, badge + gear + version + wrong + clock, badge + gear + wrong + clock, badge + gear + wrong, badge + gear[:-1]]
+
+    def corner_spots(self, row, x):
+        """The settings and the alerts in the line at the top open with a click, on every screen."""
+        for text, _ in row:
+            if text.startswith(S["gear"]) and text.strip() in (S["gear"], S["gear"] + " Settings"):
+                self.hot.append((0, x, x + len(text), ("place", SETTINGS)))
+            elif text.strip().endswith((" alert", " alerts")):
+                self.hot.append((0, x - 2, x + len(text.rstrip()), ("open", "alerts")))
+            x += len(text)
 
     def where(self):
         """The names of the screens that a list, a page or a question belongs to."""
@@ -707,20 +731,22 @@ class Ui:
             says = self.overview(w, selected)
             status_top = max(1, 1 + above - len(says) // 3)
             rows += [[]] * (status_top - 1) + says + gap[:max(0, 3 - len(says)) if H >= 38 else 1]
-            at = 0
-            for text, _ in rows[0]:
-                if text.endswith((" alert", " alerts")):
-                    self.hot.append((0, x + at - 2, x + at + len(text), ("open", "alerts")))
-                at += len(text)
+            if len(rows[0]) > 2 and self.aim is None:           # Home > web-01: a click on the name shows the other servers
+                at = len(rows[0][0][0]) + len(rows[0][1][0])
+                self.hot.append((0, x + at, x + at + len(rows[0][2][0]), ("open", "servers")))
         else:
             rows = [self.path(crumbs, w, self.corner(), accent)]
             foot = 4 + (1 if roomy else 0)
         self.left = x
+        self.corner_spots(rows[0], x)
         self.hot += [(0, x + a, x + b, ("place", to)) for a, b, to in self.spots]
         if not home:
-            lead = shorten(lead, w)
-            side = next((t for t in map(clean, right or self.title_right()) if len(lead) + len(t) + 2 <= w), "")
-            rows.append([(lead, self.at("soft")), (" " * (w - len(lead) - len(side)), 0), (side, self.at("faint"))])
+            has = any(text.endswith(" Back") for text, _, _ in tools or ())       # a folder and the Live view have it in their row of buttons
+            back = [] if has else self.tool_row([(f"{S['back']} Back", "esc", True)], w, 1, x) + [(" ", 0)]
+            w1 = w - sum(len(t) for t, _ in back)
+            lead = shorten(lead, w1)
+            side = next((t for t in map(clean, right or self.title_right()) if len(lead) + len(t) + 2 <= w1), "")
+            rows.append(back + [(lead, self.at("soft")), (" " * (w1 - len(lead) - len(side)), 0), (side, self.at("faint"))])
             rows += gap
             status_top = len(rows)
             rows += self.status_rows(status, w, selected, most=max(1, min(6, H - foot - len(rows) - 8)),
@@ -810,10 +836,16 @@ class Ui:
         y, x, what = self.getclick()
         self.pointer = (y, x)
         self.did = what
+        self.on_back = False
         does = self.under(y, x) if what in ("click", "double", "right") else None
         if does and (what != "right" or does[0] in ("server", "pin")) and (does[0] != "place" or what == "click"):       # the second click of a double click goes nowhere else
+            self.on_back = does == ("key", "esc") and y < self.scr.getmaxyx()[0] - 1
             return y, x, does
         return y, x, what
+
+    def leaves(self, typed):
+        """Does this Esc leave the screen? With something typed, the first one only empties the box, but a click on Back means back."""
+        return not typed or self.on_back
 
     def under(self, y, x):
         """The key, the button or the name in the line at the top that is there, or None."""
@@ -978,8 +1010,10 @@ class Ui:
             texts, tone = state
             whole = [t for t in map(clean, texts) if len(t) + 2 <= room - 1] or \
                 [t for t in map(clean, texts) if len(t) + 2 <= room]
-            if whole:
+            if whole and tone:
                 lines.append([(S["on"] + " ", self.at(tone, fill)), (whole[0], self.at("soft", fill))])
+            elif not tone:                                   # only a value, neither good nor bad
+                lines.append([(whole[0] if whole else shorten(clean(texts[-1]), room), self.at("text", fill))])
             else:
                 lines.append([(shorten(clean(texts[-1]), room), self.at("soft", fill))])
             if most > 1 and cw >= 23:
@@ -1101,6 +1135,9 @@ class Ui:
         if isinstance(what, tuple) and what[0] == "place":
             self.pending, self.msg, self.details = Place(what[1]), "", None
             return "place", y, None
+        if what == ("open", "alerts"):                       # what is open closes, like for a word that was typed
+            self.pending, self.msg, self.details = "alerts", "", None
+            return "place", y, None
         if isinstance(what, tuple):
             return (what[1] or "", y, None) if what[0] == "key" else ("", y, None)
         return "mouse", y, what
@@ -1173,7 +1210,7 @@ class Ui:
                 if not title.startswith("Help"):
                     self.help_here("page")
             elif k in ("esc", "^c"):
-                if not buf:
+                if self.leaves(buf):
                     break
                 buf = ""
             elif k == "down":
@@ -1435,7 +1472,7 @@ class Ui:
                 toggle(shown[sel])
                 continue
             if k in ("esc", "^c"):
-                if not buf or k == "^c":
+                if self.leaves(buf) or k == "^c":
                     return None
                 buf = ""
             elif k == "?" and not buf:
@@ -1580,7 +1617,7 @@ class Ui:
                     if go_on():
                         return True
                 continue
-            if k == "esc" and pick and buf:
+            if k == "esc" and pick and not self.leaves(buf):
                 buf, sel = "", None
             elif k in ("esc", "btab") or k == "up" and (not pick or sel == 0):
                 self.msg = ""

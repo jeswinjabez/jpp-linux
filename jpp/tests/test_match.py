@@ -101,7 +101,7 @@ class Menus(unittest.TestCase):
             self.assertLessEqual(len(a["cards"]) + bool(a["more"]), 12)               # so many keys there are
             self.assertTrue(all(t in actions.ACTIONS for t in a["top"]), a["name"])
             for s in a["subs"]:
-                self.assertLessEqual(len(s["options"]), 8, s["name"])
+                self.assertLessEqual(len(s["options"]), 8 + (not s["more"]), s["name"])
                 for o in s["options"] + s["more"] + a["more"]:
                     self.assertTrue(o["action"] is None or o["action"] in actions.ACTIONS, o)
         for action in spec.PHRASES:

@@ -8,7 +8,7 @@ like {person}; a word in () may be left out.
 
 from .spec_base import job, sub
 from . import spec_databases as DB
-from .spec_deep import APPS, DNS_MORE, FIREWALL_MORE, HEAT, JOBS_MORE, KEEP, KEEP_MORE, LOGS_MORE, NET, NET_MORE, SAFETY, SERVICES_MORE
+from .spec_deep import APPS, DNS_MORE, FIREWALL_MORE, HEAT, JOBS_MORE, KEEP, KEEP_MORE, LOGS_MORE, NET, NET_MORE, SAFETY, SERVICES_MORE, START_MORE, USUAL_PROGRAMS, WAY_OUT
 from .spec_extra import BASES, DIRECTORY, FILE_JOBS, LIMITS, SHARED, SITES, WILDCARD
 from .spec_machines import MACHINES
 from .spec_mail import MAIL
@@ -482,6 +482,7 @@ CONTAINERS = {
                 "restart app automatically"),
             job("apps.why", "Why did an app stop?", "", 0, "why did an app stop", "why did app {app} stop", "app crashed"),
             job("apps.docker", "Restart Docker itself", "All apps stop for a moment", 1, "restart docker"),
+            job("apps.state", "Running and stopped", "Services and containers", 0, "what is stopped", "stopped apps", "show stopped apps", "which apps are stopped", "which apps have stopped"),
         ]),
         sub("App logs", "Recent \u00b7 Live \u00b7 Errors \u00b7 Search", [
             job("apps.logs", "Recent", "", 0, "app logs", "show logs of app {app}", "show logs for {app} app",
@@ -979,9 +980,10 @@ for _area, _screen, _jobs in ((NETWORKING, "DNS", DNS_MORE), (SECURITY, "Firewal
 for _screen, _jobs in DB.MORE.items():
     next(s for s in DATABASES["subs"] if s["name"] == _screen)["more"] += _jobs
 next(s for s in FILES["subs"] if s["name"] == "Browse files")["more"] += DB.FILE_JOBS
-for _screen, _jobs in (("Disks and swap", DB.DISK), ("Updates and sources", [DB.DEB_FILE])):
+for _screen, _jobs in (("Disks and swap", DB.DISK), ("Updates and sources", [DB.DEB_FILE, USUAL_PROGRAMS]), ("Kernel and Debian", START_MORE)):
     next(s for s in UPKEEP["subs"] if s["name"] == _screen)["more"] += _jobs
 next(s for s in NETWORKING["subs"] if s["name"] == "Test a connection")["more"].append(DB.HEADERS)
+next(s for s in NETWORKING["subs"] if s["name"] == "IP address")["more"] += WAY_OUT
 NETWORKING["more"] += NET_MORE
 UPKEEP["more"] += KEEP_MORE
 
@@ -1079,6 +1081,35 @@ for _area, _screen, _job in every():
         JOBS[_job["action"]] = _job
     if _job["say"]:
         PHRASES[_job["action"]] = [*_job["say"], *(p for p in DB.SAYINGS.get(_job["action"], ()) if p not in _job["say"])]
+
+
+# ---------- Settings: the icon in the line at the top ----------
+# No box of its own on the home screen. Every job in it also has its place in a box, here they stand together like in the
+# settings of any computer, with how it is set now on the card (settings.py).
+
+def group(name, line, jobs):
+    """jobs: "sys.zone=Time zone; ...": the jobs of a screen, with a shorter name where it needs one."""
+    pairs = [j.partition("=") for j in jobs.split(";")]
+    return sub(name, " \u00b7 ".join(line.split("|")), [{**JOBS[a], "label": called or JOBS[a]["label"]} for a, _, called in pairs])
+
+
+SETTINGS = {"name": "Settings", "items": "System \u00b7 Network \u00b7 People \u00b7 Time \u00b7 Power \u00b7 Updates", "top": ["set.about", "sys.zone", "net.fixed", "updates.auto", "sys.reboot"], "more": [], "inside": "", "subs": [
+    group("System", "About|Processor|Memory|Version|Name", "set.about;sys.hardware=Processor and memory;sys.kernel=Debian and kernel;net.rename=Server name;sys.uptime=Running for;temp.show;sys.message;debian.upgrade=Next Debian version"),
+    group("Devices", "Disks|USB|Printers|Graphics", "set.devices;usb.list;disks.list=Disks;net.links;gpu.show;printer.list=Printers;ups.show;modules.list=Drivers;usb.block"),
+    group("Network and internet", "Address|DNS|Wi-Fi|Proxy|VPN", "net.ip=IP address;net.fixed=Fixed or automatic;net.setdns=DNS servers;wifi.connect=Wi-Fi;net.card=Cards on or off;proxy.use=Proxy;net.ipv6=IPv6;vpn.join=VPN;hosts.list=Known names"),
+    group("People and login", "People|Admins|Passwords|Keys", "users.list=People;admin.list=Admins;pass.mine=My password;pass.rules;pass.tries;keys.list=Login keys;ssh.password=Login with a password;twostep.on;ssh.idle"),
+    group("Time and language", "Time zone|Clock|Language|Keyboard", "sys.time;sys.zone=Time zone;sys.sync;sys.timeservers=Time server;sys.language=Language;sys.formats;sys.keyboard=Keyboard"),
+    group("Power and start", "Restart|Shut down|Sleep|Power button", "sys.reboot=Restart;sys.poweroff=Shut down;sys.cancel=Planned restart;power.button=Power button;power.lid;power.sleep=Sleep;boot.target=Text or desktop;boot.wait=Start menu waits;kernel.choose=Kernel"),
+    group("Storage", "Free space|Make room|Swap|Logs", "disks.free=Free space;disks.clean;disks.setswap=Swap;logs.size;trash.old=Old files in the Trash;disks.mount;quota.set;backup.new=Backups"),
+    group("Programs", "Installed|Add|Remove|Usual programs", "updates.installed=Installed;updates.add;updates.remove;default.programs;services.boot=Start by themselves;updates.sources;updates.hold;updates.clean"),
+    group("Updates", "Waiting|By themselves|History", "updates.check;updates.install;updates.auto=Install by themselves;updates.reboot;updates.history=Last updates"),
+    group("Notifications", "Mail or chat|What to watch|Pause", "alerts.setup=Alerts by mail or chat;alerts.rules;alerts.pause;alerts.test;alerts.past;report.daily"),
+    group("Protection", "Firewall|Remote login|Break-ins", "fw.toggle=Firewall;sec.ssh=Remote login;ssh.root=Login as root;ssh.port=Port of remote login;ban.status=Break-in protection;ban.rules=How strict it is;virus.auto=Look for viruses;look.toggle=Look-only mode;check.all"),
+    group("Advanced", "Kernel|Variables|Limits", "kernel.settings;env.list;shell.path;shell.umask;limits.set=Limits of a person;services.limit=Limits of a service;logrot.list"),
+]}
+SETTINGS["cards"] = SETTINGS["subs"]
+AREAS.append(SETTINGS)
+BY_NAME["Settings"] = SETTINGS
 
 # Words that mean the same thing when typed. The first word is the one j++ uses.
 SYNONYMS = {

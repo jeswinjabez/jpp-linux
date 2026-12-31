@@ -58,6 +58,7 @@ def make(rows=24, cols=80, keys=(), health=GOOD, corners="round"):
         a = app.App(Paper(rows, cols, keys))
     theme.characters(corners)
     a.live.counts = COUNTS
+    a.now = mock.Mock(get=lambda key: (["As it is"], ""))          # the values in Settings, without looking at this computer
     a.health = lambda force=False: health
     return a
 
@@ -183,7 +184,7 @@ class Drawing(unittest.TestCase):
             self.assertTrue(a.scr.text().isascii(), scr.crumbs)
 
     def test_only_characters_that_puttys_font_has(self):
-        usual = set("\u2584\u25cb\u2022\u02d9\u25a0\u25ac\u2261\u25c4\u25b2\u25bc\u250c\u2510\u2514\u2518\u2500\u2502\u2588\u2591\u25cf\u25ba\u203a\u00b7\u2026\u2020\u2021"
+        usual = set("\u2584\u25cb\u2022\u02d9\u25a0\u25ac\u2261\u25c4\u25b2\u25bc\u250c\u2510\u2514\u2518\u2500\u2502\u2588\u2591\u25cf\u25ba\u203a\u00b7\u2026\u2020\u2021\u263c"
                     "\u2190\u2191\u2192\u2193\u2019")
         a = make(corners="square")
         for scr in self.screens(a):

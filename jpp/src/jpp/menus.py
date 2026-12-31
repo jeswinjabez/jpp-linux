@@ -76,12 +76,13 @@ EMPTY = {
     "Network": ["net.ping", "sites.test", "net.lookup", "net.ports", "vpn.add", ("VPN: who's connected", "vpn.status")],
     "Local network": [("Who has which address", "dhcp.status"), "forward.add", "names.add", "printer.add"],
     "Security": ["fw.open", "fw.block", ("Who logged in", "sec.last"), ("Run security checks", "check.all")],
+    "Settings": ["set.about", "sys.zone", "net.rename", "updates.auto", "alerts.setup"],
     "Machines": ["vm.new", ("All virtual machines", "vm.list"), "lxc.new", ("All small Linux systems", "lxc.list"), "iso.get", ("My other servers", "servers.list")],
 }
 
 
 # Lists and pages that say how it is at this moment. Only these can be made again with Refresh.
-LIVE = {"services.all", "services.failed", "services.status", "services.logs", "services.wrong", "logs.errors", "logs.boot", "logs.kernel", "logs.search", "disks.free", "disks.busy", "users.who", "sys.uptime",
+LIVE = {"alerts.current", "services.all", "services.failed", "services.status", "services.logs", "services.wrong", "logs.errors", "logs.boot", "logs.kernel", "logs.search", "disks.free", "disks.busy", "users.who", "sys.uptime",
         "proc.top", "proc.cpu", "proc.mem", "proc.tree", "proc.person", "proc.files", "net.ports", "net.connected", "net.use", "db.connected", "db.running", "db.busy", "db.memory", "db.logs", "redis.clients", "apps.list", "apps.use", "apps.logs",
         "apps.healthy", "compose.logs", "shares.who", "vpn.status", "sec.last", "sec.failed", "sites.logs", "sitelogs.access", "sitelogs.today", "web.errorlog", "web.status", "mailflow.log"}
 
@@ -699,11 +700,35 @@ def logline(ui, t):
             Entry("Search for this error", "logs.search", max(re.split(r"\d+|[\"'<>()\[\]]", words), key=len).strip()[:60]) if words else None]
 
 
+# Where a kind of alert belongs.
+ALERT_AT = {"service": "Keep it running/Services", "disk": "Files and storage/Disks and swap", "memory": "Keep it running/Processes", "cpu": "Keep it running/Processes", "backup": "Files and storage/Backups and snapshots",
+            "certificate": "Websites/HTTPS certificates", "website": "Websites/Sites", "logins": "Security/Who logged in", "restart": "Keep it running/Server basics", "watched": "Monitoring/Servers and websites",
+            "farfull": "Monitoring/Servers and websites", "heat": "Monitoring/Heat and power", "power": "Monitoring/Heat and power", "battery": "Monitoring/Heat and power", "raid": "Files and storage/RAID and volumes",
+            **{f"db{k}": "Databases/Speed" for k in ("connections", "query", "answer", "limit")}, "dbcopy": "Databases/Copy on a second server"}
+
+
 @menu("alert", "Keep it running", "Alerts")
 def alert(ui, t):
-    from .watch import key_of
-    key = key_of({"kind": t.what, "name": t.name})
-    return [Entry("Fix it", lambda ui: ui.open_fixes(system.health()[1])), Entry("What's wrong?", "services.wrong", t.name if t.what == "service" else None), Entry("Mark as seen", "alerts.seen", key), Entry("Mute it for an hour", "alerts.mute", key)]
+    """What can be done about something that is wrong: its fix, more about it, the place where it belongs, and not now."""
+    from . import doctor, watch
+    key, name = watch.key_of({"kind": t.what, "name": t.name}), t.name
+
+    def cause(line):
+        return Entry("Fix it", lambda ui: doctor.whats_wrong(ui, line=line))
+    fixes = {
+        "service": lambda: [Entry("Fix it", "services.wrong", name), Entry("Restart it", "services.restart", name), Entry("Its logs", "services.logs", name)],
+        "disk": lambda: [cause("the disk is full"), Entry("What takes the most room", "disks.biggest", name), Entry("Clean up", "disks.clean")],
+        "memory": lambda: [cause("the memory is full"), Entry("Which programs use it", "proc.top", "memory")],
+        "cpu": lambda: [Entry("Which programs use it", "proc.top", "cpu")],
+        "backup": lambda: [Entry("Back up now", "backup.now", name), Entry("All backups", "backup.list")],
+        "certificate": lambda: [Entry("Renew it", "https.renew"), Entry("All certificates", "https.list")],
+        "website": lambda: [Entry("Test it", "sites.test", name)],
+        "logins": lambda: [Entry("Who tries to break in", "sec.attackers"), Entry("Failed logins", "sec.failed"), Entry("Protect against break-ins", "ban.install")],
+        "restart": lambda: [Entry("Restart the server", "sys.reboot")],
+    }.get(t.what, lambda: [Entry("What's wrong?", "services.wrong")])()
+    place = ALERT_AT.get(t.what, "Keep it running/Alerts")
+    return [*fixes, Entry("Go to the problem", lambda ui: ui.run_action(f"go:{place}")),
+            *([Entry("Count it again", lambda ui: watch.count_again(ui, key))] if t.quiet else [Entry("Snooze for 1 hour", "alerts.mute", key), Entry("Mark as seen", "alerts.seen", key)])]
 
 
 # ---------- virtual machines ----------

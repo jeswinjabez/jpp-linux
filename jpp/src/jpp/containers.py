@@ -7,6 +7,7 @@ import time
 
 from . import notepad, system
 from .files import free_name
+from .pulse import STILL
 from .steps import (Put, Run, Stop, absolute, action, carry_out, guided, is_name, is_port, lines_of, look, matches, menu, need, q, read, table,
                     there)
 from .things import Thing
@@ -100,14 +101,40 @@ def show(ui, target=None):
         return
     i = ui.choose("Apps", lines_of([(n, "running" if s == "running" else "stopped", st, i, ports_in_words(p)) for n, i, s, st, p in rows]),
                   things=[Thing("app", n, running=s == "running") for n, _, s, _, _ in rows])
-    if i is None:
-        return
+    if i is not None:
+        what_with(ui, rows[i][0], rows[i][2] == "running")
+
+
+def what_with(ui, name, on):
+    """What can be done with one app."""
     from .steps import ACTIONS
-    name, on = rows[i][0], rows[i][2] == "running"
     acts = [("Details", "apps.details"), ("Logs", "apps.logs")]
     acts += [("Restart", "apps.restart"), ("Stop", "apps.stop"), ("Go inside", "apps.shell")] if on else [("Start", "apps.start"), ("Why did it stop?", "apps.why")]
     acts += [("Update it", "apps.update"), ("Start with the server on or off", "apps.boot"), ("Remove it", "apps.remove")]
     menu(ui, f"{name}: {'running' if on else 'stopped'}", [(t, lambda a=a: ACTIONS[a](ui, name)) for t, a in acts], about=Thing("app", name, running=on))
+
+
+@action("apps.state")
+def state(ui, target=None):
+    """What the numbers Running and Stopped on the home screen count: the services behind websites, databases and mail, and the
+    containers. target: running or stopped, None for all of them with the stopped ones first."""
+    from .steps import ACTIONS
+    here = ui.live.pulse.here
+    about = {n: d for n, _, d in system.list_services()} if here.apps else {}
+    rows = [(n, "running" if system.is_active(n) == "active" else "stopped", about.get(n, "service"), "") for n in sorted(here.apps)]
+    if here.boxes:
+        rows += [(n, "running" if s == "running" else "stopped", f"container, {st}", ports_in_words(p)) for n, _, s, st, p in apps(ui) if s == "running" or s in STILL]
+    boxes = {r[0] for r in rows[len(here.apps):]}
+    rows = sorted((r for r in rows if target in (None, r[1])), key=lambda r: (r[1] == "running", r[0]))
+    if not rows:
+        ui.say({"running": "No app is running yet.", "stopped": "No app is stopped."}.get(target, "There are no apps yet."))
+        return
+    i = ui.choose({"running": "Running", "stopped": "Stopped"}.get(target, "Running and stopped"), lines_of(rows),
+                  things=[Thing("app", r[0], running=r[1] == "running") if r[0] in boxes else Thing("service", r[0], state="active" if r[1] == "running" else "inactive") for r in rows])
+    if i is not None and rows[i][0] in boxes:
+        what_with(ui, rows[i][0], rows[i][1] == "running")
+    elif i is not None:
+        ACTIONS["services.all"](ui, rows[i][0])
 
 
 def port_free(ui, port):

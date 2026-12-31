@@ -330,14 +330,6 @@ def logs_kernel(ui, target=None):
     _show(ui, "Kernel and hardware messages", ["journalctl", "-k", "-n", "300", "--no-pager"], root=True, things=upkeep_line)
 
 
-def alerts_current(ui, target=None):
-    ok, problems, disk, mem = system.health()
-    if ok:
-        ui.say(f"All good. Disk {disk}%, memory {mem}%.")
-        return
-    ui.open_fixes(problems)
-
-
 def sys_poweroff(ui, target=None):
     if ui.confirm("Shut down the server now?", ["j++ can't switch it on again. Do that where the server runs.",
                                                 "This runs: sudo systemctl poweroff"], 1):
@@ -643,7 +635,6 @@ for _name, _fn in {
         "logs.search": logs_search,
         "logs.boot": logs_boot,
         "logs.kernel": logs_kernel,
-        "alerts.current": alerts_current,
         "sys.poweroff": sys_poweroff,
         "sites.all": sites_all,
         "sites.add": sites_add,

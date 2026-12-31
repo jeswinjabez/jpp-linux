@@ -2146,6 +2146,7 @@ import areas_data  # noqa: E402,F401
 import areas_deep  # noqa: E402,F401
 import areas_safety  # noqa: E402,F401
 import areas_keep  # noqa: E402,F401
+import areas_settings  # noqa: E402,F401
 
 
 def main():

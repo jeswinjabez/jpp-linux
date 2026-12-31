@@ -120,7 +120,7 @@ class Fixes(unittest.TestCase):
 
     def test_the_name_of_a_job_starts_that_job(self):
         for area, screen, o in spec.every():
-            if " " not in o["label"]:
+            if " " not in o["label"] or area is spec.SETTINGS:          # shorter names, which only count in there
                 continue
             with self.subTest(o["label"]):
                 self.assertEqual(match.route(o["label"]), "job")

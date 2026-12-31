@@ -592,7 +592,7 @@ class Window:
     def tools(self, tiles, chosen):
         """The buttons above the boxes."""
         src = self.src
-        found = [(f"{S['back']} Back", "esc" if not src.up() else "^b", False)]
+        found = [(f"{S['back']} Back", "esc" if not src.up() else "^b", True)]
         found += [(text, f"tool{n}", False) for n, (text, _) in enumerate(src.tool)] if self.all else []
         if self.all and "several" in src.can:
             found.append((f"Select several{': on' if self.several else ''}", "^e", self.several))
@@ -689,11 +689,11 @@ class Window:
         words = self.buf.lower().strip()
         chosen = [t for t in self.all if t.id in self.many] or ([here] if here and here.real else [])
         paths = [t.path for t in chosen if t.path]
-        if k in ("esc", "^c") and self.buf:
+        if k in ("esc", "^c") and not ui.leaves(self.buf):
             self.buf = ""
         elif k == "f1":
             outside(ui, ui.page, "Help for this folder", HELP)
-        elif k == "esc" and (self.many or self.several):
+        elif k == "esc" and (self.many or self.several) and not ui.on_back:
             self.many, self.several = set(), False
         elif k == "esc":
             return not self.back()
