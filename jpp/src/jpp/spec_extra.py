@@ -54,7 +54,7 @@ BASES = [
         job("redis.memory", "Memory limit for Redis", "", 1, "memory limit for redis", "limit the memory of redis", "how much memory may redis use"),
     ]),
     sub("Copy on a second server", "A live copy that can take over", [
-        job("dbcopy.status", "Is the copy up to date?", "", 0, "is the database copy up to date", "state of the live copy", "replication status", "is replication working", "how far is the replica behind", "why did replication stop", "skip the replication error"),
+        job("dbcopy.status", "Is the copy up to date?", "", 0, "is the database copy up to date", "state of the live copy", "replication status", "is replication working", "how far is the replica behind", "why did replication stop"),
         job("dbcopy.pause", "Pause or continue the live copy", "", 1, "pause replication", "pause the live copy", "stop replication", "start replication again", "continue the live copy"),
         job("dbcopy.setup", "Make a live copy", "On another server", 1, "live copy of the database on a second server", "make a live copy of the database", "live copy of a database", "add a second live copy", "set up replication", "replicate the database", "copy the database to {server} all the time", "database standby server"),
         job("dbcopy.promote", "Use the copy as the main one", "When the first server is gone", 2, "use the copy as the main database", "promote the database copy", "fail over to the second database"),

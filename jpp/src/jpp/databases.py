@@ -196,8 +196,8 @@ def databases(ui, db):
     return sorted((n, int(float(size)), int(c)) for n, size, c in rows if n.lower() not in SYSTEM)
 
 
-def database(ui, w, db, given=None, name="Which database"):
-    rows = databases(ui, db)
+def database(ui, w, db, given=None, name="Which database", first=None):
+    rows = sorted(databases(ui, db), key=lambda r: r[0] != first)
     return w.pick(name, list(zip([r[0] for r in rows], lines_of([(n, system.gigabytes(s)) for n, s, _ in rows]))), given=given,
                   empty=f"{db.name} has no databases yet. Type: create a database")
 

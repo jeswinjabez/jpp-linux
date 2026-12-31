@@ -35,7 +35,8 @@ class Peer:
 
     @property
     def server(self):
-        return next((s for s in servers.load() if s["name"] == self.name), None)
+        some = servers.load()            # after a swap the other one is known by its host name, but may have another name in the list
+        return next((s for s in some if s["name"] == self.name), None) or next((s for s in some if self.ip and s["host"] == self.ip), None)
 
     def question(self, db):
         """The shell line that asks this copy how it is."""
@@ -138,7 +139,7 @@ def status(ui, w, target=None, **said):
         bad = bad or not good
         rows.append((f"only {p.db}" if p.db else "", p.name, text if good else text[0].upper() + text[1:]))
     ui.page("Live copy", table(rows, ["", "Server", ""], of=[None, *[Thing("server", p.name, host=p.server["host"]) if p.server else None for p in some]]) + ("\n\nA copy can only be read. It says no to changes." if not any(p.db for p in some) else "") +
-            ("" if not bad else "\n\nTo make a copy again, type: remove the live copy of the databases, and then set it up again."))
+            ("" if not bad else ("\n\nTo leave out the one change that stopped it, type: skip the replication error" if db.kind == "mysql" else "") + "\n\nTo make a copy again, type: remove the live copy of the databases, and then set it up again."))
 
 
 def far_put(path, text):
@@ -156,7 +157,7 @@ def pick_peer(ui, w, db, given=None, whole=False):
         name = w.pick("Which copy", [(x.name, f"{x.name}" + (f"   only {x.db}" if x.db else "")) for x in some], given=given)
         p = next(x for x in some if x.name == name)
     if not p.server:
-        ui.say(f"{p.name} isn't in the list of servers any more. Type: add a server", bad=True)
+        ui.say(f"{p.name}{f' ({p.ip})' if p.ip else ''} isn't in the list of servers here. Type: add a server", bad=True)
         return None
     return p
 
@@ -370,20 +371,22 @@ def swap(ui, w, target=None, **said):
         plan = [sql(db, "SET GLOBAL read_only = 1;", undo="SET GLOBAL read_only = 0;", show="this server takes no changes any more"),
                 Run("set -o pipefail; mariadb -NBe 'SELECT @@gtid_binlog_pos' | " + servers.far(s, "read -r p; [ \"$(mariadb -NBe \"SELECT MASTER_GTID_WAIT('$p', 120)\")\" = 0 ] || { echo 'The copy did not get everything in two minutes.'; exit 1; }"), show=f"wait until {p.name} has every change", timeout=150),
                 Put(where, here_conf, "644"), Run(servers.far(s, there), data=word + "\n", show=f"(on {p.name}) become the main one", timeout=300), Run("systemctl restart mariadb", timeout=300),
-                sql(db, f"SET GLOBAL gtid_slave_pos = @@GLOBAL.gtid_binlog_pos; {follow(peer, port, word)}", show=f"follow {p.name}")]
+                sql(db, f"SET GLOBAL gtid_slave_pos = @@GLOBAL.gtid_binlog_pos; {follow(peer, port, word)}", show=f"follow {p.name}"),
+                Run(f"for i in $(seq 20); do sleep 1; out=$({ASK_MY}); [ \"$(echo \"$out\" | grep -cE 'Slave_(IO|SQL)_Running: Yes')\" = 2 ] && exit 0; done; echo \"$out\" | grep -E '_Error: .'; exit 1", show="does this server get the changes?", timeout=60)]
     else:
         ver = package_of(ui, db).split("-")[1]
         data, unit = f"/var/lib/postgresql/{ver}/main", f"postgresql@{ver}-main"
         hba = f"/etc/postgresql/{ver}/main/pg_hba.conf"
         psql = "cd / && runuser -u postgres -- psql -XAtq -v ON_ERROR_STOP=1"
         there = (f"set -e; {far_put(where, PG.format(peers=mine.line(), level='replica'))}; sed -i '/^host replication {USER} /d' {hba}; echo 'host replication {USER} {me}/32 scram-sha-256   # j++ live copy' >> {hba}; {psql} -c 'SELECT pg_promote()' >/dev/null; systemctl restart {unit}; read -r w; "
-                 f"echo \"ALTER ROLE {USER} LOGIN REPLICATION PASSWORD '$w'; SELECT pg_create_physical_replication_slot('{USER}');\" | {psql} >/dev/null; rm -f /var/lib/postgresql/.pgpass-jpp; {door}")
+                 f"echo \"ALTER ROLE {USER} LOGIN REPLICATION PASSWORD '$w'; SELECT pg_create_physical_replication_slot('{USER}');\" | ({psql}) >/dev/null; rm -f /var/lib/postgresql/.pgpass-jpp; {door}")
         there = there.replace(USER, p.role) if p.role != USER else there
         here_ = (f"set -e; read -r w; {pass_file(peer, port, p.role)}; touch {data}/standby.signal; chown postgres:postgres {data}/standby.signal; sed -i '/^primary_/d' {data}/postgresql.auto.conf; "
                  f"echo \"primary_conninfo = 'host={peer} port={port} user={p.role} passfile=/var/lib/postgresql/.pgpass-jpp'\" >> {data}/postgresql.auto.conf; echo \"primary_slot_name = '{p.role}'\" >> {data}/postgresql.auto.conf; rm -f {where}; systemctl start {unit}")
         plan = [Run(f"systemctl stop {unit}", undo=f"systemctl start {unit}", show="this server takes no changes any more", timeout=300),
                 Run(f"set -o pipefail; /usr/lib/postgresql/{ver}/bin/pg_controldata {data} | sed -n 's/^Latest checkpoint location: *//p' | " + servers.far(s, f"read -r p; for i in $(seq 60); do [ \"$({psql} -c \"SELECT pg_last_wal_replay_lsn() >= '$p'\")\" = t ] && exit 0; sleep 1; done; echo 'The copy did not get everything in a minute.'; exit 1"), show=f"wait until {p.name} has every change", timeout=100),
                 Run(servers.far(s, there), data=word + "\n", show=f"(on {p.name}) become the main one", timeout=300), Run(here_, data=word + "\n", show=f"follow {p.name}", timeout=300),
+                Run(f"for i in $(seq 30); do [ \"$({psql} -c \"SELECT count(*) FROM pg_stat_wal_receiver WHERE status = 'streaming'\")\" = 1 ] && exit 0; sleep 1; done; tail -n 4 /var/log/postgresql/postgresql-{ver}-main.log; exit 1", show="does this server get the changes?", timeout=90),
                 sql(db, f"SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name LIKE '{USER}%' AND NOT active;", show="forget the old slot")]
     if carry_out(ui, f"Make {p.name} the main server, and this one the copy?", plan, f"{p.name} is the main one now, and this server follows it.", ["Nothing is lost: this server stops taking changes first, and waits until the other one has all of them.", "Programs can't write for a moment. Afterwards they must use the other server.", f"To swap back, type the same on {p.name}."], level=2, name=p.name, undoable=False):
         ui.page("The two are swapped", f"The main server is {p.name}, at {peer}, port {port}.\nThis server ({me}) is the copy now and can only be read.\n\nLet your programs use the new address: type change the database address of the website.\n\nThe nightly backups of this server still work: a copy can be backed up too.")
@@ -416,6 +419,33 @@ def pause(ui, w, target=None, **said):
         carry_out(ui, f"Pause the live copy ({name})?", [Run(go(off), undo=go(on_), show=("" if s is None else f"(on {name}) ") + "take no changes for now")], f"{name} takes no changes now. To go on, type: continue the live copy", ["It can still be read, but stays as it is at this moment.", "Don't leave it like that for days: the main server keeps the changes for it only for a week, or 10 GB."])
 
 
+@action("dbcopy.skip")
+@guided("Leave out the change that stopped the live copy", "Which copy")
+def skip(ui, w, target=None, **said):
+    db = the_db(ui, w)
+    if not db:
+        return
+    if db.kind != "mysql":
+        ui.say("A live copy of PostgreSQL has no single changes to leave out. To see what it needs, type: is the copy up to date")
+        return
+    if is_copy(ui, db):
+        name, go, words = "This server", lambda line: line, in_words(db, 0, look(ui, "sh", "-c", ASK_MY, root=True)[1])[1]
+    else:
+        stopped = [p.name for p in peers(ui, db) if p.server and state(ui, db, p)[1].startswith("it stopped")]
+        p = pick_peer(ui, w, db, said.get("server") or target or (stopped[0] if len(stopped) == 1 else None))
+        if not p:
+            return
+        name, go, words = p.name, lambda line: servers.far(p.server, line), state(ui, db, p)[1]
+    if not words.startswith("it stopped"):
+        ui.say(f"{name} didn't stop over an error. Its state: {words}")
+        return
+    carry_out(ui, f"Leave out this change on {name[0].lower() + name[1:] if name.startswith('This') else name}?",
+              [Run(go("mariadb -e 'STOP SLAVE; SET GLOBAL sql_slave_skip_counter = 1; START SLAVE'"), show=("" if name == "This server" else f"(on {name}) ") + "SET GLOBAL sql_slave_skip_counter = 1; START SLAVE"),
+               Run(go(f"for i in 1 2 3 4 5; do sleep 1; out=$({ASK_MY}); echo \"$out\" | grep -q 'Slave_SQL_Running: Yes' && exit 0; done; echo \"$out\" | grep -E 'Last_SQL_Error: .' || echo \"It still stands still.\"; exit 1"), show="does it go on?")],
+              f"{name} left out that change and goes on. To see if the two are still the same, type: compare the live copy with the main database",
+              [f"What stopped it: {words[12:]}", "That one change will be missing in the copy, so the two may differ there. When you want to be sure: remove the live copy and set it up again."], level=2, undoable=False)
+
+
 def p_off(words):
     """A copy of one database in PostgreSQL that was switched off looks like one that doesn't get the changes."""
     return words.startswith("it doesn't get the changes")
@@ -433,7 +463,7 @@ def late(ui, w, target=None, **said):
         return
     m = re.search(r"(\d+|an?|one|two|three) (minute|hour)", getattr(ui, "whole", "").lower())
     given = str({"a": 1, "an": 1, "one": 1, "two": 2, "three": 3}.get(m.group(1)) or int(m.group(1))) if m else None
-    given = str(int(given) * (60 if m.group(2) == "hour" else 1)) if m else None
+    given = str(int(given) * (60 if m.group(2) == "hour" else 1)) if m else "0" if re.search(r"no longer|not (?:be )?(?:late|behind)|any ?more|catch up|up to date", getattr(ui, "whole", "").lower()) else None
     n = w.ask("How late", "How many minutes shall it be behind? 0: not late any more", "60", check=is_number(0, 10080), given=given)
     words = state(ui, db, p)[1]
     old = int((re.findall(r"on purpose, by (\d+)", words) or [0])[0])
@@ -482,7 +512,13 @@ def share(ui, w, target=None, **said):
         return
     some = [p for p in peers(ui, db) if p.ip and not p.db]
     if not some:
-        ui.say("This needs a live copy of all databases on another server. Type: set up replication")
+        ui.say("This server is the copy itself. Do this on the main server." if is_copy(ui, db) else "This needs a live copy of all databases on another server. Type: set up replication")
+        return
+    words = {p.name: state(ui, db, p) for p in some}
+    late = [n for n, (good, text) in words.items() if "late on purpose" in text]        # who reads there would get what was true an hour ago
+    some = [p for p in some if words[p.name][0] and p.name not in late and not words[p.name][1].startswith("paused")]
+    if not some:
+        ui.say(f"{late[0]} is late on purpose, so it isn't good for reading. Type: keep the copy no longer behind" if late else "No live copy is up to date now, so none is good for reading. Type: is the copy up to date", bad=True)
         return
     port, name = PORT[db.kind], f"{db.service}-read"
     groups = balance.groups(ui)

@@ -1,5 +1,6 @@
 """Keeping databases safe, beyond one dump: only the structure, only the users, copies of the files, only what changed,
 back to any minute, one table out of a backup, into the cloud, and jobs that a database server does by itself at night."""
+import glob
 import json
 import os
 import re
@@ -177,6 +178,9 @@ def files_restore(ui, w, target=None, **said):
         join = f"/usr/lib/postgresql/{folder}/bin/pg_combinebackup {' '.join(chain)} -o {data}" if len(chain) > 1 else f"cp -a {chain[0]}/. {data}/"
         plan = [Run(f"systemctl stop postgresql@{folder}-main", undo=f"systemctl start postgresql@{folder}-main", timeout=300), Run(f"mv {data} {data}.before-{s}" + ("" if len(chain) > 1 else f" && install -d -m 700 -o postgres -g postgres {data}"), undo=f"rm -rf {data}; mv {data}.before-{s} {data}"),
                 Run(f"cd / && runuser -u postgres -- {join}" if len(chain) > 1 else join, show=join, timeout=7200), Run(f"chown -R postgres:postgres {data} && chmod 700 {data} && rm -f {data}/postmaster.pid"), Run(f"systemctl start postgresql@{folder}-main", undo=f"systemctl stop postgresql@{folder}-main", timeout=600)]
+    if system.is_active(db.service) == "active" and time_on(ui, db):       # the server starts a new history, which doesn't follow the old one
+        plan.insert(-1, set_aside(db, s))
+        plan.append(Run(f"for i in $(seq 5); do {SELF} --db-time && break; sleep 3; done", fine=True, show="a new full copy, to go back to any minute from now on", timeout=7200))
     carry_out(ui, f"Bring {db.name} back to {when_text(path)}?", plan, f"{db.name} is as it was at {when_text(path)}. The files of before are in {data}.before-{s}: delete that folder when everything works.",
               [f"ALL databases of {db.name} go back to that moment. What changed since then is gone from them.", "It is off meanwhile. The files of now are kept next to it."], level=2, name=db.service)
 
@@ -188,7 +192,8 @@ def engine_of_files(ui, w, target):
     if not found:
         ui.say("There's no database server here yet. Type: install a database")
         raise databases.Stop
-    return found[0] if len(found) == 1 else next(e for e in found if e.name == w.pick("Which database server", [e.name for e in found]))
+    some = [e for e in found if file_copies(ui, e)]
+    return (some or found)[0] if len(some or found) == 1 else next(e for e in found if e.name == w.pick("Which database server", [e.name for e in found]))
 
 
 @action("dbfiles.remove")
@@ -217,6 +222,28 @@ def time_on(ui, db):
     if db.kind == "mysql":
         return ask(ui, db, "SELECT @@log_bin;")[0][0] == "1" and os.path.exists(f"{UNITS}/jpp-dbtime.timer")
     return ask(ui, db, "SHOW archive_mode;")[0][0] == "on" and "jpp-postgresql" in ask(ui, db, "SHOW archive_command;")[0][0]
+
+
+def set_aside(db, s):
+    """Puts away the full copies and the changes of an older history, with their place empty again."""
+    d = time_dir(db)
+    new = f" && install -d -m 700 -o postgres -g postgres {d} {d}/wal" if db.kind == "postgres" else ""
+    return Run(f"mv {d} {d}.before-{s}{new}", undo=f"rm -rf {d}; mv {d}.before-{s} {d}", show=f"put away what was saved to go back to a minute, in {d}.before-{s}")
+
+
+def history(ui, db):
+    """What tells one history of a PostgreSQL server from another."""
+    return " ".join(ask(ui, db, "SELECT system_identifier, current_setting('server_version_num')::int / 10000 FROM pg_control_system();")[0])
+
+
+def new_history(ui, db):
+    """Did the server begin again, after an upgrade or RESET MASTER? Then its changes don't follow the full copies any more."""
+    if db.kind == "mysql":
+        ok, out = look(ui, "sh", "-c", f"ls -1 {time_dir(db)}/logs 2>/dev/null | grep -E '\\.[0-9]+$' | sort | tail -n 1", root=True)
+        logs = ask(ui, db, "SHOW BINARY LOGS;")
+        return bool(out.strip() and logs) and out.strip() > logs[-1][0]
+    ok, out = look(ui, "sh", "-c", f"cat {time_dir(db)}/.server 2>/dev/null", root=True)
+    return bool(ok and out.strip()) and out.strip() != history(ui, db)
 
 
 def moments(ui, db):
@@ -281,6 +308,12 @@ def background(argv):
         try:
             if not (ask(ui, db, "SELECT @@log_bin;")[0][0] == "1" if db.kind == "mysql" else "jpp-postgresql" in ask(ui, db, "SHOW archive_command;")[0][0]):
                 continue
+            if new_history(ui, db):
+                step = set_aside(db, stamp())
+                subprocess.run(["bash", "-c", step.shell], check=True)
+            for old in glob.glob(f"{time_dir(db)}.before-*"):
+                if os.path.getmtime(old) < time.time() - DAYS * 86400:
+                    subprocess.run(["rm", "-rf", "--", old])
             keep = moments(ui, db)
             base = f"{time_dir(db)}/base-{stamp()}"
             due = not keep or time.time() - keep[0][1] > 23 * 3600
@@ -290,7 +323,7 @@ def background(argv):
                         f"{db.dump} --single-transaction --routines --events --triggers --master-data=2 --databases {names} | gzip > {base}.new/all.sql.gz && ")
                 line = f"set -o pipefail; umask 077; mkdir -p {time_dir(db)}/logs; " + (f"mkdir -p {base}.new && {save} mv {base}.new {base} && " if due and names else "") + save_logs(ui, db)
             else:
-                line = "cd / && " + (f"runuser -u postgres -- pg_basebackup -D {base}.new -Ft -z -X fetch -c fast && mv {base}.new {base} && " if due else "") + "runuser -u postgres -- psql -XAtqc 'SELECT pg_switch_wal()' >/dev/null"
+                line = "cd / && " + (f"runuser -u postgres -- pg_basebackup -D {base}.new -Ft -z -X fetch -c fast && mv {base}.new {base} && echo {q(history(ui, db))} > {time_dir(db)}/.server && " if due else "") + "runuser -u postgres -- psql -XAtqc 'SELECT pg_switch_wal()' >/dev/null"
             p = subprocess.run(["bash", "-c", line], capture_output=True, text=True)
             if p.returncode:
                 print(f"{db.name}: {p.stderr.strip()[-500:]}")
@@ -302,7 +335,7 @@ def background(argv):
             if old:
                 first = moments(ui, db)[-1][1]
                 subprocess.run(["find", f"{time_dir(db)}/{'logs' if db.kind == 'mysql' else 'wal'}", "-type", "f", "!", "-newermt", f"@{int(first) - 3600}", "-delete"])
-        except (databases.Stop, IndexError, ValueError, OSError) as e:
+        except (databases.Stop, IndexError, ValueError, OSError, subprocess.CalledProcessError) as e:
             print(f"{db.name}: {ui.last_output or e}")
             worked = False
     return 0 if worked else 1
@@ -400,6 +433,9 @@ def time_restore(ui, w, target=None, **said):
         ui.say(f"{db.name} doesn't save every change yet, so only backups can be restored: type restore a database. To be able to do it from now on, type: save every change of the database", bad=True)
         return
     name = databases.database(ui, w, db, said.get("database") or target)
+    if new_history(ui, db):
+        ui.say(f"{db.name} began again since the last full copy, after an upgrade or a reset of its log. The next full copy is made within the hour: from then on it works again.", bad=True)
+        return
     some = moments(ui, db)
     if not some:
         ui.say("The first full copy isn't ready yet. Type: state of going back in time")
@@ -420,7 +456,7 @@ def time_restore(ui, w, target=None, **said):
     base = next(p for p, t in some if t <= at)
     size, room = sum(n for _, n, _ in databases.databases(ui, db)), shutil.disk_usage("/var/lib").free
     if room < size * 1.5 + (256 << 20):
-        ui.say(f"There isn't enough room for it. All databases together have {system.gigabytes(size)}, and going back needs a second copy of them for a moment. Only {system.gigabytes(room)} are free. Type: what fills the disk", bad=True)
+        ui.say(f"There isn't enough room for it. All databases together have {system.gigabytes(size)}, and going back needs a second copy of them for a moment. Only {system.gigabytes(room)} are free. Type: what is filling the disk", bad=True)
         return
     show, s = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(at)), stamp()
     make = sql(db, f"CREATE DATABASE {db.ident(new)}" + (" CHARACTER SET utf8mb4;" if db.kind == "mysql" else ";"), undo=f"DROP DATABASE IF EXISTS {db.ident(new)};")

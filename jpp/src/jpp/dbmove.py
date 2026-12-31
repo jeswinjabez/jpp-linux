@@ -563,7 +563,7 @@ def table_from_far(ui, w, target=None, **said):
     ask_ = f"{db.client} -N -B -e \"SELECT table_name FROM information_schema.tables WHERE table_schema = '{there_}' AND table_type = 'BASE TABLE'\"" if db.kind == "mysql" else f"cd / && runuser -u postgres -- psql -XAt -d {q(there_)} -c \"SELECT relname FROM pg_stat_user_tables ORDER BY 1\""
     names = [ln for ln in servers.on(s, ask_, True, 40)[1].splitlines() if ln.strip()]
     name = w.pick("Which table", names, given=said.get("table") or target, empty="There are no tables in it.")
-    into = databases.database(ui, w, db, name="Into which database")
+    into = databases.database(ui, w, db, name="Into which database", first=there_)
     if name in [r[0] for r in databases.tables_of(ui, db, into)]:
         ui.say(f"{into} has a table {name} already. j++ doesn't write over it. Inside {into} you can rename it first: ALTER TABLE {name} RENAME TO {name}_old;", bad=True)
         return
