@@ -6,7 +6,7 @@ from unittest import mock
 
 from helpers import QuietApp
 from test_screens import SIZES, Paper, make
-from jpp import menus, spec, system, theme
+from jpp import liveview, menus, spec, system, theme, ui
 from jpp.steps import ACTIONS
 from jpp.things import Again, Text, Thing, about
 
@@ -83,6 +83,7 @@ THINGS = {
     "netcard": Thing("netcard", "eth0", on=True), "address": Thing("address", "10.0.0.9"), "port": Thing("port", "8443", program="nginx"), "dnsserver": Thing("dnsserver", "10.0.0.1"), "server": Thing("server", "web1", host="10.0.0.9"),
     "rule": Thing("rule", "allow 8443/tcp", on=True, ip="10.0.0.9"), "blocked": Thing("blocked", "10.0.0.9", on=True), "banned": Thing("banned", "10.0.0.9"), "ssh": Thing("ssh", "ssh", password=True, root=False),
     "login": Thing("login", "anita", ip="10.0.0.9", line="anita 10.0.0.9"), "update": Thing("update", "openssl", security=True), "change": Thing("change", "Made a site", entry={}, who="anita", ip="10.0.0.9", when="29 Dec", undo=["true"], command="true"),
+    "running": Thing("running", "9", program=liveview.Program(9, 1, "root", 0, "nginx", "nginx", "nginx"), wish=[]), "live": Thing("live", "Live view", wish=[]),
     "service": Thing("service", "nginx"), "process": Thing("process", "1", program="init", unit="init.scope"), "disk": Thing("disk", "/data", dev="/dev/vdb1", folder="/data", fs="ext4"), "swap": Thing("swap", "/swapfile", on=True),
     "package": Thing("package", "bash"), "source": Thing("source", "0", title="Debian", on=True), "logline": Thing("logline", "Dec 29 14:30:05 vm nginx: can't open file", when="Dec 29 14:30:05", who="nginx", said="can't open file"),
     "pinned": Thing("pinned", "firewall.status", title="Firewall"), "farserver": Thing("farserver", "web1"), "foundhere": Thing("foundhere", "/srv", wish=[]), "trashes": Thing("trashes", "2 things", rows=[("/t/a.txt", "/srv/a.txt", 1)]),
@@ -318,6 +319,15 @@ class Together(unittest.TestCase):
             while (k := a.getkey()) == "mouse":
                 got.append(a.getclick())
         self.assertEqual((got, k), ([(2, 9, "right"), (4, 7, "click"), (4, 7, "double")], "x"))
+
+
+class Releases(unittest.TestCase):
+    def test_every_release_is_asked_for(self):
+        """After a signal of the mouse that wasn't asked for, ncurses waits without an end, and the screen stands still."""
+        for n in (1, 2, 3):
+            for kind in ("PRESSED", "RELEASED"):
+                self.assertTrue(ui.BUTTONS & getattr(curses, f"BUTTON{n}_{kind}"))
+            self.assertFalse(ui.BUTTONS & getattr(curses, f"BUTTON{n}_CLICKED"))
 
 
 class Menus(unittest.TestCase):

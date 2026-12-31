@@ -29,9 +29,9 @@ SQUARE = dict(tl="\u250c", tr="\u2510", bl="\u2514", br="\u2518")
 ROUND = dict(tl="\u256d", tr="\u256e", bl="\u2570", br="\u256f")
 UNICODE = dict(SQUARE, h="\u2500", v="\u2502", dot="\u00b7", ok="\u25cf", bad="\u25cf", dag="\u2020", ddag="\u2021",
                sep="\u203a", sel="\u25ba", on="\u25cf", full="\u2588", rest="\u2591", dots="\u2026", high="\u02d9", full_dot="\u2022", empty="\u00b7",
-               find="\u25cb\u2500", back="\u25c4", play="\u25ba", text="\u2261", up="\u2191", down="\u2193", star="\u2022", bullet="\u2022")
+               find="\u25cb\u2500", back="\u25c4", play="\u25ba", text="\u2261", up="\u2191", down="\u2193", above="\u25b2", below="\u25bc", star="\u2022", bullet="\u2022")
 ASCII = dict(tl="+", tr="+", bl="+", br="+", h="-", v="|", dot="-", ok="OK", bad="X", dag="*", ddag="**", sep=">",
-             sel=">", on="*", full="#", rest=".", dots="...", high="'", full_dot="#", empty=".", find="o-", back="<", play=">", text="=", up="^", down="v", star="*", bullet="*")
+             sel=">", on="*", full="#", rest=".", dots="...", high="'", full_dot="#", empty=".", find="o-", back="<", play=">", text="=", up="^", down="v", above="^", below="v", star="*", bullet="*")
 S = dict(UNICODE if UTF8 else ASCII)
 
 PLAIN = {"\u00b7": "-", "\u2020": "*", "\u2021": "**", "\u203a": ">", "\u2019": "'", "\u2713": "OK", "\u2717": "X",
@@ -69,7 +69,7 @@ def characters(corners, fine=False):
 # ---------- which terminal is this? ----------
 
 class Terminal:
-    """kind: "putty", "linux" (the server's own screen) or "other"."""
+    """kind: "putty", "windows" (the command prompt and Windows Terminal), "linux" (the server's own screen) or "other"."""
 
     def __init__(self, kind="other", utf8=True, typed=""):
         self.kind, self.utf8, self.typed = kind, utf8, typed
@@ -83,15 +83,16 @@ _CURSOR = re.compile(r"\x1b\[(\d+);(\d+)R")
 def read_answers(text):
     """What the terminal's answers say about it."""
     who, where = _DA2.search(text), _CURSOR.search(text)
-    kind = "putty" if who and who.group(1).startswith("0;136") else "other"
+    who = who.group(1) if who else ""
+    kind = "putty" if who.startswith("0;136") else "windows" if who.startswith("0;10;") else "other"
     # The test letter takes two columns when the terminal doesn't read UTF-8.
     utf8 = where.group(2) != "3" if where else True
     rest = _CURSOR.sub("", _DA1.sub("", _DA2.sub("", text)))
     return Terminal(kind, utf8, "".join(ch for ch in rest if ch.isprintable()))
 
 
-def ask_terminal(patience=1.0):
-    """Ask the terminal who it is and whether it reads UTF-8. Never waits longer than patience."""
+def ask_terminal(patience=1.0, first=b""):
+    """Ask the terminal who it is and whether it reads UTF-8. Never waits longer than patience. first: what to send before that."""
     if os.environ.get("TERM", "") in ("linux", "dumb", ""):
         return Terminal("linux")
     try:
@@ -103,7 +104,7 @@ def ask_terminal(patience=1.0):
     try:
         tty.setraw(fd, termios.TCSANOW)
         # who are you; where is the cursor after one accented letter; wipe it; basic question, always answered
-        os.write(sys.stdout.fileno(), b"\x1b[>c\r\xc3\xa9\x1b[6n\r\x1b[K\x1b[c")
+        os.write(sys.stdout.fileno(), first + b"\x1b[>c\r\xc3\xa9\x1b[6n\r\x1b[K\x1b[c")
         end = time.monotonic() + patience
         while not _DA1.search(text):
             left = end - time.monotonic()
@@ -135,8 +136,8 @@ def better_term(term):
 # 256-colour numbers: orange and white on pitch black. Only what is chosen has a grey ground. Red is only for what is wrong
 # or more than 80% full, green only for what is on. The names that start with "ink" are for the page of the text window:
 # dark letters on light paper, like in a word processor.
-FULL = dict(base=16, panel=16, lift=236, chip=237, text=254, soft=250, faint=245, line=239, track=238,
-            dark=16, orange=202, white=231, yellow=220, green=77, red=196,
+FULL = dict(base=16, panel=16, lift=236, chip=237, text=254, soft=250, faint=242, line=237, track=237,
+            dark=16, orange=202, white=254, yellow=220, green=77, red=196,
             paper=254, mark=153, ink=235, ink_soft=243, ink_name=24, ink_red=124, ink_yellow=94, ink_green=22)
 # The 8 standard colours: (number, bold). Plain dark blue can't be read on black, so it is never used for text.
 SIMPLE = dict(text=(-1, 0), soft=(-1, 0), faint=(-1, 0), line=(-1, 0), track=(-1, 0), white=(7, 1),

@@ -207,14 +207,6 @@ def proc_kill(ui, target=None):
     _signal(ui, target, "KILL", "Force close")
 
 
-def proc_top(ui, target=None):
-    locked = ui.lock.locked            # look-only mode: without the keys that close programs
-    if system.have("htop"):
-        ui.interactive("htop --readonly" if locked else "htop", wait=False)
-    else:
-        ui.interactive("top -s" if locked else "top", wait=False)
-
-
 # ---------- Files and storage › Disks ----------
 
 
@@ -641,7 +633,6 @@ for _name, _fn in {
         "proc.find": proc_find,
         "proc.close": proc_close,
         "proc.kill": proc_kill,
-        "proc.top": proc_top,
         "updates.check": updates_check,
         "updates.install": updates_install,
         "updates.add": updates_add,

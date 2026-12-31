@@ -47,7 +47,7 @@ class Paper:
 COUNTS = {n: live.Count("1 running", "nginx running \u00b7 1 site, 1 on", card=["1 site running"]) for n in spec.BY_NAME}
 GOOD = (True, [], 41, 12)
 BAD = (False, [{"kind": "service", "name": "nginx", "text": "nginx stopped"}], 97, 12)
-EMPTY_BOX = r"[\u2502|] \S{2} +[\u2502|]"             # the search picture, and nothing typed
+EMPTY_BOX = r"[\u2502|] (?:\S{2}|>) +[\u2502|]"         # the search picture, or the sign of the home screen, and nothing typed
 SIZES = [(24, 80), (18, 50), (18, 60), (20, 72), (24, 76), (30, 100), (36, 120), (45, 160), (60, 240), (24, 132)]
 
 
@@ -117,7 +117,7 @@ class Drawing(unittest.TestCase):
         a = make(24, 80)
         a.draw()
         text = a.scr.text()
-        for word in ["CPU", "MEM", "DISK", "USERS", "STOPPED", "FREE", "PORTS", "FIREWALL", "ONLINE", "FAVORITES", "linux", "quit"]:
+        for word in ["CPU", "MEM", "DISK", "USERS", "STOP", "FREE", "PORTS", "FIREWALL", "ONLINE", "FAVORITES", "linux", "quit"]:
             self.assertIn(word, text)
         self.assertNotIn("good", text)                                     # nothing is wrong, so nothing is said about it
         self.assertEqual(text.count("\u256d"), len(spec.BOXES) + 2)       # the boxes, Favorites and the search box
@@ -136,7 +136,8 @@ class Drawing(unittest.TestCase):
             for scr in self.screens(a):
                 a.stack = [a.home()] + [scr] * (len(scr.crumbs) > 1)
                 a.draw()
-                self.assertRegex(a.scr.lines()[-3], "^ *" + EMPTY_BOX, (rows, cols, scr.crumbs))
+                free = len(scr.crumbs) == 1 and rows >= 38          # the home screen has a free row above the keys, as in the picture
+                self.assertRegex(a.scr.lines()[-3 - free], "^ *" + EMPTY_BOX, (rows, cols, scr.crumbs))
 
     def test_the_dot_is_green_when_all_is_well_and_red_for_an_alert(self):
         for size in ((24, 80), (20, 60)):
@@ -237,6 +238,8 @@ class Keys(unittest.TestCase):
     def test_arrows_go_where_they_point(self):
         a = make()
         a.draw()
+        a.move("right")                                     # the first key only shows where they are
+        self.assertEqual((a.stack[-1].sel, a.stack[-1].marked), (1, True))
         for key, sel in [("right", 2), ("down", 6), ("left", 5), ("up", 1), ("left", 1), ("up", 0), ("down", 1)]:
             a.move(key)
             self.assertEqual(a.stack[-1].sel, sel, key)
