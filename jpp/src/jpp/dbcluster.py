@@ -548,7 +548,7 @@ def mongo_set(ui, w, target=None, **said):
         far.append((s, got[1]))
     ips = [me] + [ip for _, ip in far]
     old = (re.findall(r"Description=Only (\S+) may reach", read(ui, f"/etc/systemd/system/jpp-guard-{app}.service") or "") or [""])[0]
-    key = strong_password(60)
+    key = re.sub(r"[^A-Za-z0-9]", "", strong_password(80))            # MongoDB takes only the signs of base64
     keyfile = f"docker run --rm -i -v {app}-key:/key --entrypoint sh {image} -c 'cat > /key/keyfile && chmod 400 /key/keyfile && chown -R 999:999 /key'"
 
     def run(extra=""):

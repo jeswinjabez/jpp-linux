@@ -1700,7 +1700,7 @@ def the_database_server_itself():
     do("back up all databases")
     has(sh("find /var/backups /root -name '*imp1*' -newer /tmp/imp.sql"), "imp1")
     editor("'1i # from j++'")
-    do("db.settings", *pick, "?50-server")
+    do("db.file", *pick, "?50-server")
     has(sh("head -1 /etc/mysql/mariadb.conf.d/50-server.cnf"), "# from j++")
     undo()
     eq(sh("systemctl is-active mariadb"), "active")

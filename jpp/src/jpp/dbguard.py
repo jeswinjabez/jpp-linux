@@ -79,12 +79,12 @@ def ldap(ui, w, target=None, **said):
             ui.say("Connect the server itself first, then the database can use the same login. Type: join the company domain")
             return
         who = w.ask("Who", "The name of the person in the company login:", given=said.get("dbuser") or said.get("person"), check=lambda t: None if re.fullmatch(r"[\w.@-]{1,60}", t) else "Letters, numbers, dots and dashes only.")
-        plan = [Put("/etc/pam.d/jpp-mariadb", "# Written by j++: database users log in with the company password\nauth required pam_sss.so\naccount required pam_sss.so\n", "644")]
+        plan = [Put("/etc/pam.d/jpp-mariadb", "# Written by j++: database users log in with the company password.\n# They needn't be allowed to log in to the server itself. A blocked person fails at the password already.\nauth required pam_sss.so\naccount required pam_permit.so\n", "644")]
         if ask(ui, db, "SELECT COUNT(*) FROM information_schema.plugins WHERE plugin_name = 'pam';")[0][0] == "0":
             plan.append(sql(db, "INSTALL SONAME 'auth_pam';", undo="UNINSTALL SONAME 'auth_pam';"))
         plan.append(sql(db, f"CREATE USER {lit(who)}@'%' IDENTIFIED VIA pam USING 'jpp-mariadb';", undo=f"DROP USER {lit(who)}@'%';"))
         places = [f"{lit(who)}@'%'"]
-        note = ["Programs must send the password as it is, so let them connect encrypted: type encrypt the connections to the database."]
+        note = ["Programs must send the password as it is, so let them connect encrypted: type encrypt the connections to the database.", "This is only for the database: nobody may log in to the server itself because of it."]
     else:
         hba = os.path.dirname(dbserver.folder_of(db)) + "/pg_hba.conf"
         text = read(ui, hba) or ""

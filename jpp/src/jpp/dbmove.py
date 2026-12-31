@@ -216,11 +216,11 @@ def value(v, kind, engine_kind):
         if m.group(2) and m.group(2) != "Z":
             try:
                 t = datetime.datetime.fromisoformat(str(v) + re.sub(r"(\d\d)(\d\d)$", r"\1:\2", m.group(2)))
-                v = t.astimezone(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:23]
+                v = t.astimezone(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
             except ValueError:
                 pass
     if engine_kind == "mysql":
-        return "'" + v.replace("\\", "\\\\").replace("'", "''").replace("\0", "\\0") + "'"
+        return "'" + v.replace("\\", "\\\\").replace("'", "''").replace("\0", "\\0").replace("\r", "\\r") + "'"      # the client itself would drop the \\r of a line end
     v = v.replace("\0", "")
     return "'" + v.replace("'", "''") + "'"
 
@@ -228,17 +228,19 @@ def value(v, kind, engine_kind):
 def table_sql(kind, name, types, rows, out, key=None, declared=None):
     """Write the SQL that makes a table and fills it. Returns the number of rows."""
     mark = (lambda x: "`" + x.replace("`", "") + "`") if kind == "mysql" else (lambda x: '"' + x.replace('"', "") + '"')
-    cols, n, batch = list(types), 0, []
-    key = key or next((c for c in cols if c.lower() == "id" and types[c] == "int"), None)
-    out.write(f"CREATE TABLE {mark(name)} (" + ", ".join(f"{mark(c[:60])} {(declared or {}).get(c) or TYPES[kind][types[c]]}" for c in cols) + (f", PRIMARY KEY ({mark(key)})" if key else "") + ")" + (" DEFAULT CHARSET=utf8mb4" if kind == "mysql" else "") + ";\n")
+    cols, n, batch, size = list(types), 0, [], 0
+    if key is None:
+        key = next((c for c in cols if c.lower() == "id" and types[c] == "int"), None)
+    out.write(f"CREATE TABLE {mark(name)} (" + ", ".join(f"{mark(c[:60])} {(declared or {}).get(c) or TYPES[kind][types[c]]}" for c in cols) + (f", PRIMARY KEY ({', '.join(mark(k[:60]) for k in ([key] if isinstance(key, str) else key))})" if key else "") + ")" + (" DEFAULT CHARSET=utf8mb4" if kind == "mysql" else "") + ";\n")
     out.write("SET autocommit = 0;\n" if kind == "mysql" else "BEGIN;\n")
     head = f"INSERT INTO {mark(name)} ({', '.join(mark(c[:60]) for c in cols)}) VALUES\n"
     for r in rows:
         batch.append("(" + ", ".join(value(r.get(c), types[c], kind) for c in cols) + ")")
         n += 1
-        if len(batch) == 500:
+        size += len(batch[-1])
+        if len(batch) == 500 or size > 2_000_000:         # one line may not be longer than the server takes at once
             out.write(head + ",\n".join(batch) + ";\n")
-            batch = []
+            batch, size = [], 0
     if batch:
         out.write(head + ",\n".join(batch) + ";\n")
     out.write("COMMIT;\n")
@@ -401,20 +403,25 @@ def to_postgres(ui, w, target=None, **said):
 
 # ---------- from Microsoft SQL Server and Oracle ----------
 
-MS = {"int": "int", "bigint": "int", "smallint": "int", "tinyint": "int", "bit": "bool", "decimal": "num", "numeric": "num", "money": "num", "smallmoney": "num", "float": "num", "real": "num", "date": "date", "datetime": "time", "datetime2": "time", "smalldatetime": "time", "datetimeoffset": "time", "uniqueidentifier": "text", "varbinary": "bytes", "binary": "bytes", "image": "bytes", "xml": "long", "text": "long", "ntext": "long"}
+MS = {"int": "int", "bigint": "int", "smallint": "int", "tinyint": "int", "bit": "bool", "decimal": "num", "numeric": "num", "money": "num", "smallmoney": "num", "float": "num", "real": "num", "date": "date", "datetime": "time", "datetime2": "time", "smalldatetime": "time", "datetimeoffset": "time", "uniqueidentifier": "text", "varbinary": "bytes", "binary": "bytes", "image": "bytes", "timestamp": "bytes", "xml": "long", "text": "long", "ntext": "long"}
 SQLCMD = "/opt/mssql-tools18/bin/sqlcmd"
 
 
 def foreign_reader(kind, how, user, word, base):
     """A function that runs a question in SQL Server or Oracle and gives back its lines."""
     if kind == "sqlserver":
-        cmd = ([*how, SQLCMD, "-C", "-S", base["host"], "-U", user, "-d", base["database"], "-y", "0", "-b", "-f", "65001"])
+        cmd = ([*how, SQLCMD, "-C", "-S", base["host"], "-U", user, "-d", base["database"], "-y", "0", "-b", "-x", "-f", "65001"])
 
         def run(question):
-            p = subprocess.run(cmd + ["-Q", "SET NOCOUNT ON; " + question], capture_output=True, text=True, env=dict(os.environ, SQLCMDPASSWORD=word), errors="replace")
+            """Line by line, so that a big table doesn't have to fit into the memory. A line ends only where one really ends."""
+            with subprocess.Popen(cmd + ["-Q", "SET NOCOUNT ON; " + question], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, SQLCMDPASSWORD=word)) as p:
+                last = []
+                for raw in p.stdout:
+                    line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                    last = [*last[-3:], line[:200]]
+                    yield line
             if p.returncode:
-                raise SystemExit((p.stdout + p.stderr).strip()[-600:])
-            return p.stdout.splitlines()
+                raise SystemExit("\n".join(last).strip()[-600:])
         return run
 
     def run(question):
@@ -422,8 +429,49 @@ def foreign_reader(kind, how, user, word, base):
         p = subprocess.run([*how, "sqlplus", "-s", "/nolog"], input=text, capture_output=True, text=True, errors="replace")
         if p.returncode or re.search(r"(?m)^(ORA|SP2)-\d+", p.stdout):
             raise SystemExit(p.stdout.strip()[-600:])
-        return [ln for ln in p.stdout.splitlines() if ln.strip()]
+        return [ln for ln in p.stdout.split("\n") if ln.strip()]
     return run
+
+
+def ms_type(c, engine_kind, keys, wide):
+    """A column of SQL Server as the database here has it, so that nothing is rounded or cut."""
+    d, n, my = c["d"].lower(), int(c.get("n") or 0), engine_kind == "mysql"
+    after = "" if c.get("f") is None else f"({min(int(c['f']), 6)})"
+    if d in ("decimal", "numeric"):
+        kind = f"DECIMAL({c.get('p') or 18},{c.get('q') or 0})"
+    elif d in ("char", "nchar", "varchar", "nvarchar"):
+        fits = 0 < n <= (768 if c["c"] in keys else 250) and (c["c"] in keys or not wide)
+        kind = f"VARCHAR({n})" if fits or n > 0 and not my else "LONGTEXT" if my else "text"
+    else:
+        kind = {"bit": ("BOOLEAN", "boolean"), "tinyint": ("SMALLINT", "smallint"), "smallint": ("SMALLINT", "smallint"), "int": ("INT", "integer"), "bigint": ("BIGINT", "bigint"), "money": ("DECIMAL(19,4)",) * 2,
+                "smallmoney": ("DECIMAL(10,4)",) * 2, "float": ("DOUBLE", "double precision"), "real": ("DOUBLE", "real"), "date": ("DATE", "date"), "datetime": ("DATETIME(3)", "timestamp(3)"), "smalldatetime": ("DATETIME", "timestamp(0)"),
+                "datetime2": (f"DATETIME{after}", f"timestamp{after}"), "datetimeoffset": (f"DATETIME{after}", f"timestamptz{after}"), "time": (f"TIME{after}", f"time{after}"), "uniqueidentifier": ("CHAR(36)", "uuid"),
+                "varbinary": ("LONGBLOB", "bytea"), "binary": ("LONGBLOB", "bytea"), "image": ("LONGBLOB", "bytea"), "timestamp": ("BINARY(8)", "bytea")}.get(d, ("LONGTEXT", "text"))[0 if my else 1]
+    counts = c.get("i") and [c["c"]] == keys[:1]
+    return kind + (" NOT NULL" if c.get("z") == "NO" or c["c"] in keys else "") + ("" if not counts else " AUTO_INCREMENT" if my else " GENERATED BY DEFAULT AS IDENTITY")
+
+
+def ms_pick(c):
+    """The same column as text without losing a digit."""
+    name, d = f"[{c['c'].replace(']', ']]')}]", c["d"].lower()
+    if MS.get(d) == "bytes":
+        return f"CONVERT(varchar(max), CAST({name} AS varbinary(max)), 2)"
+    if d in ("money", "smallmoney", "float", "real"):
+        return f"CONVERT(varchar(60), {name}, {2 if 'money' in d else 3})"
+    if d in ("decimal", "numeric"):
+        return f"CAST({name} AS varchar(60))"
+    return name if d in MS and MS[d] != "long" or d in ("char", "nchar", "varchar", "nvarchar", "time") else f"CAST({name} AS nvarchar(max))"
+
+
+def pieces(lines):
+    """Puts lines together that came in pieces: a + in front means that more follows."""
+    parts = []
+    for ln in lines:
+        if ln[:1] in ("+", "."):
+            parts.append(ln[1:])
+            if ln[0] == ".":
+                yield "".join(parts)
+                parts = []
 
 
 def fetch(argv):
@@ -433,8 +481,11 @@ def fetch(argv):
     run = foreign_reader(s["kind"], how, s["user"], word, s)
     owner = s["user"].upper()
     if s["kind"] == "sqlserver":
-        cols = [json.loads(ln) for ln in run("SELECT (SELECT c.TABLE_SCHEMA s, c.TABLE_NAME t, c.COLUMN_NAME c, c.DATA_TYPE d, c.CHARACTER_MAXIMUM_LENGTH n FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) FROM INFORMATION_SCHEMA.COLUMNS c JOIN INFORMATION_SCHEMA.TABLES x ON x.TABLE_NAME = c.TABLE_NAME AND x.TABLE_SCHEMA = c.TABLE_SCHEMA WHERE x.TABLE_TYPE = 'BASE TABLE' ORDER BY 1") if ln.startswith("{")]
-        keys = [ln.split("\t") for ln in run("SELECT CONCAT(k.TABLE_SCHEMA, CHAR(9), k.TABLE_NAME, CHAR(9), k.COLUMN_NAME) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.TABLE_CONSTRAINTS c ON c.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND c.TABLE_SCHEMA = k.TABLE_SCHEMA WHERE CONSTRAINT_TYPE = 'PRIMARY KEY'") if "\t" in ln]
+        cols = [json.loads(ln) for ln in run("SELECT (SELECT c.TABLE_SCHEMA s, c.TABLE_NAME t, c.COLUMN_NAME c, c.DATA_TYPE d, c.CHARACTER_MAXIMUM_LENGTH n, c.NUMERIC_PRECISION p, c.NUMERIC_SCALE q, c.DATETIME_PRECISION f, c.IS_NULLABLE z, "
+                                             "COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.TABLE_SCHEMA) + '.' + QUOTENAME(c.TABLE_NAME)), c.COLUMN_NAME, 'IsIdentity') i FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) FROM INFORMATION_SCHEMA.COLUMNS c "
+                                             "JOIN INFORMATION_SCHEMA.TABLES x ON x.TABLE_NAME = c.TABLE_NAME AND x.TABLE_SCHEMA = c.TABLE_SCHEMA WHERE x.TABLE_TYPE = 'BASE TABLE' ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION") if ln.startswith("{")]
+        keys = [ln.split("\t") for ln in run("SELECT CONCAT(k.TABLE_SCHEMA, CHAR(9), k.TABLE_NAME, CHAR(9), k.COLUMN_NAME) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.TABLE_CONSTRAINTS c ON c.CONSTRAINT_NAME = k.CONSTRAINT_NAME "
+                                             "AND c.TABLE_SCHEMA = k.TABLE_SCHEMA AND c.TABLE_NAME = k.TABLE_NAME WHERE CONSTRAINT_TYPE = 'PRIMARY KEY' ORDER BY k.TABLE_SCHEMA, k.TABLE_NAME, k.ORDINAL_POSITION") if "\t" in ln]
     else:
         cols = [dict(zip("stcdn", ln.split("|"))) for ln in run(f"SELECT owner||'|'||table_name||'|'||column_name||'|'||data_type||'|'||data_scale FROM all_tab_columns c WHERE owner = '{owner}' AND EXISTS (SELECT 1 FROM all_tables t WHERE t.owner = c.owner AND t.table_name = c.table_name) ORDER BY table_name, column_id") if ln.count("|") >= 4]
         keys = [ln.split("|") for ln in run(f"SELECT c.owner||'|'||c.table_name||'|'||c.column_name FROM all_cons_columns c JOIN all_constraints k ON k.constraint_name = c.constraint_name AND k.owner = c.owner WHERE k.constraint_type = 'P' AND c.owner = '{owner}'") if ln.count("|") == 2]
@@ -447,19 +498,39 @@ def fetch(argv):
     left = []
     for (schema, t), types in tables.items():
         mine = [k[2] for k in keys if (k[0], k[1]) == (schema, t)]
+        those = [c for c in cols if (c["s"], c["t"]) == (schema, t)]
         if s["kind"] == "sqlserver":
-            picks = ", ".join(f"CONVERT(varchar(max), [{c}], 2) [{c}]" if k == "bytes" else f"CAST([{c}] AS varchar(40)) [{c}]" if k == "num" else f"[{c}]" for c, k in types.items())
-            lines = run(f"SELECT (SELECT {picks} FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES) FROM [{schema}].[{t}]")
+            tab = f"[{schema.replace(']', ']]')}].[{t.replace(']', ']]')}]"
+            picks = ", ".join(f"{ms_pick(c)} c{i}" for i, c in enumerate(those))          # short names: a dot in a name has a meaning in JSON
+            one = f"(SELECT {picks} FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES)"
+            big = [f"COALESCE(MAX(DATALENGTH([{c['c'].replace(']', ']]')}])), 0)" for c in those if types[c["c"]] in ("long", "bytes")]
+            total, longest = map(int, next(ln for ln in run(f"SELECT CONCAT(COUNT_BIG(*), ' ', {' + '.join(big) or '0'}) FROM {tab}") if ln.strip()).split())
+            if longest < 200000:
+                lines = (ln for ln in run(f"SELECT {one} FROM {tab}") if ln.startswith("{"))
+            else:                   # sqlcmd cuts a line after 1 MB, so long ones come in pieces
+                lines = pieces(run(f"SELECT CONCAT(CASE WHEN (v.n + 1) * 150000 >= LEN(x.j) THEN '.' ELSE '+' END, SUBSTRING(x.j, v.n * 150000 + 1, 150000)) FROM (SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) r, {one} j FROM {tab}) x "
+                                   "CROSS APPLY (SELECT TOP (CAST((LEN(x.j) - 1) / 150000 AS int) + 1) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 n FROM sys.all_columns a CROSS JOIN sys.all_columns b) v ORDER BY x.r, v.n"))
+            names = {f"c{i}": c["c"] for i, c in enumerate(those)}
+            rows = ({names[c]: v for c, v in json.loads(ln).items()} for ln in lines)
+            wide = sum(int(c.get("n") or 0) for c in those if 0 < int(c.get("n") or 0) <= 250) > 12000
+            declared = {c["c"]: ms_type(c, s["to"], mine, wide) for c in those}
+            left += [f"{t}.{c['c']}: MariaDB keeps no time zone, so these times are in UTC" for c in those if c["d"].lower() == "datetimeoffset" and s["to"] == "mysql"]
         else:
             some = {c: k for c, k in types.items() if k != "bytes"}
             left += [f"{t}.{c}: pictures and files in Oracle (BLOB) are left out" for c, k in types.items() if k == "bytes"]
-            types = some
+            types, total = some, None
             picks = ", ".join(f"'{c}' VALUE \"{c}\"" for c in types)
-            lines = run(f"SELECT JSON_OBJECT({picks} NULL ON NULL RETURNING CLOB) FROM \"{schema}\".\"{t}\"")
-        rows = (json.loads(ln) for ln in lines if ln.startswith("{"))
+            rows = (json.loads(ln, parse_float=str) for ln in run(f"SELECT JSON_OBJECT({picks} NULL ON NULL RETURNING CLOB) FROM \"{schema}\".\"{t}\"") if ln.startswith("{"))
+            declared = {c["c"].lower(): "numeric" if s["to"] == "postgres" else f"DECIMAL(38,{c['n']})" for c in those if types.get(c["c"]) == "num" and c["d"].lower() == "number" and re.fullmatch(r"[1-9]|[12]\d|30", str(c.get("n")))}
         name = t if schema in ("dbo", owner) else f"{schema}_{t}"
         name, low = (name.lower(), {c: c.lower() for c in types}) if s["kind"] == "oracle" else (name, {c: c for c in types})
-        n = table_sql(s["to"], name, {low[c]: k for c, k in types.items()}, ({low[c]: v for c, v in r.items() if c in low} for r in rows), sys.stdout, key=low[mine[0]] if len(mine) == 1 and mine[0] in low else None)
+        n = table_sql(s["to"], name, {low[c]: k for c, k in types.items()}, ({low[c]: v for c, v in r.items() if c in low} for r in rows), sys.stdout, key=[low[k] for k in mine if k in low], declared=declared)
+        for c, kind in declared.items():
+            if "IDENTITY" in kind:              # the next new row gets the next number
+                a, b = '"' + name.replace('"', "") + '"', '"' + c[:60].replace('"', "") + '"'
+                sys.stdout.write(f"SELECT setval(pg_get_serial_sequence('{a.replace(chr(39), chr(39) * 2)}', '{c[:60].replace(chr(39), chr(39) * 2)}'), GREATEST((SELECT COALESCE(MAX({b}), 1) FROM {a}), 1));\n")
+        if total is not None and total != n:
+            left.append(f"{name}: {total} rows there, {n} came along. Did somebody change it meanwhile?")
         print(f"DONE {name} {n}", file=sys.stderr)
     for x in left:
         print(f"LEFT {x}", file=sys.stderr)
@@ -492,8 +563,8 @@ def from_other(ui, w, target=None, **said):
     log = f"/var/lib/jpp/databases/import-{int(time.time())}.log"
     plan = [*([] if app else [containers.step(ui, f"pull {image}", timeout=2400, show=f"docker pull {image}")]), sql(db, f"CREATE DATABASE {db.ident(new)}" + (" CHARACTER SET utf8mb4;" if db.kind == "mysql" else ";"), undo=f"DROP DATABASE {db.ident(new)};"),
             Run(f"install -d -m 700 /var/lib/jpp/databases; set -o pipefail; {SELF} --db-fetch {q(settings)} 2>{log} | ({db.load_line(new)}) >/dev/null; x=$?; cat {log}; rm -f {log}; exit $x", data=word + "\n", show=f"read every table of {there_} and write it into {new}", timeout=36000)]
-    if carry_out(ui, f"Import {there_} from {'SQL Server' if kind == 'sqlserver' else 'Oracle'}?", plan, f"{new} has the tables of {there_}.", ["It is only read there.", "Tables, rows and their numbers (primary keys) come along. Views, procedures and other indexes don't: their SQL is different."]):
-        rows, left = re.findall(r"(?m)^DONE (\S+) (\d+)$", ui.last_output), re.findall(r"(?m)^LEFT (.*)$", ui.last_output)
+    if carry_out(ui, f"Import {there_} from {'SQL Server' if kind == 'sqlserver' else 'Oracle'}?", plan, f"{new} has the tables of {there_}.", ["It is only read there.", "Tables, rows and their numbers (primary keys) come along. Views, procedures, foreign keys and other indexes don't: make them again here."]):
+        rows, left = re.findall(r"(?m)^DONE (.+) (\d+)$", ui.last_output), re.findall(r"(?m)^LEFT (.*)$", ui.last_output)
         ui.page(f"{new} is here", table(rows, ["Table", "Rows"]) + ("\n\n" + "\n".join(left) if left else ""))
 
 

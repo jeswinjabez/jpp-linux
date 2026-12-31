@@ -118,9 +118,9 @@ class Robot(QuietApp):
             self.log.append(f"say {'BAD ' if bad else ''}{text}")
         super().say(text, bad)
 
-    def fail(self, title, text="", command=None):
+    def fail(self, title, text="", command=None, why=None):
         self.log.append(f"fail {title}\n      " + (text or "")[:800].replace("\n", "\n      "))
-        super().fail(title, text, command)
+        super().fail(title, text, command, why=why)
 
     def interactive(self, cmd, root=False, wait=True, note=""):
         if self.mode != "do":
