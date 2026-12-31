@@ -10,7 +10,7 @@ MORE = {
         job("services.needs", "What a service depends on", "And who needs it", 0, "what does {service} depend on", "what does a service depend on", "what does {service} need", "who needs {service}", "which services need {service}", "dependencies of {service}", "show the dependencies of a service", "dependencies of a service"),
     ],
     "Processes": [
-        job("proc.watch", "Watch what a program does", "Files, network, waiting", 1, "watch what a program does", "what is a program doing", "strace a process", "trace a program", "which files does a program open", "why does a program hang", "what is {name} waiting for"),
+        job("proc.watch", "Watch what a program does", "Files, network, waiting", 1, "watch what a program does", "what is a program doing", "strace a process", "trace a program", "which files does a program open", "why does a program hang", "what is a program waiting for"),
         job("proc.crashes", "Programs that crashed", "Crash dumps", 0, "show crash dumps", "crash dumps", "which programs crashed", "programs that crashed", "show core dumps", "list crashes", "why did a program crash"),
     ],
     "Server basics": [

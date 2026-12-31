@@ -154,6 +154,8 @@ def clock():
 def time_server():
     if system.is_active("chrony") == "active":
         return "chrony"
+    if system.is_active("systemd-timesyncd") != "active":              # asking a sleeping one takes 25 seconds
+        return None
     m = re.search(r"(?m)^ServerName=(.+)$", said("timedatectl", "show-timesync"))
     return m.group(1) if m else None
 

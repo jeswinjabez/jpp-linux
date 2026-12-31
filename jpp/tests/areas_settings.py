@@ -29,7 +29,7 @@ def every_value_in_settings():
 @test()
 def about_this_server():
     ui = do("about this server")
-    has(ui.text, "## This server", sh("uname -n"), "## Processor", sh("nproc"), "## Memory", "## Debian", sh("uname -r"), sh("cat /etc/debian_version"))
+    has(ui.pages[-1][1], "## This server", sh("uname -n"), "## Processor", sh("nproc"), "## Memory", "## Debian", sh("uname -r"), sh("cat /etc/debian_version"))
     has(do("cpu version").text, "## Processor")
     has(do("system properties").text, "## Memory")
     has(do("device manager").text, "## Disks", "## Network cards")

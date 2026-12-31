@@ -11,6 +11,7 @@ import threading
 import time
 
 from really import do, eq, gone, has, person, read_text, sh, test, undo, until_works, works, write_text
+from jpp import servers
 
 F = "/srv/chores"
 
@@ -304,6 +305,9 @@ def two_versions():
 
 @test("nginx")
 def a_status_page():
+    if os.path.exists("/etc/jpp/status-page.json"):                    # of an earlier run
+        do("status page for my websites", "Take the page offline")
+        os.remove("/etc/jpp/status-page.json") if os.path.exists("/etc/jpp/status-page.json") else None
     ui = do("make a status page", "Our <shops>", "http://localhost/ http://127.0.0.1:7999/", "8090")
     has(ui.text, ":8090/")
     until_works("curl -s http://127.0.0.1:8090/ | grep -q 'does not answer'", 60)
@@ -382,14 +386,16 @@ def a_server_like_this_one():
     if not peer:
         return
     far = f"ssh -o BatchMode=yes -o StrictHostKeyChecking=no root@{peer} "
-    if "twin1" not in do("servers.list", fails=True).text:
+    listed = [s for s in servers.load() if s["host"] == peer]
+    if not listed:
         do("servers.add", peer, "twin1", "root", "22", "", "?No", fails=True)
+    twin = f"?{listed[0]['name'] if listed else 'twin1'}  "
     person("lena")
     sh("install -d -m 700 -o lena -g lena /home/lena/.ssh; echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLE lena' > /home/lena/.ssh/authorized_keys; apt-get install -y -q tree >/dev/null 2>&1; apt-mark manual tree")
-    do("set up a new server like this one", "?twin1", "Programs, people")
+    do("set up a new server like this one", twin, "Programs, people")
     assert works(far + "tree --version") and works(far + "id lena")
     has(sh(far + "cat /home/lena/.ssh/authorized_keys"), "lena")
-    do("make a server like this one", "?twin1", "Only the programs")
+    do("make a server like this one", twin, "Only the programs")
     eq(sh(far + "cat /home/lena/.ssh/authorized_keys").count("ssh-ed25519"), 1)
     gone("lena")
 

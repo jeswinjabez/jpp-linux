@@ -17,6 +17,20 @@ NOT_YET = [(re.compile(rf"\b(?:{pattern})\b", re.I), what, how) for pattern, wha
     (r"asterisk|telephone system|phone system|sip server|pbx", "a telephone system", "asterisk"),
     (r"tor (?:relay|node|service)|onion (?:site|service|address)", "Tor", "the package tor"),
     (r"openstack|proxmox|vmware", "running a whole cloud of your own", "openstack or proxmox"),
+    (r"terraform|opentofu|pulumi", "Terraform", "terraform, from the software source of its maker"),
+    (r"ansible playbooks?|playbooks?", "running playbooks of Ansible", "the package ansible"),
+    (r"(?:github|gitlab|ci)(?: actions?)? runners?", "a runner for GitHub or GitLab", "the program from the settings page of your project there"),
+    (r"helm(?: charts?)?", "Helm charts", "helm"),
+    (r"config ?maps?|(?:kubernetes|k8s|kube) (?:name ?spaces?|secrets?|cron ?jobs?|ingress(?:es)?)|persistent volumes?(?: claims?)?|volumes? of kubernetes",
+     "this part of Kubernetes. It can run, scale and update apps there", "kubectl"),
+    (r"ports? to (?:a |the |my )?pods?", "this part of Kubernetes. It can run, scale and update apps there", "kubectl port-forward"),
+    (r"auto ?scal(?:e|er|ers|ing)|scale .{1,40} automatically|automatically scale", "more or fewer copies of an app by themselves", "kubectl autoscale"),
+    (r"back(?:ing)? ?up (?:the |my |a )?(?:kubernetes|k8s|whole) cluster|(?:kubernetes|k8s|etcd) backups?", "a copy of the whole Kubernetes cluster", "etcdctl or velero"),
+    (r"multi[- ]?(?:arch(?:itecture)?|platform) (?:docker )?(?:images?|builds?)", "images for several kinds of processors", "docker buildx"),
+    (r"flatpaks?(?: apps?)?|snap ?craft|snap (?:apps?|packages?|store)", "apps from Flatpak or Snap", "flatpak or snap"),
+    (r"(?:dns )?(?:records?|entr(?:y|ies)) (?:at|on|in) (?:cloudflare|route ?53|godaddy|namecheap|google)", "changing names at the company where your domain is", "their website"),
+    (r"(?:shrink|reduce|lvreduce)\b.{0,30}\bvolumes?|volumes? smaller", "making a volume smaller. It can only grow", "lvreduce, after resize2fs"),
+    (r"(?:prometheus|promql|alertmanager) (?:alert(?:ing)? )?rules?", "own rules for Prometheus. Its own alerts go to mail or chat", "a file for prometheus with rule_files"),
 ]]
 
 

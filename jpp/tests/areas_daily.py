@@ -279,8 +279,8 @@ def pg(sql, db="postgres"):
 
 
 def both():
-    if not works("mariadb -e 'select 1 from dailyshop.orders limit 1'"):
-        my("create database if not exists dailyshop; use dailyshop; create table orders (id int primary key auto_increment, what varchar(40), price decimal(8,2)); insert into orders (what, price) select concat('thing ', seq), seq from seq_1_to_500;")
+    if not works("mariadb -NBe 'select count(*) from dailyshop.orders' | grep -qx 50[01]"):             # a test that failed may have left less
+        my("drop database if exists dailyshop; create database if not exists dailyshop; use dailyshop; create table orders (id int primary key auto_increment, what varchar(40), price decimal(8,2)); insert into orders (what, price) select concat('thing ', seq), seq from seq_1_to_500;")
     if not works("su postgres -c 'psql -lqtA' | grep -q ^dailycrm"):
         pg("create database dailycrm")
         pg("create table deals (id serial primary key, what text); insert into deals (what) select 'deal '||g from generate_series(1, 500) g;", "dailycrm")
@@ -351,14 +351,14 @@ def a_database_from_start_to_end():
 def tables_as_files():
     both()
     folder()
-    do("dbtable.export", "?MariaDB", "dailyshop", "?orders ", f"{F}/orders.sql.gz")
+    do("dbtable.export", "?MariaDB", "?dailyshop", "?orders ", f"{F}/orders.sql.gz")
     has(sh(f"zcat {F}/orders.sql.gz"), "thing 500")
     for kind, end in (("CSV", "csv"), ("JSON", "json"), ("Excel", "xlsx")):
-        do("dbtable.sheet", "?MariaDB", "dailyshop", "?orders ", kind, f"{F}/orders.{end}")
+        do("dbtable.sheet", "?MariaDB", "?dailyshop", "?orders ", kind, f"{F}/orders.{end}")
         assert os.path.getsize(f"{F}/orders.{end}") > 1000, end
     eq(len(json.load(open(f"{F}/orders.json"))), 500)
     my("drop table if exists dailyshop.copied")
-    do("db.importrows", f"{F}/orders.csv", "?MariaDB", "dailyshop", "copied")
+    do("db.importrows", f"{F}/orders.csv", "?MariaDB", "?dailyshop", "copied")
     eq(my("select count(*) from dailyshop.copied"), "500")
     my("drop table dailyshop.copied")
 
@@ -390,9 +390,10 @@ def safety_of_the_databases():
 @test(["mariadb", "psql"])
 def saved_questions_and_speed():
     both()
-    do("dbquery.save", "?MariaDB", "dailyshop", "select count(*) from orders", "how-many-orders")
-    has(do("dbquery.run", "how-many").text, "500")
-    do("dbquery.remove", "how-many")
+    sh("rm -f /etc/jpp/database-questions.json", ok=False)
+    do("dbquery.save", "?MariaDB", "?dailyshop", "select count(*) from orders", "how-many-orders")
+    has(do("dbquery.run", "how-many").text, "Tables in dailyshop", "orders")                 # it opens the database, with the question in its line
+    do("dbquery.remove", "?how-many")
     has(do("db.benchmark", "?MariaDB", "4", "?").text, "")
     do("db.weekly", "?MariaDB", "?Every week", "?Sunday", "?")
     has(sh("systemctl list-timers --all --no-pager"), "jpp")
@@ -410,7 +411,7 @@ def every_change_is_saved():
     mark = sh("date '+%Y-%m-%d %H:%M:%S'")
     time.sleep(2)
     my("delete from dailyshop.orders where id > 100")
-    do("dbtime.restore", "?MariaDB", "dailyshop", mark, "?new", "?another")
+    do("dbtime.restore", "?MariaDB", "?dailyshop", mark, "?new", "?another")
     names = my("show databases").split()
     back = [n for n in names if n.startswith("dailyshop") and n != "dailyshop"]
     eq(my(f"select count(*) from {back[0] if back else 'dailyshop'}.orders"), "500")
@@ -425,7 +426,7 @@ def from_one_kind_to_the_other():
     my("delete from dailyshop.orders where id > 100")
     if works("su postgres -c 'psql -lqtA' | grep -q ^dailypg"):
         pg("drop database dailypg")
-    do("db.convert", "dailyshop", "dailypg")
+    do("db.convert", "?dailyshop", "dailypg")
     eq(pg("select count(*) from orders", "dailypg"), my("select count(*) from dailyshop.orders"))
     pg("drop database dailypg")
 
@@ -481,11 +482,11 @@ def my_own_password():
 def more_about_databases():
     both()
     has(see("report.daily"), "By mail")
-    assert see("db.growth") and see("db.charts", "The last day")
-    has(do("db.faster", "?MariaDB", "?Another one", "SELECT * FROM orders WHERE price = 77", "dailyshop", "?-", fails=True).text, "price")
+    assert see("db.growth") and see("db.charts", "?The last day")
+    has(do("db.faster", "?MariaDB", "?Another one", "SELECT * FROM orders WHERE price = 77", "?dailyshop", "?-", fails=True).text, "price")
     p = subprocess.Popen("mariadb dailyshop -e 'select sleep(372)'", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     until_works("mariadb -NBe \"select count(*) from information_schema.processlist where info like 'select sleep(372)'\" | grep -q 1", 10)
-    do("db.endconn", "?MariaDB", "dailyshop")
+    do("db.endconn", "?MariaDB", "?dailyshop")
     p.wait(15)
 
 
@@ -494,7 +495,7 @@ def the_administrator_and_what_is_written_down():
     both()
     do("dbset.querystats", "?PostgreSQL", "On")
     until_works("su postgres -c \"psql -qAtc 'show shared_preload_libraries'\" | grep -q pg_stat_statements", 40)
-    do("dbaudit.set", "?MariaDB", "On")
+    do("dbaudit.set", "?MariaDB", "Everything, also reading")
     my("select count(*) from dailyshop.orders")
     has(see("dbaudit.show"), "orders")
     undo()
@@ -507,7 +508,7 @@ def the_administrator_and_what_is_written_down():
 def files_and_backups_of_the_server():
     both()
     do("dbfiles.backup", "?MariaDB", "?Everything")
-    do("db.backup", "?MariaDB", "dailyshop")
+    do("db.backup", "?MariaDB", "?dailyshop")
     mine = max(glob.glob("/var/backups/**/dailyshop*", recursive=True), key=os.path.getmtime)
     do("dbbackup.remove", os.path.basename(mine))
     assert not os.path.exists(mine)
@@ -532,8 +533,8 @@ def many_servers():
     if "daily2" not in see("servers.list"):
         do("servers.add", peer, "daily2", "root", "22", "", "?No")
     folder()
-    do("servers.copy", f"{F}/fruit.txt", "?daily2", "/tmp")
+    do("servers.copy", f"{F}/fruit.txt", "?daily2", "/tmp", "-")
     eq(sh(f"ssh -o BatchMode=yes root@{peer} cat /tmp/fruit.txt"), read_text(f"{F}/fruit.txt").strip())
     was = sh(f"ssh -o BatchMode=yes root@{peer} systemctl show -p MainPID --value cron")
-    do("servers.service", "cron", "?daily2")
+    do("servers.service", "cron", "?daily2", "-")
     assert sh(f"ssh -o BatchMode=yes root@{peer} systemctl show -p MainPID --value cron") != was
