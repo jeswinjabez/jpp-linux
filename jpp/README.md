@@ -1,8 +1,15 @@
 # j++
 
-A plain-English home screen for Debian servers, right in the terminal.
+**The plain-English management layer for Debian servers, right in the terminal.**
 
-Say what you need in plain English ("add a user called anita", "back up the database every night", "why is the disk full") and j++ walks you through the steps. It shows exactly what will happen before anything changes, and most changes can be undone. Any Linux command still runs as it is. No AI, just matching of words, so it works offline and gives the same answer every time.
+![The home screen of j++](docs/home-dot.png)
+
+j++ stands between you and the Linux commands. IT teams look after their Debian servers with it without knowing those commands by heart: type what you need ("add a user called anita", "back up the database every night", "why is the disk full"), or click on something with the right mouse button and pick what to do with it. j++ walks you through the steps and shows exactly what will happen before anything changes. Most changes can be undone.
+
+- **Not an operating system.** j++ is one small package on top of the Debian that you already have. Remove it, and the server goes on with everything that you set up.
+- **Only a terminal is needed.** It is made for PuTTY, and works in every other terminal over SSH too. It needs no web page and opens no port.
+- **Plain English takes the place of the Linux commands, and of nothing else.** What is inside a database, in Redis or in another program goes only with its own real command, after you opened it there. Any Linux command still runs as it is.
+- **No AI.** j++ matches words, so it works offline and gives the same answer every time.
 
 ## Install
 
@@ -29,8 +36,6 @@ sudo mkdir -p /etc/jpp && sudo touch /etc/jpp/autostart
 ```
 
 Remove it: `sudo apt remove jpp`
-
-![The home screen of j++ in PuTTY](docs/home.png)
 
 ## What it can do
 
