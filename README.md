@@ -143,4 +143,4 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 
 ## License
 
-Copyright 2026 Jeswin Jabez J. Apache License 2.0, see [LICENSE](LICENSE). Versions up to 0.13.0 were published under the MIT license, and stay so.
+Copyright 2026 Jeswin Jabez J. Apache License 2.0, see [LICENSE](LICENSE). What was published before under the MIT license stays so.
