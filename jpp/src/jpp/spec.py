@@ -7,6 +7,7 @@ like {person}; a word in () may be left out.
 """
 
 from .spec_base import job, sub
+from . import spec_daily as DAILY
 from . import spec_databases as DB
 from .spec_deep import APPS, DNS_MORE, FIREWALL_MORE, HEAT, JOBS_MORE, KEEP, KEEP_MORE, LOGS_MORE, NET, NET_MORE, SAFETY, SERVICES_MORE, START_MORE, USUAL_PROGRAMS, WAY_OUT
 from .spec_extra import BASES, DIRECTORY, FILE_JOBS, LIMITS, SHARED, SITES, WILDCARD
@@ -1057,6 +1058,9 @@ for _box in BOXES:
             AREAS.append(_topic)
 for _area in AREAS:
     _area.setdefault("inside", "")
+    for _screen in _area["subs"]:
+        _screen["options"] += DAILY.ON.get(_screen["name"], [])
+        _screen["more"] += DAILY.MORE.get(_screen["name"], [])
 BY_NAME = {a["name"]: a for a in AREAS}
 
 
@@ -1080,7 +1084,7 @@ for _area, _screen, _job in every():
     if _job["action"] not in JOBS or _job["say"]:
         JOBS[_job["action"]] = _job
     if _job["say"]:
-        PHRASES[_job["action"]] = [*_job["say"], *(p for p in DB.SAYINGS.get(_job["action"], ()) if p not in _job["say"])]
+        PHRASES[_job["action"]] = [*_job["say"], *(p for more in (DB.SAYINGS, DAILY.SAYINGS) for p in more.get(_job["action"], ()) if p not in _job["say"])]
 
 
 # ---------- Settings: the icon in the line at the top ----------

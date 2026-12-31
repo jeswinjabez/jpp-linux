@@ -601,6 +601,8 @@ def names_in(text, action_id):
     """The names a job needs, found in the sentence: ("anita", {"person": "anita", "group": "developers"})."""
     for _, action, said in understand(text):
         if action == action_id:
+            if not said:                                        # "make a symbolic link" names nothing yet
+                return None, {}
             said = {k: v for k, v in said.items() if k != "text" or not _NOTHING_YET.fullmatch(v)}
             first = next(iter(said.values()), None)
             return first or _guess(text, action_id), said
@@ -700,7 +702,7 @@ tmux screen byobu bash sh zsh fish dash python python3 node bc w who whoami id l
 hostnamectl timedatectl localectl loginctl systemctl journalctl dmesg free df du lsblk lsusb lspci lscpu lsmem lsmod lsof lsns
 blkid findmnt mount swapon vmstat iostat mpstat pidstat nproc arch uname env printenv alias clear reset tty exit logout su
 ifconfig route arp netstat ss nmtui nmcli locale tree finger passwd neofetch fastfetch screenfetch inxi lshw dmidecode psql
-redis-cli sqlite3 virsh make reboot poweroff halt shutdown sync""".split())
+redis-cli sqlite3 virsh make strace reboot poweroff halt shutdown sync""".split())
 PLAIN_PROGRAMS = {"less", "more", "mount", "time", "watch", "which", "host", "mail", "write", "link", "locate", "read", "sort", "file", "stat", "split", "cut", "test"}
 _ARTICLES = {"a", "an", "the", "my", "me", "our", "please", "called", "named"}
 _STRONG_SHELL = re.compile(r"[|><;`]|&&|\$\(")
@@ -764,6 +766,9 @@ def is_linux(line):
         return False                        # Linux would only complain, or say very little
     if tokens[:1] == ["service"] and len(tokens) == 2 and not tokens[1].startswith("-"):
         return False                        # "service cron": Linux wants a third word
+    if first == "read" and len(tokens) == 2 and tokens[1][0] in "/~" or not strong and first not in _QUOTERS and any(
+            t in ("a", "an", "the", "my") and not os.path.exists(t) and n > 0 and len(tokens[n + 1]) > 2 for n, t in enumerate(tokens[:-1])) and (match(line)[0] or [(0,)])[0][0] >= 0.6:
+        return False                        # "read /etc/fstab", "tail -f a log file"
     if len(tokens) == 1 and only_a_search(first) or " ".join(line.lower().split()) in PLACES and first not in ALONE:
         return False                        # "nginx", "docker", "ip address"
     plain = len(tokens) >= 2 and not strong and not any(t.startswith("-") or "=" in t for t in tokens[1:])

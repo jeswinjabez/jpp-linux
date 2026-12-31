@@ -189,7 +189,7 @@ def in_shell(db, text, database=None):
 
 def sql(db, text, undo=None, show=None, database=None):
     """One SQL command as a step of a plan."""
-    return Run(db.cmd(database), undo=undo and in_shell(db, undo, database), data=text, show=f"{db.client}: {show or text}")
+    return Run(db.cmd(database), undo=undo and in_shell(db, undo, database), again=undo == text, data=text, show=f"{db.client}: {show or text}")
 
 
 def databases(ui, db):

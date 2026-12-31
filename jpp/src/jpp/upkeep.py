@@ -725,7 +725,9 @@ def format_disk(ui, w, target=None, **said):
     free_ = [b for b in flat if b["size"] > 1e7 and b["type"] in ("disk", "part", "loop", "lvm") and str(b.get("ro")) not in ("1", "True") and not in_use(b, flat)]
     if target and target not in [b["name"] for b in free_]:
         b = next((x for x in flat if x["name"] == target), None)
-        if b and not not_used(ui, b, "erased"):
+        if not b:
+            ui.say(f"There's no disk called {target} here. To see all, type: show the disks", bad=True)
+        elif not not_used(ui, b, "erased"):
             ui.say(f"{os.path.basename(target)} is in use{' in ' + b['mountpoint'] if b.get('mountpoint') else ''}. First disconnect it, then erase it.", bad=True)
         return
     dev = w.pick("Which one", list(zip([b["name"] for b in free_], lines_of([(b["name"], system.gigabytes(b["size"]), b["fstype"] or "empty", (b.get("label") or b.get("model") or "").strip()) for b in free_]))), given=target,
@@ -1445,7 +1447,8 @@ def time_servers(ui, target=None):
         ok, out = look(ui, "chronyc", "-n", "sources")
         ui.page("Time servers used", out.strip() or "None.", things=Thing("service", "chrony"))
         return
-    p = dict(ln.split("=", 1) for ln in system.run(["timedatectl", "show-timesync"])[1].splitlines() if "=" in ln)
+    on = system.is_active("systemd-timesyncd") == "active"         # asking a sleeping one takes very long
+    p = on and dict(ln.split("=", 1) for ln in system.run(["timedatectl", "show-timesync"])[1].splitlines() if "=" in ln)
     if not p:
         ui.say("Nothing keeps the clock right here. Type: sync the clock", bad=True)
         return

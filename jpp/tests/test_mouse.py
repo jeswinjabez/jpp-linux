@@ -71,7 +71,7 @@ THINGS = {
     "mailbox": Thing("mailbox", "anita@example.com", on=True), "mailname": Thing("mailname", "info@example.com"), "mailsender": Thing("mailsender", "bad@example.net"), "mail": Thing("mail", "ben@example.net"),
     "printer": Thing("printer", "Office", on=True, waiting=1), "printjob": Thing("printjob", "7", printer="Office"), "balanced": Thing("balanced", "10.0.0.5", group="shop", on=True), "standby": Thing("standby", "web2"),
     "node": Thing("node", "web1", paused=False), "kubeapp": Thing("kubeapp", "shop", app="Deployment"), "swarmnode": Thing("swarmnode", "web1", paused=False), "swarmapp": Thing("swarmapp", "shop"),
-    "watched": Thing("watched", "web1", on=True), "watchedweb": Thing("watchedweb", "example.com", on=True), "watcheddevice": Thing("watcheddevice", "switch1", on=True), "farlog": Thing("farlog", "web1"),
+    "hook": Thing("hook", "deploy"), "watched": Thing("watched", "web1", on=True), "watchedweb": Thing("watchedweb", "example.com", on=True), "watcheddevice": Thing("watcheddevice", "switch1", on=True), "farlog": Thing("farlog", "web1"),
     "card": None, "job": Thing("job", "sites.add"),
     "site": Thing("site", "shop"), "web": Thing("web", "nginx"), "cert": Thing("cert", "shop.example.com"), "domain": Thing("domain", "shop.example.com", site="shop"), "visit": Thing("visit", "10.0.0.9", line="10.0.0.9 - - [x] y"),
     "dbserver": Thing("dbserver", "mariadb", title="MariaDB"), "database": Thing("database", "shopdb", server="mariadb"), "table": Thing("table", "orders", database="shopdb", server="mariadb"),

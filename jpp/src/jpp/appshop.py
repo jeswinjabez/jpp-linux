@@ -38,10 +38,25 @@ SHOP = {
     "changedetection": ("changedetection.io", "tells you when a web page changes", "dgtlmoon/changedetection.io:latest", 5000, 5005, ["/datastore"], {}, "", "Set a password in its settings"),
     "homepage": ("Homepage", "one start page for all your services", "ghcr.io/gethomepage/homepage:latest", 3000, 3004, ["/app/config"], {"HOMEPAGE_ALLOWED_HOSTS": "*"}, "", "Its settings are text files in its folder"),
     "paperless": ("Paperless", "scans and letters, searchable", "paperlessngx/paperless-ngx:latest", 8000, 8208, ["/usr/src/paperless/data", "/usr/src/paperless/media"], {"PAPERLESS_ADMIN_USER": "admin", "PAPERLESS_ADMIN_PASSWORD": MAKE, "PAPERLESS_SECRET_KEY": MAKE, "PAPERLESS_REDIS": "redis://HELPER:6379"}, "-v /srv/scans:/usr/src/paperless/consume", "Log in as admin. Put scans in /srv/scans"),
+    "jenkins": ("Jenkins", "builds and tests your programs by itself", "jenkins/jenkins:lts", 8080, 8211, ["/var/jenkins_home"], {}, "", "It asks for a first password: that stands in its log. Type: logs of app jenkins"),
+    "sonarqube": ("SonarQube", "finds mistakes in the code of your programs", "sonarqube:community", 9000, 9001, ["/opt/sonarqube/data", "/opt/sonarqube/extensions"], {"SONAR_ES_BOOTSTRAP_CHECKS_DISABLE": "true"}, "", "Log in as admin with admin, and it asks for a new password. It needs 2 GB of memory, and a tenth of the disk must be free"),
+    "rabbitmq": ("RabbitMQ", "passes messages between programs", "rabbitmq:4-management", 15672, 15672, ["/var/lib/rabbitmq"], {"RABBITMQ_DEFAULT_USER": "admin", "RABBITMQ_DEFAULT_PASS": MAKE}, "--hostname rabbitmq -p 5672:5672", "Log in as admin with this password. Programs use port 5672"),
+    "kafka": ("Kafka", "passes very many messages between programs", "apache/kafka:latest", 9092, 9092, ["/var/lib/kafka/data"], {"KAFKA_NODE_ID": "1", "KAFKA_PROCESS_ROLES": "broker,controller", "KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093",
+              "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://HOSTPORT", "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER", "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT", "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+              "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1", "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1", "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1", "KAFKA_LOG_DIRS": "/var/lib/kafka/data"}, "", "Give this address to your programs. It asks for no password"),
+    "rustfs": ("RustFS", "your own S3 storage, works like MinIO", "rustfs/rustfs:latest", 9001, 9011, ["/data"], {"RUSTFS_ACCESS_KEY": "admin", "RUSTFS_SECRET_KEY": MAKE, "RUSTFS_CONSOLE_ENABLE": "true"}, "-p 9010:9000", "Log in as admin with this password. Programs use port 9010"),
+    "vault": ("HashiCorp Vault", "keeps the passwords of programs", "hashicorp/vault:latest", 8200, 8212, ["/vault/file"], {"VAULT_LOCAL_CONFIG": '{"storage":{"file":{"path":"/vault/file"}},"listener":[{"tcp":{"address":"0.0.0.0:8200","tls_disable":true}}],"ui":true,"disable_mlock":true}'}, "--cap-add IPC_LOCK",
+              "In the browser it makes its keys: keep them well, without them nobody can open it after a restart"),
+    "jaeger": ("Jaeger", "shows where the time goes in your programs", "jaegertracing/jaeger:latest", 16686, 16686, [], {}, "-p 4317:4317 -p 4318:4318", "Let your programs send to port 4317 or 4318 (OpenTelemetry)"),
+    "loki": ("Loki", "keeps the logs of many programs, for Grafana", "grafana/loki:latest", 3100, 3100, ["/loki"], {}, "", "Give this address to Grafana, as a data source of the kind Loki. It has no page of its own"),
     "minecraft": ("Minecraft server", "for up to 20 players (Java Edition)", "itzg/minecraft-server:latest", 25565, 25565, ["/data"], {"EULA": "TRUE", "MEMORY": "2G"}, "", "In Minecraft: Multiplayer, Add Server, and this address. With this you accept Minecraft's licence (EULA)"),
 }
 HELPERS = {"paperless": "redis:7"}
-ALONE = {"dozzle", "portainer", "syncthing"}                       # better not open to everybody
+ALONE = {"dozzle", "portainer", "syncthing", "jaeger", "kafka"}    # better not open to everybody
+COMMAND = {"vault": "server"}                                      # what comes after the name of the image
+NO_PAGE = {"minecraft": "Done (", "kafka": "Kafka Server started"}  # these have no web page: what they write when they are ready
+PAGE = {"rustfs": "rustfs/console/"}                               # where its page is, when it isn't at the start
+ALSO = {"minio": "rustfs", "s3": "rustfs", "tracing": "jaeger", "hashicorp": "vault"}
 
 
 def shop_of(image):
@@ -64,7 +79,7 @@ def show(ui, target=None):
 def new(ui, w, target=None, **said):
     typed = getattr(ui, "typed", "").lower()
     asked = re.sub(r"[\s_-]+", "-", typed)
-    given = target if target in SHOP else next((k for k in SHOP if k in asked or SHOP[k][0].lower() in typed), None)
+    given = target if target in SHOP else next((k for k in SHOP if re.search(rf"\b{re.escape(k)}\b", asked) or SHOP[k][0].lower() in typed), None) or next((k for word, k in ALSO.items() if re.search(rf"\b{word}\b", typed)), None)
     key = w.pick("Which one", [(k, f"{v[0]}   {v[1]}") for k, v in SHOP.items()], given=given)
     title, what, image, inside, usual, folders, settings, more, first = SHOP[key]
     if not docker_here(ui, "Ready-made apps run in containers, with Docker."):
@@ -87,14 +102,14 @@ def new(ui, w, target=None, **said):
     for k, v in settings.items():
         if v == MAKE:
             v = strong_password(24)
-            if "PASSWORD" in k:
+            if re.search(r"PASS|SECRET_KEY$", k):
                 made[k] = v
-        env[k] = v.replace("ADDRESS", f"http://{here}:{port}/").replace("HELPER", helper)
+        env[k] = v.replace("ADDRESS", f"http://{here}:{port}/").replace("HELPER", helper).replace("HOSTPORT", f"{here}:{port}")
     file = f"{ENV}/{name}.env"
     net = f"--network {name}-net" if helper else ""
     volumes = " ".join(f"-v {name}-{f.strip('/').split('/')[-1].lower()}:{f}" for f in folders)
     mine = re.findall(r"-v (/srv/\S+?):", more)
-    args = " ".join(x for x in (f"--name {name} --restart unless-stopped -p {where}{port}:{inside}", volumes, more, net, f"--env-file {file}" if env else "", image) if x)
+    args = " ".join(x for x in (f"--name {name} --restart unless-stopped -p {where}{port}:{inside}", volumes, more, net, f"--env-file {file}" if env else "", image, COMMAND.get(key, "")) if x)
     pull = "docker pull -q "
     plan = [Run(pull + image, timeout=1800, explain=lambda out: "The download didn't work. Is this server on the internet?" if re.search(r"timeout|no such host|refused|EOF|reset", out) else None)]
     if mine:
@@ -117,15 +132,16 @@ def new(ui, w, target=None, **said):
     ui.say(f"Waiting until {title} answers...")
     ok = False
     for _ in range(60):
-        ok, out = look(ui, "sh", "-c", f"curl -s -m 3 -o /dev/null http://127.0.0.1:{port}/" if key != "minecraft" else f"docker logs {q(name)} 2>&1 | grep -q 'Done ('")
-        state = inspect(ui, name).get("State", {})
-        if ok or not state.get("Running") and _ > 3:
+        ok, out = look(ui, "sh", "-c", f"curl -s -m 3 -o /dev/null http://127.0.0.1:{port}/" if key not in NO_PAGE else f"docker logs {q(name)} 2>&1 | grep -qF {q(NO_PAGE[key])}")
+        seen = inspect(ui, name)
+        state, again = seen.get("State", {}), seen.get("RestartCount") or 0
+        if ok or again > 3 or not state.get("Running") and _ > 3:
             break
         time.sleep(2)
-    url = f"{here}:{port}" if key == "minecraft" else f"http://{here}:{port}"
+    url = f"{here}:{port}" if key in NO_PAGE else f"http://{here}:{port}/{PAGE.get(key, '')}".rstrip("/")
     text = f"Address     {url}\n" + "".join(f"{'Password' if len(made) == 1 else k}    {v}\n" for k, v in made.items()) + f"\nFirst: {first}."
     if made:
         text += "\n\nWrite the password down now. It is also in " + file + ", which only root can read."
-    if not state.get("Running"):
+    if not ok and (again > 1 or not state.get("Running")):
         ui.say(f"{title} stopped right away. Type: why did app {name} stop", bad=True)
-    ui.page(title, ("" if ok else "It isn't ready yet. Big apps need a few minutes the first time.\n\n") + text, things=Thing("app", name, running=bool(state.get("Running"))))
+    ui.page(title, ("" if ok else "It stops again and again.\n\n" if again > 1 else "It isn't ready yet. Big apps need a few minutes the first time.\n\n") + text, things=Thing("app", name, running=bool(state.get("Running"))))

@@ -180,9 +180,12 @@ def deb(ui, w, target=None, **said):
         return
     had = system.installed(name)
     code = ui.interactive(f"DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y --allow-downgrades {q(path)}", root=True, wait=False)
-    if code == 0 and system.installed(name):
+    if system.installed(name) and (code == 0 or not had):
         history.add(f"Installed {name} from {path}", f"sudo apt-get install {path}", undo=None if had else [f"apt-get remove -y {q(name)}"], undo_what=f"Remove {name}", root=True)
-        ui.say(f"{name} is installed." + ("" if had else " Type undo to remove it."))
+        if code:                                                # apt also complains when another package is broken
+            ui.say(f"{name} is installed, but another package has a problem. Type: repair the packages", bad=True)
+        else:
+            ui.say(f"{name} is installed." + ("" if had else " Type undo to remove it."))
     elif not ui.msg_bad:
         ui.say(f"{name} couldn't be installed.", bad=True)
 

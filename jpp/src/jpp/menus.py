@@ -166,7 +166,7 @@ def site(ui, t):
     on = next((o for n, o, _ in system.nginx_sites() if n == t.name), None)
     return [Entry("Test that it loads", "sites.test", t.name), Entry("Turn it off or on" if on is None else "Turn it off" if on else "Turn it on", "sites.toggle", t.name), Entry("Edit settings", "sites.settings", t.name, mark=0),
             Entry("Open its folder", "sites.folder", t.name), Entry("Site logs", "sites.logs", t.name), Entry("Errors today", "sitelogs.today", t.name),
-            Entry("Get or renew HTTPS", "sites.https", t.name), Entry("Remove the site", "sites.remove", t.name)]
+            Entry("Get or renew HTTPS", "sites.https", t.name), Entry("How many visitors it takes", "sites.load"), Entry("Remove the site", "sites.remove", t.name)]
 
 
 def first_five(ui, name, own=()):
@@ -309,7 +309,7 @@ def opened(ui, t):
 def file(ui, t):
     p, fixed = t.name, stays(ui, t.name)
     return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: opened(ui, t)), its_folder(t), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
-            Entry("Who can read and change it", "perm.show", p), Entry("Compress", "zip.make", p), Entry("Size and details", "files.details", p)]
+            Entry("Who can read and change it", "perm.show", p), Entry("Write it to a USB stick", "usb.write", p) if p.lower().endswith(".iso") else Entry("Compress", "zip.make", p), Entry("Size and details", "files.details", p)]
 
 
 def its_folder(t):
@@ -336,7 +336,7 @@ def go_in(ui, t):
 def folder(ui, t):
     p, fixed = t.name, stays(ui, t.name)
     return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: go_in(ui, t)), its_folder(t), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
-            Entry("Folder size", "disks.biggest", p), Entry("Who can read and change it", "perm.show", p), Entry("Share on the network", "shares.add", p)]
+            Entry("Folder size", "disks.biggest", p), Entry("Who can read and change it", "perm.show", p), Entry("Rename many files in it", "files.many", p), Entry("Share on the network", "shares.add", p)]
 
 
 @menu("packed", "Files and storage", "Compress", opens="zip.look")
@@ -491,7 +491,12 @@ def netcard(ui, t):
     n = t.name
     on = t.on if t.on is not None else True
     return [Entry("Its addresses", "net.cardip", n), Entry("Turn it off" if on else "Turn it on", "net.card", n) if n != "lo" else None, Entry("Fixed or automatic address", "net.fixed", said={"card": n}) if n != "lo" else None,
-            Entry("Traffic now", "net.use", n), Entry("Speed and errors", "net.cardspeed", n) if n != "lo" else None]
+            Entry("Traffic now", "net.use", n), Entry("Speed and errors", "net.cardspeed", n) if n != "lo" else None, Entry("Size of its packets", "net.mtu", n) if n != "lo" else None]
+
+
+@menu("hook", "Keep it running", "Scheduled jobs", opens="hook.show")
+def hook(ui, t):
+    return [Entry("Address and secret", "hook.show", t.name), Entry("Logs", "services.logs", "jpp-webhooks"), Entry("Remove it", "hook.remove", t.name)]
 
 
 @menu("address", "Network", "IP address", opens="net.owner")
@@ -520,7 +525,7 @@ def dnsserver(ui, t):
 @menu("server", "Machines", "Many servers", opens="servers.check")
 def server(ui, t):
     return [Entry("Connect (SSH)", "servers.login", t.name), Entry("Ping", "net.ping", t.host) if t.host else None, Entry("Run a command on it", "servers.run", said={"server": t.name}), Entry("Health", "servers.check", t.name),
-            Entry("Updates waiting", "servers.waiting", t.name), Entry("Remove it from the list", "servers.remove", t.name)]
+            Entry("Updates waiting", "servers.waiting", t.name), Entry("Make it like this server", "servers.like", t.name), Entry("Remove it from the list", "servers.remove", t.name)]
 
 
 # ---------- security ----------
@@ -600,7 +605,7 @@ def service(ui, t):
     known = {
         "ssh": lambda: [Entry("Who's connected", "users.who"), test_settings(name), Entry("Password login on or off", "ssh.password")],
         "cron": lambda: [Entry("All jobs", "jobs.list"), Entry("Add a job", "jobs.add")],
-        "docker": lambda: [Entry("Running apps", "apps.list"), Entry("Disk used by Docker", "apps.space"), Entry("Clean up unused", "images.clean")],
+        "docker": lambda: [Entry("Running apps", "apps.list"), Entry("Disk used by Docker", "apps.space"), Entry("Clean up unused", "images.clean"), Entry("Settings of Docker", "docker.settings")],
         "postfix": lambda: [Entry("Mail waiting to go out", "mail.queue"), Entry("Send a test mail", "mail.test"), Entry("Retry waiting mail", "mail.retry"), Entry("Clear waiting mail", "mail.clear")],
         "systemd-timesyncd": lambda: [Entry("Is the clock right?", "sys.time"), Entry("Sync now", "sys.syncnow"), Entry("Time servers used", "sys.timeservers")],
         "fail2ban": lambda: [Entry("Banned addresses", "ban.list"), Entry("Unban an address", "ban.free", ask=True)],
@@ -619,7 +624,7 @@ def process(ui, t):
     from .upkeep import close
     pid, name = t.name, t.program or "it"
     return [Entry("Close it", lambda ui: close(ui, int(pid), name, "TERM"), mark=1), Entry("Force close", lambda ui: close(ui, int(pid), name, "KILL"), mark=1), Entry("Details", "proc.about", pid),
-            Entry("Files it has open", "proc.files", pid), Entry("Give it less priority", "proc.nice", pid), Entry(f"Its service, {t.unit}"[:40], "services.status", t.unit) if t.unit else None]
+            Entry("Files it has open", "proc.files", pid), Entry("Watch what it does", "proc.watch", pid), Entry("Give it less priority", "proc.nice", pid), Entry(f"Its service, {t.unit}"[:40], "services.status", t.unit) if t.unit else None]
 
 
 @menu("disk", "Files and storage", "Disks and swap", opens="disks.free")
@@ -628,7 +633,7 @@ def disk(ui, t):
     own = t.folder in SYSTEM_DIRS or (t.folder or "").startswith(("/boot", "/etc", "/var/lib"))
     return [Entry("Free space", "disks.free"), Entry("Biggest folders", "disks.biggest", t.folder) if t.folder and os.path.isdir(t.folder) else None, Entry("Health", "disks.health"),
             (Entry("Disconnect it", "disks.mount", t.dev) if t.folder else Entry("Connect it", "disks.mount", t.dev)) if t.dev and t.fs and not own and not t.kids and t.fs not in ("LVM2_member", "linux_raid_member", "crypto_LUKS") else None,
-            Entry("Check for errors", "disks.fsck", t.dev) if t.dev and t.fs in CHECKS else None, Entry("Format it", "disks.format", t.dev) if t.dev and not own and not t.folder else None]
+            Entry("Check for errors", "disks.fsck", t.dev) if t.dev and t.fs in CHECKS else None, Entry("Change its name", "disks.label", t.dev) if t.dev and t.fs and not own else None, Entry("Format it", "disks.format", t.dev) if t.dev and not own and not t.folder else None]
 
 
 @menu("swap", "Files and storage", "Disks and swap", opens="disks.swap")
@@ -645,7 +650,7 @@ def package(ui, t):
     held = n in system.run(["apt-mark", "showhold"], plain=True)[1].split()
     services = [x for x in services_of(n) if system.unit_exists(x)]
     return [Entry("What it is", "updates.about", n), Entry("Update it", "updates.one", n), Entry("Files it installed", "updates.files", n), Entry("Its service", "updates.service", n) if services else None,
-            Entry("Let it update again" if held else "Hold it at this version", "updates.hold", n), Entry("Remove it", "updates.remove", n)]
+            Entry("Let it update again" if held else "Hold it at this version", "updates.hold", n), Entry("Take an older version", "updates.older", n), Entry("Remove it", "updates.remove", n)]
 
 
 @menu("source", "Keep it running", "Updates and sources", opens="updates.testsource")
@@ -838,7 +843,7 @@ def watched(ui, t):
 
 @menu("watchedweb", "Monitoring", "Servers and websites", opens="monitored.speed")
 def watchedweb(ui, t):
-    return [Entry("How fast it answered", "monitored.speed", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("Test it now", "sites.test", t.name.split("/")[0]), Entry("Stop watching it", "monitored.remove", t.name)]
+    return [Entry("How fast it answered", "monitored.speed", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("How much downtime is left", "monitored.budget"), Entry("Test it now", "sites.test", t.name.split("/")[0]), Entry("Stop watching it", "monitored.remove", t.name)]
 
 
 @menu("watcheddevice", "Monitoring", "Routers and switches", opens="monitored.ports")

@@ -130,9 +130,9 @@ def who_is_logged_in_on_the_home_screen():
     first = seen()
     person("gina")
     eq(seen(), (first[0] + 1, first[1], first[2]))
-    p = subprocess.Popen(["su", "-", "gina", "-c", "sleep 25"], stdin=subprocess.DEVNULL)
+    p = subprocess.Popen(["script", "-qec", "su - gina -c 'sleep 25'", "/dev/null"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     try:
-        until_works("loginctl list-sessions --no-legend | grep -q gina", 10)
+        until_works("loginctl list-sessions --no-legend | grep gina | grep -qv manager", 10)
         eq(seen(), (first[0] + 1, first[1] + 1, first[2]))
     finally:
         p.terminate()
