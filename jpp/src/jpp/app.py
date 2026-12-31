@@ -1114,12 +1114,13 @@ class App(Ui):
         best = jobs[0] if jobs else ""
         exact = [a for _, a, _ in match.understand(line)]
         own = bool(exact) and exact[0].startswith((*DB_JOBS, "backup.")) or bool(match.named(line)) or sure and best.startswith("db") and not (found.deep or found.base and best.startswith("dbset."))
+        own = own or best.startswith("db") and bool(re.match(r"(?i)(?:please\s+)?(?:import|export|load)\s", line))     # a file goes in or out: that is done from outside
         if not found or own and not found.deep and not found.named:
             return []
         rows = inside.lines(self, found, line=line)
         more = [self.job_row(line, job, said, words) for job, said, words in inside.close_jobs(found)]
-        whole = None if own else inside.server_job(found, line)     # "back up shop", "export crm": a job for the whole database
-        if whole:
+        whole = inside.server_job(found, line)                      # "back up shop", "export crm": a job for the whole database
+        if whole and (not own or whole[0] == best):
             first = self.job_row(line, *whole)
             return [*rows, *more] if first[0] in [r[0] for r in rows] else [first, *rows[:3], *more[:3]]       # "open shop" is what the rows do
         about = (not best.startswith(DB_JOBS) or best.startswith("dbset.")) and not own and (found.table and not found.everyday or found.user and not match.is_here("person", found.user) or found.base and re.search(r"(?i)\bdatabase\b", line) or found.base and best.startswith("dbset.") and not exact)

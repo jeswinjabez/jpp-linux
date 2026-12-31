@@ -296,7 +296,7 @@ FILES = {
                 "give {person} access to {path}", "share folder {path} with {person}"),
             job("perm.take", "Take access away", "", 1, "take away access to a folder", "take away access of {person} to {path}",
                 "remove access of {person} to {path}", "remove {person} from {path}"),
-            job("perm.owner", "Change the owner", "", 1, "change owner", "change owner of {path} to {person}",
+            job("perm.owner", "Change the owner", "", 1, "change owner", "change owner of {path} to {person}", "change owner of {path} to {to}", "make {to} the owner of {path}",
                 "make {person} owner of {path}"),
             job("perm.private", "Make it private", "Only for its owner", 1, "make a folder private", "make {path} private"),
             job("perm.readonly", "Only reading for others", "The owner can change it", 1, "make a folder read only",

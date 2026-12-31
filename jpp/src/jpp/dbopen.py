@@ -455,6 +455,15 @@ def in_session(ui, db, name, text, inner, word, place):
 NOT_BACK = "j++ can't undo this one for you."
 
 
+def folder_first(out):
+    """CREATE TABLESPACE needs a folder that belongs to the database server: that is a job outside the database."""
+    m = re.search(r'directory "(/[^"]+)" does not exist|permissions on directory "(/[^"]+)": Operation not permitted', out)
+    if not m:
+        return None
+    owner = f"change the owner of {m.group(1) or m.group(2)} to postgres"
+    return (f"The folder {m.group(1)} has to be there first, and belong to PostgreSQL. On the home screen, type: create folder {m.group(1)}. After that: {owner}" if m.group(1) else f"The folder {m.group(2)} has to belong to PostgreSQL. On the home screen, type: {owner}") + ". Then try this again."
+
+
 def change(ui, db, name, text, inner, word):
     """Something that changes: ask, save the database first when it is about what is in it, and run it."""
     from . import databases as d
@@ -470,6 +479,7 @@ def change(ui, db, name, text, inner, word):
     if server:
         note = ["This is about the database server, exactly as you typed it.", NOT_BACK]
         step = step_of(db, text, shown, None if re.match(r"(?i)(?:create|alter)\s+database", head) and db.kind == "postgres" else name)
+        step.explain = folder_first
         if not carry_out(ui, "Run this in the database server?", [step], "Done.", note, level=1, log=f"SQL in {name}: {shown[:80]}", undoable=False):
             return False
         return answer_of(ui, text)

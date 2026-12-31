@@ -245,7 +245,7 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
             if not why and re.search(r"dpkg frontend lock|Could not get lock /var/lib/(dpkg|apt)", out):
                 why = "Debian is installing something else right now, like its own updates. Wait a few minutes and try again."
             ui.fail(f"{title.rstrip('?')}: that didn't work" + (", so I put things back" if back else ""),
-                    (f"{why}\n\n" if why else "") + out or "Linux gave no reason.", step.show)
+                    (f"{why}\n\n" if why else "") + out or "Linux gave no reason.", step.show, why=why)
             return False
         if code == 0:
             back += [(c, step.root) for c in reversed(undo)]

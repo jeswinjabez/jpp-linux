@@ -3,6 +3,7 @@ back to any minute, one table out of a backup, into the cloud, and jobs that a d
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 
@@ -229,6 +230,8 @@ def moments(ui, db):
 @guided("Save every change, to go back to any minute", "Which database server", "Turn it off")
 def time_setup(ui, w, target=None, **said):
     db = engine(ui, w, service=said.get("server"))
+    if only_maria(ui, db):
+        return
     on = time_on(ui, db)
     if on:
         if w.pick("Turn it off", [(False, "No, leave it on"), (True, "Yes, stop saving every change")]):
@@ -257,6 +260,17 @@ def time_setup(ui, w, target=None, **said):
               [f"A full copy each night, and every change after it, for {DAYS} days. In {time_dir(db)}.", *lines, "It is on the same disk. For safety, copy the backups to another server or the cloud too."])
 
 
+def save_logs(ui, db):
+    """The shell line that copies the logs with every change of MariaDB. When the data on the disk is encrypted, these are
+    too, and nobody can read a copy of the file: then the server itself hands them out."""
+    to = f"{time_dir(db)}/logs"
+    fresh = f"{db.client} -e 'FLUSH BINARY LOGS' && "
+    if [r[1] for r in ask(ui, db, "SHOW VARIABLES LIKE 'encrypt_binlog';")] != ["ON"]:
+        return fresh + f"cp -pu $({db.client} -N -B -e 'SELECT @@log_bin_basename').[0-9]* {to}/"
+    return (fresh + f"first=$({db.client} -N -B -e 'SHOW BINARY LOGS' | cut -f1 | awk -v f=\"$(cat {to}/.next 2>/dev/null)\" '$0 >= f' | head -n 1) && "
+            f"(cd {to} && mariadb-binlog --no-defaults --read-from-remote-server --raw --to-last-log \"$first\" && chmod 600 *.[0-9]* && {db.client} -N -B -e 'SHOW BINARY LOGS' | cut -f1 | tail -n 1 > .next)")
+
+
 def background(argv):
     """j++ --db-time: every hour. Saves the changes, and once a day a new full copy. Returns the exit code."""
     from .dblook import Quiet
@@ -271,8 +285,10 @@ def background(argv):
             base = f"{time_dir(db)}/base-{stamp()}"
             due = not keep or time.time() - keep[0][1] > 23 * 3600
             if db.kind == "mysql":
-                save = "".join(f"({db.dump_line(n).replace(db.dump + ' ', db.dump + ' --master-data=2 --triggers ', 1)}) | gzip > {q(base + '.new/' + n + '.sql.gz')} && " for n, _, _ in databases.databases(ui, db))
-                line = f"set -o pipefail; umask 077; mkdir -p {time_dir(db)}/logs; " + (f"mkdir -p {base}.new && {save} mv {base}.new {base} && " if due else "") + f"{db.client} -e 'FLUSH BINARY LOGS' && cp -pu $({db.client} -N -B -e 'SELECT @@log_bin_basename').[0-9]* {time_dir(db)}/logs/"
+                names = " ".join(q(n) for n, _, _ in databases.databases(ui, db))
+                save = (f"{db.dump} --system=users --insert-ignore | gzip > {base}.new/users.sql.gz && "
+                        f"{db.dump} --single-transaction --routines --events --triggers --master-data=2 --databases {names} | gzip > {base}.new/all.sql.gz && ")
+                line = f"set -o pipefail; umask 077; mkdir -p {time_dir(db)}/logs; " + (f"mkdir -p {base}.new && {save} mv {base}.new {base} && " if due and names else "") + save_logs(ui, db)
             else:
                 line = "cd / && " + (f"runuser -u postgres -- pg_basebackup -D {base}.new -Ft -z -X fetch -c fast && mv {base}.new {base} && " if due else "") + "runuser -u postgres -- psql -XAtqc 'SELECT pg_switch_wal()' >/dev/null"
             p = subprocess.run(["bash", "-c", line], capture_output=True, text=True)
@@ -339,10 +355,47 @@ def moment(text):
     return at - 86400 if not d and "yesterday" not in t and "today" not in t and at > now else at
 
 
+def only_maria(ui, db):
+    if db.kind == "mysql" and db.service != "mariadb":
+        ui.say("j++ can go back to any minute with MariaDB and PostgreSQL, not with MySQL yet. Backups work: type back up a database", bad=True)
+        return True
+    return False
+
+
+SECOND = "/var/lib/mysql-jpptime"
+# What the log says about users and rights may not fit the second server. That doesn't matter: only the data comes from there.
+ABOUT_USERS = "1044|1045|1133|1141|1147|1227|1269|1396|1410|1524|1959|1960|1961"
+
+
+def second_mariadb(ui, db, name, new, base, show, make):
+    """The steps that bring a database back to a moment as a new one. A second MariaDB, that nobody can reach, gets the full
+    copy and every change after it. It isn't done in the real one, because a change can name its database: DROP TABLE shop.x"""
+    logs, client = f"{time_dir(db)}/logs", f"mariadb --no-defaults --socket={SECOND}/s --binary-mode --max-allowed-packet=1G"
+    same = [r[0] for r in ask(ui, db, "SELECT CONCAT('--', REPLACE(LOWER(variable_name), '_', '-'), '=', variable_value) FROM information_schema.global_variables WHERE variable_name IN "
+                                      "('SQL_MODE', 'CHARACTER_SET_SERVER', 'COLLATION_SERVER', 'LOWER_CASE_TABLE_NAMES', 'INNODB_PAGE_SIZE', 'EXPLICIT_DEFAULTS_FOR_TIMESTAMP', 'FILE_KEY_MANAGEMENT_FILENAME', 'FILE_KEY_MANAGEMENT_ENCRYPTION_ALGORITHM');")]
+    if any(o.startswith("--file-key") for o in same):           # the data is encrypted, so it is here too
+        same = ["--plugin-load-add=file_key_management", *same, "--innodb-encrypt-tables=ON", "--innodb-encrypt-log=ON", "--encrypt-tmp-files=ON"]
+    same = " ".join(map(q, same))
+    away = f"[ ! -s {SECOND}/pid ] || {{ p=$(cat {SECOND}/pid); kill $p; for i in $(seq 120); do kill -0 $p 2>/dev/null || break; sleep .5; done; }}; rm -rf --one-file-system {SECOND}"
+    begin = (f"install -d -m 700 -o mysql -g mysql {SECOND} && mariadb-install-db --no-defaults --user=mysql --datadir={SECOND}/data --auth-root-authentication-method=socket --skip-test-db {same} > {SECOND}/log 2>&1 || {{ tail -n 5 {SECOND}/log; exit 1; }}; "
+             f"cd / && setsid mariadbd --no-defaults --user=mysql --datadir={SECOND}/data --socket={SECOND}/s --pid-file={SECOND}/pid --log-error={SECOND}/err --skip-networking --skip-log-bin --event-scheduler=OFF --innodb-buffer-pool-size=256M --max-allowed-packet=1G {same} </dev/null >/dev/null 2>&1 & "
+             f"for i in $(seq 240); do mariadb-admin --no-defaults --socket={SECOND}/s ping >/dev/null 2>&1 && exit 0; sleep .5; done; grep -i error {SECOND}/err | tail -n 5; exit 1")
+    play = (f"set +o pipefail; line=$(zcat {base}/all.sql.gz | grep -m1 -a 'MASTER_LOG_FILE='); f=$(echo \"$line\" | sed \"s/.*MASTER_LOG_FILE='\\([^']*\\)'.*/\\1/\"); p=$(echo \"$line\" | sed 's/.*MASTER_LOG_POS=\\([0-9]*\\).*/\\1/'); "
+            f"cd {logs} && [ -s \"$f\" ] || {{ echo \"The log $f is missing\"; exit 1; }}; "
+            f"mariadb-binlog --no-defaults --start-position=\"$p\" --stop-datetime={q(show)} $(ls -1 | grep -E '\\.[0-9]+$' | sort | awk -v f=\"$f\" '$0 >= f') 2> {SECOND}/read | {client} --force > /dev/null 2> {SECOND}/play; "
+            f"[ ${{PIPESTATUS[0]}} = 0 ] || {{ tail -n 5 {SECOND}/read; exit 1; }}; ! grep -a '^ERROR' {SECOND}/play | grep -avE '^ERROR ({ABOUT_USERS}) ' | head -n 5 | grep .")
+    out = f"set -o pipefail; {client} -e {q('USE ' + db.ident(name))} 2>/dev/null || {{ echo {q(name + ' was not there at that moment.')}; exit 1; }}; {db.dump} --no-defaults --socket={SECOND}/s --max-allowed-packet=1G --single-transaction --routines --events --triggers {q(name)} | ({db.load_line(new)})"
+    return [Run(save_logs(ui, db), show="save the last changes", timeout=3600), Run(away, show="take away what an earlier try left"), Run(begin, undo=away, show="a second MariaDB for a moment, that nobody can reach", timeout=300),
+            Run(f"zcat {base}/users.sql.gz | {client} --force > /dev/null 2>&1", fine=True, show="the database users in it"), Run(f"set -o pipefail; zcat {base}/all.sql.gz | {client}", show=f"take the full copy of {when_text(base)}", timeout=36000),
+            Run(play, show=f"play every change until {show}", timeout=36000), make, Run(out, show=f"copy {name} from there into {new}", timeout=36000), Run(away, show="take the second MariaDB away")]
+
+
 @action("dbtime.restore")
 @guided("Go back to a time", "Which database", "When", "Where to")
 def time_restore(ui, w, target=None, **said):
     db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
+    if only_maria(ui, db):
+        return
     if not time_on(ui, db):
         ui.say(f"{db.name} doesn't save every change yet, so only backups can be restored: type restore a database. To be able to do it from now on, type: save every change of the database", bad=True)
         return
@@ -365,17 +418,14 @@ def time_restore(ui, w, target=None, **said):
         ui.say(f"{new} is there already. Delete it first, or take another minute.", bad=True)
         return
     base = next(p for p, t in some if t <= at)
+    size, room = sum(n for _, n, _ in databases.databases(ui, db)), shutil.disk_usage("/var/lib").free
+    if room < size * 1.5 + (256 << 20):
+        ui.say(f"There isn't enough room for it. All databases together have {system.gigabytes(size)}, and going back needs a second copy of them for a moment. Only {system.gigabytes(room)} are free. Type: what fills the disk", bad=True)
+        return
     show, s = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(at)), stamp()
     make = sql(db, f"CREATE DATABASE {db.ident(new)}" + (" CHARACTER SET utf8mb4;" if db.kind == "mysql" else ";"), undo=f"DROP DATABASE IF EXISTS {db.ident(new)};")
     if db.kind == "mysql":
-        logs = f"{TIME}/{db.service}/logs"
-        dump = f"{base}/{name}.sql.gz"
-        begin = f"line=$(zcat {q(dump)} | grep -m1 'MASTER_LOG_FILE=')"
-        parts = "f=$(echo \"$line\" | sed \"s/.*MASTER_LOG_FILE='\\([^']*\\)'.*/\\1/\"); p=$(echo \"$line\" | sed 's/.*MASTER_LOG_POS=\\([0-9]*\\).*/\\1/')"
-        reader = "mariadb-binlog" if system.have("mariadb-binlog") else "mysqlbinlog"
-        plan = [Run(f"test -s {q(dump)} || {{ echo {q(name + ' was not there yet at the last full copy before that.')}; exit 1; }}", show=f"take the full copy of {when_text(base)}"), Run(f"{db.client} -e 'FLUSH BINARY LOGS' && cp -pu $({db.client} -N -B -e 'SELECT @@log_bin_basename').[0-9]* {logs}/", show="save the last changes"),
-                make, Run(f"set -o pipefail; zcat {q(dump)} | ({db.load_line(new)})", timeout=7200),
-                Run(f"set -o pipefail; {begin}; {parts}; cd {logs} && {reader} --no-defaults --start-position=\"$p\" --stop-datetime={q(show)} --rewrite-db={q(name + '->' + new)} --database={q(new)} $(ls -1 | grep -E '\\.[0-9]+$' | sort | awk -v f=\"$f\" '$0 >= f') | {db.client} --binary-mode", show=f"{reader} --stop-datetime='{show}' ... | {db.client}   (every change until then)", timeout=36000)]
+        plan = second_mariadb(ui, db, name, new, base, show, make)
     else:
         ver = os.path.dirname(dbserver.folder_of(db)).split("/")[3]
         port = next(p for p in range(5480, 5580) if str(p) not in look(ui, "sh", "-c", "ss -Hltn | awk '{print $4}' | sed 's/.*://'")[1].split())
@@ -391,7 +441,7 @@ def time_restore(ui, w, target=None, **said):
         safe = f"{BACKUPS}/{name}-before-restore-{s}.sql.gz"
         plan += [*databases.dump_steps(db, name, safe), Run(f"set -o pipefail; {db.empty_line(name)} && ({db.dump_line(new)}) | ({db.load_line(name)})", undo=databases.fill(db, name, safe), show=f"put it into {name}", timeout=7200), sql(db, f"DROP DATABASE {db.ident(new)};")]
     carry_out(ui, f"Bring {name} back to {show}?", plan, f"{name} is as it was at {show}." if place == "same" else f"{new} has everything of {name} as it was at {show}. To pick from it, type: open database {name if db.kind == 'mysql' else new}",
-              [f"What changed in {name} after {show} is taken out of it. It is saved first."] if place == "same" else [f"{name} itself stays as it is."] + ([f"Inside {name} you can then type, for example: INSERT INTO customers SELECT * FROM {new}.customers WHERE id = 7;"] if db.kind == "mysql" else []), level=2 if place == "same" else 1, name=name, undoable=True)
+              [f"A second {db.name} runs for a moment, with a copy of all databases. Needs about {system.gigabytes(size)} of room."] + ([f"What changed in {name} after {show} is taken out of it. It is saved first."] if place == "same" else [f"{name} itself stays as it is."] + ([f"Inside {name} you can then type, for example: INSERT INTO customers SELECT * FROM {new}.customers WHERE id = 7;"] if db.kind == "mysql" else [])), level=2 if place == "same" else 1, name=name, undoable=True)
 
 
 # ---------- one table out of a backup ----------

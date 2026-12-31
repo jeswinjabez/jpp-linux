@@ -270,6 +270,9 @@ def any_setting(ui, w, target=None, **said):
     want = (said.get("name") or target or "").lower()
     up = [e for e in databases.engines() if system.is_active(e.service) == "active"]
     here = [e for e in up if want and want in values(ui, e)]
+    if want and not here:                                           # a typing mistake: the server that has the most similar name
+        near = sorted(((difflib.SequenceMatcher(None, want, n).ratio(), i) for i, e in enumerate(up) for n in difflib.get_close_matches(want, values(ui, e), n=1, cutoff=0.6)), reverse=True)
+        here = [up[near[0][1]]] if near and near[0][0] >= 0.85 and (not near[1:] or near[0][0] > near[1][0]) else []
     db = engine(ui, w, service=said.get("server") or (here[0].service if len(here) == 1 else None))
     have = values(ui, db)
 

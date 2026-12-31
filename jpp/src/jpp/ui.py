@@ -816,7 +816,7 @@ class Ui:
         if self.stack:
             self.draw()
 
-    def fail(self, title, text="", command=None):
+    def fail(self, title, text="", command=None, why=None):
         """Something went wrong. The reason shows in the status box; "details" shows all of it."""
         if self.refused:                 # it was never tried, so the reason says it all
             self.say(self.refused, bad=True)
@@ -826,7 +826,7 @@ class Ui:
         if lines:
             telling = [ln for ln in lines if any(w in ln.lower() for w in
                        ("error", "fail", "emerg", "denied", "cannot", "can't", "unable", "invalid", "not "))]
-            short = f"{title}: {(telling or lines)[0]}"
+            short = f"{title}: {why or (telling or lines)[0]}"
         self.msg, self.msg_bad = short, True
         self.details = (title, text, command) if len(lines) > 1 else None
         self.draw()

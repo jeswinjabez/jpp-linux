@@ -224,8 +224,11 @@ def take(ui, w, target=None, **said):
 @guided("Change the owner", "What", "New owner")
 def owner(ui, w, target=None, **said):
     path = w.path("What", "Which file or folder?", given=said.get("path") or (target if target and "/" in target else None))
-    names = [p[0] for p in people()] + ["root"] + (["www-data"] if _exists("www-data") else [])
-    name = w.pick("New owner", names, given=said.get("person"))
+    names = [p[0] for p in people()] + ["root"] + [n for n in ("www-data", "postgres", "mysql", "redis", "mongodb") if _exists(n)]
+    named_ = said.get("person") or said.get("to")
+    if named_ and named_ not in names and _exists(named_):          # what a service runs as
+        names.append(named_)
+    name = w.pick("New owner", names, given=named_)
     group = grp.getgrgid(pwd.getpwnam(name).pw_gid).gr_name
     if fixed(absolute(path)):
         ui.say(f"{path} belongs to the system. Another owner would break the server.", bad=True)
