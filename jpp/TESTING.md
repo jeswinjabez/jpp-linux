@@ -1,14 +1,14 @@
-# Testing j++ 0.10.2 in a Debian virtual machine
+# Testing j++ 0.11.0 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.10.2_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_0.11.0_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.10.2_all.deb
+       sudo apt install ./jpp_0.11.0_all.deb
        j++
 
 3. In PuTTY, j++ first asks which corners look right. Type `theme` to change it later.
@@ -24,10 +24,12 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 - Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
 - In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
 - Open box 8, Favorites, and type `mailbox`: a click on a line pins it, and a check mark shows it. Nothing else opens or changes. Esc, and it is on the screen: a double click takes you there. Remove it with the right mouse button, with `A` and Enter, or type `remove mailbox from favorites`.
-- Search on the home screen: type the name of a person or a website on this server, and it opens. Type `docker`, `ssh` or `printer`: the section for it opens. Type `restart` and pick a line: afterwards the list is there again, with what happened above it. Esc goes back to the home screen.
+- Search on the home screen: type the name of a person or a website on this server, and it opens. Type `docker`, `ssh` or `printer`: the section for it opens. Every sentence gives a list, with the best job on top and up to eight close ones: Enter takes the best. Type `show disk` and open a line: after you only looked, the list is there again. After a change, the list closes. Esc goes back to the home screen.
 - The line under the greeting shows where you are. Try it: type `all services` on the home screen, then click on `Services` or `Home` in that line. Or press the Up arrow until the line is lit, choose with Left and Right, and press Enter.
 - SQL: type `select name from people`, `slect nme from peple where admn = yes` (the mistakes are corrected), `processes where memory > 100 order by memory desc`, `files from /var/log where size over 1 MB`, `services where state is failed`. And broken ones: `select users where permission = 'admin'`, `select process where runtime > 2 mins`, `display services where (select service status like 'off')`. The line under the title shows what was understood. Enter or a double click on a line opens it. Then `delete from people where name = anita`: nothing is deleted, and the normal job for it is offered. `select * from tables` shows everything you can ask.
-- SQL in a real database: `show the tables of a database`, choose one, and type `select * from` and the name of a table there. `update` and `delete` ask first and save the whole database before it; `undo` puts it back.
+- Databases, outside and inside: make a database `shop` with a table called orders. Then type `add a column to orders` on the home screen: the top line is "Open database shop", and it says why. Open it, and type `ALTER TABLE orders ADD note text;` there. `select * from` and the name of a table works there too. `update` and `delete` ask first and save the whole database before it; `undo` puts it back.
+- Real SQL outside a database, like `ALTER TABLE orders ADD note text`: nothing runs. A list comes, with one line that says SQL runs inside a database.
+- `open database settings`: every setting in plain words. Each one is also found by itself, like `most connections` or `what is max_connections`.
 - The box at the top says "Everything looks good", or in red what is wrong. Try it: `sudo systemctl kill -s KILL nginx`. The disk, the memory and the processor turn red above 80%.
 - `L` and Enter: the Linux shell. It shows the Linux commands that j++ ran, and starts in the folder you opened last. `j++` or `exit` comes back to where you were, also after `sudo -i`, `bash` or `su` in there.
 
@@ -36,7 +38,7 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 Type these as they are. j++ shows a short form for the rest, then all your answers and what will happen, before you say yes. After each one, `undo` takes it back.
 
 - **Websites:** `install nginx`, `add a website`, `test a site`, `show a back soon page`, `delete a site`. `set up wordpress`, `get a site from git`, `set up php for a site`, `who visits my sites`
-- **Databases:** `install a database`, `create a database`, `back up all databases`, `restore a database`. `a web page to manage databases`, `slow queries`, `live copy of a database`, `install mongodb`
+- **Databases:** `install a database`, `create a database`, `back up all databases`, `restore a database`. `a web page to manage databases`, `slow queries`, `live copy of a database`, `install mongodb`. New: `is the database healthy`, `why is the database slow`, `back up shop`, `save every change of the database` and then `restore shop to 5 minutes ago`, `take one table out of a backup`, `how much memory does mariadb use`, `which database settings should i change`, `is the database secure`, `who changed what in the database`, `empty redis` (asks first). With a second server: `move shop to another server`, `is the copy the same as the main database`, `swap the main database and the copy`
 - **Files and storage:** `/tmp` (opens the folder), then Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+R (rename), Del (trash). `folder size`, `share a folder`, `who can open /srv`. `keep two folders the same`, `connect a cloud drive`, `limit how much room a person has`, `give a disk over the network`
 - **People and access:** `add a user called anita`, `create a group`, `give anita the role operator`, `add a login key`. `add many users from a list`, `record what a person types`, `end the account of anita on 2027-03-01`
 - **Containers:** `install docker`, `start a new app`, `show my apps`, `logs of an app`. New: `ready-made apps`, `limit the memory of an app`, `change the port of an app`, `scan an image for security holes`, `update apps every night`. For several servers: `install kubernetes` or `set up a swarm`, then `run an app in kubernetes`
@@ -69,9 +71,11 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 910 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
+Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 1071 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
 
 For 0.10.2 the whole check ran again, on clean copies of Debian 13 in containers. 135 groups of jobs and 39 of the 53 tests of the right-click menus were done for real. Every one of the 910 jobs was opened and left with Esc on Debian 13, and opened on Debian 13 and 12, without a crash. The search was used with real keys on Debian 13, on Debian 12 and in PuTTY for Linux: more than 80 different words and SQL questions, with the results opened by Enter, by number and with a double click. Not done again this time, because a container or its network can't do it: disks, swap, snapshots, RAID, ZFS, encrypted disks, kernels, USB, Wi-Fi, WireGuard, virtual and joined network cards, folders shared with NFS, printers, virtual machines and LXC, Active Directory and other company logins, Kubernetes, the shared port of Docker Swarm, certificates from Let's Encrypt, and downloads like WordPress. For these, the table says when they were tested.
+
+For 0.11.0, 500 daily tasks of somebody who looks after databases were typed into j++ on Debian 13 with real keys. 291 of them were carried out to the end, and the result was checked. For 201 the right screen was opened and read, but not every one was filled in and done. 8 are talks and planning, so nothing for a program. For backups, copies and moves, every row was compared before and after: MariaDB and PostgreSQL, back to a minute, one table out of a backup, encrypted backups, live copies on up to three servers, swapping the main server and its copy, clusters where another server takes over (Galera and Patroni), moving to another server, and from SQL Server. Also MongoDB on three servers, a company login (OpenLDAP) for database users, and the way from 0.10.2 to 0.11.0. Then the tests of all areas ran again, also mail, VPN (WireGuard: only its files) and monitoring, and every one of the 1071 jobs was opened and left with Esc on Debian 13, without a crash. Again a container couldn't do the things that the paragraph above names. Debian 12, PuTTY and ARM: not again for 0.11.0.
 
 | Where | What |
 |---|---|
@@ -104,6 +108,7 @@ Not tested, so please look at these first:
 - WordPress and Nextcloud: the download from their own websites, because the test machines couldn't reach them. The same files came from their official Docker images
 - Cloud drives of the real Google, Dropbox and Microsoft, and the DNS of Cloudflare, Amazon and Google for certificates. They need accounts
 - A network disk (iSCSI) between two real servers
+- Oracle: installing it and moving a database from it, because the test machines couldn't reach its website. A real database in the cloud (Amazon RDS, Azure): it needs an account. A company login for database users with a real Active Directory
 - Moving a database to a newer version, because Debian 13 has only one version of each
 - A mail server on the real internet, with a real domain and a certificate from Let's Encrypt
 - A real printer on paper, a USB printer, and a real router or switch

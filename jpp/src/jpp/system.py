@@ -30,9 +30,9 @@ def run(cmd, timeout=15, input_text=None, plain=False):
         return 124, "It took too long, so I stopped waiting."
 
 
-def many(n, word):
-    """1 update, 2 updates, 3 addresses."""
-    return f"{n} {word}" if n == 1 else f"{n} {word}{'es' if word.endswith(('s', 'x', 'ch')) else 's'}"
+def many(n, word, words=""):
+    """1 update, 2 updates, 3 addresses; words: when it is another word, like 2 copies."""
+    return f"{n} {word}" if n == 1 else f"{n} {words or word + ('es' if word.endswith(('s', 'x', 'ch')) else 's')}"
 
 
 _ONE = re.compile(r"(?<![\w.,:/+-])1 (day|hour|minute|second|time|file|table|key|update|server|service|program|app|image|person|line|try|address|connection|backup|job|row)s\b")

@@ -192,6 +192,43 @@ class Fixes(unittest.TestCase):
         self.assertEqual(wrong, [])
 
 
+class Calls(unittest.TestCase):
+    def test_every_call_fits_the_function(self):
+        """many(3, "copy", "copies") for a function with two arguments only fails on the day that somebody opens that page."""
+        trees = {os.path.basename(p)[:-3]: ast.parse(open(p).read()) for p in glob.glob(os.path.join(os.path.dirname(system.__file__), "*.py"))}
+        functions = {(m, n.name): n for m, t in trees.items() for n in t.body if isinstance(n, ast.FunctionDef) and not n.decorator_list}
+        wrong, seen = [], 0
+        for m, t in trees.items():
+            means = {n.name: (m, n.name) for n in t.body if isinstance(n, ast.FunctionDef)}
+            modules = {}
+            for n in ast.walk(t):
+                if isinstance(n, ast.ImportFrom) and n.level:
+                    for a in n.names:
+                        if n.module:
+                            means[a.asname or a.name] = (n.module, a.name)
+                        else:
+                            modules[a.asname or a.name] = a.name
+            for n in ast.walk(t):
+                if not isinstance(n, ast.Call) or any(isinstance(a, ast.Starred) for a in n.args) or any(k.arg is None for k in n.keywords):
+                    continue
+                name = None
+                if isinstance(n.func, ast.Name):
+                    name = means.get(n.func.id)
+                elif isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id in modules:
+                    name = modules[n.func.value.id], n.func.attr
+                f = functions.get(name)
+                if not f:
+                    continue
+                seen += 1
+                places = [a.arg for a in f.args.posonlyargs + f.args.args]
+                given = set(places[:len(n.args)]) | {k.arg for k in n.keywords}
+                if (len(n.args) > len(places) and not f.args.vararg or set(places[:len(places) - len(f.args.defaults)]) - given
+                        or not f.args.kwarg and given - set(places) - {a.arg for a in f.args.kwonlyargs}):
+                    wrong.append(f"{m}.py:{n.lineno} {f.name}")
+        self.assertGreater(seen, 2000)
+        self.assertEqual(wrong, [])
+
+
 class ClosedWindow(unittest.TestCase):
     def test_jpp_ends_when_its_window_is_gone(self):
         """Before, it asked for the next key again and again, with the processor at 100%, for ever."""

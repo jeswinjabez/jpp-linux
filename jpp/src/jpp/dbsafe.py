@@ -615,12 +615,12 @@ def rename(ui, w, target=None, **said):
 
 
 @action("db.createas")
-@guided("Create a database with another character set", "Name", "Character set", "Sorted")
+@guided("Create a database with another character set", "Name", "Character set", "Sorted", "Whose is it")
 def create_as(ui, w, target=None, **said):
     db = engine(ui, w)
     typed = getattr(ui, "whole", "").lower()
     names = [r[0] for r in databases.databases(ui, db)]
-    name = w.ask("Name", "Name of the new database:", given=said.get("database") or target, check=lambda t: is_database(t) or (f"{t} is already there." if t in names else None))
+    name = w.ask("Name", "Name of the new database:", given=said.get("database") or (None if said.get("dbuser") else target), check=lambda t: is_database(t) or (f"{t} is already there." if t in names else None))
     if db.kind == "mysql":
         rows = ask(ui, db, "SELECT character_set_name, description FROM information_schema.character_sets ORDER BY FIELD(character_set_name, 'utf8mb4', 'latin1', 'utf8mb3') = 0, FIELD(character_set_name, 'utf8mb4', 'latin1', 'utf8mb3'), 1;")
         letters = w.pick("Character set", [(a, f"{a}   {b}") for a, b in rows], given=next((a for a, _ in rows if re.search(rf"\b{a}\b", typed)), None))
@@ -632,7 +632,16 @@ def create_as(ui, w, target=None, **said):
         ways = ["C", *sorted({ln.strip() for ln in look(ui, "locale", "-a")[1].splitlines() if ln.strip() not in ("C", "POSIX", "")})]
         way = w.pick("Sorted", ways, hint="C is the quickest. Others sort as in that language") if letters == "UTF8" else "C"
         text = f"CREATE DATABASE {db.ident(name)} ENCODING '{letters}' LC_COLLATE '{way}' LC_CTYPE '{way}' TEMPLATE template0;"
-    carry_out(ui, f"Create the database {name}?", [sql(db, text, undo=f"DROP DATABASE {db.ident(name)};")], f"The database {name} is ready. Next: add a database user")
+    people = sorted({u for u, _, _ in databases.users(ui, db)})
+    whose = ""
+    if people or said.get("dbuser"):
+        whose = w.pick("Whose is it", [("", "Nobody's   only the administrator may use it")] + [(p, p) for p in people], given=said.get("dbuser"))
+    plan = [sql(db, text, undo=f"DROP DATABASE {db.ident(name)};")]
+    if whose and db.kind == "postgres":
+        plan[0] = sql(db, text.replace(" ENCODING", f" OWNER {db.ident(whose)} ENCODING", 1), undo=f"DROP DATABASE {db.ident(name)};")
+    elif whose:                             # MariaDB knows no owner: the user gets every right in it
+        plan += databases.give_steps(db, whose, name, "all", databases.account(ui, db, whose))
+    carry_out(ui, f"Create the database {name}{f' for {whose}' if whose else ''}?", plan, f"The database {name} is ready. " + (f"{whose} may do everything in it." if whose else "Next: add a database user"))
 
 
 # ---------- jobs that run by themselves ----------

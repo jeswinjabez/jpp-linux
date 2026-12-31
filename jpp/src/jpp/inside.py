@@ -148,6 +148,8 @@ def about(ui, line, may_ask=False):
                 usual = t.lower() in EVERYDAY or any(x in EVERYDAY for x in one(t.lower()) & set(words))
                 everyday |= usual and not plain and not deep
                 hits.append((db, d, t, usual))
+    said = {x.lower().split(".")[-1] for x in re.findall(r"(?i)\b(?:from|into|update|table|join|on)\s+(?:if\s+(?:not\s+)?exists\s+|only\s+)?[`\"]?([\w.]+)", line)}
+    hits = [h for h in hits if h[2].lower() in said] or hits            # in ALTER TABLE orders ADD note, only orders is a table
     if re.search(r"(?i)\bpostgres\w*\b", line):
         hits, dbs = [h for h in hits if h[0].kind == "postgres"] or hits, [h for h in dbs if h[0].kind == "postgres"] or dbs
     elif re.search(r"(?i)\b(?:mariadb|mysql)\b", line):

@@ -313,7 +313,8 @@ def setup(ui, w, target=None, **said):
         if todo == "off":
             carry_out(ui, "Turn alerts off?", [Run("systemctl disable --now jpp-watch.timer", undo="systemctl enable --now jpp-watch.timer"), Run(f"mv {FILE} {FILE}.off", undo=f"mv {FILE}.off {FILE}")], "No more alerts, and nothing is measured.")
             return
-    how = w.pick("How", [("mail", "By mail"), ("chat", "In a chat   (Slack, Teams, Discord, Telegram...)"), ("both", "Both")], given="mail" if re.search(r"\b(mail|email)\b", getattr(ui, "typed", "").lower()) else None)
+    typed = getattr(ui, "typed", "").lower()
+    how = w.pick("How", [("mail", "By mail"), ("chat", "In a chat   (Slack, Teams, Discord, Telegram...)"), ("both", "Both")], given="mail" if re.search(r"\b(mail|email)\b", typed) else "chat" if re.search(r"\b(chat|" + "|".join(CHATS) + r")\b", typed) else None)
     data = {"rules": dict(old.get("rules", RULES))}
     if how != "chat":
         if not system.have("sendmail"):
@@ -325,7 +326,7 @@ def setup(ui, w, target=None, **said):
         data["mail"] = w.ask("To", "Send alerts to which address?", old.get("mail", ""), check=lambda t: next((is_email(x) for x in re.split(r"[\s,]+", t) if is_email(x)), None))
         data["mail"] = ", ".join(re.split(r"[\s,]+", data["mail"]))
     if how != "mail":
-        chat = w.pick("Which chat", list(CHATS.items()))
+        chat = w.pick("Which chat", list(CHATS.items()), given=next((c for c in CHATS if c in typed), None))
         data["chat"] = chat
         if chat == "telegram":
             token = w.ask("Token", "The token that @BotFather gave you:", secret=True)

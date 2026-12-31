@@ -952,7 +952,7 @@ UPKEEP = {
         ]),
         sub("Alerts", "Set up \u00b7 Now \u00b7 The last day", [
             job("alerts.current", "Alerts now", "", 0, "show alerts", "alerts", "current alerts"),
-            job("alerts.setup", "Warn me when something is wrong", "By mail or in a chat", 1, "email me when the disk is full", "mail me when a service stops", "send me a mail when something is wrong", "tell me when something is wrong", "email me when a service stops", "set up alerts", "warn me",
+            job("alerts.setup", "Warn me when something is wrong", "By mail or in a chat", 1, "email me when the disk is full", "mail me when a service stops", "send me a mail when something is wrong", "tell me when something is wrong", "email me when a service stops", "set up alerts", "send alerts to telegram", "send alerts to slack", "send alerts to teams", "send alerts to a chat", "warn me",
                 "send me alerts", "alert me when the disk is full", "turn on monitoring", "alert me when a service stops"),
             job("alerts.rules", "What to watch", "Limits, websites, services", 0, "alert rules", "change alert limits",
                 "watch website {url}", "watch {url}", "what is watched", "tell me when replication stops", "tell me when a query takes too long", "tell me when the database has too many connections", "tell me when a backup fails", "tell me when {service} stops", "tell me when the disk is full"),

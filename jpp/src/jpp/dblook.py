@@ -94,10 +94,10 @@ for _key in LOOKS:
 def counters(ui, db):
     """Numbers that only grow, and some that say how it is now."""
     if db.kind == "mysql":
-        s = {r[0].lower(): r[1] for r in ask(ui, db, "SHOW GLOBAL STATUS WHERE Variable_name IN ('Questions','Slow_queries','Threads_connected','Threads_running','Innodb_buffer_pool_reads','Innodb_buffer_pool_read_requests','Com_select','Com_insert','Com_update','Com_delete','Max_used_connections');") if len(r) > 1}
+        s = {r[0].lower(): r[1] for r in ask(ui, db, "SHOW GLOBAL STATUS WHERE Variable_name IN ('Questions','Slow_queries','Threads_connected','Threads_running','Innodb_buffer_pool_reads','Innodb_buffer_pool_read_requests','Com_select','Com_insert','Com_update','Com_delete','Max_used_connections','Bytes_received','Bytes_sent');") if len(r) > 1}
         f = {k: float(v or 0) for k, v in s.items()}
         return {"questions": f["questions"], "slow": f["slow_queries"], "connected": f["threads_connected"], "working": f["threads_running"], "disk": f["innodb_buffer_pool_reads"], "asked": f["innodb_buffer_pool_read_requests"],
-                "reads": f["com_select"], "writes": f["com_insert"] + f["com_update"] + f["com_delete"], "most": f["max_used_connections"]}
+                "reads": f["com_select"], "writes": f["com_insert"] + f["com_update"] + f["com_delete"], "most": f["max_used_connections"], "came": f["bytes_received"], "went": f["bytes_sent"]}
     r = ask(ui, db, "SELECT sum(xact_commit + xact_rollback), sum(blks_read), sum(blks_hit + blks_read), sum(tup_returned), sum(tup_inserted + tup_updated + tup_deleted), (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'), (SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND backend_type = 'client backend') FROM pg_stat_database;")[0]
     f = [float(x or 0) for x in r]
     return {"questions": f[0], "slow": 0, "connected": f[5], "working": f[6], "disk": f[1], "asked": f[2], "reads": f[3], "writes": f[4], "most": 0}
@@ -115,9 +115,12 @@ def per_second(ui, target=None):
     rates = [x for x in (rate(p, c) for p, c in zip(old, old[1:])) if x is not None]
     what = "Questions" if db.kind == "mysql" else "Transactions"
     rows = [(f"{what} per second, now", f"{each['questions']:.1f}"), ("Rows read per second" if db.kind == "postgres" else "Of those, reading", f"{each['reads']:.1f}"), ("Rows changed per second" if db.kind == "postgres" else "Of those, changing", f"{each['writes']:.1f}"), ("Connected now", f"{b['connected']:.0f}"), ("Working now", f"{b['working']:.0f}")]
+    if db.kind == "mysql":
+        rows += [("Traffic now", f"{system.gigabytes(int(each['came']))} in and {system.gigabytes(int(each['went']))} out per second"),
+                 ("Traffic since the start", f"{system.gigabytes(int(b['came']))} in, {system.gigabytes(int(b['went']))} out")]
     if rates:
         rows += [("Usually, in the last day", f"{sum(rates) / len(rates):.1f}"), ("The most in the last day", f"{max(rates):.1f}")]
-    ui.page(f"How much {db.name} does", table(rows))
+    ui.page(f"How much {db.name} does", table(rows) + ("" if db.kind == "mysql" else "\n\nPostgreSQL doesn't count its traffic. To see it per program, type: which program uses the network"))
 
 
 def units_of(service):
@@ -158,10 +161,10 @@ def memory(ui, target=None):
     for s in databases.here():
         procs = {}
         for u in units_of(s):
-            pids = system.run(["systemctl", "show", "-p", "ControlGroup", "--value", u])[1].strip()
-            for path in glob.glob(f"/sys/fs/cgroup{pids}/**/cgroup.procs", recursive=True):
+            for path in glob.glob("/proc/[0-9]*/cgroup"):               # every process that belongs to that service
                 try:
-                    procs.update({p: 1 for p in open(path).read().split()})
+                    if any(ln.rstrip().endswith("/" + u) or f"/{u}/" in ln for ln in open(path)):
+                        procs[path.split("/")[2]] = 1
                 except OSError:
                     pass
         if not procs:
@@ -182,7 +185,7 @@ def memory(ui, target=None):
         cpu = (ticks() - a) / os.sysconf("SC_CLK_TCK") * 100
         ok, out = look(ui, "sh", "-c", "cat " + " ".join(f"/proc/{p}/smaps_rollup" for p in procs) + " 2>/dev/null | awk '/^Pss:/{s+=$2} END{print s+0}'", root=True)
         kb = int(out.split()[0]) if ok and out.split() else 0
-        rows.append((databases.SERVICES[s], system.gigabytes(kb * 1024), f"{cpu:.0f}% of one processor", system.many(len(procs), "process", "processes")))
+        rows.append((databases.SERVICES[s], system.gigabytes(kb * 1024), f"{cpu:.0f}% of one processor", system.many(len(procs), "process")))
     total = dbserver.total_memory()
     ui.page("Memory and processor of the databases", (table(rows, ["Server", "Memory", "Processor now", ""]) + f"\n\nThis server has {total} MB of memory. To change how much a database uses, type: memory for the database") if rows else "There's no database server here yet. Type: install a database")
 

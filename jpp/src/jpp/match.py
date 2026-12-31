@@ -201,8 +201,13 @@ def typed_tokens(text):
     return out
 
 
+KERNEL = re.compile(r"(?i)(?:please\s+)?(?:set|change)\s+(?:the\s+)?(?:vm|net|fs|kernel)\.[\w.-]+(?:\s|=|$)")       # "set vm.swappiness to 1"
+
+
 def understand(text):
     """Sentences that fit exactly: [(score, action, {name: value})], best first."""
+    if KERNEL.match(text.strip()):
+        return [(3, "kernel.set", {})]
     tokens = typed_tokens(text)
     raw = set(re.findall(r"[a-z']+", (POLITE.sub("", text) or text).lower().replace("\u2019", "'")))
     found = {}
@@ -271,6 +276,13 @@ def key_words(text):
                 fixes.append((w, fw))
         out.append(canon(fw))
     return out, fixes
+
+
+def without_names(text, fixes):
+    """The corrections worth telling. In "a database owned by sales", sales is a name and wasn't read as something else."""
+    said = next((s for _, _, s in understand(text)), {})
+    names = {v.lower() for k, v in said.items() if k in ("database", "dbuser", "person", "group", "name")}
+    return [f for f in fixes if f[0] not in names]
 
 
 def has_negation(text):

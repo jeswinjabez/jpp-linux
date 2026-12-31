@@ -1031,7 +1031,8 @@ class App(Ui):
         if said is None and names and action.startswith(DB_JOBS) and not any("{server}" in p for p in spec.PHRASES.get(action, ())):
             names = inside.where(self, line, names)
         exact = said is None and next((v for _, a, v in match.understand(line) if a == action and v), None)
-        name = words or label + (f": {', '.join(str(v) for v in exact.values())}" if exact and len(exact) < 4 else "")
+        shown = [str(v) for v in (exact or {}).values() if len(exact) == 1 or not str(v).isdigit()]            # "shop", not "shop, 5" for 5 minutes
+        name = words or label + (f": {', '.join(shown)}" if 0 < len(shown) < 4 else "")
 
         def start():
             self.msg = note
@@ -1097,7 +1098,7 @@ class App(Ui):
         if not rows and not db:
             self.not_here(line, screen or area)
             return True
-        fixes = match.key_words(line)[1]
+        fixes = match.without_names(line, match.key_words(line)[1])
         note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". " if fixes and rows else ""
         self.list_jobs(f'"{line}" in {screen or area}', db, jobs, line, note, area, screen, last=self.job_row(line, jump) if jump else None)
         return True
@@ -1140,6 +1141,7 @@ class App(Ui):
             self.say(f"j++ can't do that yet: {away[0]}. In Linux it goes with {away[1]}. For the Linux shell, type L.", bad=True)
             return
         note = ""
+        fixes = match.without_names(line, fixes)
         if fixes:
             note = "I read " + ", ".join(f'"{a}" as "{b}"' for a, b in fixes) + ". "
         self.search_home(line, results, note, trouble)
@@ -1322,8 +1324,9 @@ MOST_LINES = 9                  # of the list for a sentence: the best one and e
 HELP = asc("""How to use j++
 
 Say it: type what you need in plain English and press Enter, like "add a user called anita" or
-  "why is the disk full". Small typos are fixed. If more than one thing fits, you get a list.
-  If you write "not" or "don't", j++ runs nothing.
+  "why is the disk full". Small typos are fixed. You always get a list: the best one on top and up to
+  eight close ones. Enter takes the best one, or pick another. "undo", "help", numbers, places and
+  Linux commands work at once, without a list. If you write "not" or "don't", j++ runs nothing.
 Search: on the home screen, what you type is searched in everything. Inside an area only in that area,
   and inside a section, like IP address, only in the options of that section. One word is enough
   there: in Databases, "backup" shows the jobs for its backups. Esc goes back, to search more.
@@ -1344,8 +1347,11 @@ SQL: ask the server itself, on any screen, like "select name from people where a
   from /var/log where size is over 100 MB". Broken SQL works too, like "select process where runtime > 2
   mins": what was understood stands above the answer. It only reads, and never looks into your
   databases. To see what you can ask, type "select * from tables".
-SQL in a database: open it first, in Databases, "What's in a database". SQL that you type there goes to
-  that database, exactly as you typed it.
+Databases: plain English is for whole databases and their server, like "back up shop", "empty redis" or
+  "open database settings". What is inside, like rows, tables and keys, you change with the real
+  command: open the database first, like "open database shop". SQL that you type there goes to that
+  database, exactly as you typed it. In Redis it is a Redis command, like "del cart:7". When you say
+  "add a column to orders" outside, the top of the list opens the database that has orders.
 Alerts: the box at the top says "Everything looks good", or in red what is wrong. The disk, the memory
   and the processor turn red above 80%.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
