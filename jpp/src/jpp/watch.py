@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 
 from . import history, system
-from .steps import ACTIONS, SELF, Put, Run, Stop, action, carry_out, guided, is_email, is_number, is_url, lines_of, look, table
+from .steps import ACTIONS, SELF, Put, Run, Stop, action, carry_out, guided, is_email, is_number, is_url, lines_of, look, menu, table
 from .theme import S
 from .things import Thing
 
@@ -166,7 +166,7 @@ def background(argv):
     begun, over = [], []
     for key, (text, times) in bad.items():
         old = state.get(key, {"count": 0, "since": now, "told": False})
-        old.update(count=old["count"] + 1, text=text)
+        old.update(count=old["count"] + 1, text=text, times=times)
         if old["count"] >= times and not old["told"] and not paused():
             old["told"] = True
             begun.append(text)
@@ -557,14 +557,97 @@ def loud(problems):
     return [p for p in problems if key_of(p) not in left]
 
 
+def health():
+    """What system.health() finds, and what the look every five minutes found besides that: certificates, backups, websites,
+    other disks... (ok, problems, disk, mem). A problem is {"kind", "name", "text"}, and "since" when that is known."""
+    _, problems, disk, mem = system.health()
+    known = {(p["kind"], p["name"]) for p in problems}
+    try:
+        fresh = time.time() - os.path.getmtime(STATE) < (2 * EVERY + 2) * 60
+        with open(STATE) as f:
+            state = json.load(f) if fresh else {}
+    except (OSError, ValueError):
+        state = {}
+    for key, old in state.items():
+        kind, _, name = key.partition(" ")
+        if (kind, name) not in known and old.get("count", 0) >= old.get("times", 1) and not (kind == "service" and system.is_active(name) == "active"):
+            problems = [p for p in problems if kind != "backup" or p["name"] != f"jpp-backup-{name}"]
+            problems.append({"kind": kind, "name": name, "text": str(old.get("text", key)).rstrip("."), "since": old.get("since")})
+    return not problems, problems, disk, mem
+
+
+BEGAN = os.path.join(history.DIR, "began.json")
+
+
+def began(problems):
+    """{problem: when it started}. For a service Debian knows it, for the rest it is when it was noticed first."""
+    try:
+        with open(BEGAN) as f:
+            known = {str(k): float(v) for k, v in json.load(f).items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        known = {}
+    now = {}
+    for p in problems:
+        key, since = key_of(p), p.get("since")
+        if p["kind"] == "service":
+            told = re.search(r"@(\d+)", system.run(["systemctl", "show", p["name"], "-p", "StateChangeTimestamp", "--timestamp=unix"])[1])
+            since = int(told.group(1)) if told else since
+        now[key] = float(since or known.get(key) or time.time())
+    if now != known:
+        try:
+            os.makedirs(history.DIR, mode=0o700, exist_ok=True)
+            with open(f"{BEGAN}.{os.getpid()}", "w") as f:
+                json.dump(now, f)
+            os.replace(f"{BEGAN}.{os.getpid()}", BEGAN)
+        except OSError:
+            pass
+    return now
+
+
+def about(p, **more):
+    return Thing("alert", p["name"], text=p["text"], what=p["kind"], title=p["text"], **more)
+
+
+@action("alerts.current")
+def current(ui, target=None):
+    """The page behind the red number at the top: everything that is wrong, in plain words, and since when."""
+    m = ui.live.pulse.viewed
+    if not m.here and len(ui.stack) == 1:                   # the boxes show another server, so its alerts are counted
+        wrong = m.alerts() or ([m.why] if m.state == "away" else [])
+        if not wrong:
+            ui.say(f"{m.name}: no alerts.")
+        elif ui.choose(f"Alerts of {m.name}", wrong, status=[(f"{m.name}: {system.many(len(wrong), 'alert')}", "bad")], things=Thing("farserver", m.name, title=m.name)) is not None:
+            from .servers import work_there
+            work_there(ui, m)
+        return
+    ok, problems, disk, mem = ui.health(force=True)
+    if ok:
+        ui.page("Alerts", f"No alerts.\n\nDisk {disk}% used.\nMemory {mem}% used.\nRunning for {system.uptime()}.\nNo services have failed.", status=[("No alerts", "plain")])
+        return
+    from .menus import ALERT_AT, jobs_for
+    count, since = loud(problems), began(problems)
+    quiet, rows = seen(), []
+    problems = count + [p for p in problems if p not in count]
+    for p in problems:
+        at, until = since[key_of(p)], quiet.get(key_of(p))
+        today = time.strftime("%Y%j", time.localtime(at)) == time.strftime("%Y%j")
+        rows.append((p["text"], f"since {time.strftime('%H:%M' if today else '%d %b %H:%M', time.localtime(at))}, {minutes(time.time() - at)}",
+                     ALERT_AT.get(p["kind"], "Keep it running/Alerts").split("/")[0] if p in count else f"quiet until {time.strftime('%H:%M', time.localtime(until))}" if until else "seen"))
+    things = [about(p, quiet=p not in count) for p in problems]
+    i = ui.choose("Alerts", lines_of(rows), things=things, status=[(system.many(len(count), "alert"), "bad")] if count else [("Nothing new", "plain")])
+    if i is not None:
+        jobs = jobs_for(ui, things[i])
+        menu(ui, problems[i]["text"], [(e.label, lambda e=e: e.start(ui)) for e in jobs], status=[(rows[i][1][0].upper() + rows[i][1][1:], "warn")], about=things[i])
+
+
 def a_problem(ui, title, target=None):
-    problems = loud(system.health()[1])
+    problems = loud(health()[1])
     if target:
         problems = [p for p in problems if target in (key_of(p), p["name"])] or problems
     if not problems:
         ui.say("Nothing is wrong right now that you haven't seen.")
         return None
-    i = 0 if len(problems) == 1 else ui.choose(title, [p["text"] for p in problems], things=[Thing("alert", p["name"], text=p["text"], what=p["kind"], title=p["text"]) for p in problems])
+    i = 0 if len(problems) == 1 else ui.choose(title, [p["text"] for p in problems], things=[about(p) for p in problems])
     return None if i is None else problems[i]
 
 
@@ -574,7 +657,13 @@ def mark_seen(ui, target=None, **said):
     if p:
         keep_seen({**seen(), key_of(p): 0})
         ui.changed = True
-        ui.say(f"Seen: {p['text']}. The status box isn't red for it any more. When it is over and happens again, it is red again.")
+        ui.say(f"Seen: {p['text']}. It doesn't count at the top any more. When it is over and happens again, it counts again.")
+
+
+def count_again(ui, key):
+    """The other way round, for something that was marked as seen or is quiet."""
+    keep_seen({k: v for k, v in seen().items() if k != key})
+    ui.changed = True
 
 
 @action("alerts.mute")
@@ -583,11 +672,11 @@ def mute(ui, target=None, **said):
     if not p:
         return
     end, sends = time.time() + 3600, os.path.exists(f"{UNITS}/jpp-watch.timer")
-    lines_ = [f"Until {time.strftime('%H:%M', time.localtime(end))}, the status box isn't red for this: {p['text']}."] + (["No alert is sent by mail or chat for an hour, also not for other problems."] if sends else [])
+    lines_ = [f"Until {time.strftime('%H:%M', time.localtime(end))}, this doesn't count at the top: {p['text']}."] + (["No alert is sent by mail or chat for an hour, also not for other problems."] if sends else [])
     if sends:
-        done = carry_out(ui, "Mute it for an hour?", [Run(f"mkdir -p {DIR} && echo {int(end)} > {PAUSE}", undo=f"rm -f {PAUSE}")], "It is quiet for an hour.", lines_)
+        done = carry_out(ui, "Snooze it for 1 hour?", [Run(f"mkdir -p {DIR} && echo {int(end)} > {PAUSE}", undo=f"rm -f {PAUSE}")], "It is quiet for an hour.", lines_)
     else:
-        done = ui.confirm("Mute it for an hour?", lines_, 1)
+        done = True                                         # only a note of j++ itself, and it can be taken back
     if done:
         keep_seen({**seen(), key_of(p): end})
         ui.changed = True

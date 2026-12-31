@@ -2,7 +2,8 @@
 
 It is made for a window of 124 x 42, where every box is 30 wide and 15 high. In a smaller window the same boxes shrink with
 everything in them, and in a bigger one they stay as they are, in the middle. Nothing is ever drawn outside of a box: put()
-and Sketch leave out what doesn't fit. What a click on something in a box does is told in spots.
+and Sketch leave out what doesn't fit. What a click on something in a box does is told in spots: every number and every picture
+goes to its own place, and the name of the box and what is empty belong to the box.
 """
 import math
 
@@ -10,6 +11,17 @@ from . import favorites, pulse, system
 from .dots import RANK, _BITS
 from .theme import S, asc, fine_dots
 from .ui import HIGH, WIDE
+
+# Where a click goes to: a place, or a place and then a job there with what it is about.
+LIVE, LIVE_MEMORY = ("open", "proc.top", "cpu"), ("open", "proc.top", "memory")
+LOGS, DISKS, SAVED, SHARED = (("open", f"go:{p}") for p in ("Keep it running/Logs", "Files and storage/Disks and swap", "Files and storage/Backups and snapshots", "Files and storage/Network shares"))
+PEOPLE, GROUPS = ("open", "go:People and access/People"), ("open", "go:People and access/Groups")
+RUNS, STANDS = (("open", "go:Apps and websites", "apps.state", which) for which in ("running", "stopped"))
+SITES, VISITS, CERTS = (("open", f"go:Websites/{p}") for p in ("Sites", "Site logs", "HTTPS certificates"))
+TRAFFIC, PORTS, VPN, PING = (("open", f"go:Network/{p}") for p in ("Traffic", "Ports", "VPN", "Test a connection"))
+WALL, LOGINS, LOGIN = (("open", f"go:Security/{p}") for p in ("Firewall", "Who logged in", "Remote login"))
+UPDATES = ("open", "go:Keep it running/Updates and sources")
+SERVERS, VMS, PODS = ("open", "go:Machines/Many servers"), ("open", "go:Machines/Virtual machines"), ("open", "go:Apps and websites/Kubernetes")
 
 # The names on the boxes, the longest one that fits is used.
 SHORT = {"Keep it running": ["KEEP IT RUNNING", "RUNNING"], "People and access": ["PEOPLE & ACCESS", "PEOPLE"], "Apps and websites": ["APPS & WEBSITES", "APPS"],
@@ -34,7 +46,12 @@ class Box:
                 self.cells[row, col + n] = ch, tone, bold
 
     def spot(self, row, col, wide, does):
-        self.spots.append((row, col, min(self.w - 1, col + wide), does))
+        self.spots.append((row, max(1, col), min(self.w - 1, col + wide), does))
+
+    def area(self, row, col, wide, high, does):
+        """The same for a picture, which has more rows than one."""
+        for y in range(max(1, row), min(self.h - 1, row + high)):
+            self.spot(y, col, wide, does)
 
     def rows(self, on=False):
         """The box as rows of (text, colour), each exactly w wide."""
@@ -98,14 +115,13 @@ class Box:
             break
         else:
             return
-        for (name, value, tone, does), size, col in zip(parts, sizes, cols):
+        for (name, value, tone, does), size, col, after in zip(parts, sizes, cols, [*cols[1:n], self.w]):
             self.put(top, col, name, "faint")
             self.put(top + 1, col, value, tone, True)
-            if does:
-                self.spot(top, col, size, does)
-                self.spot(top + 1, col, size, does)
+            if does:                                        # up to the next number, so it is easy to hit
+                self.area(top, col, max(size, after - col - 1), 2, does)
 
-    def meter(self, row, name, percent, wide):
+    def meter(self, row, name, percent, wide, does=None):
         """/var  •••••····· 58%, from one side of the box to the other."""
         left, end = 3 if self.pad == 2 else 1, self.w - self.pad - 1
         text = percent_of(percent)
@@ -115,6 +131,8 @@ class Box:
         self.put(row, left + wide + 1, S["full_dot"] * on, "red" if hot(percent) else "orange" if (percent or 0) > 65 else "white")
         self.put(row, left + wide + 1 + on, S["empty"] * (bar - on), "track")
         self.put(row, end - len(text), text, "red" if hot(percent) else "white")
+        if does:
+            self.spot(row, left, end - left, does)
 
 
 class Sketch:
@@ -178,9 +196,10 @@ def running(b):
     high = 5 if b.room >= 5 and b.wide >= 20 else min(4, b.room)
     if high >= 3 and b.wide >= 4 * high:
         half = b.wide // 2
-        for n, (name, value) in enumerate((("CPU", m.cpu), ("MEM", m.mem))):
+        for n, (name, value, does) in enumerate((("CPU", m.cpu, LIVE), ("MEM", m.mem, LIVE_MEMORY))):
             left = b.pad + n * (b.wide - half) + (half - 2 * high) // 2
             ring(b, 2, left, high, value)
+            b.area(2, left, 2 * high, high, does)
             text = count(value)
             middle = 2 + (high - 1) // 2
             b.put(middle, left + (2 * high - len(text)) // 2, text, "red" if hot(value) else "white", True)
@@ -189,12 +208,13 @@ def running(b):
         left = b.room - high
         if left >= 2:
             wave(b, 2 + b.room - (3 if left >= 5 else 2), list(m.cpus))
+            b.area(2 + b.room - (3 if left >= 5 else 2), b.pad, b.wide, 2, LIVE)
     elif b.room:
-        for n, (name, value) in enumerate((("CPU", m.cpu), ("MEM", m.mem))[:b.room]):
-            b.meter(2 + n, name, value, 3)
+        for n, (name, value, does) in enumerate((("CPU", m.cpu, LIVE), ("MEM", m.mem, LIVE_MEMORY))[:b.room]):
+            b.meter(2 + n, name, value, 3, does)
     disk = m.disks[0][1] if m.disks else None
-    b.stats((2, 11, 19), ("DISK", "DISK", percent_of(disk), "red" if hot(disk) else "white"),
-            ("UP", "UP", short(pulse.short_time(m.up)) if m.up is not None else "-"), ("LOGS", "LOGS", ">", "orange", ("open", "go:Keep it running/Logs")))
+    b.stats((2, 11, 19), ("DISK", "DISK", percent_of(disk), "red" if hot(disk) else "white", DISKS),
+            ("UP", "UP", short(pulse.short_time(m.up)) if m.up is not None else "-", "white", LIVE), ("LOGS", "LOGS", ">", "orange", LOGS))
 
 
 def ring(b, row, col, high, percent, fine=None):
@@ -233,13 +253,16 @@ def wave(b, row, numbers):
 
 def people(b):
     m = b.m
-    many, here, locked = m.number("users"), m.number("here"), m.number("locked")
+    many, locked, root = m.number("users"), m.number("locked"), m.number("rooted") or 0
+    here = (m.number("here") or 0) + root
+    exist = max(many or 0, here - root) + root              # root counts as one of them while it is logged in
+    active = min(here, 5 if here >= exist else 4)           # somebody who isn't here stays visible
     high = min(5, b.room)
     if high >= 2:
         size = min(1, b.wide * 2 / 48, high * 4 / 20)
         s = Sketch(b, 3 if b.room >= 6 else 2, b.pad + (1 if b.wide >= 26 else 0), min(24, b.wide), high)
-        for p in range(5):                                  # always five of them: orange is logged in now, the grey ones don't exist
-            tone = "orange" if p >= 5 - min(5, here or 0) else "white" if p >= 5 - max(min(5, many or 0), min(5, here or 0)) else "track"
+        for p in range(5):                                  # always five of them: orange is logged in now, white exists, the grey ones don't
+            tone = "orange" if p >= 5 - active else "white" if p >= 5 - exist else "track"
             x = (6 + p * 9) * size
             for i in range(16):
                 a = 2 * math.pi * i / 16
@@ -248,32 +271,51 @@ def people(b):
                 a = math.pi + math.pi * i / 11
                 s.dot(x + 4 * size * math.cos(a), (17 + 4 * math.sin(a)) * size, tone)
         s.done()
-    b.stats((2, 12, 21), ("USERS", "USERS", count(many)), ("GROUPS", "GRPS", count(m.number("groups"))),
-            ("LOCKED", "LOCK", count(locked), "orange" if locked else "white"))
+        b.area(s.row, s.col, s.wide, s.high, PEOPLE)
+    b.stats((2, 12, 21), ("USERS", "USERS", count(many), "white", PEOPLE), ("GROUPS", "GRPS", count(m.number("groups")), "white", GROUPS),
+            ("LOCKED", "LOCK", count(locked), "orange" if locked else "white", PEOPLE))
 
 
 # ---------- 3 ----------
 
 def apps(b):
+    """The visits of the websites, minute by minute. Without any, what goes through the network. A bar as high as half the
+    picture is the average of the last two hours, so the bars go up when there is more to do than usual, and down when there is less."""
     m = b.m
     up, down, sites = m.running()
-    asked = m.requests()
-    numbers, names = (asked, ("REQUESTS / MIN", "PER MIN")) if asked else (list(m.talked), ("CONNECTIONS", "CONNECTED"))
     many, high = min(24, b.wide), min(5, b.room - 1)
+    asked = m.requests(many)
+    numbers, usual, lately = asked or m.traffic(many) or ([0] * many, 0, None)
+    does = VISITS if asked else TRAFFIC
     if high >= 1:
         row = 3 if b.room >= 7 else 2
-        s = Sketch(b, row, b.pad + (1 if b.wide >= 26 else 0), many, high)
-        if not asked and numbers:                           # a look every second: the highest of a few stands for them
-            step = max(1, len(numbers) // many)
-            numbers = [max(numbers[i:i + step]) for i in range(len(numbers) % step, len(numbers), step)]
-        numbers = ([0] * many + list(numbers))[-many:]
-        most, floor = max(numbers), high * 4 - 1
+        left = b.pad + (1 if b.wide >= 26 else 0)
+        s = Sketch(b, row, left, many, high)
+        floor = high * 4 - 1
         for i, value in enumerate(numbers):
-            for y in range(0, max(1, round((floor - 2) * value / most)) if most else 1, 2):
+            for y in range(0, min(floor, max(1, round(floor / 2 * value / usual))) if value and usual else 1, 2):
                 s.dot(i * 2, floor - y, "track" if not value else "orange" if i >= many - 3 else "white")
         s.done()
-        b.put(row + high + (1 if b.room >= 8 else 0), b.pad + (1 if b.wide >= 26 else 0), next((n for n in names if len(n) <= b.wide), ""), "faint")
-    b.stats((2, 12, 21), ("RUNNING", "RUN", count(up)), ("STOPPED", "STOP", count(down), "orange" if down else "white"), ("SITES", "SITES", count(sites)))
+        under = row + high + (1 if b.room >= 8 else 0)
+        now = str(numbers[-1]) if asked else pulse.amount(lately)
+        words = [("REQUESTS / MIN", now), ("PER MIN", now)] if asked else [("VOLUME / MIN", now), ("PER MIN", now)]
+        name, value = next(((n, v) for n, v in words if len(n) + 1 + len(v) <= b.wide), ("", now if len(now) <= b.wide else ""))
+        b.put(under, left, name, "faint")
+        b.put(under, left + len(name) + bool(name), value, "white", True)
+        b.area(row, left, many, under + 1 - row, does)
+        if under + 1 <= b.room + 1:                         # the average, and the other thing that is worth knowing
+            others, says, there = (("VOLUME", "VOL"), pulse.amount(lately), does) if asked else (("CONNECTED", "CONN"), count(m.talks), PORTS)
+            mean = (f"{usual:.0f}" if usual >= 10 else f"{usual:.1f}") if asked else pulse.amount(usual)
+            b.put(under + 1, left, "AVG", "faint")
+            b.put(under + 1, left + 4, mean)
+            b.spot(under + 1, left, 5 + len(mean), does)
+            at = left + 6 + len(mean)
+            other = next((n for n in others if at + len(n) + 1 + len(says) < b.w - 1), None)
+            if other:
+                b.put(under + 1, at, other, "faint")
+                b.put(under + 1, at + len(other) + 1, says)
+                b.spot(under + 1, at, len(other) + 1 + len(says), there)
+    b.stats((2, 12, 21), ("RUNNING", "RUN", count(up), "white", RUNS), ("STOPPED", "STOP", count(down), "orange" if down else "white", STANDS), ("SITES", "SITES", count(sites), "white", SITES))
 
 
 # ---------- 4 ----------
@@ -287,11 +329,12 @@ def storage(b):
     names = [n if len(n) <= 9 else "/" + n.rstrip("/").split("/")[-1][:8] for n, _, _ in disks]
     wide = min(max([6 if b.pad == 2 else 4] + [len(n) for n in names]), 9 if b.pad == 2 else 6)
     for n, (_, used, _) in enumerate(disks):
-        b.meter(3 + 2 * n if airy else 2 + n, names[n], used, wide)
+        b.meter(3 + 2 * n if airy else 2 + n, names[n], used, wide, DISKS)
     if len(disks) < len(m.disks) and room:
         b.put(1 + room, 3 if b.pad == 2 else 1, f"{len(m.disks) - len(disks)} more", "faint")
-    b.stats((2, 11, 21), ("FREE", "FREE", short(system.gigabytes(free)) if free is not None else "-"), ("BACKUP", "BACKUP", m.saved_at() or "none", "white" if m.saved_at() else "orange"),
-            ("SHARES", "SHARE", count(m.number("shares"))))
+        b.spot(1 + room, 3 if b.pad == 2 else 1, 9, DISKS)
+    b.stats((2, 11, 21), ("FREE", "FREE", short(system.gigabytes(free)) if free is not None else "-", "white", DISKS), ("BACKUP", "BACKUP", m.saved_at() or "none", "white" if m.saved_at() else "orange", SAVED),
+            ("SHARES", "SHARE", count(m.number("shares")), "white", SHARED))
 
 
 # ---------- 5 ----------
@@ -310,12 +353,14 @@ def network(b):
             for x, n in enumerate(heights(found, 20) if found else []):
                 s.dot(x, (middle + swing - 2 * swing * n) * size, tone)
         s.done()
+        b.area(row, b.pad, b.wide, high, TRAFFIC)
     under = row + high + (1 if b.room >= 7 else 0)
     for n, (name, arrow, value, tone) in enumerate((("IN", "\u2193", m.down_now, "white"), ("OUT", "\u2191", m.up_now, "orange"))[:says]):
         b.put(under + n, b.pad, name, "faint")
         b.put(under + n, b.pad + len(name) + 1, f"{asc(arrow)} {pulse.speed(value)}", tone)
-    b.stats((2, 10, 18), ("PORTS", "PORTS", count(m.number("ports"))), ("VPN", "VPN", "ON" if vpn == "on" else "OFF" if vpn else "-", "green" if vpn == "on" else "white"),
-            ("PING", "PING", f"{float(ping):.0f}ms" if ping and float(ping) >= 1 else "<1ms" if ping else "-"))
+        b.spot(under + n, b.pad, b.wide, TRAFFIC)
+    b.stats((2, 10, 18), ("PORTS", "PORTS", count(m.number("ports")), "white", PORTS), ("VPN", "VPN", "ON" if vpn == "on" else "OFF" if vpn else "-", "green" if vpn == "on" else "white", VPN),
+            ("PING", "PING", f"{float(ping):.0f}ms" if ping and float(ping) >= 1 else "<1ms" if ping else "-", "white", PING))
 
 
 # ---------- 6 ----------
@@ -345,15 +390,17 @@ def security(b):
     if high >= 2:
         left = 3 if b.pad == 2 else 1
         shield(b, 3 if big else 2, left, high, "red" if wall == "off" else "orange" if wall else None)
+        b.area(3 if big else 2, left, 2 * high, high, WALL)
         left = 16 if b.w >= WIDE else left + 2 * high + 1
-        says = [("FIREWALL", {"on": "ON", "off": "OFF"}.get(wall, "-"), {"on": "green", "off": "red"}.get(wall, "white")),
-                ("FAILED LOGINS" if left + 13 < b.w else "FAILED", count(tries), "orange" if tries else "white")]
-        for n, (name, value, tone) in enumerate(says[:b.room // 2]):
+        says = [("FIREWALL", {"on": "ON", "off": "OFF"}.get(wall, "-"), {"on": "green", "off": "red"}.get(wall, "white"), WALL),
+                ("FAILED LOGINS" if left + 13 < b.w else "FAILED", count(tries), "orange" if tries else "white", LOGINS)]
+        for n, (name, value, tone, does) in enumerate(says[:b.room // 2]):
             row = (4 if big else 2) + n * (3 if big else 2)
             b.put(row, left, name, "faint")
             b.put(row + 1, left, value, tone, True)
-    b.stats((2, 12, 19), ("UPDATES", "UPDT", count(updates), "orange" if updates else "white"), ("CERTS", "CERT", "-" if worst is None else "OK" if worst > 14 else f"{worst}d", "red" if worst is not None and worst <= 14 else "white"),
-            ("SSH", "SSH", "ON" if ssh == "on" else "OFF" if ssh else "-"))
+            b.area(row, left, b.w - 1 - left, 2, does)
+    b.stats((2, 12, 19), ("UPDATES", "UPDT", count(updates), "orange" if updates else "white", UPDATES), ("CERTS", "CERT", "-" if worst is None else "OK" if worst > 14 else f"{worst}d", "red" if worst is not None and worst <= 14 else "white", CERTS),
+            ("SSH", "SSH", "ON" if ssh == "on" else "OFF" if ssh else "-", "white", LOGIN))
 
 
 # ---------- 7 ----------
@@ -384,9 +431,9 @@ def machines(b):
         b.spot(row, left, at + bar - left, ("server", x.name if not x.here else ""))
     if len(rows) < len(everyone) and room:
         b.put(1 + room, left, f"{len(everyone) - len(rows)} more >", "faint")
-        b.spot(1 + room, left, 9, ("open", "go:Machines/Many servers"))
-    b.stats((2, 12, 19), ("ONLINE", "ON", f"{sum(x.state == 'on' for x in everyone)}/{len(everyone)}"),
-            ("VMS", "VMS", count(b.m.number("vms") or 0)), ("PODS", "PODS", count(b.m.number("pods") or 0)))
+        b.spot(1 + room, left, 9, SERVERS)
+    b.stats((2, 12, 19), ("ONLINE", "ON", f"{sum(x.state == 'on' for x in everyone)}/{len(everyone)}", "white", SERVERS),
+            ("VMS", "VMS", count(b.m.number("vms") or 0), "white", VMS), ("PODS", "PODS", count(b.m.number("pods") or 0), "white", PODS))
 
 
 # ---------- 8 ----------

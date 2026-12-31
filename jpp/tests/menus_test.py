@@ -786,7 +786,7 @@ def alerts():
     assert not watch.loud(ui.health(force=True)[1]), watch.loud(ui.health(force=True)[1])
     has(ui.health_line()[0] if isinstance(ui.health_line(), tuple) else str(ui.health_line()), "Seen")
     os.remove(watch.SEEN)
-    pick(t, "Mute it for an hour")
+    pick(t, "Snooze for 1 hour")
     sh("rm -f /etc/systemd/system/mbad.service; systemctl daemon-reload; systemctl reset-failed mbad", ok=False)
     os.remove(watch.SEEN)
 

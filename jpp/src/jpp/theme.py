@@ -29,15 +29,15 @@ SQUARE = dict(tl="\u250c", tr="\u2510", bl="\u2514", br="\u2518")
 ROUND = dict(tl="\u256d", tr="\u256e", bl="\u2570", br="\u256f")
 UNICODE = dict(SQUARE, h="\u2500", v="\u2502", dot="\u00b7", ok="\u25cf", bad="\u25cf", dag="\u2020", ddag="\u2021",
                sep="\u203a", sel="\u25ba", on="\u25cf", full="\u2588", rest="\u2591", dots="\u2026", high="\u02d9", full_dot="\u2022", empty="\u00b7",
-               find="\u25cb\u2500", back="\u25c4", play="\u25ba", text="\u2261", up="\u2191", down="\u2193", above="\u25b2", below="\u25bc", star="\u2022", bullet="\u2022")
+               find="\u25cb\u2500", back="\u25c4", play="\u25ba", text="\u2261", up="\u2191", down="\u2193", above="\u25b2", below="\u25bc", star="\u2022", bullet="\u2022", gear="\u263c")
 ASCII = dict(tl="+", tr="+", bl="+", br="+", h="-", v="|", dot="-", ok="OK", bad="X", dag="*", ddag="**", sep=">",
-             sel=">", on="*", full="#", rest=".", dots="...", high="'", full_dot="#", empty=".", find="o-", back="<", play=">", text="=", up="^", down="v", above="^", below="v", star="*", bullet="*")
+             sel=">", on="*", full="#", rest=".", dots="...", high="'", full_dot="#", empty=".", find="o-", back="<", play=">", text="=", up="^", down="v", above="^", below="v", star="*", bullet="*", gear="%")
 S = dict(UNICODE if UTF8 else ASCII)
 
 PLAIN = {"\u00b7": "-", "\u2020": "*", "\u2021": "**", "\u203a": ">", "\u2019": "'", "\u2713": "OK", "\u2717": "X",
          "\u2190": "<-", "\u2191": "^", "\u2193": "v", "\u2192": "->", "\u2026": "...", "\u25cf": "*", "\u25ba": ">",
          "\u2588": "#", "\u2591": ".", "\u2500": "-", "\u2502": "|", "\u201c": '"', "\u201d": '"', "\u2018": "'",
-         "\u2013": "-", "\u2014": "-", "\u2022": "*", "\u25c4": "<", "\u2261": "=", "\u02d9": "'", "\u25cb": "o"}
+         "\u2013": "-", "\u2014": "-", "\u2022": "*", "\u25c4": "<", "\u2261": "=", "\u02d9": "'", "\u25cb": "o", "\u263c": "%"}
 _plain = not UTF8
 _fine = False                   # dots in Braille letters, 8 in each. PuTTY's usual fonts don't have them
 

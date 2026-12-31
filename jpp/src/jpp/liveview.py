@@ -346,7 +346,7 @@ class Window:
         if self.sort == "disk" and os.geteuid() != 0:
             says += ". Only an admin sees the disk use of other people's programs"
         status = [(says + (". Held: the numbers stand still" if self.held else ""), "plain")]
-        tools = [(f"{S['back']} Back", "esc", False)] + [(f"By {name}", f"by-{key}", key == self.sort) for key, name in SORTS.items()] + [("Go on" if self.held else "Hold", "hold", self.held)]
+        tools = [(f"{S['back']} Back", "esc", True)] + [(f"By {name}", f"by-{key}", key == self.sort) for key, name in SORTS.items()] + [("Go on" if self.held else "Hold", "hold", self.held)]
         keys = [("\u2191\u2193", "choose"), ("\u2190\u2192", "sort"), ("Enter", "details"), ("Esc", "back")]
         kept = []
 
@@ -418,7 +418,7 @@ class Window:
             self.order(k[3:])
         elif k == "hold":
             self.held = not self.held
-        elif k in ("esc", "^c") and self.buf:
+        elif k in ("esc", "^c") and not ui.leaves(self.buf):
             self.buf = ""
         elif k in ("esc", "^c", "place"):
             return True
@@ -588,4 +588,7 @@ def logs(ui, p):
 
 @action("proc.top")
 def top(ui, target=None, **said):
-    Window(ui).run()
+    window = Window(ui)
+    if target in SORTS:
+        window.order(target)
+    window.run()

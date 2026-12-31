@@ -584,6 +584,7 @@ def recordings():
     write_text("/tmp/up.txt", "carried\n")
     sh("SSH_ASKPASS=/tmp/answer.sh SSH_ASKPASS_REQUIRE=force setsid -w scp -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no /tmp/up.txt ravi@127.0.0.1:x.txt </dev/null")
     eq(read_text("/home/ravi/x.txt"), "carried\n", "copying goes on working")
+    until_works("grep -l sftp-server /var/log/sessions/*.cast")          # it is written a moment later
     do("stop recording ravi")
     n = sh("ls /var/log/sessions | wc -l")
     eq(login("ravi", "Old-Word-7"), "in")

@@ -490,6 +490,10 @@ def group_add(ui, w, target=None, **said):
 @action("groups.show")
 @guided("Who is in a group", "Which group")
 def group_show(ui, w, target=None, **said):
+    if said.get("person"):                                      # "which groups is hanna in"
+        name = who(ui, w, said["person"])
+        ui.page(f"The groups of {name}", table([(g, MEANS.get(g, "")) for g in groups_of(name)], ["Group", "What it may do"], of="group"), things=Thing("person", name))
+        return
     g = group(ui, w, said.get("group") or target)
     members = dict(groups()).get(g) or grp.getgrnam(g).gr_mem
     known = {p[0] for p in people()}
@@ -689,9 +693,10 @@ def keep_password(name):
 @action("pass.reset")
 @guided("Reset a password", "Who", "Password")
 def reset(ui, w, target=None, **said):
-    name = who(ui, w, said.get("person") or target)
+    root = target == "root" or not target and re.search(r"\broot\b", getattr(ui, "typed", ""))
+    name = "root" if root else who(ui, w, said.get("person") or target)
     word, made = w.password()
-    change = w.yes("At the next login", "They must choose their own at the next login", "They keep this one")
+    change = not root and w.yes("At the next login", "They must choose their own at the next login", "They keep this one")
     save, back = keep_password(name)
     plan = [save, Run(["chpasswd"], data=f"{name}:{word}\n", undo=back, show="chpasswd   (with the password)")]
     if change:

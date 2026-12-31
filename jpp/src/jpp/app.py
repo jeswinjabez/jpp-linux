@@ -12,16 +12,16 @@ import sys
 import threading
 import time
 
-from . import __version__, backup, browser, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, spec, system, theme, watch
-from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, liveview, locks, loghost,
-               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, shares, sitetools, standby, storage, swarm, sync, systems, textjobs,
+from . import __version__, backup, browser, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, settings, spec, system, theme, watch
+from . import (actions, apache, appmore, appshop, balance, ca, chores, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, liveview, locks, loghost,
+               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, shares, sitemore, sitetools, standby, storage, swarm, sync, systems, textjobs,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .report import redact
 from .theme import S, asc
 from .window import Window
 from .things import Again, Thing
-from .ui import LETTERS, Here, Item, Place, Screen, Ui, clean
+from .ui import LETTERS, SETTINGS as SETTINGS_PLACE, Here, Item, Place, Screen, Ui, clean
 
 apache.join()
 
@@ -135,6 +135,7 @@ class App(Ui):
         self.health_cache, self.health_time = None, 0
         self.lock = lookonly.Lock()
         self.live = live.Live()
+        self.now = settings.Now()       # what the cards in Settings say
         self.clip = None                # (mode, path) from Ctrl+C or Ctrl+X in a folder
         self.warned = None              # a lock-out warning already answered with yes
         self.changed = False
@@ -157,7 +158,7 @@ class App(Ui):
     # ---------- status ----------
     def health(self, force=False):
         if force or self.health_cache is None:
-            self.health_cache = system.health()
+            self.health_cache = watch.health()
             self.health_time = time.time()
         elif time.time() - self.health_time > 20:           # look again, but don't let the screen wait for it
             self.health_time = time.time()
@@ -165,7 +166,8 @@ class App(Ui):
         return self.health_cache
 
     def look_again(self, before):
-        found = system.health()
+        found = watch.health()
+        watch.began(found[1])                               # so that the page of alerts knows since when
         if self.health_cache is before:                     # a job may have changed something in the meantime
             self.health_cache = found
 
@@ -202,6 +204,9 @@ class App(Ui):
             return status
         health = self.health_line()
         count = self.live.counts.get(status) if status != "health" else None
+        if status == settings.NAME and health[1] == "ok":
+            found = self.now.get("System")
+            return [(" \u00b7 ".join([socket.gethostname(), *(found[0][0].split(", ") if found else [])]), "ok")]
         if not count or status == "Keep it running" and health[1] != "ok":
             return [health]
         rows = [(count.long, {"red": "bad", "yellow": "warn"}.get(count.tone, "ok"))]
@@ -213,6 +218,9 @@ class App(Ui):
         return "LOOK ONLY" if self.lock.locked else f"UNLOCKED {self.lock.minutes_left()} min"
 
     def card_line(self, item):
+        if self.stack[-1].crumbs[1:2] == [settings.NAME]:        # how it is set now
+            found = self.now.get(item.data["action"] if item.kind == "option" else item.title)
+            return found
         if item.kind != "area":
             return None
         count = self.live.counts.get(item.data["name"])
@@ -624,29 +632,7 @@ class App(Ui):
             favorites.look_for(self)
 
     def show_health(self):
-        ok, problems, disk, mem = self.health(force=True)
-        if ok:
-            self.page("Status", f"No alerts.\n\nDisk {disk}% used.\nMemory {mem}% used.\n"
-                                f"Running for {system.uptime()}.\nNo services have failed.")
-        else:
-            self.open_fixes(problems)
-
-    def open_fixes(self, problems):
-        items = []
-
-        def add(title, body, action, target=None):
-            items.append(Item(len(items) + 1, title, body, "action", (action, target)))
-        for p in problems:
-            if p["kind"] == "service":
-                add(f"What's wrong with {p['name']}?", f"{p['text']}. Finds the cause and offers a fix.",
-                    "services.wrong", p["name"])
-                add(f"Restart {p['name']}", "Often enough by itself", "services.restart", p["name"])
-            elif p["kind"] == "disk":
-                add("Make room on the disk", p["text"], "services.wrong")
-                add("Show the biggest folders", "", "disks.biggest", "/")
-            elif p["kind"] == "memory":
-                add("Top by memory", p["text"], "proc.mem")
-        self.show(Screen(["j++", "Fixes"], "The status box stays red until this is fixed.", items[:9]))
+        self.run_action("alerts.current")
 
     def run_option(self, o):
         self.run_action(o["action"])
@@ -741,6 +727,7 @@ class App(Ui):
         if self.changed:
             self.health_cache = None
             self.live.refresh()
+            self.now.forget()
             inside.forget()
 
     def card_thing(self, idx):
@@ -756,8 +743,9 @@ class App(Ui):
 
     # ---------- what can be clicked in the boxes of the home screen ----------
     def spot(self, does, what):
-        """A click on a server, on a favorite, or on a line with an arrow. True when the click was for that."""
-        kind, name = does
+        """A click on a server, on a favorite, or on a number or a picture. True when the click was for that.
+        does: ("open", a place or a job), and with more: ("open", a job, what it is about) or ("open", a place, a job there, what it is about)."""
+        kind, name, *more = does
         if kind == "server":
             pulse = self.live.pulse
             if what == "right":
@@ -775,16 +763,39 @@ class App(Ui):
             if kind == "pin":
                 self.safely(lambda: self.context(Thing("pinned", name, title=favorites.facts(name)[0])))
             return kind == "pin"
+        self.one_click()
         if name == "favorites":
             self.stack = [self.stack[0], favorites.screen(self)]
         elif name == "alerts":
-            self.safely(lambda: self.open_item(0))
-        elif kind == "open" and not self.live.pulse.viewed.here and "Machines" not in name:
+            self.show_health()
+        elif name == "servers":
+            self.switch_server()
+        elif kind == "open" and not self.live.pulse.viewed.here and does != homeboxes.SERVERS:
             servers.work_there(self, self.live.pulse.viewed)
         else:
-            self.msg, self.details = "", None
-            self.run_action(name)
+            self.msg, self.details, self.aimed = "", None, None
+            if len(more) == 2:
+                self.stack = self.way_to(name)
+                name, more = more[0], more[1:]
+            self.run_action(name, *more)
         return True
+
+    def switch_server(self):
+        """A click on the name of the server in the line at the top: which one shall all boxes show?"""
+        found = self.live.pulse
+
+        def how(m):
+            if m.state != "on":
+                return "doesn't answer" if m.state == "away" else "connecting"
+            return f"processor {homeboxes.percent_of(m.cpu)}, memory {homeboxes.percent_of(m.mem)}"
+        wide = max(len(m.name) for m in found.all)
+        rows = [(f"{m.name:<{wide}}  {'this server, ' if m.here else ''}{how(m)}", " " + asc("\u2713") if m is found.viewed else "") for m in found.all]
+        i = self.popup(*self.pointer, "Show which server?", [*rows, ("Add a server", "")])
+        if i == len(rows):
+            self.run_action("servers.add")
+        elif i is not None:
+            m = found.all[i]
+            found.view = None if m.here else m.name
 
     def go_back(self):
         if len(self.stack) == 1:
@@ -965,6 +976,8 @@ class App(Ui):
         known = next((n for n, scr in enumerate(self.stack) if scr.crumbs == crumbs), None)
         if known is not None:
             self.stack = self.stack[:known + 1]
+        elif crumbs == SETTINGS_PLACE:                                 # on top of what is open, so Back goes on where they were
+            self.stack.append(self.area_screen(spec.SETTINGS))
         elif self.place_of(crumbs):
             self.stack = self.way_to(self.place_of(crumbs))
 
@@ -1032,10 +1045,8 @@ class App(Ui):
         elif low == "details":
             self.show_details()
         elif low in ("status", "fix", "fixes", "alerts", "fix it"):
-            self.stack = [self.stack[0]]
             self.details = None
-            self.stack[0].sel = 0
-            self.open_item(0)
+            self.show_health()
         elif low in ("undo", "u"):
             self.run_action("history.undo")
         elif low == "search" or low.startswith("search ") and not re.match(r"search (the )?(\w+ )?logs?\b", low) and not match.understand(line) and not match.named(line):
@@ -1075,8 +1086,8 @@ class App(Ui):
         if line in "Ll":
             self.linux_shell()
             return
-        if line in "AaUuQqFf":
-            line = {"A": "actions", "U": "undo", "Q": "exit", "F": "favorites"}[line.upper()]
+        if line in "AaUuQqFfSs":
+            line = {"A": "actions", "U": "undo", "Q": "exit", "F": "favorites", "S": "settings"}[line.upper()]
         elif re.fullmatch(r"(/|~/|\.{1,2}/)\S*|~|\.\.", line) and line != "/" and \
                 (os.path.lexists(os.path.expanduser(line)) or "/" in line[1:]):
             self.msg, self.details = "", None
@@ -1444,9 +1455,8 @@ class App(Ui):
                 else:
                     scr.marked = True
             elif k == "esc":
-                if self.buf:
-                    self.buf = ""
-                else:
+                away, self.buf = self.leaves(self.buf), ""
+                if away:
                     self.go_back()
             elif k in ("^c", "^u"):
                 self.buf = ""
@@ -1486,7 +1496,10 @@ Say it: type what you need in plain English and press Enter, like "add a user ca
   eight close ones. Enter takes the best one, or pick another. "undo", "help", numbers, places and
   Linux commands work at once, without a list. If you write "not" or "don't", j++ runs nothing.
 Home: each box shows how the server is doing now. The bars and the graph move by themselves. Stopped
-  things, and all that is over 80%, are red.
+  things, and all that is over 80%, are red. A click on a number or a picture opens what it is about.
+  The five people: orange is logged in now, white has an account, grey is a free place.
+Settings: the sun at the top of every screen, or S and Enter. How the server is set now stands on each
+  card: its name, clock, network, people, power, updates and more. "About this server" tells the rest.
 Search: on the home screen, what you type is searched in everything. Inside an area only in that area,
   and inside a section, like IP address, only in the options of that section. One word is enough
   there: in Databases, "backup" shows the jobs for its backups. Esc goes back, to search more. A click
@@ -1515,19 +1528,21 @@ Databases: plain English and the right mouse button stand for Linux commands: in
   goes to that database, exactly as you typed it. In Redis it is a Redis command, like "del cart:7".
   When you say "add a column to orders" or "add a database user" outside, the top of the list opens
   the right database, and says how the SQL looks.
-Alerts: the line at the top says in red what is wrong. When nothing is wrong, it says nothing. The disk,
-  the memory and the processor turn red above 80%.
+Alerts: the line at the top says in red what is wrong. When nothing is wrong, it says nothing. A click
+  on it opens a page with all of them. The right mouse button there shows what you can do: go to the
+  problem, repair it, or be quiet about it. The disk, the memory and the processor turn red above 80%.
 Servers: the box Machines shows your servers. One click on a server, and all boxes on the home screen
-  are about that one. A double click works on it. Esc on the home screen is back to this server.
+  are about that one. A double click works on it. So does a click on the name of the server at the top.
+  Esc on the home screen is back to this server.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
   Only Backspace deletes.
-Mouse: one click chooses, a double click opens. The wheel scrolls everywhere. The right button shows what you can do with the thing
-  under it, like a site, a person or a service. Next to things, it shows the jobs of that screen. The
-  last line, "More jobs", is the whole list of A. Esc closes the menu.
+Mouse: one click chooses, a double click opens. The wheel scrolls everywhere. The right button shows
+  what you can do with the thing under it, like a site, a person or a service. Next to things, it shows
+  the jobs of that screen. The last line, "More jobs", is the whole list of A. Esc closes the menu.
   The line at the top, like Home > Security > Security updates, says where you are. One click on a
   name in it goes there. Or with the arrows: up, over the box at the top, then left or right, and Enter.
-Back: only Esc goes up one level. The arrows never leave the screen.
-Letters: type one and press Enter. L Linux shell, U undo, Q exit. / searches, like "/logs".
+Back: the orange Back at the top left goes up one level, like Esc. The arrows never leave the screen.
+Letters: type one and press Enter. L Linux shell, S settings, U undo, Q exit. / searches, like "/logs".
   ? explains the screen you are on.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
   Commands that delete data (rm -r, find -delete, mkfs...) ask you to type yes.
@@ -1591,7 +1606,7 @@ BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rig
               "--dhcp-look": netserver.dhcp_look, "--snmp": monitor.background, "--update-apps": appmore.background, "--dyndns": nettools.background, "--countries": fwmore.background,
               "--scan-viruses": virus.background, "--watch-files": virus.file_background, "--encrypted-backup": vault.background, "--whole-copy": whole.background,
               "--db-measure": dblook.background, "--db-time": dbsafe.background, "--rows-to-sql": dbmove.file_to_sql, "--db-convert": dbmove.convert, "--db-fetch": dbmove.fetch,
-              "--mail-question": dbmove.mail_background, "--daily-report": dbmove.daily_background}
+              "--mail-question": dbmove.mail_background, "--daily-report": dbmove.daily_background, "--status-page": sitemore.background}
 
 
 def leave_shell():

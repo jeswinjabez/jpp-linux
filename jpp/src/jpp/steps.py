@@ -149,14 +149,16 @@ class Run:
 
     undo: shell lines that put it back. data: what the command reads (for passwords, so they are
     never on a command line). show: what to show instead, when the command has a secret in it.
-    fine: go on when it fails. explain: finds the reason in plain words in what the command said."""
+    fine: go on when it fails. explain: finds the reason in plain words in what the command said.
+    again: the undo only makes the program read its settings again, so it comes after all the others."""
 
-    def __init__(self, cmd, undo=None, data=None, show=None, root=True, fine=False, timeout=900, explain=None):
+    def __init__(self, cmd, undo=None, data=None, show=None, root=True, fine=False, timeout=900, explain=None, again=False):
         self.shell = cmd if isinstance(cmd, str) else shlex.join(cmd)
         self.argv = shell(cmd) if isinstance(cmd, str) else list(cmd)
         self.undo = [undo] if isinstance(undo, str) else list(undo or [])
         self.data, self.root, self.fine, self.timeout, self.explain = data, root, fine, timeout, explain
         self.show = show or self.shell
+        self.again = again and bool(self.undo)
 
 
 class Put:
@@ -234,8 +236,8 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
             code, out, undo = doctor.write_file(ui, step.path, step.text, step.root, step.mode)
         else:
             undo = step.undo
-            if undo == [step.shell]:
-                again, undo = [a for a in again if a[0] != step.shell] + [(step.shell, step.root)], []
+            if undo == [step.shell] or step.again:
+                again, undo = [a for a in again if a[0] != undo[0]] + [(undo[0], step.root)], []
             code, out = ui.capture(step.argv, root=step.root, input_text=step.data, timeout=step.timeout)
         ui.last_output = out
         if code != 0 and not step.fine:

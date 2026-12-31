@@ -200,6 +200,21 @@ KEEP_MORE = [
     job("sys.keyboard", "Keyboard layout", "At the screen of the server", 1, "change the keyboard layout", "keyboard layout", "german keyboard", "french keyboard"),
     job("gpu.show", "Graphics cards", "", 0, "show the graphics card", "which graphics card is in here"),
     job("gpu.install", "Install a graphics driver", "", 1, "install a graphics driver", "install the nvidia driver", "install nvidia drivers"),
+    job("set.about", "About this server", "Model, processor, memory, disks, Debian", 0, "about this server", "system properties", "properties of the server", "system information", "system info", "server information", "specs of the server",
+        "show the processor", "which processor is in here", "cpu version", "cpu model", "which cpu does it have", "cpu information", "how many cores does it have", "how fast is the processor", "about this computer", "serial number of the server"),
+    job("set.devices", "All devices", "What is inside and plugged in", 0, "show all devices", "device manager", "list the devices", "which devices are connected", "pci devices"),
+    job("power.button", "What the power button does", "Shut down, restart or nothing", 1, "what does the power button do", "change the power button", "ignore the power button", "power button does nothing"),
+    job("power.lid", "When a laptop is closed", "Go on, sleep or shut down", 1, "keep running when the lid is closed", "what happens when the laptop is closed", "ignore the lid", "close the lid without sleep", "laptop lid"),
+    job("power.sleep", "Let the server sleep", "Never, or when asked", 1, "never let the server sleep", "server goes to sleep", "stop the server from sleeping", "turn off sleep mode", "turn off suspend", "sleep mode"),
+    job("sys.formats", "Dates and numbers", "How they are written", 1, "change the date format", "date format", "number format", "24 hour clock", "paper size of the server"),
+]
+START_MORE = [
+    job("boot.target", "Start with text or a desktop", "", 1, "start without a desktop", "start with the desktop", "start in text mode", "default target", "boot to the command line"),
+    job("boot.wait", "How long the start menu waits", "GRUB", 1, "change the grub timeout", "grub timeout", "how long does the start menu wait", "start without waiting at the menu", "start menu waits {n} seconds"),
+]
+USUAL_PROGRAMS = job("default.programs", "Usual programs", "Text editor, browser and others", 1, "default programs", "change the default editor", "default editor", "use another text editor", "default browser", "default apps", "which editor is used")
+WAY_OUT = [
+    job("net.ipv6", "IPv6 on or off", "", 1, "turn off ipv6", "turn on ipv6", "disable ipv6", "enable ipv6", "is ipv6 on"),
 ]
 SERVICES_MORE = [job("services.limit", "Limit memory and processor", "Of one service", 1, "limit the memory of a service", "limit the memory of service {service}", "limit the processor of service {service}", "limits for a service", "limit the memory of {daemon}", "limit the cpu of {daemon}", "limit the processor of {daemon}")]
 JOBS_MORE = [

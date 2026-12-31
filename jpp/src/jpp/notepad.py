@@ -345,7 +345,7 @@ class Window:
 
     def buttons(self):
         """[(text, key, on)]"""
-        found = [(f"{S['back']} Back", "esc", False)]
+        found = [(f"{S['back']} Back", "esc", True)]
         if self.feed:
             return found + [("Go on" if self.held else "Hold", "hold", self.held), ("Find", "^f", self.looking), ("Copy", "^c", False), ("Save as", "saveas", False)]
         if self.why:

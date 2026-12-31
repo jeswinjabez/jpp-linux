@@ -76,12 +76,13 @@ EMPTY = {
     "Network": ["net.ping", "sites.test", "net.lookup", "net.ports", "vpn.add", ("VPN: who's connected", "vpn.status")],
     "Local network": [("Who has which address", "dhcp.status"), "forward.add", "names.add", "printer.add"],
     "Security": ["fw.open", "fw.block", ("Who logged in", "sec.last"), ("Run security checks", "check.all")],
+    "Settings": ["set.about", "sys.zone", "net.rename", "updates.auto", "alerts.setup"],
     "Machines": ["vm.new", ("All virtual machines", "vm.list"), "lxc.new", ("All small Linux systems", "lxc.list"), "iso.get", ("My other servers", "servers.list")],
 }
 
 
 # Lists and pages that say how it is at this moment. Only these can be made again with Refresh.
-LIVE = {"services.all", "services.failed", "services.status", "services.logs", "services.wrong", "logs.errors", "logs.boot", "logs.kernel", "logs.search", "disks.free", "disks.busy", "users.who", "sys.uptime",
+LIVE = {"alerts.current", "services.all", "services.failed", "services.status", "services.logs", "services.wrong", "logs.errors", "logs.boot", "logs.kernel", "logs.search", "disks.free", "disks.busy", "users.who", "sys.uptime",
         "proc.top", "proc.cpu", "proc.mem", "proc.tree", "proc.person", "proc.files", "net.ports", "net.connected", "net.use", "db.connected", "db.running", "db.busy", "db.memory", "db.logs", "redis.clients", "apps.list", "apps.use", "apps.logs",
         "apps.healthy", "compose.logs", "shares.who", "vpn.status", "sec.last", "sec.failed", "sites.logs", "sitelogs.access", "sitelogs.today", "web.errorlog", "web.status", "mailflow.log"}
 
@@ -165,7 +166,7 @@ def site(ui, t):
     on = next((o for n, o, _ in system.nginx_sites() if n == t.name), None)
     return [Entry("Test that it loads", "sites.test", t.name), Entry("Turn it off or on" if on is None else "Turn it off" if on else "Turn it on", "sites.toggle", t.name), Entry("Edit settings", "sites.settings", t.name, mark=0),
             Entry("Open its folder", "sites.folder", t.name), Entry("Site logs", "sites.logs", t.name), Entry("Errors today", "sitelogs.today", t.name),
-            Entry("Get or renew HTTPS", "sites.https", t.name), Entry("Remove the site", "sites.remove", t.name)]
+            Entry("Get or renew HTTPS", "sites.https", t.name), Entry("How many visitors it takes", "sites.load"), Entry("Remove the site", "sites.remove", t.name)]
 
 
 def first_five(ui, name, own=()):
@@ -308,7 +309,7 @@ def opened(ui, t):
 def file(ui, t):
     p, fixed = t.name, stays(ui, t.name)
     return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: opened(ui, t)), its_folder(t), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
-            Entry("Who can read and change it", "perm.show", p), Entry("Compress", "zip.make", p), Entry("Size and details", "files.details", p)]
+            Entry("Who can read and change it", "perm.show", p), Entry("Write it to a USB stick", "usb.write", p) if p.lower().endswith(".iso") else Entry("Compress", "zip.make", p), Entry("Size and details", "files.details", p)]
 
 
 def its_folder(t):
@@ -335,7 +336,7 @@ def go_in(ui, t):
 def folder(ui, t):
     p, fixed = t.name, stays(ui, t.name)
     return [Entry("Open", wish(t, "open") if t.wish is not None else lambda ui: go_in(ui, t)), its_folder(t), keep("copy", [p]), *([] if fixed else [keep("cut", [p]), Entry("Rename", "files.rename", p, mark=0), Entry("Move to the Trash", "files.trash", p, ask=True)]),
-            Entry("Folder size", "disks.biggest", p), Entry("Who can read and change it", "perm.show", p), Entry("Share on the network", "shares.add", p)]
+            Entry("Folder size", "disks.biggest", p), Entry("Who can read and change it", "perm.show", p), Entry("Rename many files in it", "files.many", p), Entry("Share on the network", "shares.add", p)]
 
 
 @menu("packed", "Files and storage", "Compress", opens="zip.look")
@@ -490,7 +491,12 @@ def netcard(ui, t):
     n = t.name
     on = t.on if t.on is not None else True
     return [Entry("Its addresses", "net.cardip", n), Entry("Turn it off" if on else "Turn it on", "net.card", n) if n != "lo" else None, Entry("Fixed or automatic address", "net.fixed", said={"card": n}) if n != "lo" else None,
-            Entry("Traffic now", "net.use", n), Entry("Speed and errors", "net.cardspeed", n) if n != "lo" else None]
+            Entry("Traffic now", "net.use", n), Entry("Speed and errors", "net.cardspeed", n) if n != "lo" else None, Entry("Size of its packets", "net.mtu", n) if n != "lo" else None]
+
+
+@menu("hook", "Keep it running", "Scheduled jobs", opens="hook.show")
+def hook(ui, t):
+    return [Entry("Address and secret", "hook.show", t.name), Entry("Logs", "services.logs", "jpp-webhooks"), Entry("Remove it", "hook.remove", t.name)]
 
 
 @menu("address", "Network", "IP address", opens="net.owner")
@@ -519,7 +525,7 @@ def dnsserver(ui, t):
 @menu("server", "Machines", "Many servers", opens="servers.check")
 def server(ui, t):
     return [Entry("Connect (SSH)", "servers.login", t.name), Entry("Ping", "net.ping", t.host) if t.host else None, Entry("Run a command on it", "servers.run", said={"server": t.name}), Entry("Health", "servers.check", t.name),
-            Entry("Updates waiting", "servers.waiting", t.name), Entry("Remove it from the list", "servers.remove", t.name)]
+            Entry("Updates waiting", "servers.waiting", t.name), Entry("Make it like this server", "servers.like", t.name), Entry("Remove it from the list", "servers.remove", t.name)]
 
 
 # ---------- security ----------
@@ -599,7 +605,7 @@ def service(ui, t):
     known = {
         "ssh": lambda: [Entry("Who's connected", "users.who"), test_settings(name), Entry("Password login on or off", "ssh.password")],
         "cron": lambda: [Entry("All jobs", "jobs.list"), Entry("Add a job", "jobs.add")],
-        "docker": lambda: [Entry("Running apps", "apps.list"), Entry("Disk used by Docker", "apps.space"), Entry("Clean up unused", "images.clean")],
+        "docker": lambda: [Entry("Running apps", "apps.list"), Entry("Disk used by Docker", "apps.space"), Entry("Clean up unused", "images.clean"), Entry("Settings of Docker", "docker.settings")],
         "postfix": lambda: [Entry("Mail waiting to go out", "mail.queue"), Entry("Send a test mail", "mail.test"), Entry("Retry waiting mail", "mail.retry"), Entry("Clear waiting mail", "mail.clear")],
         "systemd-timesyncd": lambda: [Entry("Is the clock right?", "sys.time"), Entry("Sync now", "sys.syncnow"), Entry("Time servers used", "sys.timeservers")],
         "fail2ban": lambda: [Entry("Banned addresses", "ban.list"), Entry("Unban an address", "ban.free", ask=True)],
@@ -618,7 +624,7 @@ def process(ui, t):
     from .upkeep import close
     pid, name = t.name, t.program or "it"
     return [Entry("Close it", lambda ui: close(ui, int(pid), name, "TERM"), mark=1), Entry("Force close", lambda ui: close(ui, int(pid), name, "KILL"), mark=1), Entry("Details", "proc.about", pid),
-            Entry("Files it has open", "proc.files", pid), Entry("Give it less priority", "proc.nice", pid), Entry(f"Its service, {t.unit}"[:40], "services.status", t.unit) if t.unit else None]
+            Entry("Files it has open", "proc.files", pid), Entry("Watch what it does", "proc.watch", pid), Entry("Give it less priority", "proc.nice", pid), Entry(f"Its service, {t.unit}"[:40], "services.status", t.unit) if t.unit else None]
 
 
 @menu("disk", "Files and storage", "Disks and swap", opens="disks.free")
@@ -627,7 +633,7 @@ def disk(ui, t):
     own = t.folder in SYSTEM_DIRS or (t.folder or "").startswith(("/boot", "/etc", "/var/lib"))
     return [Entry("Free space", "disks.free"), Entry("Biggest folders", "disks.biggest", t.folder) if t.folder and os.path.isdir(t.folder) else None, Entry("Health", "disks.health"),
             (Entry("Disconnect it", "disks.mount", t.dev) if t.folder else Entry("Connect it", "disks.mount", t.dev)) if t.dev and t.fs and not own and not t.kids and t.fs not in ("LVM2_member", "linux_raid_member", "crypto_LUKS") else None,
-            Entry("Check for errors", "disks.fsck", t.dev) if t.dev and t.fs in CHECKS else None, Entry("Format it", "disks.format", t.dev) if t.dev and not own and not t.folder else None]
+            Entry("Check for errors", "disks.fsck", t.dev) if t.dev and t.fs in CHECKS else None, Entry("Change its name", "disks.label", t.dev) if t.dev and t.fs and not own else None, Entry("Format it", "disks.format", t.dev) if t.dev and not own and not t.folder else None]
 
 
 @menu("swap", "Files and storage", "Disks and swap", opens="disks.swap")
@@ -644,7 +650,7 @@ def package(ui, t):
     held = n in system.run(["apt-mark", "showhold"], plain=True)[1].split()
     services = [x for x in services_of(n) if system.unit_exists(x)]
     return [Entry("What it is", "updates.about", n), Entry("Update it", "updates.one", n), Entry("Files it installed", "updates.files", n), Entry("Its service", "updates.service", n) if services else None,
-            Entry("Let it update again" if held else "Hold it at this version", "updates.hold", n), Entry("Remove it", "updates.remove", n)]
+            Entry("Let it update again" if held else "Hold it at this version", "updates.hold", n), Entry("Take an older version", "updates.older", n), Entry("Remove it", "updates.remove", n)]
 
 
 @menu("source", "Keep it running", "Updates and sources", opens="updates.testsource")
@@ -699,11 +705,35 @@ def logline(ui, t):
             Entry("Search for this error", "logs.search", max(re.split(r"\d+|[\"'<>()\[\]]", words), key=len).strip()[:60]) if words else None]
 
 
+# Where a kind of alert belongs.
+ALERT_AT = {"service": "Keep it running/Services", "disk": "Files and storage/Disks and swap", "memory": "Keep it running/Processes", "cpu": "Keep it running/Processes", "backup": "Files and storage/Backups and snapshots",
+            "certificate": "Websites/HTTPS certificates", "website": "Websites/Sites", "logins": "Security/Who logged in", "restart": "Keep it running/Server basics", "watched": "Monitoring/Servers and websites",
+            "farfull": "Monitoring/Servers and websites", "heat": "Monitoring/Heat and power", "power": "Monitoring/Heat and power", "battery": "Monitoring/Heat and power", "raid": "Files and storage/RAID and volumes",
+            **{f"db{k}": "Databases/Speed" for k in ("connections", "query", "answer", "limit")}, "dbcopy": "Databases/Copy on a second server"}
+
+
 @menu("alert", "Keep it running", "Alerts")
 def alert(ui, t):
-    from .watch import key_of
-    key = key_of({"kind": t.what, "name": t.name})
-    return [Entry("Fix it", lambda ui: ui.open_fixes(system.health()[1])), Entry("What's wrong?", "services.wrong", t.name if t.what == "service" else None), Entry("Mark as seen", "alerts.seen", key), Entry("Mute it for an hour", "alerts.mute", key)]
+    """What can be done about something that is wrong: its fix, more about it, the place where it belongs, and not now."""
+    from . import doctor, watch
+    key, name = watch.key_of({"kind": t.what, "name": t.name}), t.name
+
+    def cause(line):
+        return Entry("Fix it", lambda ui: doctor.whats_wrong(ui, line=line))
+    fixes = {
+        "service": lambda: [Entry("Fix it", "services.wrong", name), Entry("Restart it", "services.restart", name), Entry("Its logs", "services.logs", name)],
+        "disk": lambda: [cause("the disk is full"), Entry("What takes the most room", "disks.biggest", name), Entry("Clean up", "disks.clean")],
+        "memory": lambda: [cause("the memory is full"), Entry("Which programs use it", "proc.top", "memory")],
+        "cpu": lambda: [Entry("Which programs use it", "proc.top", "cpu")],
+        "backup": lambda: [Entry("Back up now", "backup.now", name), Entry("All backups", "backup.list")],
+        "certificate": lambda: [Entry("Renew it", "https.renew"), Entry("All certificates", "https.list")],
+        "website": lambda: [Entry("Test it", "sites.test", name)],
+        "logins": lambda: [Entry("Who tries to break in", "sec.attackers"), Entry("Failed logins", "sec.failed"), Entry("Protect against break-ins", "ban.install")],
+        "restart": lambda: [Entry("Restart the server", "sys.reboot")],
+    }.get(t.what, lambda: [Entry("What's wrong?", "services.wrong")])()
+    place = ALERT_AT.get(t.what, "Keep it running/Alerts")
+    return [*fixes, Entry("Go to the problem", lambda ui: ui.run_action(f"go:{place}")),
+            *([Entry("Count it again", lambda ui: watch.count_again(ui, key))] if t.quiet else [Entry("Snooze for 1 hour", "alerts.mute", key), Entry("Mark as seen", "alerts.seen", key)])]
 
 
 # ---------- virtual machines ----------
@@ -813,7 +843,7 @@ def watched(ui, t):
 
 @menu("watchedweb", "Monitoring", "Servers and websites", opens="monitored.speed")
 def watchedweb(ui, t):
-    return [Entry("How fast it answered", "monitored.speed", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("Test it now", "sites.test", t.name.split("/")[0]), Entry("Stop watching it", "monitored.remove", t.name)]
+    return [Entry("How fast it answered", "monitored.speed", t.name), Entry("How often it could be reached", "monitored.uptime"), Entry("How much downtime is left", "monitored.budget"), Entry("Test it now", "sites.test", t.name.split("/")[0]), Entry("Stop watching it", "monitored.remove", t.name)]
 
 
 @menu("watcheddevice", "Monitoring", "Routers and switches", opens="monitored.ports")

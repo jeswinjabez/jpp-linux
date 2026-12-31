@@ -5,6 +5,7 @@ everywhere. It only reads, and asks for no admin rights: what this person may no
 over one SSH connection that stays open. j++ doesn't have to be installed there.
 """
 import atexit
+import calendar
 import collections
 import os
 import re
@@ -20,6 +21,7 @@ KEEP = 180                      # how many moments are remembered for the moving
 FAST = 1.0                      # seconds between two looks at this server
 FAR = 2                         # and at another one
 AGAIN = 30                      # before a server that didn't answer is tried again
+PAST = 120                      # minutes that make the average, for the visits and for what goes through the network
 
 # The quick part: Linux gives these numbers for free.
 QUICK = r"""echo @quick; head -n 1 /proc/stat; grep -E '^Mem(Total|Available):' /proc/meminfo; grep : /proc/net/dev; echo "up $(cut -d. -f1 /proc/uptime)"
@@ -32,7 +34,12 @@ echo "name $(uname -n)"
 echo "users $(awk -F: '$3 >= 1000 && $3 < 60000' /etc/passwd | wc -l)"
 echo "groups $(awk -F: '$3 >= 1000 && $3 < 60000' /etc/group | wc -l)"
 [ -r /etc/shadow ] && echo "locked $(awk -F: -v now=$(($(date +%s) / 86400)) 'NR == FNR {if ($3 >= 1000 && $3 < 60000) man[$1] = 1; next} man[$1] && $8 != "" && $8 < now' /etc/passwd /etc/shadow | wc -l)"
-if command -v loginctl >/dev/null; then echo "here $(loginctl list-sessions --no-legend --no-pager 2>/dev/null | awk '{print $3}' | sort -u | wc -l)"; else echo "here $(who | awk '{print $1}' | sort -u | wc -l)"; fi
+ids=$(loginctl list-sessions --no-legend --no-pager 2>/dev/null | awk '{print $1}')
+{ [ -n "$me" ] && echo "${SUDO_USER:-$(id -un)}"
+  if [ -n "$ids" ]; then loginctl show-session $ids -p Id -p Name -p Class -p State 2>/dev/null | awk -F= -v own="$own" '
+    function one() {if (v["Class"] ~ /^user/ && v["State"] != "closing" && v["Id"] != own) print v["Name"]; split("", v)}
+    $0 == "" {one()} $0 != "" {v[$1] = $2} END {one()}'
+  else who 2>/dev/null | awk '{print $1}'; fi; } | sort -u | awk '$0 == "root" {r = 1; next} $0 != "" {n++} END {print "here", n + 0; print "rooted", r + 0}'
 units=$(systemctl show -p Id -p ActiveState -p UnitFileState mariadb mysql postgresql redis-server valkey-server mongod nginx apache2 postfix nftables firewalld ssh sshd ssh.socket 2>/dev/null | awk -F= '
   function one(u, s) {u = v["Id"]; s = v["ActiveState"]; sub(/\.service$/, "", u); if (u ~ /^(nftables|firewalld)$/) {if (s == "active") wall = 1} else if (u ~ /^sshd?(\.socket)?$/) {if (s == "active") ssh = 1}
     else if (u != "" && !seen[u]++) {if (s == "active") print "app", u, "on"; else if (s == "failed" || s == "inactive" && v["UnitFileState"] == "enabled") print "app", u, "off"} split("", v)}
@@ -42,7 +49,17 @@ echo "failed $(systemctl --failed --no-legend --plain --type=service 2>/dev/null
 seen=0; for e in docker podman; do command -v $e >/dev/null && r=$(timeout 8 $e ps -a --format '{{.State}}' 2>/dev/null) && seen=1 && printf '%s\n' "$r" | sort | uniq -c | awk '$2 != "" {print "box", $2, $1}'; done
 [ $seen = 0 ] && [ -d /run/docker ] && echo "box running $(systemctl list-units --type=scope --no-legend --plain 'docker-*' 'libpod-*' 2>/dev/null | wc -l)"
 echo "sites $(ls /etc/nginx/sites-enabled /etc/apache2/sites-enabled 2>/dev/null | grep -vc -e '^$' -e ':$')"
-for f in /var/log/nginx/access.log /var/log/apache2/access.log; do [ -r $f ] && tail -n 20000 $f | awk '{split(substr($4, 2), t, ":"); n[t[1] ":" t[2] ":" t[3]]++} END {for (k in n) print "visits", k, n[k]}'; done
+now=$(date +%d/%b/%Y:%H:%M:%S); echo "clock $now"
+if ls /var/log/nginx/*access*.log /var/log/apache2/*access*.log 2>/dev/null | while read -r f; do [ -r "$f" ] && echo yes; done | grep -q yes; then
+  many=20000; [ $turn = 0 ] && many=100000
+  find /var/log/nginx /var/log/apache2 -maxdepth 1 \( -name '*access*.log' -o -name '*access*.log.1' \) -mmin -125 2>/dev/null | while read -r f; do [ -r "$f" ] && tail -n $many "$f"; done |
+  awk -v now="$now" -v hours="$(for i in 0 1 2; do date -d "-$i hour" +%d/%b/%Y:%H; done | tr '\n' ' ')" '
+    BEGIN {m = split(hours, a, " "); for (i = 1; i <= m; i++) ok[a[i]] = 1; split(now, c, ":"); at = c[2] * 3600 + c[3] * 60 + c[4]}
+    {when = substr($0, index($0, "[") + 1, 20)}
+    substr(when, 1, 14) in ok {split($0, q, "\""); split(q[3], r, " "); k = substr(when, 1, 17); n[k]++; b[k] += r[2]; split(when, t, ":")
+      if ((at - t[2] * 3600 - t[3] * 60 - t[4] + 86400) % 86400 < 60) {late++; size += r[2]}}
+    END {for (k in n) printf "visits %s %d %.0f\n", k, n[k], b[k]; printf "lately %d %.0f\n", late, size}'
+fi
 echo "ports $(ss -Hltun 2>/dev/null | awk '{print $5}' | grep -v -e '^127\.' -e '^\[::1\]' -e '%lo:' | sed 's/.*://' | sort -u | wc -l)"
 ls /sys/class/net 2>/dev/null | grep -Eq '^(wg|tun|vpn)' && echo "vpn on" || echo "vpn off"
 way=$(ip route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "via") {print $(i + 1); exit}}')
@@ -59,7 +76,11 @@ if [ $((turn % 45)) = 0 ]; then echo "updates $(LC_ALL=C timeout 60 apt list --u
 echo @end"""
 
 # For another server: both parts, for ever. It stops by itself when the connection is gone, because nobody reads any more.
-LOOP = "export LC_ALL=C; turn=0; n=0\nwhile :; do\n" + QUICK + "\nif [ $((n % 10)) = 0 ]; then\n" + SLOW + "\nturn=$((turn + 1)); fi\nn=$((n + 1)); sleep " + str(FAR) + "\ndone\n"
+# Its own login there isn't somebody at work.
+LOOP = "export LC_ALL=C; own=$XDG_SESSION_ID; turn=0; n=0\nwhile :; do\n" + QUICK + "\nif [ $((n % 10)) = 0 ]; then\n" + SLOW + "\nturn=$((turn + 1)); fi\nn=$((n + 1)); sleep " + str(FAR) + "\ndone\n"
+
+
+STILL = ("exited", "dead", "stopped", "restarting")         # containers that should run and don't
 
 
 class Machine:
@@ -71,7 +92,9 @@ class Machine:
         self.state, self.why = "on" if self.here else "wait", ""        # on, wait (connecting), away
         self.cpu = self.mem = self.up = self.talks = None
         self.down_now = self.up_now = None                              # bytes per second, in and out
-        self.cpus, self.downs, self.ups, self.talked = (collections.deque(maxlen=KEEP) for _ in range(4))
+        self.cpus, self.downs, self.ups = (collections.deque(maxlen=KEEP) for _ in range(3))
+        self.moved = collections.deque(maxlen=PAST * 60)                # (when, bytes per second, in and out together)
+        self.clock, self.lately = None, None                            # the minute that it is there, (visits, bytes) in the last 60 seconds
         self.facts, self.disks, self.apps, self.boxes, self.visits, self.certs, self.failed = {}, [], {}, {}, {}, [], []
         self._cpu = self._net = None
 
@@ -93,7 +116,6 @@ class Machine:
                 self.up = int(ln.split()[1])
             elif ln.startswith("talks "):
                 self.talks = int(ln.split()[1])
-                self.talked.append(self.talks)
             elif ":" in ln:
                 card, rest = ln.strip().split(":", 1)
                 n = rest.split()
@@ -107,10 +129,13 @@ class Machine:
             self.down_now, self.up_now = (max(0, net[i] - self._net[i]) / wait for i in (0, 1))
             self.downs.append(self.down_now)
             self.ups.append(self.up_now)
+            self.moved.append((now, self.down_now + self.up_now))
+            while now - self.moved[0][0] > PAST * 60:
+                self.moved.popleft()
         self._net = net[0], net[1], now
 
     def slow(self, lines):
-        facts, disks, apps, boxes, visits, certs = dict(self.facts), [], {}, {}, {}, []
+        facts, disks, apps, boxes, certs, self.lately = dict(self.facts), [], {}, {}, [], None
         for key in ("locked", "ping", "tries", "pods"):                 # it can go away again
             facts.pop(key, None) if key != "tries" else None
         for ln in lines:
@@ -122,8 +147,13 @@ class Machine:
                 apps[word[0]] = word[1] == "on"
             elif key == "box" and len(word) == 2:
                 boxes[word[0]] = boxes.get(word[0], 0) + int(word[1])
-            elif key == "visits" and len(word) == 2:
-                visits[word[0]] = visits.get(word[0], 0) + int(word[1])
+            elif key == "clock" and word:
+                self.clock = minute(word[0])
+            elif key == "visits" and len(word) == 3:                    # a later look may see only the end of a minute
+                known, at = self.visits.get(minute(word[0]), (0, 0)), minute(word[0])
+                self.visits[at] = max(known[0], int(word[1])), max(known[1], int(word[2]))
+            elif key == "lately" and len(word) == 2:
+                self.lately = int(word[0]), int(word[1])
             elif key == "cert" and word:
                 certs.append(int(word[0]))
             elif key == "failed":
@@ -132,7 +162,8 @@ class Machine:
                 facts["name"] = word[0]
             elif word:
                 facts[key] = rest
-        self.facts, self.apps, self.boxes, self.visits = facts, apps, boxes, visits
+        self.facts, self.apps, self.boxes = facts, apps, boxes
+        self.visits = {at: seen for at, seen in self.visits.items() if self.clock and self.clock - PAST <= at <= self.clock}
         self.disks = sorted(disks, key=lambda d: (d[0] != "/", d[0] == "/boot/efi", -d[1]))
         self.certs = certs or self.certs
 
@@ -145,7 +176,7 @@ class Machine:
         """(how many apps and websites run, how many stand still, how many sites are on)"""
         up = sum(self.apps.values()) + self.boxes.get("running", 0)
         off = [n for n, on in self.apps.items() if not on]
-        down = len(off) + sum(n for s, n in self.boxes.items() if s in ("exited", "dead", "stopped", "restarting"))
+        down = len(off) + sum(n for s, n in self.boxes.items() if s in STILL)
         return up, down, self.number("sites")
 
     def saved_at(self):
@@ -156,12 +187,25 @@ class Machine:
         ago = int(at[1]) - int(at[0])
         return time.strftime("%H:%M", time.localtime(time.time() - ago)) if ago < 86400 else short_time(ago).replace(" ", "")
 
-    def requests(self, minutes=60):
-        """Visits per minute, the last minute at the end. Empty when there is no web server, or its log can't be read."""
-        if not self.visits:
-            return []
-        now = time.time()
-        return [self.visits.get(time.strftime("%d/%b/%Y:%H:%M", time.localtime(now - 60 * n)), 0) for n in range(minutes, 0, -1)]
+    def requests(self, many):
+        """How many visits all websites had, and how many bytes they sent: ([visits per minute], their average, bytes in the last minute).
+        The last number is about the last 60 seconds, the ones before it about whole minutes. The average is about the last two hours,
+        or as long as the log knows. None: nobody came, there is no web server, or this person may not read its log."""
+        if not self.visits or self.lately is None:
+            return None
+        whole = [self.visits.get(self.clock - n, (0, 0))[0] for n in range(self.clock - min(self.visits), 0, -1)]
+        return ([0] * many + whole + [self.lately[0]])[-many:], sum(whole or [self.lately[0]]) / max(1, len(whole)), self.lately[1]
+
+    def traffic(self, many, step=10):
+        """What goes through the network, in and out together: ([bytes per minute], their average, bytes in the last minute). Each
+        number is about 10 seconds. The average is about the last two hours, or since j++ was opened."""
+        if not self.moved:
+            return None
+        last, parts = int(self.moved[-1][0] // step), collections.defaultdict(list)
+        for at, n in self.moved:
+            parts[int(at // step)].append(n)
+        lately = [n for at, n in self.moved if self.moved[-1][0] - at < 60]
+        return [60 * sum(parts[at]) / len(parts[at]) if at in parts else 0 for at in range(last - many + 1, last + 1)], 60 * sum(n for _, n in self.moved) / len(self.moved), 60 * sum(lately) / len(lately)
 
     def alerts(self):
         """What is wrong on it, in plain words."""
@@ -173,6 +217,21 @@ class Machine:
     @property
     def busy(self):
         return self.state == "away" or max(self.cpu or 0, self.mem or 0) > system.BUSY
+
+
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+
+def minute(text):
+    """31/Dec/2026:19:20:33, as web servers write it, as a number that counts the minutes."""
+    day, month, rest = text.split("/")
+    year, hour, minutes = rest.split(":")[:3]
+    return calendar.timegm((int(year), MONTHS.index(month) + 1, int(day), int(hour), int(minutes), 0)) // 60
+
+
+def amount(n):
+    """42 MB, 1.4 MB, 350 KB"""
+    return speed(n).removesuffix("/s")
 
 
 def short_time(seconds):
@@ -253,7 +312,7 @@ class Pulse:
         while self.running:
             try:
                 self.know_servers()
-                out = subprocess.run(["sh", "-c", f"export LC_ALL=C; turn={turn}\n{SLOW}"], capture_output=True, text=True, errors="replace", timeout=120,
+                out = subprocess.run(["sh", "-c", f"export LC_ALL=C; me=yes; turn={turn}\n{SLOW}"], capture_output=True, text=True, errors="replace", timeout=120,
                                      stdin=subprocess.DEVNULL, start_new_session=True).stdout
                 self.here.slow([ln for ln in out.splitlines() if not ln.startswith("@")])
             except Exception:                               # a number on a box is never worth an error on the screen

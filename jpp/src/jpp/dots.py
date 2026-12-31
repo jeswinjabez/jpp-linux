@@ -269,6 +269,18 @@ vault         lock          screen        sliders       camera
 ############  .oooooooooo.  ...######...  ....oo......  #...####...#
 .##......##.  .oooooooooo.  ............  ############  ############
 
+power
+.....##.....
+..#..##..#..
+.##..##..##.
+.#...##...#.
+#....##....#
+#....oo....#
+#..........#
+.#........#.
+.##......##.
+...######...
+
 disc          penguin       rack          limits
 ...######...  ....####....  #####..#####  ............
 .##......##.  ...######...  #..o#..#..o#  ############
@@ -295,7 +307,9 @@ PICTURE = {
     "Remote login": "prompt", "Who logged in": "eye", "Break-in protection": "fence", "Security updates": "shielddown", "History": "back",
     "Checks": "tick", "Encrypted disks": "boxlock", "Viruses and changes": "bug", "Own certificates": "paper", "Passwords and keys": "vault",
     "Locks": "lock", "Virtual machines": "screen", "Size and parts": "sliders", "Snapshots": "camera", "Installation discs": "disc",
-    "Linux systems": "penguin", "Many servers": "rack"}
+    "Linux systems": "penguin", "Many servers": "rack",
+    "System": "server", "Devices": "plug", "Network and internet": "globe", "People and login": "people", "Time and language": "clock", "Power and start": "power", "Storage": "disk", "Programs": "window", "Updates": "down",
+    "Notifications": "bell", "Protection": "shield", "Advanced": "sliders"}
 
 
 def _read():
