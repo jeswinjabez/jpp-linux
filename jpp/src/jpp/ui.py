@@ -90,6 +90,20 @@ FORM_HELP = ("This form has all the questions of the job together. Nothing chang
 
 SMALLEST = (18, 50)      # rows, columns
 WIDEST = 132             # boxes don't get wider than this together
+# Every press and every release, also those that nobody needs: after one that wasn't asked for, ncurses waits for the next
+# key without an end, and the numbers on the screen stand still. No "clicked", or it makes one of a quick press and release.
+BUTTONS = 0
+for _n in range(1, 6):
+    BUTTONS |= getattr(curses, f"BUTTON{_n}_PRESSED", 0) | getattr(curses, f"BUTTON{_n}_RELEASED", 0)
+WIDE, HIGH = 30, 15      # a box of the home screen in a window of 124 x 42, the size that it is made for
+FULL = 4 * WIDE + 3      # four of them, with one free column between two
+
+
+def home_place(W, H):
+    """Where the home screen stands in a window: (first column, how wide the boxes are together, free rows after the first line,
+    after the second one, and above the keys)."""
+    wide = min(W - 1, FULL)
+    return max(1, (W - wide) // 2), wide, 1 if H >= 38 else 0, 1 if H >= 30 else 0, 1 if H >= 38 else 0
 
 
 class Item:
@@ -128,6 +142,7 @@ class Screen:
         self.tiles, self.box = False, None         # small boxes like in a folder, instead of cards
         self.show = []            # lines to show as they are, like a piece of a settings file
         self.sel = 1 if items else 0
+        self.marked = True        # is the chosen card shown? On the home screen only once somebody moves to one
         self.scroll = 0
         self.cols = 1             # cards next to each other, filled in when it is drawn
 
@@ -223,9 +238,7 @@ class Ui:
     def set_mouse(self, on):
         try:
             if on:
-                curses.mousemask(curses.BUTTON1_PRESSED | curses.BUTTON3_PRESSED | curses.BUTTON_CTRL |
-                                 getattr(curses, "BUTTON4_PRESSED", 0) |
-                                 getattr(curses, "BUTTON5_PRESSED", 0))
+                curses.mousemask(BUTTONS | curses.BUTTON_CTRL)
                 curses.mouseinterval(0)          # j++ sees a double click itself, so one click shows at once
             else:
                 curses.mousemask(0)
@@ -237,8 +250,7 @@ class Ui:
         self.follows = on and self.mouse
         try:
             if self.follows:
-                curses.mousemask(curses.BUTTON1_PRESSED | curses.BUTTON1_RELEASED | curses.BUTTON3_PRESSED | curses.REPORT_MOUSE_POSITION | curses.BUTTON_CTRL | curses.BUTTON_SHIFT |
-                                 getattr(curses, "BUTTON4_PRESSED", 0) | getattr(curses, "BUTTON5_PRESSED", 0))      # no "clicked", or ncurses makes one of a quick press and release
+                curses.mousemask(BUTTONS | curses.REPORT_MOUSE_POSITION | curses.BUTTON_CTRL | curses.BUTTON_SHIFT)
                 curses.mouseinterval(0)
             else:
                 curses.mousemask(0)
@@ -453,7 +465,7 @@ class Ui:
     def caps(self, keys, width):
         """The keys at the bottom: (key, what it does, a shorter word). Short words and then fewer keys
         when there is no room."""
-        cap, word = self.at("orange", bold=True), self.at("soft")
+        cap, word = self.at("orange", bold=True), self.at("faint")
         keys = [(asc(k[0]), k[1], k[-1]) for k in keys]
 
         def size(gap=1):
@@ -510,9 +522,14 @@ class Ui:
         """The right side of the line at the top, the longest first: who is logged in where, the version, alerts, the time."""
         clock = [(time.strftime("%H:%M"), self.at("faint"))]
         many = self.alerts()
+        if home:
+            gap, version = [("   ", 0)], [(f"j++ {__version__}", self.at("faint"))]
+            wrong = [(S["on"] + " ", self.at("red")), (f"{many} alert{'s' * (many != 1)}", self.at("faint"))] + gap if many else []
+            badge = [(f" {self.badge()} ", self.at("dark", "yellow", True))] + gap if self.badge() else []
+            return [badge + version + gap + wrong + clock, badge + wrong + clock, badge + wrong[:-1], badge[:-1]]
         wrong = [(S["on"] + " ", self.at("red", bold=True)), (f"{many} alert{'s' * (many != 1)}  ", self.at("red", bold=True))] if many else []
         version = [(f"j++ {__version__}  ", self.at("faint"))]
-        who = [(f"{clean(getpass.getuser())}{'' if home else '@' + clean(socket.gethostname())}  ", self.at("faint"))]
+        who = [(f"{clean(getpass.getuser())}@{clean(socket.gethostname())}  ", self.at("faint"))]
         badge = [(f" {self.badge()} ", self.at("dark", "yellow", True)), ("  ", 0)] if self.badge() else []
         return [badge + who + version + wrong + clock, badge + version + wrong + clock, badge + wrong + clock, badge + wrong, badge]
 
@@ -532,7 +549,7 @@ class Ui:
         """Home > Upkeep > Services, and on the right the first of the rows that fits. A click on a name goes there: self.spots
         says where the names stand, as (from, to, crumbs). self.aim: the one that the arrows chose."""
         parts = [(clean(n), list(crumbs[:i + 1])) for i, n in enumerate(["Home"] + list(crumbs[1:]))]
-        gap = f" {S['sep']} "
+        gap = f" {S['sep'] if len(crumbs) > 1 else '>'} "
 
         def wide(row):
             return sum(len(t) for t, _ in row)
@@ -554,7 +571,7 @@ class Ui:
         row = [(text, self.at("faint")), (last, self.at(accent, bold=True))]
         if len(crumbs) == 1:                                  # Home > web-01: the server that the boxes are about
             server = shorten(clean(self.shown_server()), max(5, room - len(last) - len(gap)))
-            row, text, last = [(last, self.at(accent, bold=True)), (gap, self.at("faint")), (server, self.at("white", bold=True))], last + gap, server
+            row, text, last = [(last, self.at(accent, bold=True)), (gap, self.at("faint")), (server, self.at("faint"))], last + gap, server
         if self.aim is not None and self.spots:
             self.aim = min(self.aim, len(self.spots) - 1)
             a, b, whole = *self.spots[self.aim][:2], text + last
@@ -574,13 +591,12 @@ class Ui:
         return row
 
     def overview(self, w, selected):
-        """The line under Home: what is wrong, or a message. Up to three lines when the message is long."""
+        """The line under Home, or a message in its place. Up to three lines when the message is long. What is wrong is only
+        counted, in the line above it."""
         text, tone = self.msg, "red" if self.msg_bad else "white"
         if not text:
-            text, mood = self.status_base("health")[0]
-            tone = {"bad": "red", "warn": "yellow"}.get(mood)
-            if not tone:
-                return [[(" J++ SERVER OVERVIEW ", self.at("text", "lift", True) if selected else self.at("faint", bold=True))]]
+            fill = "lift" if selected else "base"
+            return [[("J++", self.at("white", fill, True)), ("  SERVER OVERVIEW", self.at("faint", fill))]]
         rows = self.wrap(text, w - 3)
         if len(rows) > 3 or self.details and self.msg:
             self.details = self.details or ("Message", text, None)
@@ -680,18 +696,28 @@ class Ui:
             return 0, 0, 1
         w = min(W - 2, WIDEST) if cards else W - 2
         x = (W - w) // 2
-        self.left = x
         small, roomy = H < 23, H >= 30
         gap = [[]] if roomy else []
         lead = clean(lead)
         home = cards and len(crumbs) == 1
-        rows = [self.path(crumbs, w, self.corner(home), accent)]
-        self.hot += [(0, x + a, x + b, ("place", to)) for a, b, to in self.spots]
-        foot = 4 + (1 if roomy else 0)
-        if home:                                             # the boxes say it all: only an alert or a message stands above them
-            status_top = 1
-            rows += self.overview(w, selected) + gap
+        if home:                                             # the boxes say it all: only a message stands above them
+            x, w, above, under, beneath = home_place(W, H)
+            gap, foot = [[]] * under, 4 + beneath
+            rows = [self.path(crumbs, w - 3, self.corner(True), accent)]
+            says = self.overview(w, selected)
+            status_top = max(1, 1 + above - len(says) // 3)
+            rows += [[]] * (status_top - 1) + says + gap[:max(0, 3 - len(says)) if H >= 38 else 1]
+            at = 0
+            for text, _ in rows[0]:
+                if text.endswith((" alert", " alerts")):
+                    self.hot.append((0, x + at - 2, x + at + len(text), ("open", "alerts")))
+                at += len(text)
         else:
+            rows = [self.path(crumbs, w, self.corner(), accent)]
+            foot = 4 + (1 if roomy else 0)
+        self.left = x
+        self.hot += [(0, x + a, x + b, ("place", to)) for a, b, to in self.spots]
+        if not home:
             lead = shorten(lead, w)
             side = next((t for t in map(clean, right or self.title_right()) if len(lead) + len(t) + 2 <= w), "")
             rows.append([(lead, self.at("soft")), (" " * (w - len(lead) - len(side)), 0), (side, self.at("faint"))])
@@ -706,7 +732,10 @@ class Ui:
             self.draw_row(y, row, x)
         view = max(1, H - foot - top)
         if callable(body):
-            body, focus = body(w, view)
+            made = body(w, view)
+            if home and x + w >= W and len(made[0]) > view:  # room for the bar that shows where you are
+                made = body(w - 1, view)
+            body, focus = made
         if focus:
             if focus[0] < scroll:
                 scroll = focus[0]
@@ -723,19 +752,28 @@ class Ui:
             for n in range(view):
                 on = at <= n < at + size
                 self.put(top + n, min(W - 1, x + w), S["full"] if on else S["v"], self.at("faint" if on else "line"))
-        at = self.input_box(min(H - foot, top + len(body)) if buttons else H - 4, x, w, prompt, buf, color, buttons, hint)
+        if home and not buttons:
+            at = self.input_box(H - foot, x, w - 1, prompt, buf, color, buttons, hint, ">")
+        else:
+            at = self.input_box(min(H - foot, top + len(body)) if buttons else H - 4, x, w, prompt, buf, color, buttons, hint)
+        if home and w == FULL:
+            x += 1
         col, stands_for = x, None
-        for n, (text, _) in enumerate(self.caps(keys or self.keybar(), w)):
+        caps = self.caps(keys or self.keybar(), min(w, W - 1 - x))      # nothing can be written in the last corner
+        for n, (text, _) in enumerate(caps):
             if n % 2 == 0:                                   # a key, and then what it does
                 stands_for = CLICKS.get(text.strip())
             self.hot.append((H - 1, col, col + len(text), ("key", stands_for)))
             col += len(text)
-        self.draw_row(H - 1, self.caps(keys or self.keybar(), w), x)
+        self.draw_row(H - 1, caps, x)
         typing = cursor and cursor()
+        thin = theme.fine_dots() and not (typing or buttons or hidden or self.aim is not None or self.back or hint and not buf)
+        if thin:                                             # a thin line instead of the block of the terminal
+            self.put(*at, "\u258f", self.at("white"))
         if typing:
             at = (top + typing[0] - scroll, x + typing[1])
         try:
-            seen = 0 if hidden or self.aim is not None or buttons and not typing else 1
+            seen = 0 if thin or hidden or self.aim is not None or buttons and not typing else 1
             curses.curs_set(0 if self.idle else seen)       # while numbers move by themselves, the pointer doesn't run along
             self.scr.move(*at)
             if self.idle and seen:
@@ -806,7 +844,7 @@ class Ui:
         shown = dots + shown[len(dots):] if start else shown
         return shown[:-len(dots)] + dots if start + room < len(typed) else shown, at - start
 
-    def input_box(self, y, x, w, prompt, buf, color, buttons, hint):
+    def input_box(self, y, x, w, prompt, buf, color, buttons, hint, icon=""):
         """The box to type in, or buttons for a yes-or-no question. Returns where the cursor goes."""
         if buttons:
             row = []
@@ -820,7 +858,7 @@ class Ui:
         border = self.at(color or "line", bold=bool(color))
         fill = "panel"
         room = w - 6
-        icon = S["find"]                                     # a click on it searches, like Enter
+        icon = icon or S["find"]                             # a click on it searches, like Enter
         room -= len(icon)
         shown, at = self.in_view(buf, room)
         line = [(icon, self.at(tone, fill, True)), (" ", self.at("text", fill))]
@@ -841,7 +879,7 @@ class Ui:
         last = max(self.stack[-1].items, key=lambda it: it.num or 0).key if n > 1 else ""
         keys = [("A", "actions"), ("L", "linux"), ("/", "search", "find"), ("1" + ("…" if last in "0-=" else "-") + last if last not in ("", "1") else "Enter", "open box" if home else "open", "open")]
         keys += [("F", "favorites")] if home else []
-        return keys + [("U", "undo"), ("?", "help")] + ([] if home else [("Esc", "back")]) + [("Q", "quit")]
+        return keys + ([] if home else [("U", "undo")]) + [("?", "help")] + ([] if home else [("Esc", "back")]) + [("Q", "quit")]
 
     # ---------- cards ----------
     def card_line(self, item):
@@ -1825,6 +1863,9 @@ class Ui:
     def move(self, key):
         """Arrow keys on the cards go where they point. They never leave the screen: only Esc goes back."""
         scr = self.stack[-1]
+        if not scr.marked:                                   # the first key only shows where they are
+            scr.marked = True
+            return
         last, sel, cols = len(scr.items) - 1, scr.sel, scr.cols
         if scr.tiles and scr.box and sel:
             to = scr.box.move(key, 0)

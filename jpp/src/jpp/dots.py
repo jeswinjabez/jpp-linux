@@ -137,6 +137,18 @@ bell          chart         server        chip          person
 ............  .##.##.##.oo  #..####..oo#  ..#..##..#..  .oooooooooo.
 ....oooo....  ############  ############  ..#..##..#..  .oooooooooo.
 
+gauge
+....####....
+..##....##..
+.#.......o#.
+#.......o..#
+#......o...#
+#.....o....#
+#....oo....#
+.#...oo...#.
+............
+.##########.
+
 people        crown         stars         key           building
 ..##....##..  o....oo....o  ............  ............  ....####....
 .####..####.  oo..oooo..oo  #.#..#.#..#.  ..####......  ....####....
@@ -271,6 +283,7 @@ disc          penguin       rack          limits
 """
 # The card and its picture.
 PICTURE = {
+    "Live view": "gauge",
     "Services": "gear", "Logs": "lines", "Processes": "beat", "Updates and sources": "down", "Scheduled jobs": "clock", "Alerts": "bell",
     "Monitoring": "chart", "Server basics": "server", "Kernel and Debian": "chip", "People": "person", "Groups": "people", "Admin rights": "crown",
     "Passwords": "stars", "Login keys": "key", "Company login": "building", "Roles": "badge", "Limits and sessions": "sand", "Websites": "globe",

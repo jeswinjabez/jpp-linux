@@ -5,6 +5,7 @@ line ends of Windows and letters that aren't UTF-8. Logs are only for reading: t
 apart with colours, the file itself isn't touched. A log can also be followed live.
 """
 import base64
+import bisect
 import curses
 import gzip
 import bz2
@@ -33,15 +34,29 @@ Mouse wheel, arrows, PgUp, PgDn, Home and End: move through the text. Ctrl+Home 
 Ctrl+S: save.  Ctrl+N: new text.  Ctrl+O: open another file.
 Ctrl+Z: undo, one step at a time.  Ctrl+Y: do it again.
 Ctrl+X, Ctrl+C, Ctrl+V: cut, copy, paste.  Ctrl+A: marks all of the text.
-Ctrl+F: find.  Ctrl+G or F3: the next one.  Ctrl+H or Ctrl+R: replace.
+Ctrl+F: find.  Ctrl+H or Ctrl+R: replace.
 Ctrl+W: long lines go on in the next row, or not.
 Esc: close. When something isn't saved yet, j++ asks first.
 
-A log or a report is for reading: errors have a red mark in the margin, warnings a yellow one, and "Next error" jumps to them.
+Finding: type the word between the quotes. "fail" finds only the word fail, not failed. Without the quotes it also finds failed.
+All of the text stays there, and the page goes to the word. When it is there more than once, two small arrows show up: click them,
+or press the arrow keys up and down. The word stays in the line until you take it out with Backspace.
+
+A log or a report is for reading: errors have a red mark in the margin, warnings a yellow one.
 To change one, use "Save as" and work on the copy.
 
 From your own computer into this window: in PuTTY hold Shift and press the right mouse button, in other programs Ctrl+Shift+V.
 What is copied here also goes to your own computer when your program allows that. PuTTY doesn't: hold Shift and drag there."""
+
+
+def pattern(word, exact):
+    """What finds this word. exact: only the word itself, so "fail" isn't found in "failed". Capitals don't matter."""
+    if not word:
+        return None
+    found = re.escape(word)
+    if exact:
+        found = (r"(?<!\w)" if re.match(r"\w", word) else "") + found + (r"(?!\w)" if re.search(r"\w$", word) else "")
+    return re.compile(found, re.I)
 
 
 class Note:
@@ -206,7 +221,10 @@ class Window:
 
     def __init__(self, ui, note, path=None, title="", why="", save=None, size=None, when=None, find="", line=None, feed=None, folder=None, log=None):
         self.ui, self.note, self.path, self.title, self.why = ui, note, path, title or (os.path.basename(path) if path else "New text"), why
-        self.saver, self.size, self.when, self.word, self.trail = save, size, when, find, None
+        self.saver, self.size, self.when, self.trail = save, size, when, None
+        self.seek, self.found, self.fresh = pattern(find, False), (None, []), 0             # what is lit up in the text, where it stands
+        self.sought, self.col, self.looking, self.inbox = '""', 1, False, False             # the find line: its text, the pointer in it, is it there
+        self.origin, self.field = (0, 0), (0, 0)
         self.folder = folder or (os.path.dirname(path) if path else getattr(ui, "folder", None) or os.path.expanduser("~"))
         self.log = loglines.is_log(path or title, note.lines) if log is None else log
         self.wrap, self.top, self.left, self.wish = True, (0, 0), 0, None
@@ -217,7 +235,8 @@ class Window:
         if line:
             note.at = (max(0, min(line, len(note.lines)) - 1), 0)
         elif find:
-            self.next(1, quiet=True)
+            self.sought = f'"{find}"' if any(pattern(find, True).search(ln) for ln in note.lines) else find
+            self.next()
         elif self.why and self.log and not feed and size is not None:
             note.at = (max(0, len(note.lines) - 1), 0)      # the newest lines of a log stand at its end
         if feed:
@@ -315,26 +334,26 @@ class Window:
         margin = 4 if paper >= 100 else 3 if paper >= 64 else 2
         tw = paper - 2 * margin - 1
         air = 1 if H >= 24 else 0
+        above = 1 if self.looking else air
         if tw != self.tw:
             self.tw = tw
             self.layouts.clear()
             self.top = self.top[0], min(self.top[1], len(self.pieces(min(self.top[0], len(self.note.lines) - 1))) - 1)
-        self.view = max(1, H - 5 - 2 * air)
-        self.box = 3 + air, (W - paper) // 2 + margin, paper, margin
+        self.view = max(1, H - 5 - air - above)
+        self.box = 3 + above, (W - paper) // 2 + margin, paper, margin
         return H, W
 
     def buttons(self):
         """[(text, key, on)]"""
         found = [(f"{S['back']} Back", "esc", False)]
         if self.feed:
-            return found + [("Go on" if self.held else "Hold", "hold", self.held), ("Next error", "error", False), ("Find", "^f", bool(self.word)), ("Copy", "^c", False), ("Save as", "saveas", False)]
+            return found + [("Go on" if self.held else "Hold", "hold", self.held), ("Find", "^f", self.looking), ("Copy", "^c", False), ("Save as", "saveas", False)]
         if self.why:
-            found += [("Next error", "error", False)] if self.log or any(loglines.read(ln, False).level for ln in self.note.lines[:3000]) else []
-            return found + [("Find", "^f", bool(self.word)), ("Copy", "^c", False), ("Save as", "saveas", False), ("Open", "^o", False), ("Wrap", "^w", self.wrap)]
+            return found + [("Find", "^f", self.looking), ("Copy", "^c", False), ("Save as", "saveas", False), ("Open", "^o", False), ("Wrap", "^w", self.wrap)]
         if self.saver and not self.path:                    # one text that belongs to a job, no file of its own
-            return found + [("Save", "^s", self.note.changed), ("Undo", "^z", False), ("Find", "^f", bool(self.word)), ("Replace", "^h", False), ("Wrap", "^w", self.wrap)]
+            return found + [("Save", "^s", self.note.changed), ("Undo", "^z", False), ("Find", "^f", self.looking), ("Replace", "^h", False), ("Wrap", "^w", self.wrap)]
         return found + [("New", "^n", False), ("Open", "^o", False), ("Save", "^s", self.note.changed), ("Save as", "saveas", False), ("Undo", "^z", False),
-                        ("Find", "^f", bool(self.word)), ("Replace", "^h", False), ("Wrap", "^w", self.wrap)] + ([("Next error", "error", False)] if self.log else [])
+                        ("Find", "^f", self.looking), ("Replace", "^h", False), ("Wrap", "^w", self.wrap)]
 
     def crumbs(self):
         here = self.trail or self.ui.where()
@@ -359,8 +378,8 @@ class Window:
             for i in range(max(x, a), min(y, b)):
                 attrs[i - a] = tones[what][0], bold or tones[what][1]
         grounds = ["paper"] * (b - a)
-        if self.word:
-            for m in re.finditer(re.escape(self.word), line[:b + len(self.word)], re.I):
+        if self.seek:
+            for m in self.seek.finditer(line, 0, b + 200):
                 for i in range(max(m.start(), a), min(m.end(), b)):
                     grounds[i - a] = "yellow"
         if marked and marked[0][0] <= n <= marked[1][0]:
@@ -391,6 +410,8 @@ class Window:
         blank, plain = ui.at("ink", "paper"), " " * paper
         for y in range(3, H - 2):
             ui.put(y, left, plain, blank)
+        if self.looking:
+            self.paint_find(3, left, paper)
         self.top = min(self.top, (len(note.lines) - 1, 10 ** 9))
         self.top = self.top[0], min(self.top[1], len(self.pieces(self.top[0])) - 1)
         self.rows, (n, p), marked = [], self.top, note.marked()
@@ -417,7 +438,10 @@ class Window:
             y = self.rows.index((n, p)) if (n, p) in self.rows else None
             inside = y is not None and 0 <= x - self.left <= self.tw + 1
             curses.curs_set(1 if inside and not self.why and not self.feed else 0)
-            if inside:
+            if self.inbox:
+                curses.curs_set(1)
+                ui.scr.move(3, self.field[0] + self.col - self.field[1])
+            elif inside:
                 ui.scr.move(first + y, x0 + x - self.left)
         except curses.error:
             pass
@@ -455,19 +479,17 @@ class Window:
     def paint_foot(self, H, W, left, paper):
         ui, note = self.ui, self.note
         n, col = note.at
-        marked = note.marked()
+        marked = note.marked() if not self.looking else None
         right = f"{len(note.get(*marked))} letters marked" if marked else f"Line {n + 1} of {len(note.lines)}" + ("" if self.why or self.feed else f", letter {col + 1}")
-        if self.word:
-            right = f'"{shorten(self.word, 20)}"   ' + right
         text, tone = clean(ui.msg), "red" if ui.msg_bad else "white"
         if not text:
             text, tone = self.why or "", "soft"
         text = shorten(text, paper - len(right) - 3) if text else ""
         ui.draw_row(H - 2, [(text, ui.at(tone, bold=tone == "red")), (right.rjust(paper - len(text)), ui.at("faint"))], left)
-        keys = [("^F", "find"), ("^G", "next"), ("PgUp PgDn", "page"), ("^C", "copy"), ("F1", "help"), ("Esc", "back")] if self.why or self.feed else \
+        keys = [("^F", "find"), ("PgUp PgDn", "page"), ("^C", "copy"), ("F1", "help"), ("Esc", "back")] if self.why or self.feed else \
             [("^S", "save"), ("^Z", "undo"), ("^X", "cut"), ("^C", "copy"), ("^V", "paste"), ("^F", "find"), ("^H", "replace"), ("F1", "help"), ("Esc", "back")]
         col = left
-        stands = {"^S": "^s", "^Z": "^z", "^X": "^x", "^C": "^c", "^V": "^v", "^F": "^f", "^H": "^h", "^G": "^g", "F1": "f1", "Esc": "esc", "PgUp PgDn": "pgdn"}
+        stands = {"^S": "^s", "^Z": "^z", "^X": "^x", "^C": "^c", "^V": "^v", "^F": "^f", "^H": "^h", "F1": "f1", "Esc": "esc", "PgUp PgDn": "pgdn"}
         does = None
         for i, (words, _) in enumerate(ui.caps(keys, paper)):
             does = stands.get(words.strip()) if i % 2 == 0 else does
@@ -476,53 +498,145 @@ class Window:
         ui.draw_row(H - 1, ui.caps(keys, paper), left)
 
     # ---------- finding ----------
-    def next(self, by=1, quiet=False):
-        """On to the next place with the word, and from the end on from the start."""
-        note, word = self.note, self.word.lower()
-        if not word:
-            return False
-        n, col = note.at
-        if note.marked():
-            n, col = note.marked()[1 if by > 0 else 0]
-        rows = len(note.lines)
-        for i in range(rows + 1):
-            row = (n + i * by) % rows
-            line = note.lines[row].lower()
-            if by > 0:
-                hit = line.find(word, col if not i else 0)
-            else:
-                hit = line.rfind(word, 0, max(0, col) if not i else len(line))
-            if hit >= 0:
-                note.mark, note.at = (row, hit), (row, hit + len(word))
-                self.middle(row)
-                return True
-        if not quiet:
-            self.ui.say(f"{self.word} isn't in this text.", bad=True)
-        self.word = "" if not quiet else self.word
-        return False
+    def places(self):
+        """Every place with the word: (line, from, to)."""
+        note = self.note
+        if not self.seek:
+            return []
+        last = note.done[-1] if note.done else {}
+        key = self.seek, note.state, note.count, last.get("a"), last.get("end"), self.fresh
+        if key != self.found[0]:
+            hits = []
+            for n, line in enumerate(note.lines):
+                hits += [(n, m.start(), m.end()) for m in self.seek.finditer(line)]
+                if len(hits) > 99_999:
+                    break
+            self.found = key, hits
+        return self.found[1]
 
-    def middle(self, row):
-        """Show a line with some text above it."""
+    def which(self):
+        """The number of the place that is marked now, or None."""
+        marked = self.note.marked()
+        hit = (marked[0][0], marked[0][1], marked[1][1]) if marked and marked[0][0] == marked[1][0] else None
+        hits = self.places()
+        i = bisect.bisect_left(hits, hit) if hit else len(hits)
+        return i if i < len(hits) and hits[i] == hit else None
+
+    def go_to(self, hit):
+        n, a, b = hit
+        self.note.mark, self.note.at = (n, a), (n, b)
+        self.reveal((n, a))
+
+    def next(self, by=1):
+        """On to the next place with the word, and from the end on from the start."""
+        hits, note = self.places(), self.note
+        if not hits:
+            return False
+        a, b = note.marked() or (note.at, note.at)
+        if by > 0:
+            i = bisect.bisect_left(hits, (*b, 0)) % len(hits)
+        else:
+            i = bisect.bisect_left(hits, (*a, 0)) - 1
+        self.go_to(hits[i])
+        return True
+
+    def reveal(self, at):
+        """Move the text so that this place can be seen, with the lines around it."""
         self.measure()
-        top = self.shift((row, 0), -(self.view // 3))
-        if not self.top <= (row, 0) <= self.shift(self.top, self.view - 2):
-            self.top = min(top, self.last_top())
+        n, p, x = self.where(at)
+        if not self.top <= (n, p) <= self.shift(self.top, self.view - 2):
+            self.top = max((0, 0), min(self.shift((n, p), -(self.view // 3)), self.last_top()))
+        if not self.wrap and not self.left <= x < self.left + self.tw - 12:
+            self.left = max(0, x - self.tw // 2)
         self.away = True
 
-    def next_error(self):
-        note, n = self.note, self.note.at[0]
-        rows = len(note.lines)
-        for want in ("bad", "warn"):
-            for i in range(1, rows + 1):
-                row = (n + i) % rows
-                if loglines.read(note.lines[row], self.log).level == want:
-                    note.at, note.mark = (row, 0), None
-                    note.mark = (row, len(note.lines[row]))
-                    self.middle(row)
-                    count = sum(loglines.read(ln, self.log).level == want for ln in note.lines[:20000])
-                    self.ui.say(f"{system.many(count, 'line')} with {'an error' if want == 'bad' else 'a warning, and none with an error'}.")
-                    return
-        self.ui.say("There is no error and no warning in it.")
+    def aim(self):
+        """What stands in the find line changed: go to the first place from where somebody was."""
+        word = re.fullmatch('"(.*)"', self.sought)
+        self.seek = pattern(word[1] if word else re.sub('^"|"$', "", self.sought), bool(word))
+        hits = self.places()
+        if hits:
+            self.go_to(hits[bisect.bisect_left(hits, (*self.origin, 0)) % len(hits)])
+        else:
+            self.note.at, self.note.mark = self.origin, None
+
+    def find(self):
+        """Ctrl+F: the find line, with the quotes in it and the pointer between them. What was typed there stays."""
+        marked = self.note.marked()
+        self.origin = (marked[0] if marked else self.note.at) if not self.away or not (self.why or self.feed) else self.top_line()
+        text = self.note.get(*marked) if marked and marked[0][0] == marked[1][0] else ""
+        if self.sought == '""' and text.strip() and len(text) < 60 and text.isprintable():
+            self.sought = f'"{text}"'
+        self.looking = self.inbox = True
+        self.col = max(1, len(self.sought) - 1) if self.sought.endswith('"') else len(self.sought)
+        self.aim()
+
+    def top_line(self):
+        marked = self.note.marked()
+        end = self.shift(self.top, self.view - 1)
+        return marked[0] if marked and self.top[0] <= marked[0][0] <= end[0] else (self.top[0], 0)
+
+    def close_find(self):
+        note = self.note
+        if note.marked() and self.which() is not None:
+            note.at, note.mark = note.marked()[0], None
+        self.looking = self.inbox = False
+        self.seek = None
+
+    def in_find(self, k):
+        """A key for the find line. False: it is for the page."""
+        ui, old = self.ui, self.sought
+        i = self.col
+        if k in ("up", "down"):
+            if len(self.places()) > 1:
+                self.next(1 if k == "down" else -1)
+        elif k in ("left", "right", "home", "end"):
+            self.col = {"left": max(0, i - 1), "right": min(len(old), i + 1), "home": 0, "end": len(old)}[k]
+        elif k == "backspace":
+            if old == '""' and i == 1:
+                self.sought, self.col = "", 0
+            elif i:
+                self.sought, self.col = old[:i - 1] + old[i:], i - 1
+        elif k == "pasted" or len(k) == 1 and (k.isprintable() or ord(k) > 127):
+            new = ui.pasted.strip("\r\n").split("\n")[0].rstrip("\r").replace("\t", " ") if k == "pasted" else k
+            if k == '"' and old[i:i + 1] == '"':              # the quote is there already
+                self.col = i + 1
+            else:
+                self.sought, self.col = old[:i] + new + old[i:], i + len(new)
+        elif k in ("enter", "tab", "delete", "^a", "^z", "^y", "^x", "^v") or k.startswith("s-"):
+            pass                                            # nothing moves and nothing goes away by itself
+        else:
+            return False
+        if self.sought != old:
+            self.aim()
+        return True
+
+    def paint_find(self, y, left, paper):
+        """The find line: the word, how many there are, and two small arrows when there is more than one."""
+        ui, hits = self.ui, self.places()
+        n = self.which()
+        many = f"{len(hits)}+" if len(hits) > 99_999 else str(len(hits))
+        found = "" if not self.seek else "not found" if not hits else "1 place" if len(hits) == 1 else f"{n + 1} of {many}" if n is not None else f"{many} places"
+        arrows = [(f" {S['above']} ", "find-up"), (f" {S['below']} ", "find-down")] if len(hits) > 1 else []
+        close = "  x "
+        room = max(8, paper - 7 - len(found) - 3 - 8 - len(close))
+        start = max(0, self.col - room + 1)
+        shown = asc(clean(self.sought)[start:start + room])
+        ui.put(y, left, " " * paper, ui.at("ink", "chip"))
+        ui.put(y, left, " Find ", ui.at("orange", "chip", True))
+        ui.put(y, left + 6, " " + shown.ljust(room), ui.at("white", bold=True))
+        ui.hot.append((y, left + 6, left + 7 + room, ("key", "find-box")))
+        self.field = left + 7, start
+        x = left + 7 + room + 2
+        ui.put(y, x, found, ui.at("red" if found == "not found" else "text", "chip"))
+        x = left + paper - len(close) - 7
+        for words, key in arrows:
+            ui.put(y, x, words, ui.at("dark", "orange", True))
+            ui.hot.append((y, x, x + len(words), ("key", key)))
+            x += len(words) + 1
+        x = left + paper - len(close)
+        ui.put(y, x, close, ui.at("soft", "chip"))
+        ui.hot.append((y, x, x + len(close), ("key", "find-close")))
 
     def ask(self, question, default=""):
         """A question in the box at the bottom, with the text behind it."""
@@ -538,28 +652,17 @@ class Window:
         except (OSError, ValueError, AttributeError):
             pass
 
-    def find(self):
-        marked = self.note.marked()
-        old = self.note.get(*marked) if marked and marked[0][0] == marked[1][0] and len(self.note.get(*marked)) < 60 else self.word
-        word = self.ask("Find:", old)
-        self.word = word or ""
-        if word:
-            if self.note.marked():
-                self.note.at, self.note.mark = self.note.marked()[0], None
-            if self.next():
-                count = sum(ln.lower().count(word.lower()) for ln in self.note.lines)
-                self.ui.say(f"{system.many(count, 'place')} with {word}. Ctrl+G goes to the next one.")
-
     def replace(self):
         note, ui = self.note, self.ui
-        word = self.ask("Replace what?", self.word)
+        word = self.ask("Replace what?", re.sub('^"|"$', "", self.sought))
         if not word:
             return
         new = self.outside(ui.ask, f"Replace {word} with what? Nothing: it is taken out.", "", False, True)
         if new is None:
             return
-        self.word = word
-        count = sum(len(re.findall(re.escape(word), ln, re.I)) for ln in note.lines)
+        self.close_find()
+        self.sought, self.seek = word if word != re.sub('^"|"$', "", self.sought) else self.sought, pattern(word, False)
+        count = len(self.places())
         if not count:
             ui.say(f"{word} isn't in this text.", bad=True)
             return
@@ -572,13 +675,13 @@ class Window:
             here = note.at
             note.change((0, 0), (len(note.lines) - 1, len(note.lines[-1])), made, "all")
             note.at = min(here[0], len(note.lines) - 1), 0
-            self.word = ""
+            self.seek = None
             ui.say(f"Replaced {system.many(count, 'time')}. Ctrl+Z takes it back.")
             return
         done = 0
         note.at, note.mark = (0, 0), None
         for _ in range(count):
-            if not self.next(quiet=True):
+            if not self.next():
                 break
             self.paint()
             i = self.choose("Replace this one?", ["Yes", "No, go to the next", "Stop"], status=[(shorten(note.lines[note.at[0]].strip(), 100), "plain")])
@@ -587,6 +690,7 @@ class Window:
             if i == 0:
                 note.change(*note.marked(), new, "one")
                 done += 1
+        self.seek = None
         ui.say(f"Replaced {system.many(done, 'time')}.")
 
     # ---------- cut, copy, paste ----------
@@ -800,6 +904,7 @@ class Window:
         if note.lines == [""]:
             note.lines = []
         note.lines += lines
+        self.fresh += 1
         if not note.lines:
             note.lines = [""]
         gone = len(note.lines) - KEPT
@@ -873,8 +978,19 @@ class Window:
         reading = bool(self.why or self.feed)
         if k == "mouse":
             return self.mouse(what)
-        if k not in ("^g", "f3"):
-            ui.msg, ui.msg_bad, ui.details = "", False, None
+        ui.msg, ui.msg_bad, ui.details = "", False, None
+        if k in ("find-up", "find-down"):
+            self.next(1 if k == "find-down" else -1)
+            return False
+        if k == "find-box":
+            self.inbox, self.col = True, max(0, min(len(self.sought), ui.pointer[1] - self.field[0] + self.field[1]))
+            return False
+        if k == "find-close" or k == "esc" and self.looking:
+            self.close_find()
+            return False
+        if self.looking and (self.inbox or reading and k not in ("home", "end")) and self.in_find(k):
+            self.inbox = True
+            return False
         big = k.startswith("s-")
         move = k[2:] if big else k
         if k in ("esc", "place", "^q"):
@@ -901,7 +1017,7 @@ class Window:
         elif k == "^f" or k == "/" and reading:
             self.find()
         elif k in ("^g", "f3"):
-            self.next() if self.word else self.find()
+            self.next() if self.seek else self.find()
         elif k in ("^h", "^r") and self.may_type():
             self.replace()
             self.show_pointer()
@@ -910,11 +1026,10 @@ class Window:
             self.layouts.clear()
             self.top = self.top[0], 0
             self.show_pointer()
-        elif k == "error":
-            self.next_error()
         elif k == "refresh":                                # a log has more lines by now
             found = self.outside(load, ui, self.path)
             if found:
+                self.fresh += 1
                 last = note.at[0] >= len(note.lines) - 1
                 note.lines, note.mark, self.size, self.when, self.layouts = found.text.split(note.eol), None, found.size, found.when, {}
                 note.at = (len(note.lines) - 1, 0) if last else (min(note.at[0], len(note.lines) - 1), 0)
@@ -1034,6 +1149,7 @@ class Window:
             ui.msg, ui.msg_bad = "", False
             note.at = self.spot()
             note.mark, self.drag, self.wish = note.at, True, None
+            self.inbox = self.inbox and bool(self.why or self.feed)
             self.away = True if self.feed and y < first + self.view - 1 else self.away
         elif what == "shift":
             note.mark = note.at if note.mark is None else note.mark
@@ -1056,7 +1172,7 @@ class Window:
         rows = [("Undo", "^z") if note.done else None, ("Cut", "^x") if marked else None, ("Copy", "^c") if marked else None, ("Paste", "^v"), ("Delete", "delete") if marked else None, ("Select all", "^a"),
                 ("Find", "^f"), ("Replace", "^h"), ("Save", "^s") if note.changed else None, ("Save as", "saveas")]
         if self.why or self.feed:
-            rows = [("Copy", "^c") if marked else None, ("Copy this line", "line") if not marked else None, ("Select all", "^a"), ("Find", "^f"), ("Next error", "error") if self.log else None, ("Refresh", "refresh") if self.path and not self.feed else None, ("Save as", "saveas")]
+            rows = [("Copy", "^c") if marked else None, ("Copy this line", "line") if not marked else None, ("Select all", "^a"), ("Find", "^f"), ("Refresh", "refresh") if self.path and not self.feed else None, ("Save as", "saveas")]
         rows = [r for r in rows if r]
         i = ui.popup(*ui.pointer, "Text", [(r[0], "") for r in rows])
         if i is None:

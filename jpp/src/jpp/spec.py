@@ -813,12 +813,11 @@ UPKEEP = {
             job("proc.mem", "Top by memory", "", 0, "what is using the most memory", "show memory", "top memory", "memory status",
                 "memory", "why is the memory full"),
             job("proc.find", "Find a program", "", 0, "find a process", "find process {name}"),
-            job("proc.close", "Close a program", "Asks first", 1, "close a process", "close program {name}", "stop process {name}",
+            job("proc.close", "Close a program", "Asks first", 1, "close a process", "end task {name}", "end a task", "close program {name}", "stop process {name}",
                 "kill process {name}"),
             job("proc.kill", "Force close", "Unsaved work is lost", 1, "force close process", "force kill", "force close {name}"),
             job("proc.person", "Programs of one person", "", 0, "programs of {person}", "what is {person} running"),
             job("proc.nice", "Give a program less priority", "", 1, "slow down a process", "lower priority", "less priority"),
-            job("proc.top", "Live view", "", 0, "live health", "live view", "live processes"),
         ], [
             job("proc.files", "Files a program has open", "", 0, "open files of a program", "which program uses {path}",
                 "who uses file {path}"),
@@ -1026,10 +1025,15 @@ BROWSER = sub("Browser", "Open a website, in this window", [
         "open website {url}", "go to website {url}", "show {url} in the browser")])
 BROWSER["direct"] = True        # the card starts its job, there is no screen in between
 
+LIVE = sub("Live view", "What uses the server right now \u00b7 End a task", [
+    job("proc.top", "Live view", "CPU, memory and disk of every program, right now", 0, "live view", "live health", "live processes", "live data", "task manager", "open the task manager", "what is using the server right now",
+        "what takes the most cpu right now", "live cpu usage", "watch the processes")])
+LIVE["direct"] = True
+
 BOXES = [
-    box("Keep it running", "Services \u00b7 Logs \u00b7 Updates \u00b7 Jobs \u00b7 Alerts \u00b7 Monitoring",
+    box("Keep it running", "Live view \u00b7 Services \u00b7 Logs \u00b7 Updates \u00b7 Jobs \u00b7 Alerts \u00b7 Monitoring",
         ["logs.errors", "services.restart", "services.wrong", "updates.install", "sys.reboot"],
-        pull(UPKEEP, "Services", "Logs", "Processes", "Updates and sources", "Scheduled jobs", "Alerts") + [MONITOR, BASICS] + pull(UPKEEP, "Kernel and Debian")),
+        [LIVE] + pull(UPKEEP, "Services", "Logs", "Processes", "Updates and sources", "Scheduled jobs", "Alerts") + [MONITOR, BASICS] + pull(UPKEEP, "Kernel and Debian")),
     box("People and access", "People \u00b7 Groups \u00b7 Admin rights \u00b7 Passwords \u00b7 Login keys \u00b7 Roles", USERS["top"], USERS["subs"], USERS["more"]),
     box("Apps and websites", "Websites \u00b7 Databases \u00b7 Containers \u00b7 Kubernetes \u00b7 Mail \u00b7 Browser", ["sites.add", "db.create", "apps.new", "web.restart", "db.backupall"],
         [WEBSITES, DATABASES, CONTAINERS] + pull(CONTAINERS, "Kubernetes") + [MAIL, BROWSER]),

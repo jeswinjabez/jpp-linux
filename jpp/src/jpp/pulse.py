@@ -148,10 +148,13 @@ class Machine:
         down = len(off) + sum(n for s, n in self.boxes.items() if s in ("exited", "dead", "stopped", "restarting"))
         return up, down, self.number("sites")
 
-    def backup(self):
-        """How long ago the last backup was, like "3 h", or None."""
+    def saved_at(self):
+        """When the last backup was: 02:00 in the last day, or 3d. None: there is none."""
         at = self.facts.get("backup", "").split()
-        return None if len(at) < 2 else short_time(int(at[1]) - int(at[0]))
+        if len(at) < 2:
+            return None
+        ago = int(at[1]) - int(at[0])
+        return time.strftime("%H:%M", time.localtime(time.time() - ago)) if ago < 86400 else short_time(ago).replace(" ", "")
 
     def requests(self, minutes=60):
         """Visits per minute, the last minute at the end. Empty when there is no web server, or its log can't be read."""
@@ -184,7 +187,7 @@ def speed(n):
         return "-"
     for unit, size in (("GB", 1e9), ("MB", 1e6)):
         if n >= size:
-            return f"{n / size:.1f} {unit}/s" if n / size < 10 else f"{n / size:.0f} {unit}/s"
+            return f"{f'{n / size:.1f}'.removesuffix('.0') if n / size < 10 else f'{n / size:.0f}'} {unit}/s"
     return f"{n / 1e3:.0f} KB/s"
 
 

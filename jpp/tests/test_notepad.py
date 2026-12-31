@@ -165,9 +165,10 @@ class Texts(unittest.TestCase):
         self.assertIn("worker 199", w.ui.scr.text())
         self.assertEqual(self.saved(path), "\n".join(lines) + "\n")
         w.note.at, w.top = (0, 0), (0, 0)
-        w.press("error")
-        w.paint()
+        self.type(w, "error")
         self.assertIn("can't open the file", w.ui.scr.text())
+        self.assertNotIn("Next error", w.ui.scr.text())
+        self.assertEqual(self.saved(path), "\n".join(lines) + "\n")
 
     def test_what_is_bad_in_a_log(self):
         for line, level in (("Dec 31 14:30:05 vm sshd[1]: Failed password for root", "bad"), ("Dec 31 14:30:05 vm cron[1]: job done, 0 errors", ""),
@@ -181,6 +182,119 @@ class Texts(unittest.TestCase):
         for line in ("Dec 31 14:30:05 vm sshd[1]: Failed password", "x" * 5000, "", "\x00\x01", "2026-12-31T14:30:05Z", "[   12.345678] usb 1-1: new device"):
             for a, b, *_ in loglines.read(line).spans:
                 self.assertTrue(0 <= a <= b <= len(line))
+
+    # ---------- Ctrl+F ----------
+    def type(self, w, word):
+        """Ctrl+F, and a word between the quotes."""
+        w.press("^f")
+        for ch in word:
+            w.press(ch)
+        w.ui.painter = None
+        w.paint()
+
+    FAILS = "start\n" + "x\n" * 60 + "it failed\nfailing\n" + "y\n" * 60 + "they fail. We FAIL\n" + "z\n" * 60 + "fail\n"
+
+    def test_the_quotes_are_there_with_the_pointer_between_them(self):
+        w = self.open(self.file(self.FAILS))
+        self.type(w, "")
+        line = w.ui.scr.lines()[3]
+        self.assertIn('Find  ""', line)
+        self.assertEqual((w.sought, w.col), ('""', 1))
+        self.assertFalse(any(does[1] in ("find-up", "find-down") for *_, does in w.ui.hot))
+
+    def test_only_the_whole_word_is_found(self):
+        w = self.open(self.file(self.FAILS))
+        self.type(w, "fail")
+        self.assertEqual(w.sought, '"fail"')
+        self.assertEqual([n for n, _, _ in w.places()], [123, 123, 184])
+        self.assertIn("1 of 3", w.ui.scr.lines()[3])
+        text = w.ui.scr.text()
+        self.assertIn("they fail. We FAIL", text)
+        self.assertGreater(sum(ln.split()[:1] == ["y"] for ln in w.ui.scr.lines()), 3)      # the lines around it stay on the screen
+        self.assertEqual(len(w.note.lines), 186)
+        w.press("home")
+        w.press("right")
+        w.press("backspace")                                            # without the quotes: parts of words too
+        w.press("end")
+        w.press("backspace")
+        self.assertEqual((w.sought, len(w.places())), ("fail", 5))
+
+    def test_more_words_dots_and_addresses(self):
+        for word, line, found in (("0.0.0.1", "10.0.0.1 and 0.0.0.1 and 0.0.0.12", [13]), ("[error]", "x [error] y[error]", [2, 11]), ("can't open", "it can't open. can't opener", [3]), (".*", "a.* b", [1]), ("\u00fcber", "\u00dcber f\u00fcr", [0])):
+            w = self.open(self.file(line + "\n"))
+            self.type(w, word)
+            self.assertEqual([a for _, a, _ in w.places()], found, word)
+
+    def test_the_arrows_come_with_the_second_place_and_enter_does_nothing(self):
+        w = self.open(self.file(self.FAILS))
+        self.type(w, "fail")
+        ways = {does[1]: (y, x) for y, x, _, does in w.ui.hot if does[1] in ("find-up", "find-down")}
+        self.assertEqual(set(ways), {"find-up", "find-down"})
+        first = w.note.marked()
+        w.press("enter")
+        self.assertEqual(w.note.marked(), first)
+        seen = []
+        for k in ("down", "find-down", "down", "up", "find-up"):
+            w.press(k)
+            seen.append(w.which())
+        self.assertEqual(seen, [1, 2, 0, 2, 1])
+        w = self.open(self.file(self.FAILS))
+        self.type(w, "failed")
+        self.assertIn("1 place", w.ui.scr.lines()[3])
+        self.assertFalse(any(does[1] in ("find-up", "find-down") for *_, does in w.ui.hot))
+        at = w.note.marked()
+        w.press("down")
+        self.assertEqual(w.note.marked(), at)
+        self.type(w, "zz")
+        self.assertIn("not found", w.ui.scr.lines()[3])
+
+    def test_the_word_stays_until_backspace_takes_it_out(self):
+        path = self.file(self.FAILS)
+        w = self.open(path)
+        self.type(w, "fail")
+        for k in ("enter", "left", "right", "delete", "pgdn", "pgup", "down", "tab", "^a", "s-left", "find-close", "^f", "esc", "^f"):
+            self.assertFalse(w.press(k), k)
+            self.assertEqual(w.sought, '"fail"', k)
+        self.assertTrue(w.inbox)
+        for _ in range(4):
+            w.press("backspace")
+        self.assertEqual((w.sought, w.col), ('""', 1))
+        w.press("backspace")
+        self.assertEqual(w.sought, "")
+        w.press("esc")
+        self.assertFalse(w.looking)
+        self.assertFalse(w.note.changed)
+        self.assertTrue(w.press("esc"))                                 # and now the page closes
+
+    def test_a_click_in_the_text_goes_on_writing(self):
+        path = self.file("fail one\nfail two\n")
+        w = self.open(path)
+        self.type(w, "fail")
+        w.ui.pointer = self.spot(w, 1, 8)
+        w.mouse("click")
+        w.mouse("release")
+        w.press("!")
+        self.assertEqual((w.note.lines[1], w.sought, w.looking), ("fail two!", '"fail"', True))
+        w.ui.pointer = 3, w.field[0] + 5
+        w.press("find-box")
+        w.press("s")
+        self.assertEqual((w.note.lines[1], w.sought), ("fail two!", '"fails"'))
+
+    def test_find_in_a_live_log_and_after_a_change(self):
+        w = self.open(self.file("a\nfail\n"))
+        self.type(w, "fail")
+        w.close_find()
+        w.note.change((0, 0), (0, 0), "fail ", "type")
+        w.press("^f")
+        self.assertEqual(len(w.places()), 2)
+
+    def test_replace_still_works(self):
+        path = self.file("red redder\nred\n")
+        w = self.open(path)
+        self.type(w, "red")
+        with mock.patch.object(w, "ask", side_effect=["red"]), mock.patch.object(w, "outside", return_value="blue"), mock.patch.object(w, "choose", return_value=0):
+            w.press("^h")
+        self.assertEqual(w.note.lines, ["blue blueder", "blue", ""])
 
 
 if __name__ == "__main__":

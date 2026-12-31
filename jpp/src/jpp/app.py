@@ -13,12 +13,13 @@ import threading
 import time
 
 from . import __version__, backup, browser, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, spec, system, theme, watch
-from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, locks, loghost,
+from . import (actions, apache, appmore, appshop, balance, ca, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, liveview, locks, loghost,
                machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, shares, sitetools, standby, storage, swarm, sync, systems, textjobs,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .report import redact
 from .theme import S, asc
+from .window import Window
 from .things import Again, Thing
 from .ui import LETTERS, Here, Item, Place, Screen, Ui, clean
 
@@ -128,6 +129,7 @@ class App(Ui):
         super().__init__(scr)
         self.settings = load_settings()
         self.terminal = terminal or theme.Terminal()
+        self.window_size = Window(False)
         self.dress()
         self.mouse = self.settings.get("mouse", True)
         self.health_cache, self.health_time = None, 0
@@ -265,11 +267,36 @@ class App(Ui):
         kind = self.terminal.kind
         look = self.settings.get("look", {}).get(kind, {})
         nested = os.environ.get("TERM", "").startswith(("tmux", "screen"))      # tmux hides what is around it
-        usual = "square" if kind in ("putty", "linux") or nested else "round"
+        usual = "square" if kind in ("putty", "windows", "linux") or nested else "round"
         theme.characters("plain" if not self.terminal.utf8 else look.get("corners", usual), look.get("fine", kind == "other"))
         self.simple = look.get("simple", False)
 
-    def pick_look(self, first=False):
+    FONT = {"putty": "Click with the right mouse button on the line at the very top of the window, then: Change Settings, Appearance (under Window), Change, Cascadia Mono, OK, Apply. (Not in the list? Tick \"Allow selection of variable-pitch fonts\" there.) "
+                     "To keep it: Session, Default Settings, Save, before you press Apply.",
+            "windows": "Click with the right mouse button on the line at the very top of the window, then: Properties (or Settings), Font, Cascadia Mono, OK."}
+
+    def first_look(self):
+        """Once on a new kind of terminal: does its font have the small dots? Only the person at the screen can see that."""
+        while True:
+            picture = homeboxes.sample(self)
+            rows = [[("Do you see two round dials made of small dots?", self.at("text", bold=True))], []] + picture
+            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=[("1", "yes"), ("2", "no")],
+                       buttons=[("1", "Yes", "orange"), ("2", "No, I see empty boxes or question marks", "orange")])
+            k, _, _ = self._mouse_key(self.getkey())
+            if k in ("1", "y", "2", "n", "esc", "enter", "^c", "place"):
+                break
+        yes = k in ("1", "y")
+        self.pending = None
+        self.settings.setdefault("look", {}).setdefault(self.terminal.kind, {}).update(fine=yes, corners="round" if yes else "square")
+        save_settings(self.settings)
+        self.dress()
+        self.start_colours()
+        if not yes:
+            self.page("Small dots", "The font of this window has no small dots, so j++ draws with big ones. Everything works the same.\n\n"
+                      "For the full picture, give the window a font that has them. You do this once:\n\n" + self.FONT[self.terminal.kind] +
+                      "\n\nCascadia Mono comes with Windows Terminal. DejaVu Sans Mono has the dots too.\n\nThen type theme in j++, and press 6 and 1.")
+
+    def pick_look(self):
         """Three boxes and two kinds of dots to compare. Only the person at the screen can see which one is drawn well."""
         while True:
             samples = []
@@ -279,41 +306,42 @@ class App(Ui):
                                 glyphs["bl"] + line * 12 + glyphs["br"]])
             rows = [[("Which box has neat corners and closed lines on your screen?", self.at("text", bold=True))], []]
             rows += [[("   ".join(s[n] for s in samples), self.at("orange"))] for n in range(3)]
-            rows += [[], [("Round is the nicest. If its corners are missing or odd, take Square.", self.at("soft"))]]
-            keys = [("1", "round"), ("2", "square"), ("3", "plain"), ("Esc", "keep it")]
-            if not first:
-                fine = theme.fine_dots()
-                rows += [[], [("4  All colours    ", self.at("orange" if not self.simple else "soft")),
-                              ("5  Only simple colours, if the screen looks wrong", self.at("orange" if self.simple else "soft"))],
-                         [], [("6  Small dots  ", self.at("orange" if fine else "soft")), ("\u28e0\u28fe\u28f7\u28c4 \u28ce\u28f1 \u28ff\u28ff\u28ff", self.at("white")),
-                              ("   if you see dots here, and no empty boxes", self.at("soft"))],
-                         [("7  Big dots    ", self.at("soft" if fine else "orange")), (".::. ::::", self.at("white")), ("   work with every font", self.at("soft"))]]
-                keys[3:3] = [("4 5", "colours"), ("6 7", "dots")]
-            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=keys)
+            fine, grows = theme.fine_dots(), self.settings.get("window", True)
+            for on, sign, what, more in ((not self.simple, "4", "All colours", ""), (self.simple, "5", "Simple colours", "if the screen looks wrong"),
+                                         (fine, "6", "Small dots", "if you see dots here, and no empty boxes:  \u28e0\u28fe\u28f7\u28c4 \u28ce\u28f1 \u28ff\u28ff\u28ff"), (not fine, "7", "Big dots", "work with every font:  .::. ::::"),
+                                         (grows, "8", "Big window", "it grows when j++ opens"), (not grows, "9", "Same window", "it stays as it is")):
+                rows += [[]] if sign in "468" else []
+                rows.append([(f"{sign}  {what:<15}", self.at("orange" if on else "soft")), (more, self.at("faint"))])
+            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")],
+                       keys=[("1", "round"), ("2", "square"), ("3", "plain"), ("4 5", "colours"), ("6 7", "dots"), ("8 9", "window"), ("Esc", "keep it")])
             k, _, _ = self._mouse_key(self.getkey())
-            k = "esc" if k == "place" else k
-            if k in ("1", "2", "3", "4", "5", "6", "7", "esc", "enter", "^c"):
+            if k in ("place", "esc", "enter", "^c"):
+                return
+            if len(k) == 1 and k in "123456789":
                 look = self.settings.setdefault("look", {}).setdefault(self.terminal.kind, {})
-                if k in ("1", "2", "3"):
+                if k in "123":
                     look["corners"] = ("round", "square", "plain")[int(k) - 1]
-                elif k in ("4", "5") and not first:
+                elif k in "45":
                     look["simple"] = k == "5"
-                elif k in ("6", "7") and not first:
+                elif k in "67":
                     look["fine"] = k == "6"
-                elif first:
-                    look["corners"] = "square"
+                else:
+                    self.settings["window"] = self.window_size.on = k == "8"
+                    self.window_size.grow() if k == "8" else self.window_size.back()
                 save_settings(self.settings)
                 self.dress()
                 self.start_colours()
-                self.say("Type theme to change this later." if first else "This is how j++ looks here from now on.")
-                if k not in ("4", "5", "6", "7"):
+                self.say("This is how j++ looks here from now on.")
+                if k in "123":
                     return
 
     # ---------- screens ----------
     def home(self):
         """Seven boxes, and what this person pinned as the eighth."""
         items = [Item(n, a["name"], a["items"], "area", a) for n, a in enumerate(spec.BOXES, 1)]
-        return Screen(["j++"], "", items + [Item(len(items) + 1, favorites.NAME, favorites.line(self), "favorites")])
+        scr = Screen(["j++"], "", items + [Item(len(items) + 1, favorites.NAME, favorites.line(self), "favorites")])
+        scr.marked = False
+        return scr
 
     def content(self, scr, w, room):
         return homeboxes.screen(self, scr, w, room) if len(self.stack) == 1 else folders.screen(self, scr, w) if scr.tiles else super().content(scr, w, room)
@@ -749,6 +777,8 @@ class App(Ui):
             return kind == "pin"
         if name == "favorites":
             self.stack = [self.stack[0], favorites.screen(self)]
+        elif name == "alerts":
+            self.safely(lambda: self.open_item(0))
         elif kind == "open" and not self.live.pulse.viewed.here and "Machines" not in name:
             servers.work_there(self, self.live.pulse.viewed)
         else:
@@ -846,6 +876,7 @@ class App(Ui):
         except OSError:                     # it is gone, or only admins may go in
             pass
         self.leave()
+        self.window_size.back()
         print("\n" + "\n".join(self.commands_so_far()))
         self.in_terminal(["bash", "--rcfile", rc, "-i"])
         try:                                # the next L goes on where this one was
@@ -856,6 +887,7 @@ class App(Ui):
         except OSError:
             pass
         self.come_back()
+        self.window_size.grow()
         self.say("Back in j++, where you left off.")
 
     # ---------- help and search ----------
@@ -1398,7 +1430,7 @@ class App(Ui):
                             idx = self.aimed                # the card of the first click, also when the cards moved a bit
                             self.safely(lambda: self.open_item(idx))
                         elif idx is not None:
-                            scr.sel = idx
+                            scr.sel, scr.marked = idx, True
                         self.aimed = idx if what == "click" else None
                         if what == "right":
                             self.draw()
@@ -1407,8 +1439,10 @@ class App(Ui):
             if k == "enter":
                 if self.buf.strip():
                     self.safely(lambda: self.handle_text(self.buf))
-                else:
+                elif scr.marked:
                     self.safely(lambda: self.open_item(scr.sel))
+                else:
+                    scr.marked = True
             elif k == "esc":
                 if self.buf:
                     self.buf = ""
@@ -1419,7 +1453,8 @@ class App(Ui):
             elif k == "backspace" or k in ("left", "right") and self.buf:
                 self.buf = self.after_key(k, self.buf)
             elif k in ("tab", "btab"):
-                scr.sel = (scr.sel + (1 if k == "tab" else -1)) % len(scr.items)
+                scr.sel = (scr.sel + (1 if k == "tab" else -1)) % len(scr.items) if scr.marked else scr.sel
+                scr.marked = True
             elif k == "up" and not scr.sel:
                 self.look_up()                              # above the box with the disk and the memory
             elif k in ("up", "down", "left", "right"):
@@ -1511,8 +1546,9 @@ Files: type a folder, like /var/log, to open it. Everything in it is a small box
   and the classic view with one line for each file. Logs, the Trash, backups and what a search found
   look the same.
 Texts: a text file or a log opens as a clean page. Write in it, and Ctrl+S saves. The right button has
-  Undo, Cut, Copy, Paste, Delete and Select all. In a log, errors are red and warnings yellow, and
-  "Next error" jumps to them. F1 shows all keys there.
+  Undo, Cut, Copy, Paste, Delete and Select all. In a log, errors are red and warnings yellow.
+  Ctrl+F finds a word: type it between the quotes. When it is there more than once, the two small
+  arrows go from one to the next. F1 shows all keys there.
 Browser: in Apps and websites. Or type a web address, like debian.org.
 
 Undo: what j++ changes can be undone with "undo", or later in Security \u203a History. When something
@@ -1613,7 +1649,9 @@ def main(argv=None):
         print("j++ needs a terminal. Try j++ --check for a one-line status.")
         return 1
     os.environ.setdefault("ESCDELAY", "50")
-    terminal = theme.ask_terminal()
+    window = Window(load_settings().get("window", True))
+    terminal = theme.ask_terminal(first=window.wish())
+    window.asked()
     term = os.environ.get("TERM", "")
     os.environ["TERM"] = theme.better_term(term)            # only for j++'s own screens
 
@@ -1622,13 +1660,21 @@ def main(argv=None):
             os.environ["TERM"] = term
         try:
             app = App(scr, terminal)
-            if terminal.kind == "putty" and terminal.utf8 and "putty" not in app.settings.get("look", {}):
-                app.pick_look(first=True)
+            app.window_size = window
+            if terminal.kind in app.FONT and terminal.utf8 and "fine" not in app.settings.get("look", {}).get(terminal.kind, {}):
+                app.first_look()
+            elif not window.fits and window.on and not app.settings.get("small"):
+                app.settings["small"] = True                    # said once
+                save_settings(app.settings)
+                app.say("j++ is made for a window of 124 x 42 letters. Pull at the corner of this one to see everything big.")
             app.buf = terminal.typed
             app.safely(lambda: network.pending(app))
             app.loop()
         except SystemExit:
             pass
-    curses.wrapper(run)
+    try:
+        curses.wrapper(run)
+    finally:
+        window.back()
     print("Bye from j++. Type j++ to open it again.")
     return 0

@@ -51,11 +51,13 @@ class Home(unittest.TestCase):
                     a = app(*size)
                     lively(a, much, much, much)
                     for it in a.stack[-1].items[1:]:
+                        if a.stack[-1].items.index(it) not in a.regions:
+                            continue                        # a small window scrolls
                         box = inside(a, it.title)
-                        self.assertTrue(box[0][0] in "\u250c\u256d" and box[0][-1] in "\u2510\u256e" and ("FILES" in box[0] or it.title != "Files and storage"), box)
+                        self.assertTrue(box[0][0] in "\u250c\u256d" and box[0][-1] in "\u2510\u256e" and ("FILES" in box[1] or it.title != "Files and storage"), box)
                         self.assertTrue(box[-1][0] in "\u2514\u2570" and box[-1][-1] in "\u2518\u256f", box)
                         for ln in box[1:-1]:
-                            self.assertTrue(ln[0] == ln[-1] == "\u2502" and ln[1] == ln[-2] == " ", box)
+                            self.assertTrue(ln[0] == ln[-1] == "\u2502" and (size == (24, 80) or ln[1] == ln[-2] == " "), box)
 
     def test_the_bars_are_as_long_as_the_number(self):
         for wide in (10, 23, 40):
@@ -71,23 +73,43 @@ class Home(unittest.TestCase):
                     self.assertEqual(lengths, sorted(lengths))
                     self.assertTrue(all(abs(n - v) <= 100 / d.w + 1 for n, v in zip(lengths, range(0, 101, 5))), lengths)
 
-    def test_over_80_percent_and_stopped_apps_are_red(self):
-        self.assertEqual([homeboxes.busy(n) for n in (None, 0, 80, 81, 100)][3:], ["red", "red"])
-        self.assertNotIn("red", [homeboxes.busy(n) for n in (0, 50, 80)])
+    def test_over_80_percent_is_red_and_stopped_apps_are_orange(self):
+        self.assertEqual([homeboxes.hot(n) for n in (None, 0, 80, 81, 100)], [False, False, False, True, True])
 
-        def tones(name, **more):
-            a = app(30, 100)
+        def drawn(picture, **more):
+            a = app(42, 124)
             lively(a, **more)
-            if name == "stopped":
-                a.live.pulse.here.apps, a.live.pulse.here.boxes = {"nginx": True}, {}
-            box = homeboxes.Box(a, 30, 12)
-            box.ui = mock.Mock(wraps=a)
-            seen = []
-            box.at = lambda tone="text", bold=False: seen.append(tone) or 0
+            box = homeboxes.Box(a, homeboxes.WIDE, homeboxes.HIGH)
+            return box, picture
+        for cpu, tone in ((82, "red"), (46, "white")):
+            box, _ = drawn(None, cpu=cpu)
+            homeboxes.running(box)
+            self.assertEqual([box.cells[4, c][1] for c in range(4, 12) if box.cells.get((4, c), " ")[0] in "0123456789"], [tone] * 2)
+        for apps, tone in (({"nginx": True, "redis": False}, "orange"), ({"nginx": True}, "white")):
+            box, _ = drawn(None)
+            box.m.apps, box.m.boxes = apps, {}
             homeboxes.apps(box)
-            return seen
-        self.assertIn("red", tones("some"))
-        self.assertNotIn("red", tones("stopped"))
+            self.assertEqual(box.cells[homeboxes.HIGH - 2, 12][1], tone)
+
+    def test_the_home_screen_is_the_picture(self):
+        """The places of the boxes and the words of docs/home-dot.png, in a window of 124 x 42."""
+        a = app(42, 124)
+        theme.characters("round", True)
+        p = lively(a, names=("db-01", "app-02", "cache-01", "k8s-03"), locked="1")
+        p.here.name = "web-01"
+        a.draw()
+        lines = a.scr.lines()
+        self.assertTrue(lines[0].startswith(" Home > web-01"), lines[0])
+        self.assertTrue(lines[2].startswith(" J++  SERVER OVERVIEW"))
+        for y in (4, 20):
+            self.assertEqual([x for x, ch in enumerate(lines[y]) if ch == "\u256d"], [1, 32, 63, 94])
+        self.assertEqual([ln.index(n) for ln, n in ((lines[5], "01 KEEP"), (lines[5], "02 PEOPLE"), (lines[21], "05 NETWORK"), (lines[21], "07 MACHINES"))], [4, 35, 4, 66])
+        for y, words in ((16, "DISK UP LOGS USERS GROUPS LOCKED RUNNING STOPPED SITES FREE BACKUP SHARES"), (32, "PORTS VPN PING UPDATES CERTS SSH ONLINE VMS PODS")):
+            self.assertEqual([n for n in words.split() if n not in lines[y]], [])
+        self.assertEqual([lines[23 + 2 * n][68:76].strip() for n in range(4)], ["db-01", "app-02", "cache-01", "k8s-03"])     # not the one that is open
+        self.assertIn("4/4", lines[33])
+        self.assertTrue(lines[38].startswith(" \u2502 >"))
+        self.assertEqual(lines[41].split(), "A actions L linux / search 1-8 open box F favorites ? help Q quit".split())
 
     def test_the_shield_shows_nothing_that_is_not_known(self):
         drawn = []
@@ -96,7 +118,7 @@ class Home(unittest.TestCase):
             lively(a, firewall=wall)
             if wall is None:
                 a.live.pulse.here.facts.pop("firewall")
-            with mock.patch.object(homeboxes, "shield", side_effect=lambda d, tone, fine: drawn.append(tone)):
+            with mock.patch.object(homeboxes, "shield", side_effect=lambda b, row, col, high, tone: drawn.append(tone)):
                 a.draw()
         self.assertEqual(drawn, ["orange", "red", None])
 
@@ -111,9 +133,8 @@ class Home(unittest.TestCase):
         a.draw()
         y, x = find(a, "web1")
         right = a.scr.lines()[y].rindex("\u2502")
-        for keys, name in ((code("left", y, x), "web1"), (code("left", y - 5, x), None), (code("left", y, x), "web1"), (code("left", y - 1, x), a.live.pulse.here.name)):
-            if name is None:                                # somewhere else: nothing is switched
-                name = p.viewed.name
+        for row, name in ((y, "web1"), (y - 2, "web1"), (y, p.here.name)):     # the one that is open isn't in the list, so then the own one is there
+            keys = code("left", row, x)
             a.scr.keys, a.scr.ends = list(keys), True
             with self.assertRaises(SystemExit):
                 a.loop()

@@ -82,7 +82,7 @@ EMPTY = {
 
 # Lists and pages that say how it is at this moment. Only these can be made again with Refresh.
 LIVE = {"services.all", "services.failed", "services.status", "services.logs", "services.wrong", "logs.errors", "logs.boot", "logs.kernel", "logs.search", "disks.free", "disks.busy", "users.who", "sys.uptime",
-        "proc.cpu", "proc.mem", "proc.tree", "proc.person", "proc.files", "net.ports", "net.connected", "net.use", "db.connected", "db.running", "db.busy", "db.memory", "db.logs", "redis.clients", "apps.list", "apps.use", "apps.logs",
+        "proc.top", "proc.cpu", "proc.mem", "proc.tree", "proc.person", "proc.files", "net.ports", "net.connected", "net.use", "db.connected", "db.running", "db.busy", "db.memory", "db.logs", "redis.clients", "apps.list", "apps.use", "apps.logs",
         "apps.healthy", "compose.logs", "shares.who", "vpn.status", "sec.last", "sec.failed", "sites.logs", "sitelogs.access", "sitelogs.today", "web.errorlog", "web.status", "mailflow.log"}
 
 
