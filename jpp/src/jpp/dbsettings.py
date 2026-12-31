@@ -39,7 +39,7 @@ ALL = [Setting(*a, **k) for a, k in [
     (("localfile", "Read files of the client (local_infile)", "On or off", ("local_infile", "onoff"), None), {"note": "Off is safer. LOAD DATA LOCAL doesn't work then."}),
     (("perfschema", "Performance schema: numbers about every question", "On or off", ("performance_schema", "onoff"), None), {"restart": True, "note": "It uses some memory, about 100 MB."}),
     (("querystats", "Remember how often each question runs", "On or off", None, ("shared_preload_libraries", "onoff")), {"restart": True}),
-    (("tablestats", "Count how often tables are read", "On or off", ("userstat", "onoff"), None), {"note": "It costs very little. To see the numbers, type: which tables are read most"}),
+    (("tablestats", "Count how often tables are read", "On or off", ("userstat", "onoff"), None), {"note": "It costs very little. To see the numbers, open a database and type: SELECT * FROM information_schema.table_statistics;"}),
     (("idletrans", "End idle transactions", "After how many minutes? 0 means never.", ("idle_transaction_timeout", "min"), ("idle_in_transaction_session_timeout", "min")), {"note": "A program that began a change and forgot it blocks others. Its change is taken back then."}),
     (("autovacuum", "Tidy up by itself (autovacuum)", "How often?", None, ("autovacuum_vacuum_scale_factor", [("0.2", "The usual   when a fifth of a table changed"), ("0.05", "Often   for big tables with many changes"), ("0.01", "Very often"), ("off", "Never   not good for long")])), {"note": "Without it, tables grow and get slow."}),
     (("logins", "Write down every login", "On or off", ("server_audit_logging", "onoff"), ("log_connections", "onoff")), {"note": "To see them, type: database log"}),
@@ -563,7 +563,7 @@ def root_password(ui, w, target=None, **said):
     else:
         way, undo = f"ALTER USER postgres PASSWORD {lit(word)};", "ALTER USER postgres PASSWORD NULL;"
     if carry_out(ui, f"Give {who} of {db.name} a password?", [sql(db, way, undo=undo, show=f"ALTER USER {who} (with the password)")], f"{who} of {db.name} has a password now.",
-                 ["Admins of this server still come in directly, without it. So does j++.", f"Programs should not use {who}. Better make them a user of their own: add a database user"]) and made:
+                 ["Admins of this server still come in directly, without it. So does j++.", f"Programs should not use {who}. Better make them a user of their own, inside a database: CREATE USER"]) and made:
         ui.page("The new password", f"User:      {who}\nPassword:  {word}\n\nWrite it down now. j++ doesn't keep it.")
 
 
@@ -615,7 +615,7 @@ def advice_of(ui, db):
         if not is_on(v.get("slow_query_log", "off")):
             out.append(("Remember slow questions", "off", "on", "Then you can see what makes the database slow", "db.slowlog"))
         if n("select_full_join") > 100:
-            out.append(("Questions that read whole tables", f"{int(n('select_full_join'))} so far", "an index", "Joins without an index read everything. Type: which indexes are missing", "dblook.noindex"))
+            out.append(("Questions that read whole tables", f"{int(n('select_full_join'))} so far", "an index", "Joins without an index read everything. Inside a database: SELECT * FROM sys.schema_tables_with_full_table_scans;", "db.tables"))
         if v.get("innodb_flush_log_at_trx_commit") == "0":
             out.append(("Safe writing", "off", "on", "innodb_flush_log_at_trx_commit is 0: a crash can lose the last second", "db.file"))
         if is_on(v.get("general_log", "off")):

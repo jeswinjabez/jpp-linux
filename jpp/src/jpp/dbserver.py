@@ -8,8 +8,6 @@ import time
 from . import containers, databases, network, router, system
 from .databases import ask, engine, redis, units
 from .steps import Put, Run, action, carry_out, guided, is_address, is_number, look, nearest, need, q, read, table
-from .theme import S
-from .things import Thing
 from .websites import CHECK, RELOAD, used_certificates
 
 
@@ -213,7 +211,7 @@ def web(ui, w, target=None, **said):
         if w.pick("What now", [("show", "Show its address"), ("off", "Take the page away")]) == "off":
             carry_out(ui, "Take the web page for databases away?", [Run(f"rm -f {link}", undo=f"ln -sf {path} {link}"), Run(f"mv {path} {path}.off", undo=f"mv {path}.off {path}"), CHECK, RELOAD], "The page is gone. Your databases stay as they are.")
         else:
-            ui.page("The web page for databases", f"http://{address(ui)}:{(system.site_values(path, 'listen') or ['8090'])[0]}\n\nLog in with the name and password of a database user. To make one, type: add a database user")
+            ui.page("The web page for databases", f"http://{address(ui)}:{(system.site_values(path, 'listen') or ['8090'])[0]}\n\nLog in with the name and password of a database user. To make one, open a database and type: CREATE USER")
         return
     if system.web_server() == "apache2":
         ui.say("This server uses Apache. For this page, j++ needs nginx.", bad=True)
@@ -299,17 +297,6 @@ def redis_here(ui):
         return True
     ui.say("Redis isn't installed on this server.")
     return False
-
-
-@action("redis.big")
-def redis_big(ui, target=None, **said):
-    """The keys that use the most memory. Looking only."""
-    from .dbopen import KINDS, left, redis_cmd, redis_keys
-    if not redis_here(ui):
-        return
-    ui.say("Looking at the keys" + S["dots"])
-    rows = sorted(redis_keys(ui, redis_cmd(ui), 200_000), key=lambda r: -r[2])[:60]
-    ui.page("Biggest keys in Redis", table([(k, KINDS.get(t, t), system.gigabytes(m), left(s)) for k, t, m, s in rows], ["Key", "", "Memory", ""], of=lambda r: Thing("rediskey", r[0])) or "Redis is empty.")
 
 
 @action("redis.slow")

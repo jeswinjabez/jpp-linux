@@ -13,7 +13,6 @@ def real(*names):
 
 MORE = {
     "Databases": [
-        job("db.empty", "Empty a whole database", "A backup is made first", 2, "empty a database", "empty database {database}", "delete everything in database {database}"),
         job("db.rename", "Rename a database", "", 1, "rename a database", "rename database {database} to {name}"),
         job("db.createas", "Create one with an owner", "Or with another character set", 1, "create a database with another character set", "create database {database} with character set {name}", "create a database with another sort order", "create a database owned by {dbuser}", "create a database with collation {name}"),
         job("db.sizelimit", "Size limit for a database", "", 1, "size limit for a database", "limit the size of a database", "limit the size of database {database}"),
@@ -26,15 +25,7 @@ MORE = {
         job("db.downgrade", "Go back to the version of before", "", 2, "go back to the old version of the database", "go back to the old version of mariadb", "go back to the old version of postgresql"),
     ],
     "Access": [
-        job("db.endconn", "End connections", "Of one user, or to one database", 1, "end a database connection", "end database connections", "end all connections to {database}", "end all connections of {dbuser}", "disconnect {dbuser} from the database", "disconnect a database user"),
-        job("db.whomay", "Who may connect, from where", "In plain words", 0, "who may connect to the database", "who may connect to postgresql", "from where may people connect to the database"),
-        job("dbuser.rules", "Rules for one database user", "From where, encrypted, most connections...", 1, "rules for a database user", "make {dbuser} a database admin", "make {dbuser} an administrator of the database", "database password of {dbuser} must change every {n} days", "{dbuser} must use an encrypted connection to the database", "allow database user {dbuser} only {n} connections",
-            "limit database user {dbuser} to {n} queries per hour", "database user {dbuser} may connect only from {ip}"),
-        job("dblook.failed", "Failed logins at the databases", "Who, and from where", 0, "failed database logins", "wrong passwords in the database", "who failed to log in to the database"),
-        job("db.secure", "Make the database server safe", "No test database, nobody without a password", 1, "make mariadb secure", "make postgresql secure", "make the database server safe", "mysql_secure_installation"),
-        job("dblook.rights", "All rights of all database users", "", 0, "list all rights of all database users", "all database rights", "who is a database admin", "database administrators"),
         job("dblook.unused", "Database users who don't log in", "", 0, "which database users are not used", "database users who never log in", "unused database users"),
-        job("dbuser.many", "Add many database users from a list", "", 1, "add database users from a list", "add many database users"),
         job("dbset.passrules", "Rules for database passwords", "Length, and what must be in them", 1, "rules for database passwords", "database passwords must have {n} characters", "minimum length of database passwords"),
         job("dbset.root", "Password for the database administrator", "", 1, "set the root password of mariadb", "set the root password of the database", "password for the database administrator", "root password of mysql"),
         job("dbguard.guessers", "Block addresses that guess passwords", "", 1, "block addresses that guess database passwords", "protect the database against password guessing", "fail2ban for the database"),
@@ -83,9 +74,6 @@ MORE = {
         job("db.measure", "Measure it all the time", "For charts and comparing", 1, "measure the database all the time", "record the load of the database"),
         job("db.growth", "How fast do the databases grow?", "", 0, "how fast do my databases grow", "growth of the databases"),
         job("db.benchmark", "Test the speed", "In a database only for that", 1, "test the speed of the database", "database benchmark"),
-        job("dblook.used", "Tables that are read most", "And those that nobody reads", 0, "which tables are read most", "which tables are not used"),
-        job("dblook.noindex", "Tables that may need an index", "", 0, "which indexes are missing", "tables without an index", "which queries read the whole table"),
-        job("dblook.engines", "Which table uses which engine", "", 0, "which tables use myisam", "engine of the tables"),
         job("dblook.wraparound", "How far until PostgreSQL must tidy up", "", 0, "transaction id wraparound", "wraparound of postgresql"),
         job("db.weekly", "Tidy up by itself", "Every week, or when you like", 1, "tidy up the database by itself", "tidy up the database every {name} at {time}", "tidy up the database every week"),
         job("db.tempfiles", "Temporary files", "What a crash left behind", 0, "delete temporary files of the database", "temporary files of the database"),
@@ -170,15 +158,14 @@ MOVING = sub("Moving and importing", "To another server \u00b7 To another kind \
     job("db.comparesettings", "Compare the settings with another server", "", 0, "compare the database settings with another server", "compare settings with another server"),
     job("db.importnightly", "Import a file every night", "", 1, "import a file every night", "import a file into {database} every night", "import a sql file by itself"),
     job("dbquery.save", "Save a question", "To ask it again later", 0, "save a question", "save a query", "save an sql question"),
-    job("dbquery.run", "Run a saved question", "", 0, "run a saved question", "run my saved query", "run my saved question {name}"),
+    job("dbquery.run", "Open a saved question", "In its database, ready to ask", 0, "run a saved question", "run my saved query", "run my saved question {name}"),
     job("db.queries", "Saved questions", "", 0, "show the saved questions", "saved queries"),
     job("dbquery.mail", "Get an answer by mail", "Every morning, or when you like", 1, "send me the answer of a question by mail", "send me a query by mail every morning", "send me {text} by mail every morning"),
     job("dbquery.remove", "Forget a saved question", "", 1, "forget a saved question", "delete a saved query"),
 ])
 
-REDIS = sub("Redis", "Keys \u00b7 Status \u00b7 Password \u00b7 Backup", [
-    job("redis.open", "Open Redis", "Its keys, and its own commands", 0, "open redis", "show the keys in redis", "show the key {name} in redis", "redis console", "delete the key {name} in redis", "change the key {name} in redis"),
-    job("redis.big", "Biggest keys", "", 0, "biggest keys in redis", "which keys use the most memory in redis"),
+REDIS = sub("Redis", "Open \u00b7 Status \u00b7 Password \u00b7 Backup", [
+    job("redis.open", "Open Redis", "Its own commands go there", 0, "open redis", "redis console"),
     job("redis.status", "Status and memory", "", 0, "redis status", "state of redis", "how much memory does redis use"),
     job("redis.clients", "Who is connected to Redis", "", 0, "redis clients", "who is connected to redis now"),
     job("redis.slow", "Slow commands", "", 0, "slow commands in redis", "slow queries in redis"),
@@ -187,7 +174,6 @@ REDIS = sub("Redis", "Keys \u00b7 Status \u00b7 Password \u00b7 Backup", [
     job("redis.restore", "Restore it", "", 2, "restore redis", "bring back a backup of redis"),
 ], [
     job("redis.save", "Save to the disk now", "", 0, "save redis to disk", "save redis"),
-    job("redis.flush", "Delete everything in it", "", 2, "empty redis", "flush redis"),
 ])
 
 FILE_JOBS = [
@@ -218,7 +204,7 @@ SAYINGS = {
     "db.list": ["how big is database {database}", "size of database {database}"],
     "db.logs": ["show the log of postgresql", "show the log of mariadb", "postgresql log", "mariadb log"],
     "db.status": ["is the database healthy", "is the database ok", "database health", "where does mariadb keep its data", "where does postgresql keep its data", "data folder of the database"],
-    "db.create": ["create a database for the new website", "create a database with its own user", "create database {database} with its own user", "create a database for {name}"],
+    "db.create": ["create a database for the new website", "create a database for {name}"],
     "db.createas": ["create database {database} with {name}", "create database {database} with character set {name} and collation {text}"],
     "db.compare": ["compare the tables of {database} and {name}"],
     "db.import": ["run the file {path} in {database}", "run the sql file {path} in {database}"],
@@ -226,13 +212,8 @@ SAYINGS = {
     "dbtable.sheet": [f"export {start} {link} {kind}" for start in ("table {table} of {database}", "table {table} from {database}", "table {table}", "{table}", "{table} from {database}", "{table} of {database}") for link, kind in (("as", "csv"), ("to", "csv"), ("as", "excel"), ("to", "excel"), ("as", "json"), ("to", "json"))],
     "db.importrows": ["import a file into a table", "load a big file into a table", "import a json file into a table", "import a csv file into a table", "import {path} into the table {table}", "import {path} into {database} as a new table", "import {path} as a new table", "import {path} as a new table in {database}", "load {path} into the table {table}", "load a csv into the table {table}", "load a csv file into a table"],
     "db.faster": ["does this query use an index", "does a query use an index"],
-    "dbuser.add": ["add a database user that can only read", "add a read only database user", "add a database user that connects from {ip}", "create a database user {dbuser} who can only read {database}"],
-    "dbuser.show": ["what can {dbuser} do in the database", "what may {dbuser} do in the database"],
-    "dbuser.list": ["who can use database {database}", "who may use database {database}"],
     "db.secure": ["check the security of the database", "is the database secure", "which database users have no password", "database users without a password"],
-    "dbuser.rules": ["allow {dbuser} only {n} connections", "allow database user {dbuser} only from {ip}", "allow {dbuser} only from {ip}", "let database user {dbuser} connect only from {ip}", "make the password of database user {dbuser} expire after {n} days", "database password of {dbuser} expires after {n} days",
-        "database user {dbuser} may ask {n} queries per hour", "database user {dbuser} may ask only {n} queries per hour", "limit {dbuser} to {n} queries per hour"],
-    "db.remote": ["let {dbuser} connect from another server", "allow remote connections to the database", "allow remote connections to mariadb", "allow remote connections to postgresql"],
+    "db.remote": ["allow remote connections to the database", "allow remote connections to mariadb", "allow remote connections to postgresql"],
     "db.running": ["what is {dbuser} doing in the database", "show the queries of {dbuser}"],
     "db.connected": ["which database connections are idle"],
     "db.busy": ["which database is the busiest", "which database has the most work"],

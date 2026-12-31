@@ -935,6 +935,7 @@ class Ui:
             if wants:
                 on, how, wants = sel if wants != "empty" else None, wants, ""
                 (self.open_thing if how == "open" else self.context)(thing(on), title, top)
+                buf, self.prefill, sel = self.prefill or buf, "", None if self.prefill else sel
                 if self.pending:
                     break
                 continue

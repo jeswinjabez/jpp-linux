@@ -15,7 +15,7 @@ from xml.sax.saxutils import escape
 
 from . import databases, dbsafe, jobs, servers, system
 from .databases import engine, lit, sql
-from .steps import SELF, Put, Run, action, carry_out, guided, is_database, is_email, is_host, is_name, is_port, lines_of, look, need, q, read, strong_password, table, there
+from .steps import SELF, Put, Run, action, carry_out, guided, is_database, is_email, is_host, is_name, is_port, lines_of, look, need, q, read, table, there
 from .things import Thing
 
 QUERIES = "/etc/jpp/database-questions.json"
@@ -274,7 +274,7 @@ def import_rows(ui, w, target=None, **said):
     drop = f"DROP TABLE IF EXISTS {db.ident(new)};"
     if carry_out(ui, f"Import {os.path.basename(path)} into {name} as the table {new}?", [Run(f"set -o pipefail; {SELF} --rows-to-sql {db.kind} {q(new)} {q(path)} | ({db.load_line(name)}) >/dev/null", undo=databases.in_shell(db, drop, name), show=f"make the table {new} and fill it from {path}", timeout=7200)],
                  f"{name} has a new table {new}.", ["A new table is made. The other tables stay as they are.", "The columns and their kinds come from the file."]):
-        ui.run_action("dbtable.first", None, {"server": db.service, "database": name, "table": new})
+        ui.run_action("db.tables", None, {"server": db.service, "database": name, "sql": f"SELECT * FROM {db.ident(new)} LIMIT 20;"})
 
 
 # ---------- another kind of database ----------
@@ -398,7 +398,7 @@ def to_postgres(ui, w, target=None, **said):
     out = ui.last_output
     got = {k: v for k, v in re.findall(r"(?m)^(TABLES|ROWS) (\d+)$", out)}
     left = re.findall(r"(?m)^LEFT (.*)$", out)
-    ui.page(f"{name} is in PostgreSQL", f"{got.get('TABLES', '?')} tables with {got.get('ROWS', '?')} rows are in the database {new}.\n\n" + ("Look at this yourself:\n\n" + "\n".join(f"-  {x}" for x in left) if left else "Everything went along.") + "\n\nTo let a program in, type: add a database user")
+    ui.page(f"{name} is in PostgreSQL", f"{got.get('TABLES', '?')} tables with {got.get('ROWS', '?')} rows are in the database {new}.\n\n" + ("Look at this yourself:\n\n" + "\n".join(f"-  {x}" for x in left) if left else "Everything went along.") + "\n\nTo let a program in, it needs a user. Open the database and type: CREATE USER name PASSWORD 'password';")
 
 
 # ---------- from Microsoft SQL Server and Oracle ----------
@@ -708,40 +708,6 @@ def app_address(ui, w, target=None, **said):
     carry_out(ui, f"Let {system.many(len(plan), 'program')} use the database at {new}?", plan, f"{system.many(len(plan), 'settings file')} {'says' if len(plan) == 1 else 'say'} {new} now.", ["Only the address changes. Name, user and password of the database stay.", "The database there must let this server in: type remote database access on that server.", "Programs that run all the time must be restarted to see it."])
 
 
-# ---------- database users from a list ----------
-
-@action("dbuser.many")
-@guided("Add many database users from a list", "File", "Which database", "What may they do")
-def many_users(ui, w, target=None, **said):
-    path = os.path.expanduser(w.ask("File", "A text file with one user in each line. Like: berta   or with more: berta,password,database,read", given=said.get("path") or target, check=there))
-    db = engine(ui, w)
-    text = read(ui, path) or ""
-    taken, names = {u for u, _, _ in databases.users(ui, db)}, [n for n, _, _ in databases.databases(ui, db)]
-    rows, wrong = [], []
-    for n, ln in enumerate(text.splitlines(), 1):
-        p = [x.strip().strip('"') for x in re.split(r"[,;\t]", ln)] if ln.strip() and not ln.lstrip().startswith("#") else []
-        if not p or p[0].lower() in ("name", "user", "username"):
-            continue
-        name, word, on, what = (p + ["", "", ""])[:4]
-        why = is_database(name) or (f"{name} is already there." if name in taken | {r[0] for r in rows} else None) or (f"there is no database {on}" if on and on not in names else None)
-        if why:
-            wrong.append(f"line {n}: {why}")
-        else:
-            rows.append([name, word, on, "read" if re.match(r"(?i)read", what) else "all" if what else ""])
-    if not rows:
-        ui.say("No line of that file is a new user. " + "; ".join(wrong[:3]), bad=True)
-        return
-    base = w.pick("Which database", [(n, n) for n in names] + [("", "None yet")], given=said.get("database")) if any(not r[2] for r in rows) else ""
-    may = w.pick("What may they do", [("all", "Everything in it"), ("read", "Only read")]) if any(not r[3] for r in rows) and (base or any(r[2] for r in rows)) else "all"
-    plan, shown = [], []
-    for name, word, on, what in rows:
-        word = word or strong_password()
-        plan += databases.user_steps(ui, db, name, word) + (databases.give_steps(db, name, on or base, what or may) if on or base else [])
-        shown.append((name, word, on or base or "-", "read" if (what or may) == "read" else "everything"))
-    if carry_out(ui, f"Add {system.many(len(rows), 'database user')}?", plan, f"{system.many(len(rows), 'database user')} {'is' if len(rows) == 1 else 'are'} there.", [f"{', '.join(r[0] for r in rows[:20])}.", *([f"Left out: {'; '.join(wrong[:5])}"] if wrong else [])]):
-        ui.page("The new users", table(shown, ["User", "Password", "Database", "May"]) + "\n\nWrite the passwords down now. j++ doesn't keep them.")
-
-
 # ---------- saved questions ----------
 
 def saved_questions():
@@ -782,13 +748,16 @@ def pick_question(ui, w, given=None):
 
 
 @action("dbquery.run")
-@guided("Run a saved question", "Which question")
+@guided("Open a saved question", "Which question")
 def run_question(ui, w, target=None, **said):
+    """A question is asked inside its database. It stands in the line there, and Enter asks it."""
+    from .dbopen import opened
     r = pick_question(ui, w, target or said.get("name"))
     db = engine(ui, w, service=r["server"])
-    ui.say("Asking...")
-    heads, rows = all_rows(ui, db, r["database"], r["sql"])
-    ui.page(f"{r['name']}: {system.many(len(rows), 'row')}", (table([["" if c is None else c for c in x] for x in rows[:2000]], heads) or "No rows.") + f"\n\n{r['sql']}")
+    if r["database"] not in [n for n, _, _ in databases.databases(ui, db)]:
+        ui.say(f"{db.name} has no database {r['database']} any more.", bad=True)
+        return
+    opened(ui, db, r["database"], r["sql"])
 
 
 @action("dbquery.remove")

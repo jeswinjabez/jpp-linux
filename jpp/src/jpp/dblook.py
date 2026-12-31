@@ -33,14 +33,6 @@ LOOKS = {
                   "UNION ALL SELECT 'Encryption possible', '', @@have_ssl UNION ALL SELECT 'Encryption is a must', '', IF(@@require_secure_transport, 'YES', 'NO') UNION ALL SELECT user, SUBSTRING_INDEX(host, ':', 1), IF(host LIKE 'localhost%' OR host = '', 'not needed: on this server', 'see above') FROM information_schema.processlist WHERE user NOT IN ('system user', 'event_scheduler') GROUP BY 1, 2, 3;",
                   "SELECT usename, coalesce(host(client_addr), 'this server'), CASE WHEN ssl THEN 'yes, ' || version WHEN client_addr IS NULL THEN 'not needed: on this server' ELSE 'NO' END FROM pg_stat_ssl JOIN pg_stat_activity USING (pid) WHERE backend_type = 'client backend' AND pid <> pg_backend_pid();",
                   "Nobody is connected right now.", "To turn it on or make it a must, type: encrypt the connections to the database"),
-    "rights": ("All rights of all database users", ("User", "Where", "May"),
-               "SELECT REPLACE(grantee, '\\'', ''), CONCAT('everything', IF(MAX(is_grantable) = 'YES', ', and may give it on', '')), GROUP_CONCAT(privilege_type SEPARATOR ', ') FROM information_schema.user_privileges WHERE privilege_type <> 'USAGE' GROUP BY 1 "
-               "UNION ALL SELECT REPLACE(grantee, '\\'', ''), CONCAT('database ', table_schema), GROUP_CONCAT(privilege_type SEPARATOR ', ') FROM information_schema.schema_privileges GROUP BY grantee, table_schema "
-               "UNION ALL SELECT REPLACE(grantee, '\\'', ''), CONCAT('table ', table_schema, '.', table_name), GROUP_CONCAT(privilege_type SEPARATOR ', ') FROM information_schema.table_privileges GROUP BY grantee, table_schema, table_name ORDER BY 1, 2;",
-               "each:SELECT * FROM (SELECT rolname::text a, 'the whole server' b, concat_ws(', ', CASE WHEN rolsuper THEN 'everything' END, CASE WHEN rolcreatedb THEN 'make databases' END, CASE WHEN rolcreaterole THEN 'make users' END, CASE WHEN rolreplication THEN 'copy' END) c FROM pg_roles WHERE current_database() = 'postgres' AND rolname !~ '^pg_' "
-               "UNION ALL SELECT coalesce(r.rolname, 'everybody'), 'database ' || current_database(), string_agg(privilege_type, ', ') FROM pg_database d, aclexplode(coalesce(datacl, acldefault('d', datdba))) x LEFT JOIN pg_roles r ON r.oid = grantee WHERE datname = current_database() GROUP BY 1, 2 "
-               "UNION ALL SELECT grantee::text, 'table ' || current_database() || ': ' || table_schema || '.' || table_name, string_agg(privilege_type, ', ') FROM information_schema.role_table_grants WHERE table_schema NOT IN ('pg_catalog', 'information_schema') GROUP BY 1, 2) every WHERE c <> '' ORDER BY 1, 2;",
-               "There are no rights to show.", ""),
     "often": ("Questions that run most often", ("Times", "Each takes", "Question"),
               "SELECT count_star, CONCAT(ROUND(avg_timer_wait / 1e9, 1), ' ms'), LEFT(REPLACE(digest_text, '\\n', ' '), 220) FROM performance_schema.events_statements_summary_by_digest WHERE digest_text IS NOT NULL ORDER BY 1 DESC LIMIT 60;",
               "SELECT calls, round(mean_exec_time::numeric, 1) || ' ms', left(regexp_replace(query, '\\s+', ' ', 'g'), 220) FROM pg_stat_statements ORDER BY 1 DESC LIMIT 60;", "Nothing is counted yet. MariaDB: turn on the performance schema.", ""),
@@ -51,11 +43,6 @@ LOOKS = {
     "transactions": ("Transactions that are open now", ("Number", "User", "Open for", "Does"),
                      "SELECT trx_mysql_thread_id, p.user, CONCAT(TIMESTAMPDIFF(SECOND, trx_started, NOW()), ' s'), COALESCE(LEFT(REPLACE(trx_query, '\\n', ' '), 200), CONCAT('nothing now, ', trx_rows_modified, ' rows changed')) FROM information_schema.innodb_trx JOIN information_schema.processlist p ON p.id = trx_mysql_thread_id ORDER BY trx_started;",
                      "SELECT pid, usename, extract(epoch FROM now() - xact_start)::int || ' s', state || ': ' || left(regexp_replace(query, '\\s+', ' ', 'g'), 200) FROM pg_stat_activity WHERE xact_start IS NOT NULL AND pid <> pg_backend_pid() AND backend_type = 'client backend' ORDER BY xact_start;", "No transaction is open right now.", ""),
-    "used": ("Tables that are read and written most", ("Database", "Table", "Rows read", "Rows changed"),
-             f"SELECT t.table_schema, t.table_name, COALESCE(s.rows_read, 0), COALESCE(s.rows_changed, 0) FROM information_schema.tables t LEFT JOIN information_schema.table_statistics s USING (table_schema, table_name) WHERE t.table_type = 'BASE TABLE' AND t.table_schema NOT IN ({HIDE}) ORDER BY 3 DESC, 4 DESC;",
-             "each:SELECT current_database(), relname, seq_tup_read + coalesce(idx_tup_fetch, 0), n_tup_ins + n_tup_upd + n_tup_del FROM pg_stat_user_tables ORDER BY 3 DESC;", "There are no tables yet.",
-             "Counted since the counting was turned on, or since the last crash. A table with two times 0 wasn't used in that time."),
-    "engines": ("Which table uses which engine", ("Database", "Table", "Engine"), f"SELECT table_schema, table_name, engine FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ({HIDE}) ORDER BY engine = 'InnoDB', 1, 2;", None, "There are no tables yet.", "MyISAM and Aria tables are not safe in a crash. Inside the database: ALTER TABLE name ENGINE = InnoDB;"),
 }
 
 
@@ -76,11 +63,6 @@ def a_look(key):
             ui.say("PostgreSQL doesn't count its questions yet. Type: remember how often each question runs")
             return
         question = my if db.kind == "mysql" else pg
-        if key == "used" and db.service == "mysql":
-            question = f"SELECT object_schema, object_name, count_read, count_write FROM performance_schema.table_io_waits_summary_by_table WHERE object_schema NOT IN ({HIDE}) ORDER BY 3 DESC, 4 DESC;"
-        elif key == "used" and db.kind == "mysql" and ask(ui, db, "SELECT @@userstat;")[0][0] == "0":
-            ui.say("MariaDB doesn't count this yet. Type: count how often tables are read. Then look again after a few days.")
-            return
         rows = answers(ui, db, question)
         ui.page(f"{title} ({db.name})", (table(rows, heads) + (f"\n\n{note}" if note else "")) if rows else empty)
 
@@ -312,29 +294,6 @@ def show_blockers(ui, target=None):
 
 
 # ---------- advice ----------
-
-@action("dblook.noindex")
-def missing_indexes(ui, target=None, **said):
-    """Tables that are read from start to end again and again, and columns like customer_id without an index."""
-    db, rows = engine(ui, service=target or said.get("server")), []
-    if db.kind == "mysql":
-        rows = [(d, t, f"{int(n)} rows", f"{c} points to another table", f"CREATE INDEX {c} ON {t} ({c});") for d, t, c, n in ask(ui, db, "SELECT c.table_schema, c.table_name, c.column_name, COALESCE(t.table_rows, 0) FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name) LEFT JOIN information_schema.statistics s "
-                f"ON s.table_schema = c.table_schema AND s.table_name = c.table_name AND s.column_name = c.column_name AND s.seq_in_index = 1 WHERE t.table_type = 'BASE TABLE' AND c.table_schema NOT IN ({HIDE}) AND c.column_name REGEXP '(_id|Id|ID)$' AND s.column_name IS NULL AND t.table_rows > 200 ORDER BY 4 DESC LIMIT 60;")]
-        if ask(ui, db, "SELECT @@performance_schema;")[0][0] == "1":
-            rows += [(d, t, f"{int(n)} rows", f"read from start to end {x} times", "look at its slow questions") for d, t, x, n in ask(ui, db, "SELECT object_schema, object_name, count_read DIV GREATEST(table_rows, 1), table_rows FROM performance_schema.table_io_waits_summary_by_index_usage JOIN information_schema.tables ON table_schema = object_schema AND table_name = object_name "
-                     f"WHERE index_name IS NULL AND count_read > 10000 AND table_rows > 500 AND object_schema NOT IN ({HIDE}) ORDER BY count_read DESC LIMIT 30;")]
-        else:
-            joins = ask(ui, db, "SHOW GLOBAL STATUS LIKE 'Select_full_join';")
-            if joins and int(joins[0][1]):
-                rows.append(("all", "", "", f"{joins[0][1]} questions joined tables without an index", "turn on the performance schema to see which"))
-    else:
-        for d, _, _ in databases.databases(ui, db):
-            rows += [(d, *r) for r in ask(ui, db, "SELECT relname, n_live_tup || ' rows', 'read from start to end ' || seq_scan || ' times, by an index ' || coalesce(idx_scan, 0), 'look at its slow questions' FROM pg_stat_user_tables WHERE n_live_tup > 1000 AND seq_scan > 50 AND seq_scan > coalesce(idx_scan, 0) ORDER BY seq_tup_read DESC LIMIT 20;", d)]
-            rows += [(d, *r) for r in ask(ui, db, "SELECT c.relname, greatest(c.reltuples, 0)::bigint || ' rows', attname || ' points to another table', format('CREATE INDEX ON %I (%I);', c.relname, attname) FROM pg_attribute a JOIN pg_class c ON c.oid = attrelid JOIN pg_namespace n ON n.oid = relnamespace WHERE relkind = 'r' AND nspname NOT IN ('pg_catalog', 'information_schema') AND nspname NOT LIKE 'pg_toast%' "
-                          "AND attnum > 0 AND NOT attisdropped AND (attname ~ '_id$' OR EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = c.oid AND contype = 'f' AND conkey[1] = attnum)) AND NOT EXISTS (SELECT 1 FROM pg_index WHERE indrelid = c.oid AND indkey[0] = attnum) ORDER BY reltuples DESC LIMIT 40;", d)]
-    ui.page(f"Which indexes are missing ({db.name})", (table(rows, ["Database", "Table", "", "Why", "Inside the database, type"], of=lambda r: Thing("table", r[1], database=r[0], server=db.service) if r[1] else None) +
-            "\n\nAn index makes finding quicker and changing a little slower. Build one at a time, on a big table best at night.") if rows else "No index seems to be missing.")
-
 
 def state(ui, db):
     """What could make the database slow right now: [(how bad, what, what to do)]."""

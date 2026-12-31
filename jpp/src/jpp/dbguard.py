@@ -1,7 +1,6 @@
 """Around the database server: who gets in and how (guessers, company login, SSH tunnel), its data locked on the disk, a
 pool of connections, a second PostgreSQL, and back to the version of before."""
 import glob
-import ipaddress
 import os
 import re
 import time
@@ -329,72 +328,7 @@ def downgrade(ui, w, target=None, **said):
     carry_out(ui, f"Go back to {db.name} {v}?", plan, f"{db.name} {v} is back. It stays at this version: no updates come until you type: let {main} update again", [f"Now it is {now}.", dbserver.STOPS, "Everything is backed up first.", "It also gets no security updates meanwhile. Don't stay there for long."] + (["Going back over a big step (like 11 to 10) damages the files. This only goes back within the same one."] if v.split(":")[-1].split(".")[0] == now.split(":")[-1].split(".")[0] else ["THIS IS A BIG STEP BACK. The files of the newer version can't be read by the older one: rather put the old backup into a fresh server."]), level=2, name=db.service, undoable=False)
 
 
-# ---------- rules for one database user ----------
-
-def hba_first(ui, db, name, lines):
-    """pg_hba.conf with these lines for one user before all others. The first line that fits counts."""
-    path = os.path.dirname(dbserver.folder_of(db)) + "/pg_hba.conf"
-    text = "".join(ln for ln in (read(ui, path) or "").splitlines(True) if not re.search(rf"# j\+\+: rule for {re.escape(name)} *$", ln))
-    return [Put(path, "".join(f"{ln}   # j++: rule for {name}\n" for ln in lines) + text), Run("systemctl reload postgresql", undo="systemctl reload postgresql")]
-
-
-@action("dbuser.rules")
-@guided("Rules for one database user", "Which user", "What", "How much")
-def user_rules(ui, w, target=None, **said):
-    from .databases import account, remember, user
-    typed = re.sub(rf"\b{re.escape(str(said.get('dbuser') or target or ''))}\b", " ", getattr(ui, "whole", "").lower())
-    db = engine(ui, w, user=said.get("dbuser") or target, service=said.get("server"))
-    name = user(ui, w, db, said.get("dbuser") or target)
-    my = db.kind == "mysql"
-    guess = next((what for words, what in (("per hour", "queries"), ("connections", "most"), ("encrypted", "tls"), ("days", "expire"), ("admin", "admin"), ("from", "from")) if words in typed), None)
-    what = w.pick("What", [("from", "Where they may connect from"), ("tls", "They must use an encrypted connection"), ("expire", "Their password runs out" + ("" if my else " on a day")), ("most", "Most connections at the same time")] + ([("queries", "Most questions in an hour")] if my else []) +
-                  [("admin", "Make them an administrator of the database server"), ("free", "Take all these rules away again")], given=guess if my or guess != "queries" else None)
-    keep, back = remember(ui, db, name)
-    who, n = account(ui, db, name), re.search(r"\b(\d+)\b", re.sub(r"\d+(?:\.\d+){3}\S*", "", typed))
-    lines, plan = [], []
-    if what == "from":
-        found = re.search(r"\d+(?:\.\d+){3}(?:/\d+)?", typed)
-        where = w.ask("How much", "From which address, or network? Like 10.0.0.5 or 10.0.0.0/24. Nothing: only from this server.", optional=True, given=found.group() if found else None, check=is_address)
-        if my:
-            to = "localhost" if not where else str(ipaddress.ip_network(where, strict=False).with_netmask) if "/" in where else where
-            if any(a.endswith(f"@{lit(to)}") for a in who):
-                ui.say(f"{name} may connect from {where or 'this server'} already.")
-                return
-            plan = [sql(db, f"RENAME USER {who[0]} TO {lit(name)}@{lit(to)};", undo=f"RENAME USER {lit(name)}@{lit(to)} TO {who[0]};")]
-        else:
-            plan = hba_first(ui, db, name, ([f"host all {db.ident(name)} {where if '/' in where else where + '/32'} scram-sha-256"] if where else []) + [f"host all {db.ident(name)} all reject"])
-        done, title = f"{name} can connect from {where or 'this server'}, and from nowhere else.", f"Let {name} connect only from {where or 'this server'}?"
-        lines = ["The database server must listen there, and its port must be open: type let other servers use the database"] if where else []
-    elif what == "tls":
-        plan = [sql(db, f"ALTER USER {a} REQUIRE SSL;") for a in who] if my else hba_first(ui, db, name, [f"hostnossl all {db.ident(name)} all reject"])
-        done, title = f"{name} must use an encrypted connection now.", f"Only encrypted connections for {name}?"
-        lines = [f"Programs that log in as {name} without encryption stop working" + (", also on this server." if my else "."), "Is encryption on? Type: are database connections encrypted"]
-    elif what == "expire":
-        days = w.ask("How much", "After how many days?", "90", given=n.group(1) if n else None, check=is_number(1, 3650))
-        day = time.strftime("%Y-%m-%d", time.localtime(time.time() + int(days) * 86400))
-        plan = [sql(db, f"ALTER USER {a} PASSWORD EXPIRE INTERVAL {days} DAY;") for a in who] if my else [sql(db, f"ALTER USER {who[0]} VALID UNTIL {lit(day)};", undo=f"ALTER USER {who[0]} VALID UNTIL 'infinity';")]
-        done, title = f"The password of {name} must be new every {days} days." if my else f"The password of {name} counts until {day}.", f"Let the password of {name} run out?"
-        lines = [f"When it runs out, programs that log in as {name} can't work until it is new. Type then: change password of database user {name}"]
-    elif what in ("most", "queries"):
-        most = w.ask("How much", "How many connections at the same time?" if what == "most" else "How many questions in an hour?", "10" if what == "most" else "1000", given=n.group(1) if n else None, check=is_number(1, 10_000_000))
-        old = "" if my else ask(ui, db, f"SELECT rolconnlimit FROM pg_roles WHERE rolname = {lit(name)};")[0][0]
-        plan = [sql(db, f"ALTER USER {a} WITH {'MAX_USER_CONNECTIONS' if what == 'most' else 'MAX_QUERIES_PER_HOUR'} {most};") for a in who] if my else [sql(db, f"ALTER ROLE {who[0]} CONNECTION LIMIT {most};", undo=f"ALTER ROLE {who[0]} CONNECTION LIMIT {old};")]
-        done = f"{name} may have {most} connections at the same time." if what == "most" else f"{name} may ask {most} questions in an hour."
-        title = f"Limit {name}?"
-    elif what == "admin":
-        plan = [sql(db, f"GRANT ALL PRIVILEGES ON *.* TO {a} WITH GRANT OPTION;", undo=f"REVOKE ALL PRIVILEGES, GRANT OPTION FROM {a};") for a in who] if my else [sql(db, f"ALTER ROLE {who[0]} SUPERUSER CREATEDB CREATEROLE;", undo=f"ALTER ROLE {who[0]} NOSUPERUSER NOCREATEDB NOCREATEROLE;")]
-        done, title = f"{name} is an administrator of {db.name} now.", f"Make {name} an administrator of {db.name}?"
-        lines = [f"{name} may then read, change and delete every database, and make and remove users."] + (["Undo takes all rights away. Give the database they had again then."] if my else [])
-    else:
-        plan = [sql(db, f"ALTER USER {a} REQUIRE NONE WITH MAX_USER_CONNECTIONS 0 MAX_QUERIES_PER_HOUR 0;") for a in who] + [sql(db, f"ALTER USER {a} PASSWORD EXPIRE NEVER;") for a in who] if my else \
-            [sql(db, f"ALTER ROLE {who[0]} CONNECTION LIMIT -1 VALID UNTIL 'infinity';"), *hba_first(ui, db, name, [])]
-        done, title = f"No rules for {name} any more.", f"Take the rules of {name} away?"
-        lines = ["Their rights and their password stay."]
-    if my and what in ("tls", "expire", "most", "queries", "free"):             # one file remembers all of it
-        keep.undo = [back]
-        plan = [keep] + plan
-    carry_out(ui, title, plan, done, lines)
-
+# ---------- a safe start ----------
 
 @action("db.secure")
 def secure(ui, target=None, **said):
@@ -420,7 +354,8 @@ def secure(ui, target=None, **said):
         if trust:
             path = os.path.dirname(dbserver.folder_of(db)) + "/pg_hba.conf"
             plan += [Put(path, re.sub(r"(?m)^(\s*host\w*\s.*?)\btrust\b", r"\1scram-sha-256", read(ui, path) or "")), Run("systemctl reload postgresql", undo="systemctl reload postgresql")]
-    note = [f"Without a password: {', '.join(bare)}. Type: change password of database user {bare[0]}"] if bare else []
+    one = f"'{bare[0]}'@'localhost' IDENTIFIED BY" if bare and db.kind == "mysql" else f"{bare[0]} PASSWORD" if bare else ""
+    note = [f"Without a password: {', '.join(bare)}. Give them one, inside a database: ALTER USER {one} 'new password';"] if bare else []
     if not plan:
         ui.page(f"Is {db.name} safe?", "\n".join(note or [f"{db.name} is as safe as a new one should be: nobody without a name, no test database, and the administrator only from this server.", "", "More to do: type who may connect to the database, or: encrypt the connections to the database"]))
         return

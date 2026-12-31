@@ -377,11 +377,15 @@ def one_engine(name):
     pick = ["?" + name]
     for d in ("shop1", "shop2"):
         if name == "MariaDB":
-            sql(name, f"DROP DATABASE IF EXISTS {d}; DROP USER IF EXISTS shop1@localhost; DROP USER IF EXISTS reader1@localhost; DROP USER IF EXISTS reader2@localhost;")
+            sql(name, f"DROP DATABASE IF EXISTS {d}; DROP USER IF EXISTS shop1@localhost;")
         else:
-            for line in (f"DROP DATABASE IF EXISTS {d};", "DROP ROLE IF EXISTS reader1;", "DROP ROLE IF EXISTS shop1;"):
+            for line in (f"DROP DATABASE IF EXISTS {d};", "DROP ROLE IF EXISTS shop1;"):
                 sql(name, line)
-    ui = do("create database shop1", *pick, "A new user", "Data-Word-9", "Data-Word-9")
+    has(do("create database shop1", *pick).msg, "open database shop1")
+    if name == "MariaDB":                   # users are made inside, with SQL
+        sql(name, "CREATE USER shop1@localhost IDENTIFIED BY 'Data-Word-9'; GRANT ALL ON shop1.* TO shop1@localhost;")
+    else:
+        sql(name, "CREATE USER shop1 PASSWORD 'Data-Word-9'; GRANT ALL ON SCHEMA public TO shop1;", "shop1")
     has(sql(name, "CREATE TABLE t (id int, w varchar(20)); INSERT INTO t VALUES (1,'eins'),(2,'zwei'); SELECT count(*) FROM t;", "shop1", "shop1", "Data-Word-9"), "2")
     has(do("show my databases").text, "shop1")
     has(do("show tables in shop1", *pick).text, "t ")
@@ -415,22 +419,8 @@ def one_engine(name):
     if name != "MariaDB":
         eq(sql(name, "SELECT 'ok'::mood, count(*) FROM extra.e;", "shop1").replace("\t", "|"), "ok|0")
     sql(name, "DROP TABLE child; DROP VIEW look; DROP TABLE later;", "shop1")
-    # the user still works after the restore, and more users
+    # the user still works after the restore
     has(sql(name, "SELECT 4000+242;", "shop1", "shop1", "Data-Word-9"), "4242")
-    do("add database user reader1", *pick, "Read-Word-9", "Read-Word-9", "shop1", "Only read")
-    eq(sql(name, "SELECT count(*) FROM t;", "shop1", "reader1", "Read-Word-9"), "1")
-    has(sql(name, "DELETE FROM t;", "shop1", "reader1", "Read-Word-9").lower(), "denied")
-    do("give reader1 access to database shop1", *pick, "Everything")
-    assert "denied" not in sql(name, "INSERT INTO t VALUES (3,'drei');", "shop1", "reader1", "Read-Word-9").lower()
-    do("reset database password of reader1", *pick, "Fresh-Word-9", "Fresh-Word-9")
-    has(sql(name, "SELECT 4000+242;", "shop1", "reader1", "Fresh-Word-9"), "4242")
-    assert "4242" not in sql(name, "SELECT 4000+242;", "shop1", "reader1", "Read-Word-9").splitlines()
-    undo()
-    has(sql(name, "SELECT 4000+242;", "shop1", "reader1", "Read-Word-9"), "4242")
-    do("take away access of reader1 to database shop1", *pick)
-    assert "2" not in sql(name, "SELECT count(*) FROM t;", "shop1", "reader1", "Read-Word-9").splitlines()
-    do("delete database user reader1", *pick)
-    assert "4242" not in sql(name, "SELECT 4000+242;", "shop1", "reader1", "Read-Word-9").splitlines()
     # settings
     do("db.limit", *pick, "77")
     time.sleep(1)
@@ -443,19 +433,12 @@ def one_engine(name):
     undo()
     time.sleep(1)
     has(sh("ss -ltn"), "127.0.0.1:3306" if name == "MariaDB" else "127.0.0.1:5432")
-    for job in ("db.status", "db.busy", "db.connected", "db.running", "db.slow", "db.big"):
+    for job in ("db.status", "db.busy", "db.connected", "db.running", "db.slow"):
         ui = Robot("look")
         ui.run_action(job)
         assert not ui.crash, ui.crash
     do("db.check", *pick)
     do("db.optimize", *pick)
-    if name == "MariaDB":
-        do("add database user reader2", *pick, "Read-Word-8", "Read-Word-8", "shop1", "Only read")
-        do("delete database user reader2", *pick)
-        assert "4242" not in sql(name, "SELECT 4000+242;", "shop1", "reader2", "Read-Word-8")
-        undo()
-        has(sql(name, "SELECT 4000+242;", "shop1", "reader2", "Read-Word-8"), "4242")
-        do("delete database user reader2", *pick)
     do("db.slowlog", *pick)
     do("db.slowlog", *pick)
     for d in ("shop1", "shop2"):
@@ -1691,7 +1674,7 @@ def the_database_server_itself():
     eq(sh("systemctl is-active mariadb"), "active")
     do("db.restart", "Restart MariaDB")
     sh("printf 'CREATE TABLE z (a int);\\nINSERT INTO z VALUES (41),(42);\\n' > /tmp/imp.sql; gzip -kf /tmp/imp.sql")
-    do("create database imp1", *pick, "?No")
+    do("create database imp1", *pick)
     do("db.import", "/tmp/imp.sql.gz", *pick, "imp1")
     eq(sql(name, "SELECT max(a) FROM z;", "imp1"), "42")
     undo()

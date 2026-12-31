@@ -60,7 +60,7 @@ OF_PSQL = re.compile(r"\\(?:d\w*[S+]*|l\+?|sf\+?|sv\+?|copy|conninfo|encoding|h|
 
 
 A_FILE = re.compile(r"(?i)^(?:source\s+|\\i[r]?\s+|\\\.\s*|\.read\s+)(\S.*)$")            # source FILE, \i FILE, .read FILE: run the SQL that is in it
-SAVE_AS = re.compile(r"(?i)^save (?:(?:this |the |my )?(?:question|query) )?as ([\w-]+)$")
+SAVE_AS = re.compile(r"(?i)^save (?:(?:this |the |my )?(?:question|query) )?as ([\w-]+(?: +[\w-]+)*)$")
 
 
 def is_command(line, nearly=False):
@@ -182,11 +182,16 @@ def delimited(db, text):
 
 # ---------- the page ----------
 
+HOW = ("Inside a database it goes with SQL", "Here it is SQL", "It is a command of Redis", "Here it is a command of Redis", "Type SQL here")
+
+
 def stay_open(ui, draw, takes, send):
     """A page that stays: what is typed there and reads like its language goes to it, and it is drawn again."""
     while True:
         draw()
         if not takes(str(ui.pending or "")):
+            if not ui.pending and ui.msg.startswith(HOW):
+                ui.msg = ""                                 # how it looks in here says nothing outside
             return
         while takes(str(ui.pending or "")):                 # also typed under an answer
             line, ui.pending, ui.msg, ui.details = ui.pending, None, "", None
@@ -220,23 +225,25 @@ def opened(ui, db, name, typed="", hint=""):
         from .databases import tables_of
         session = place["session"]
         status = [(waiting(session), "warn")] if session else "health"
-        ui.page(f"Tables in {place['name']}", table([(t, n, system.gigabytes(s)) for t, n, s, _ in tables_of(ui, db, place["name"])], ["Table", "Rows (about)", "Size"],
-                                                    of=lambda r: Thing("table", r[0], database=place["name"], server=db.service, path=place["name"] if db.kind == "sqlite" else None))
+        rows = tables_of(ui, db, place["name"])
+        plain = {t: t if re.fullmatch(r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?", t) else name_ for t, _, _, name_ in rows}
+        ui.page(f"Tables in {place['name']}", table([(t, n, system.gigabytes(s)) for t, n, s, _ in rows], ["Table", "Rows (about)", "Size"],
+                                                    of=lambda r: Thing("table", r[0], database=place["name"], server=db.service, path=place["name"] if db.kind == "sqlite" else None, sql=plain.get(r[0])))
                 or "This database is empty.", status=status)
 
     def in_words(line):
         """Plain English about what is in this database, like "add a column to orders": how that looks in SQL, or "".
         Plain English doesn't change what is in a database."""
-        if db.kind == "sqlite" or is_command(line, True) or match.place(line)[0]:
+        if db.kind == "sqlite" or is_command(line, True) or match.place(line)[0] or SAVE_AS.match(line) or A_FILE.match(line):
             return ""
         from .app import DB_JOBS
         if any(a.startswith((*DB_JOBS, "backup.")) for _, a, _ in match.understand(line)[:1]) or match.named(line):
             return ""
-        found = inside.about(ui, line)
-        here = next((r for r in found.rows if r[0].service == db.service and r[1] == place["name"]), None)
+        found = inside.about(ui, line, here=True)
+        here = next((r for r in found.rows if r[0].service == db.service and r[1] == place["name"]), (db, place["name"], "") if found.who and not found.base else None)
         if not here or not (found.deep or here[2] and not found.everyday) or inside.server_job(found, line):
             return ""
-        return "Inside a database it goes with SQL. " + (inside.hint(db, line, here[2], place["name"]) or "Type SQL here.").replace("Here it is SQL, like:", "Here, like:")
+        return "Inside a database it goes with SQL. " + (inside.hint(db, line, here[2], place["name"], inside.written(ui, db, found.user)) or "Type SQL here.").replace("Here it is SQL, like:", "Here, like:")
 
     def send(line):
         text = line.strip()
@@ -248,7 +255,7 @@ def opened(ui, db, name, typed="", hint=""):
             return
         if SAVE_AS.match(text):
             if place.get("asked"):
-                ACTIONS["dbquery.save"](ui, None, database=place["name"], server=db.service, sql=place["asked"], name=SAVE_AS.match(text).group(1))
+                ACTIONS["dbquery.save"](ui, None, database=place["name"], server=db.service, sql=place["asked"], name=re.sub(r"\s+", "-", SAVE_AS.match(text).group(1)))
             else:
                 ui.say("Ask a question first, like: SELECT * FROM orders. After that you can type: save as NAME", bad=True)
             return
@@ -256,7 +263,13 @@ def opened(ui, db, name, typed="", hint=""):
         if not OF_PSQL.match(text) and word != sql_word(text):
             ui.say(f"Nothing was sent. The first word looks like {word}, and a database needs it spelled right.", bad=True)
             return
-        for part in [text] if text.startswith("\\") else statements(text):
+        parts = [text] if text.startswith("\\") else statements(text)
+        again = AGAIN.match("; ".join(parts))
+        if again and again.group(1).lower() == again.group(2).lower() == place["name"].lower() and db.kind != "sqlite" or db.kind == "postgres" and AGAIN_PUBLIC.match("; ".join(parts)):
+            leave(ui, place)
+            make_empty(ui, db, place["name"], "; ".join(parts))
+            return
+        for part in parts:
             if not typed_sql(ui, db, place["name"], part, place):
                 return
             if sql_word(part) in ("select", "with", "show", "table", "values"):
@@ -267,6 +280,30 @@ def opened(ui, db, name, typed="", hint=""):
         stay_open(ui, draw, lambda line: is_command(line, True) or bool(A_FILE.match(line.strip()) or SAVE_AS.match(line.strip()) or line.strip() and in_words(line.strip())), send)
     finally:
         leave(ui, place)
+
+
+# "DROP DATABASE shop; CREATE DATABASE shop;" in one line: how a database is emptied.
+AGAIN = re.compile(r"(?is)^drop\s+(?:database|schema)\s+(?:if\s+exists\s+)?[`\"]?([\w$-]+)[`\"]?(?:\s+with\s*\(\s*force\s*\))?\s*;\s*create\s+(?:database|schema)\s+(?:if\s+not\s+exists\s+)?[`\"]?([\w$-]+)[`\"]?[^;]*$")
+
+
+# The same for PostgreSQL, where a database can't drop itself: DROP SCHEMA public CASCADE; CREATE SCHEMA public; and who may use it.
+AGAIN_PUBLIC = re.compile(r'(?is)^drop\s+schema\s+(?:if\s+exists\s+)?"?public"?\s+cascade\s*;\s*create\s+schema\s+(?:if\s+not\s+exists\s+)?"?public"?(?:\s+authorization\s+[^;]+)?(?:\s*;\s*(?:grant|alter)\s[^;]*\bschema\s+"?public"?\b[^;]*)*\s*;?\s*$')
+
+
+def make_empty(ui, db, name, text):
+    """The database goes and comes back empty. It is one change, so it is asked once, and undo puts all of it back."""
+    from . import databases as d
+    safe = f"{BACKUPS}/{name}-before-sql-{time.strftime('%Y%m%d-%H%M%S')}.sql.gz"
+    if AGAIN_PUBLIC.match(text):
+        step = Run(db.cmd(name), data=f"SET client_min_messages = warning;\nBEGIN;\n{text};\nCOMMIT;\n", show=f"{db.client}: {text}", undo=d.fill(db, name, safe), timeout=3600)
+        carry_out(ui, f"Run this in the database {name}?", d.dump_steps(db, name, safe) + [step], f"The schema public of {name} is empty.",
+                  ["This changes your real data, exactly as you typed it: everything in the schema public goes. That is where the tables are, unless you made another schema.",
+                   f"The whole database is saved first, in {safe}. Undo puts all of it back as it was then."], level=2, name=name, log=f"SQL in {name}: {text[:80]}")
+        return
+    step = Run(db.cmd(), data=text + ";\n", show=f"{db.client}: {text}", timeout=3600)
+    step.undo = [d.in_shell(db, f"DROP DATABASE IF EXISTS {db.ident(name)};")] + [d.in_shell(db, line) for line in d.making(ui, db, name)] + [f"set -o pipefail; zcat {q(safe)} | ({db.load_line(name)})"]
+    carry_out(ui, f"Run this in the database {name}?", d.dump_steps(db, name, safe) + [step], f"{name} is empty.",
+              ["This changes your real data, exactly as you typed it: everything in it goes, and the empty database comes back.", f"The whole database is saved first, in {safe}. Undo puts all of it back as it was then."], level=2, name=name, log=f"SQL in {name}: {text[:80]}")
 
 
 def run_file(ui, db, name, path):
@@ -406,6 +443,14 @@ def switch(ui, db, to, place):
     return True
 
 
+SECRET = re.compile(r"""(?is)\b(identified\s+(?:by|via)\b[^'"$]{0,80}|\w*password\s*(?:for\b[^=]{1,120})?(?:=\s*)?(?:password\s*)?\(?\s*E?|using\s+password\s*\(\s*)('(?:[^'\\]|''|\\.)*'|"(?:[^"\\]|""|\\.)*"|\$(\w*)\$.*?\$\3\$)""")
+
+
+def masked(text):
+    """SQL as it is shown and remembered: CREATE USER anna IDENTIFIED BY '...'. The real password goes only to the database."""
+    return SECRET.sub(lambda m: m.group(1) + "'...'", text)
+
+
 def in_session(ui, db, name, text, inner, word, place):
     """BEGIN, SET, LOCK TABLES...: from here on, everything uses the same line until the database is left."""
     session = place["session"]
@@ -415,7 +460,7 @@ def in_session(ui, db, name, text, inner, word, place):
     if not look_only and not opens and not re.match(r"(?i)\s*(?:rollback|abort|savepoint|release|set\s+(?:session\s+|local\s+)?(?:transaction|\w+)|unlock|declare|fetch|close|prepare|deallocate|discard|reset|listen|unlisten)\b", inner):
         lines = {"commit": ["The open changes stay for good then."], "end": ["The open changes stay for good then."], "lock": ["Nobody else can change these tables until you type UNLOCK TABLES or leave this database.", "Programs that want to write there wait meanwhile."]}.get(
             word, ["This changes your real data, exactly as you typed it.", "Nothing is final yet: COMMIT keeps it, and ROLLBACK takes it back." if session and session.busy else "No copy is made first, because it only counts on this open line."])
-        if not ui.confirm(f"Run this in the database {name}?", [*lines, "", f"This runs: {db.client}: {' '.join(text.split())}"], 1):
+        if not ui.confirm(f"Run this in the database {name}?", [*lines, "", f"This runs: {db.client}: {' '.join(masked(text).split())}"], 1):
             return False
     elif not look_only and not ui.may_change("work in an open transaction"):
         return False
@@ -438,7 +483,8 @@ def in_session(ui, db, name, text, inner, word, place):
     session.busy = True if opens else False if ends else session.busy
     session.locks = True if word == "lock" and not session.busy else False if word == "unlock" else session.locks
     if not look_only and word not in ("set", "begin", "start", "rollback"):
-        history.add(f"SQL in {name}: {' '.join(text.split())[:80]}", f"{db.client}: {' '.join(text.split())}", root=True)
+        shown = " ".join(masked(text).split())
+        history.add(f"SQL in {name}: {shown[:80]}", f"{db.client}: {shown}", root=True)
     if out.strip(session.rows + session.cells + "\n") and (look_only or word in ("fetch", "execute", "call", "check", "insert", "update", "delete")):
         show_rows(ui, text, out, session.rows, session.cells, name)
     else:
@@ -469,7 +515,7 @@ def change(ui, db, name, text, inner, word):
     from . import databases as d
     head = " ".join(inner.lower().split())
     others = [n for n in [r[0] for r in d.databases(ui, db)] + sorted(d.SYSTEM) if n != name] if db.kind == "mysql" else []
-    shown = re.sub(r"\s+", " ", text)
+    shown = re.sub(r"\s+", " ", masked(text))
     gone = re.match(r"(?i)drop\s+(?:database|schema)\s+(?:if\s+exists\s+)?[`\"]?([\w$-]+)", text) if db.kind == "mysql" else re.match(r"(?i)drop\s+database\s+(?:if\s+exists\s+)?\"?([\w$-]+)", text)
     if gone:
         return drop_database(ui, db, name, gone.group(1), text)
@@ -651,19 +697,10 @@ def redis_cmd(ui):
     return (["env", f"REDISCLI_AUTH={m.group(1)}"] if m else []) + ["redis-cli"]
 
 
-def redis_keys(ui, base, most=500):
-    """[(key, kind, memory, seconds it has left)] of the first keys."""
-    script = "local c='0'; local out={}; repeat local r=redis.call('SCAN',c,'COUNT',200); c=r[1]; for _,k in ipairs(r[2]) do local m=redis.call('MEMORY','USAGE',k) or 0; out[#out+1]=k; out[#out+1]=redis.call('TYPE',k)['ok']; out[#out+1]=tostring(m); out[#out+1]=tostring(redis.call('TTL',k)); if #out>=" + str(most * 4) + " then return out end end until c=='0'; return out"
-    ok, out = look(ui, *base, "--raw", "eval", script, "0")
-    cells = out.split("\n") if ok else []
-    return [(cells[n], cells[n + 1], int(cells[n + 2] or 0), int(cells[n + 3] or -1)) for n in range(0, len(cells) - 3, 4) if cells[n + 2].isdigit()]
-
-
-def left(seconds):
-    return "" if seconds < 0 else f"{seconds} s left" if seconds < 120 else f"{seconds // 60} min left" if seconds < 7200 else f"{seconds // 3600} h left"
-
-
-KINDS = {"string": "text", "list": "list", "set": "set", "zset": "sorted set", "hash": "fields", "stream": "stream"}
+def first_lines(out, most=5000):
+    """An answer for the screen: KEYS * can have a million lines."""
+    lines = out.rstrip().split("\n")
+    return "\n".join(lines[:most]) + (f"\n\nThese are the first {most:,} of {len(lines):,} lines." if lines[most:] else "")
 
 
 @action("redis.open")
@@ -672,28 +709,27 @@ def redis_open(ui, target=None, **said):
     redis(ui, "ping")
     base, number = redis_cmd(ui), ["0"]
     ui.prefill = said.get("sql", "")
-    typed = "" if said.get("look") else getattr(ui, "typed", "")
-    m = re.search(r"(?i)\bkey\s+(?!in\b)(\S+)", typed)
-    key, verb = said.get("name") or (m.group(1) if m else ""), (typed.lower().split() or ["show"])[0]
-    if key and verb not in ("delete", "remove", "empty", "change", "set"):              # looking changes nothing, so it runs
-        kind, k = look(ui, *base, "--raw", "type", key)[1].strip(), q(key)
-        show = {"string": f"GET {k}", "hash": f"HGETALL {k}", "list": f"LRANGE {k} 0 -1", "set": f"SMEMBERS {k}", "zset": f"ZRANGE {k} 0 -1 WITHSCORES", "stream": f"XRANGE {k} - + COUNT 100"}.get(kind)
-        if show:
-            ui.pending = show
-        else:
-            ui.say(f"Redis has no key {key}.", bad=True)
-    elif key:
-        ui.prefill = f"DEL {q(key)}" if verb in ("delete", "remove", "empty") else f"SET {q(key)} "
-        ui.say("What is in Redis is changed with its own commands. This is how it goes. Enter runs it, and asks first.")
     if said.get("hint"):
         ui.say(said["hint"])
 
     def draw():
-        rows = redis_keys(ui, base + ["-n", number[0]])
-        ui.page("Keys in Redis" + (f", number {number[0]}" if number[0] != "0" else ""), table([(k, KINDS.get(t, t), system.gigabytes(m), left(s)) for k, t, m, s in rows], ["Key", "", "Memory", ""], of=lambda r: Thing("rediskey", r[0])) or "Redis is empty.",
-                status=[(f"The first {len(rows)} keys", "plain")] if len(rows) >= 500 else "health")
+        facts = dict(re.findall(r"(?m)^(\w+):(.*?)\r?$", redis(ui, "info")))
+        kept = {k[2:]: re.search(r"keys=(\d+),expires=(\d+)", v) for k, v in facts.items() if re.fullmatch(r"db\d+", k)}
+        rows = [("Keys" if n == "0" else f"Keys in number {n}", f"{int(m.group(1)):,}" + (f"   {int(m.group(2)):,} of them run out by themselves" if m.group(2) != "0" else "")) for n, m in sorted(kept.items(), key=lambda x: int(x[0])) if m]
+        ui.page("Redis" + (f", number {number[0]}" if number[0] != "0" else ""), table([*(rows or [("Keys", "none yet")]), ("Memory", facts.get("used_memory_human", "?") + "B"), ("Version", facts.get("redis_version", "?"))])
+                + "\n\nWhat is in it goes with the commands of Redis, like KEYS * or GET name.", status="health")
+
+    def in_words(line):
+        """"delete the key cart:1": how that looks as a command of Redis, or "". Plain English doesn't change what is in it."""
+        from . import inside, match
+        if is_redis(line) or match.place(line)[0] or match.understand(line) or match.named(line):
+            return ""
+        return inside.redis_hint(line, here=True).replace("Here it is a command", "It is a command")
 
     def send(line):
+        if in_words(line):
+            ui.say(in_words(line))
+            return
         try:
             words = shlex.split(line)
         except ValueError:
@@ -707,7 +743,7 @@ def redis_open(ui, target=None, **said):
         if first in REDIS_READS or REDIS_LOOKS.match(line.strip()) and first != "select":
             ok, out = look(ui, *cmd)
             bad = not ok or re.match(r"(?:ERR|WRONGTYPE|NOAUTH|\(error\))", out)
-            ui.fail("Redis says", out) if bad else ui.page("Answer", f"{line.strip()}\n\n{out.rstrip() or 'Nothing.'}")
+            ui.fail("Redis says", out) if bad else ui.page("Answer", f"{line.strip()}\n\n{first_lines(out) or 'Nothing.'}")
             return
         much = first in ("flushall", "flushdb")
         kept = f"/var/lib/jpp/databases/redis-{time.strftime('%Y%m%d-%H%M%S')}.rdb"
@@ -718,7 +754,7 @@ def redis_open(ui, target=None, **said):
         out = (ui.last_output or "").strip()
         if out and out != "OK" and not ui.msg_bad and ui.msg.startswith("Done"):
             ui.say(f"Done in Redis: {out.splitlines()[0][:100]}")
-    stay_open(ui, draw, is_redis, send)
+    stay_open(ui, draw, lambda line: is_redis(line) or bool(line.strip() and in_words(line)), send)
 
 
 # ---------- MongoDB ----------

@@ -58,7 +58,7 @@ class Window(unittest.TestCase):
                 self.assertLessEqual({r[1] for r in match.within(line, a["name"])[0]}, own, (line, a["name"]))
 
     def test_the_words_of_the_window_go_without_saying(self):
-        for area, screen, line, action in (("Databases", "", "add a user", "dbuser.add"), ("Databases", "", "restore", "db.restore"), ("People and access", "", "add a user called anita", "users.add"), ("Databases", "Access", "add a user", "dbuser.add"),
+        for area, screen, line, action in (("Databases", "", "failed logins", "dblook.failed"), ("Databases", "", "restore", "db.restore"), ("People and access", "", "add a user called anita", "users.add"), ("Databases", "Access", "end connections", "db.endconn"),
                                            ("Containers", "Start and stop", "restart nginx", "apps.restart"), ("Keep it running", "Services", "restart nginx", "services.restart"), ("Network", "IP address", "my ip address", "net.ip")):
             with self.subTest(line, area=area, screen=screen):
                 rows, clearly = match.within(line, area, screen)
@@ -115,7 +115,7 @@ class Window(unittest.TestCase):
 
     def test_typed_on_a_list_from_home(self):
         """First the section of that list, then everything, because the home screen is under it."""
-        for line, action in (("add a user", "dbuser.add"), ("open port 80", "fw.open")):
+        for line, action in (("end connections", "db.endconn"), ("open port 80", "fw.open")):
             self.assertEqual(best(line, then=lambda a: setattr(a, "typed_in", ("Databases", "Access"))), action)
 
     def test_actions_show_what_is_there(self):

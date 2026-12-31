@@ -1094,7 +1094,7 @@ class App(Ui):
             if match.sure(anywhere) and anywhere[0][1] in match.hints(self.heard):         # j++ itself said to type this
                 return False
         jobs = [r[1] for r in rows]
-        db = [] if area != "Databases" else self.inside_rows(line, jobs, clearly, may_ask=True)
+        db = [] if area != "Databases" else self.inside_rows(line, jobs, clearly, may_ask=True, here=True)
         if not rows and not db:
             self.not_here(line, screen or area)
             return True
@@ -1103,10 +1103,14 @@ class App(Ui):
         self.list_jobs(f'"{line}" in {screen or area}', db, jobs, line, note, area, screen, last=self.job_row(line, jump) if jump else None)
         return True
 
-    def inside_rows(self, line, jobs, sure, may_ask=False):
+    def inside_rows(self, line, jobs, sure, may_ask=False, here=False):
         """The databases that a sentence is about, and server jobs for them, when it is about what is in a database. The rest
-        of the list comes after that. jobs: what else fits; the best one stays first when it is surely that."""
-        found = inside.about(self, line, may_ask)
+        of the list comes after that. jobs: what else fits; the best one stays first when it is surely that. here: it was
+        typed in the area Databases."""
+        keys = "" if match.understand(line) or match.named(line) else inside.redis_hint(line)
+        if keys:                                            # what is in Redis goes with its own commands
+            return [self.job_row(line, "redis.open", {"hint": keys}, "Open Redis")]
+        found = inside.about(self, line, may_ask, here)
         if found and found.deep and any(j.startswith(DB_JOBS) for j in jobs):       # "add a column to orders" isn't about a person
             jobs[:] = [j for j in jobs if j.startswith(DB_JOBS)]
         own = self.own_setting(line, found)
@@ -1116,7 +1120,11 @@ class App(Ui):
         exact = [a for _, a, _ in match.understand(line)]
         own = bool(exact) and exact[0].startswith((*DB_JOBS, "backup.")) or bool(match.named(line)) or sure and best.startswith("db") and not (found.deep or found.base and best.startswith("dbset."))
         own = own or best.startswith("db") and bool(re.match(r"(?i)(?:please\s+)?(?:import|export|load)\s", line))     # a file goes in or out: that is done from outside
-        if not found or own and not found.deep and not found.named:
+        own = own or found.who and sure and best.startswith("db") and inside.outside(line, spec.PHRASES.get(best, ()))       # "rules for database passwords"
+        if not found.rows and found.deep and not own:       # it is done inside a database, and there is none yet
+            first = ("db.install", "Install a database server first") if not databases.engines() else ("db.create", "Create a database first") if self.can_look() else ("db.tables", "Open a database")     # their names need the password
+            return [self.job_row(line, first[0], {}, first[1])]
+        if not found or own and (found.who or not found.deep and not found.named):
             return []
         rows = inside.lines(self, found, line=line)
         more = [self.job_row(line, job, said, words) for job, said, words in inside.close_jobs(found)]
@@ -1178,7 +1186,7 @@ class App(Ui):
         if whole and len(mine) == 1 and single and (not results or match.strange(line)):              # just "anita"
             mine[0][2]()
             return
-        db = [] if single else self.inside_rows(line, jobs, sure, may_ask=not mine)
+        db = [] if single else self.inside_rows(line, jobs, sure, may_ask=not mine, here=bool(self.typed_in) and self.typed_in[0] == "Databases")
         if not mine and not db and (not results or results[0][0] < 0.15):
             self.say(note + "I didn't find that. Try other words, a number, or type help. "
                             "If something is broken, type: what's wrong", bad=True)
@@ -1208,8 +1216,8 @@ class App(Ui):
     def has_databases(self):
         return bool(databases.engines()) or bool(databases.here())
 
-    SQL_JOBS = [(r"create\s+(database|schema)", "db.create"), (r"drop\s+(database|schema)", "db.drop"), (r"grant", "dbuser.give"), (r"revoke", "dbuser.take"), (r"create\s+user", "dbuser.add"), (r"drop\s+user", "dbuser.remove"), (r"alter\s+user|set\s+password", "dbuser.password"),
-                (r"set\s+global|alter\s+system|show\s+.*variables", "db.settings"), (r"show\s+(full\s+)?processlist|kill", "db.running"), (r"(start|stop|show|reset)\s+(slave|replica|master)", "dbcopy.status"), (r"load\s+data|copy|insert", "db.import"), (r"optimize|vacuum|analyze", "db.optimize"), (r"repair|check", "db.check"), (r"show\s+grants", "dbuser.list")]
+    SQL_JOBS = [(r"create\s+(database|schema)", "db.create"), (r"drop\s+(database|schema)", "db.drop"), (r"(create|alter|drop|rename)\s+(user|role)|grant|revoke|set\s+password|show\s+grants", "dbuser.backup"),
+                (r"set\s+global|alter\s+system|show\s+.*variables", "db.settings"), (r"show\s+(full\s+)?processlist|kill", "db.running"), (r"(start|stop|show|reset)\s+(slave|replica|master)", "dbcopy.status"), (r"load\s+data|copy|insert", "db.import"), (r"optimize|vacuum|analyze", "db.optimize"), (r"repair|check", "db.check")]
 
     def sql_here(self, line):
         """SQL doesn't run on the server line. Show the databases it can be for, and jobs of the server that are close to it."""
@@ -1347,11 +1355,12 @@ SQL: ask the server itself, on any screen, like "select name from people where a
   from /var/log where size is over 100 MB". Broken SQL works too, like "select process where runtime > 2
   mins": what was understood stands above the answer. It only reads, and never looks into your
   databases. To see what you can ask, type "select * from tables".
-Databases: plain English is for whole databases and their server, like "back up shop", "empty redis" or
-  "open database settings". What is inside, like rows, tables and keys, you change with the real
-  command: open the database first, like "open database shop". SQL that you type there goes to that
-  database, exactly as you typed it. In Redis it is a Redis command, like "del cart:7". When you say
-  "add a column to orders" outside, the top of the list opens the database that has orders.
+Databases: plain English and the right mouse button stand for Linux commands: install, start, stop,
+  back up, restore, logs, settings, ports. What is inside a database goes with its real command: rows,
+  tables, users and their rights. Open it first, like "open database shop". SQL that you type there
+  goes to that database, exactly as you typed it. In Redis it is a Redis command, like "del cart:7".
+  When you say "add a column to orders" or "add a database user" outside, the top of the list opens
+  the right database, and says how the SQL looks.
 Alerts: the box at the top says "Everything looks good", or in red what is wrong. The disk, the memory
   and the processor turn red above 80%.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.

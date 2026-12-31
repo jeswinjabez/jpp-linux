@@ -131,63 +131,31 @@ def websites():
 
 def one_engine(name, service):
     sql(name, "DROP DATABASE IF EXISTS mdb;")
-    if name == "MariaDB":
-        sql(name, "DROP USER IF EXISTS mdbu@localhost; CREATE USER mdbu@localhost IDENTIFIED BY 'Data-Word-9';")
-    else:
-        sql(name, "DROP ROLE IF EXISTS mdbu;")
-        sql(name, "CREATE ROLE mdbu LOGIN PASSWORD 'Data-Word-9';")
     sql(name, "CREATE DATABASE mdb;")
     sql(name, "CREATE TABLE fruit (id int primary key, name varchar(20)); INSERT INTO fruit VALUES (1,'apple'),(2,'pear');", "mdb")
 
     def rows():
         return sql(name, "SELECT count(*) FROM fruit;", "mdb")
 
-    def logs_in(word="Data-Word-9"):
-        return "4242" in sql(name, "SELECT 4000+242;", "mdb", "mdbu", word)
     base = thing("db.list", "database", "mdb", server=service)
     has(pick(base, "Size and tables").text, "fruit")
-    pick(base, "Give someone access", "?mdbu", "Everything")
-    assert logs_in()
+    lacks(base, "access", "Empty")
     pick(base, "Back up now")
     copy = max(glob.glob("/var/backups/jpp/databases/*mdb-*.gz"), key=os.path.getmtime)
     # one table
     table = next(t for t, _ in pick(base, "Size and tables").things if t and t.kind == "table" and t.name == "fruit")
     eq((table.database, table.server), ("mdb", service))
-    has(pick(table, "Show first rows").text, "apple", "pear")
-    has(pick(table, "Row count and size").text, "2")
+    lacks(table, "rows", "Row count", "Empty", "Drop")               # that is SQL
     pick(table, "Check and repair")
     sh("rm -f /root/*fruit*.gz /root/*fruit*.csv /root/*fruit*.sql")
     pick(table, "Export")
     assert glob.glob("/root/*fruit*"), sh("ls /root")
-    pick(table, "Empty it")
-    eq(rows(), "0")
-    undo()
-    eq(rows(), "2")
-    pick(table, "Drop it")
-    assert rows() not in ("0", "2")
-    undo()
-    eq(rows(), "2")
     # its backup
     dump = thing("db.backups", "dbbackup", copy)
     has(pick(dump, "Check that it opens").text, "say ")
     sql(name, "DELETE FROM fruit WHERE id = 2;", "mdb")
     pick(dump, "Restore", "?mdb")
     eq(rows(), "2")
-    # its user
-    user = thing("dbuser.list", "dbuser", "mdbu", "?" + name, server=service)
-    has(pick(user, "What they can reach").text, "mdb")
-    pick(user, "Lock")
-    assert not logs_in(), "a locked user still gets in"
-    user = thing("dbuser.list", "dbuser", "mdbu", "?" + name, server=service)
-    has(" ".join(labels(user)), "Unlock")
-    pick(user, "Unlock")
-    assert logs_in(), "unlocked, and still can't get in"
-    pick(user, "Reset password", "Other-Word-9", "Other-Word-9")
-    assert logs_in("Other-Word-9") and not logs_in()
-    pick(user, "Take access away", *(["?mdb"] if name == "MariaDB" else []))
-    assert not logs_in("Other-Word-9") or name != "MariaDB"
-    pick(user, "Remove the user")
-    assert "mdbu" not in sql(name, "SELECT user FROM mysql.user;" if name == "MariaDB" else "SELECT rolname FROM pg_roles;")
     pick(base, "Export")
     pick(base, "Drop the database")
     assert "mdb" not in sql(name, "SHOW DATABASES;" if name == "MariaDB" else "SELECT datname FROM pg_database;").split()
@@ -222,12 +190,9 @@ def redis():
     time.sleep(1.1)
     pick(server, "Save to disk now")
     until_works(f"[ $(redis-cli lastsave) != {before} ]")
-    pick(server, "Flush all data", no=True)
-    eq(sh("redis-cli dbsize"), sh("redis-cli dbsize"))
+    lacks(server, "Slow queries", "Back up", "Flush")
+    has(pick(server, "Open Redis").text, "Keys", "Memory")
     has(sh("redis-cli get mkey"), "1")
-    pick(server, "Flush all data")
-    eq(sh("redis-cli dbsize"), "0")
-    lacks(server, "Slow queries", "Back up")
 
 
 # ---------- files ----------

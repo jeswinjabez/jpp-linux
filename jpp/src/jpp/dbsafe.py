@@ -581,16 +581,6 @@ def backup_sets():
 
 # ---------- a database as a whole ----------
 
-@action("db.empty")
-@guided("Empty a whole database", "Which database")
-def empty(ui, w, target=None, **said):
-    db = engine(ui, w, database=said.get("database") or target, service=said.get("server"))
-    name = databases.database(ui, w, db, said.get("database") or target)
-    rows = databases.tables_of(ui, db, name)
-    safe = f"{BACKUPS}/{name}-before-empty-{stamp()}.sql.gz"
-    carry_out(ui, f"Empty the whole database {name}?", databases.dump_steps(db, name, safe) + [Run(db.empty_line(name), undo=databases.fill(db, name, safe), timeout=3600, show=f"take everything out of {name}")], f"{name} is empty. The database itself and who may use it stay. The last backup is in {safe}.",
-              [f"{system.many(len(rows), 'table')} with all rows, views and procedures go. Programs that use {name} stop working.", f"A backup is made first: {safe}"], level=2, name=name)
-
 
 @action("db.rename")
 @guided("Rename a database", "Which database", "New name")
@@ -632,16 +622,15 @@ def create_as(ui, w, target=None, **said):
         ways = ["C", *sorted({ln.strip() for ln in look(ui, "locale", "-a")[1].splitlines() if ln.strip() not in ("C", "POSIX", "")})]
         way = w.pick("Sorted", ways, hint="C is the quickest. Others sort as in that language") if letters == "UTF8" else "C"
         text = f"CREATE DATABASE {db.ident(name)} ENCODING '{letters}' LC_COLLATE '{way}' LC_CTYPE '{way}' TEMPLATE template0;"
-    people = sorted({u for u, _, _ in databases.users(ui, db)})
+    people = sorted({u for u, _, _ in databases.users(ui, db)}) if db.kind == "postgres" else []           # MariaDB knows no owner
     whose = ""
-    if people or said.get("dbuser"):
+    if people:
         whose = w.pick("Whose is it", [("", "Nobody's   only the administrator may use it")] + [(p, p) for p in people], given=said.get("dbuser"))
     plan = [sql(db, text, undo=f"DROP DATABASE {db.ident(name)};")]
-    if whose and db.kind == "postgres":
+    if whose:
         plan[0] = sql(db, text.replace(" ENCODING", f" OWNER {db.ident(whose)} ENCODING", 1), undo=f"DROP DATABASE {db.ident(name)};")
-    elif whose:                             # MariaDB knows no owner: the user gets every right in it
-        plan += databases.give_steps(db, whose, name, "all", databases.account(ui, db, whose))
-    carry_out(ui, f"Create the database {name}{f' for {whose}' if whose else ''}?", plan, f"The database {name} is ready. " + (f"{whose} may do everything in it." if whose else "Next: add a database user"))
+    carry_out(ui, f"Create the database {name}{f' for {whose}' if whose else ''}?", plan, f"The database {name} is ready. " + (f"{whose} may do everything in it." if whose else f"Its tables and users are made inside, with SQL. Type: open database {name}")
+              + (f" MariaDB knows no owner. Inside: GRANT ALL PRIVILEGES ON {name}.* TO '{said['dbuser']}'@'localhost';" if said.get("dbuser") and db.kind == "mysql" else ""))
 
 
 # ---------- jobs that run by themselves ----------
