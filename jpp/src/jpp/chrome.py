@@ -73,7 +73,9 @@ LOOK = r"""(() => {
     if ((link || press) && active && (link || press) === active) k = k.toUpperCase();
     kinds.set(e, k); return k;
   };
-  const say = (x, y, w, text, k) => {
+  const drawn = new Set(), later = [];
+  const say = (x, y, w, text, k, e) => {
+    if (k === 'l' || k === 'L' || k === 'b' || k === 'B') drawn.add(near(e, LINK + ',' + PRESS));
     const last = words[words.length - 1];
     if (last && last[4] === k && Math.abs(last[1] - y) < 1 && Math.abs(last[0] + last[2] + 8 - x) < 1.5) { last[3] += ' ' + text; last[2] = x + w - last[0]; }
     else words.push([x, y, w, text, k]);
@@ -101,10 +103,10 @@ LOOK = r"""(() => {
       if (rects.length === 1) {
         const r = rects[0], y = r.top + r.height / 2;
         if (r.width < 2 || r.height < 2 || y < 0 || y >= H || !onTop(e, Math.min(W - 1, Math.max(0, r.left + r.width / 2)), y) && !onTop(e, r.left + 3, y)) continue;
-        say(r.left, y, r.width, turn(m[0]), k);
+        say(r.left, y, r.width, turn(m[0]), k, e);
       } else {                                                       // a word that goes on in the next line, like Chinese
         let at = m.index, piece = '', x = 0, y = 0, w = 0;
-        const done = () => { if (piece && y >= 0 && y < H && onTop(e, x + 3, y)) say(x, y, w, turn(piece), k); piece = ''; };
+        const done = () => { if (piece && y >= 0 && y < H && onTop(e, x + 3, y)) say(x, y, w, turn(piece), k, e); piece = ''; };
         for (const c of m[0]) {
           range.setStart(n, at); range.setEnd(n, at += c.length);
           const r = range.getBoundingClientRect(), mid = r.top + r.height / 2;
@@ -164,10 +166,7 @@ LOOK = r"""(() => {
         else if (t === 'LI') {
           const r = n.getBoundingClientRect();
           if (r.height && r.top > -8 && r.top < H && r.left >= 16 && style(n).display === 'list-item' && style(n).listStyleType !== 'none' && shown(n) && onTop(n, r.left + 2, r.top + 8)) labels.push([r.left - 16, r.top + 8, 8, '\u2022', 't', 1]);
-        } else if (n.matches('a[href],button,[role=button]') && !/\S/.test(n.innerText || '') && !n.querySelector('input,textarea,select')) {
-          const r = n.getBoundingClientRect(), says = label(n);
-          if (says && r.width > 3 && r.height > 3 && r.bottom > 0 && r.top < H && r.right > 0 && r.left < W && shown(n) && onTop(n, r.left + r.width / 2, r.top + r.height / 2)) labels.push([r.left, r.top + r.height / 2, r.width, says, n === active ? 'B' : 'b', 0]);
-        }
+        } else if (n.matches('a[href],button,[role=button]') && !n.querySelector('input,textarea,select')) later.push(n);
         if (n.isContentEditable && n === active) fields.push({x: n.getBoundingClientRect().left, y: 0, w: 0, h: 0, type: 'free', value: '', on: true, n: els.push(n) - 1,
           cursor: (() => { const q = getSelection(); if (!q.rangeCount) return null; const r = q.getRangeAt(0).getClientRects()[0] || n.getBoundingClientRect(); return [r.left, r.top + Math.min(8, r.height / 2)]; })()});
         if (n.shadowRoot) walk(n.shadowRoot);
@@ -177,6 +176,13 @@ LOOK = r"""(() => {
     }
   };
   if (document.body) walk(document.body);
+  for (const n of later) {                                           // only a picture, or words that the website hides: what is it for?
+    if (drawn.has(n)) continue;
+    const r = n.getBoundingClientRect(), own = (n.innerText || '').trim().replace(/\s+/g, ' '), says = label(n) || own, x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (!says || r.width <= 3 || r.height <= 3 || r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W || own && r.height > 80 || !shown(n) || !onTop(n, x, y)) continue;
+    if (own && (words.some(w => w[0] < r.right && w[0] + w[2] > r.left && w[1] > r.top && w[1] < r.bottom) || [...drawn].some(d => n.contains(d)))) continue;
+    labels.push([r.left, y, r.width, says, n === active ? 'B' : 'b', 0]);
+  }
   globalThis.jppFields = els;
   const s = document.scrollingElement || document.documentElement;
   return {title: document.title, url: location.href, ready: document.readyState, words, fields, pictures, inner, labels, rules, at: s ? s.scrollTop : 0, high: s ? s.scrollHeight : H, left: s ? s.scrollLeft : 0};

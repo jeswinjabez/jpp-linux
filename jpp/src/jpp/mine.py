@@ -110,6 +110,10 @@ def put(path, data):
 def save(data):
     """Only what changed here is written. j++ can be open twice, and the other one may have saved something else."""
     now = read()
+    if "favorites" in data and data["favorites"] != _last.get("favorites"):       # pinned in both of them: both stay
+        before, there = _last.get("favorites") or [], now.get("favorites") or []
+        if there != before:
+            data["favorites"] = [p for p in there if p in data["favorites"] or p not in before] + [p for p in data["favorites"] if p not in before and p not in there]
     now.update({k: v for k, v in data.items() if v != _last.get(k)})
     for k in _last.keys() - data.keys():
         now.pop(k, None)

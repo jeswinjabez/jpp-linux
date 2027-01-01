@@ -276,7 +276,8 @@ def apps(b):
     up, down, sites = m.running()
     many, high = min(24, b.wide), min(5, b.room - 1)
     asked = m.requests(many)
-    numbers, usual, lately = asked or m.traffic(many) or ([0] * many, 0, None)
+    moved = m.traffic(many)
+    numbers, usual, lately = asked or moved or ([0] * many, 0, None)
     does = VISITS if asked else TRAFFIC
     if high >= 1:
         row = 3 if b.room >= 7 else 2
@@ -297,7 +298,7 @@ def apps(b):
         b.spot(under, left, many, does)
         if under + 1 <= b.room + 1:                         # the average, and the other thing that is worth knowing
             others, says, there = (("VOLUME", "VOL"), pulse.amount(lately), does) if asked else (("CONNECTED", "CONN"), count(m.talks), PORTS)
-            mean = (f"{usual:.0f}" if usual >= 10 else f"{usual:.1f}") if asked else pulse.amount(usual)
+            mean = (f"{usual:.0f}" if usual >= 10 else f"{usual:.1f}") if asked else pulse.amount(usual) if moved else "-"
             b.put(under + 1, left, "AVG", "faint")
             b.put(under + 1, left + 4, mean)
             b.spot(under + 1, left, 5 + len(mean), does)
@@ -307,7 +308,7 @@ def apps(b):
                 b.put(under + 1, at, other, "faint")
                 b.put(under + 1, at + len(other) + 1, says)
                 b.spot(under + 1, at, len(other) + 1 + len(says), there)
-    b.stats((2, 12, 21), ("RUNNING", "RUN", count(up), "white", RUNS), ("STOPPED", "STOP", count(down), "orange" if down else "white", STANDS), ("SITES", "SITES", count(sites), "white", SITES))
+    b.stats((2, 12, 21), ("RUNNING", "RUN", count(up if m.known else None), "white", RUNS), ("STOPPED", "STOP", count(down if m.known else None), "orange" if down else "white", STANDS), ("SITES", "SITES", count(sites), "white", SITES))
 
 
 # ---------- 4 ----------
@@ -325,7 +326,7 @@ def storage(b):
     if len(disks) < len(m.disks) and room:
         b.put(1 + room, 3 if b.pad == 2 else 1, f"{len(m.disks) - len(disks)} more", "faint")
         b.spot(1 + room, 3 if b.pad == 2 else 1, 9, DISKS)
-    b.stats((2, 11, 21), ("FREE", "FREE", short(system.gigabytes(free)) if free is not None else "-", "white", DISKS), ("BACKUP", "BACKUP", m.saved_at() or "none", "white" if m.saved_at() else "orange", SAVED),
+    b.stats((2, 11, 21), ("FREE", "FREE", short(system.gigabytes(free)) if free is not None else "-", "white", DISKS), ("BACKUP", "BACKUP", m.saved_at() or ("none" if m.known else "-"), "white" if m.saved_at() or not m.known else "orange", SAVED),
             ("SHARES", "SHARE", count(m.number("shares")), "white", SHARED))
 
 
@@ -437,7 +438,7 @@ def machines(b):
         b.put(1 + room, left, f"{len(everyone) - len(rows)} more >", "faint")
         b.spot(1 + room, left, 9, SERVERS)
     b.stats((2, 12, 19), ("ONLINE", "ON", f"{sum(x.state == 'on' for x in p.all)}/{len(p.all)}", "white", SERVERS),
-            ("VMS", "VMS", count(b.m.number("vms") or 0), "white", VMS), ("PODS", "PODS", count(b.m.number("pods") or 0), "white", PODS))
+            ("VMS", "VMS", count(b.m.number("vms") or (0 if b.m.known else None)), "white", VMS), ("PODS", "PODS", count(b.m.number("pods") or (0 if b.m.known else None)), "white", PODS))
 
 
 # ---------- 8 ----------

@@ -402,7 +402,7 @@ def run_now(ui, name, label=""):
         return False
     start = time.time()
     while True:
-        time.sleep(0.5)
+        system.rest(0.5)
         st = status(name) if stamp_of(name) != before else {}       # the backup of a second ago isn't this one
         if st:
             history.add(f"Made a backup of {name}", f"{SELF} --backup {name}", root=True)

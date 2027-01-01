@@ -46,7 +46,7 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## Folders, texts and logs
 
-- Type `/etc`: every file is a small box with its real name, its size and the date. One click chooses, a double click opens. The box Back, or the button Back, goes one folder up. Hold Ctrl and click on some, or press "Select several" and click, then press Delete.
+- Type `/etc`: every file is a small box with its real name, its size and the date. One click chooses, a double click opens. The box Up goes one folder up, and the button Back, like Esc, goes to where you were before. Hold Ctrl and click on some, or press "Select several" and click, then press Delete.
 - Click with the right mouse button next to the boxes: New text file, New folder, Find files, Folder size, Biggest first, Newest first, and Classic view for the old list with one line for each file.
 - Make a new text file, type something, press Ctrl+S and Esc. Open it again with a double click. Mark a word with a double click or by dragging, and try the right mouse button: Undo, Cut, Copy, Paste, Delete, Select all. Ctrl+F finds, Ctrl+H replaces. Leave without saving: j++ asks first.
 - To copy a text out of PuTTY to your own computer, hold Shift while you mark it.

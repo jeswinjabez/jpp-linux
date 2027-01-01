@@ -16,7 +16,12 @@ from .steps import action, need
 from .theme import S
 from .ui import Here, shorten
 
-ENDS = set("com org net io dev app info eu de fr uk nl be ch at it es pt pl in us ca au nz jp cn kr br mx co me tv biz gov edu ai cloud online site shop store blog tech xyz se no dk fi ie cz ru tr za sg hk id my th ph ae sa il gr hu ro ua".split())
+ENDS = set("com org net io dev app info eu de fr uk nl be ch at it es pt pl in us ca au nz jp cn kr br mx co me tv biz gov edu ai cloud online site shop store blog tech xyz se no dk fi ie cz ru tr za sg hk id my th ph ae sa il gr hu ro ua ac ad ag al ar bg by cl co cr cy do ec ee eg fm ge gg gl gt hr im ir is je ke kz la lb li lk lt lu lv ly ma mc mn mt mu my na ng "
+           "om pa pe pk pm pr pt qa sc si sk sm sr st su tf tl tn to tt uy uz ve vg vn ws ye za "
+           "academy agency art bar bike blue build cafe camp care chat city click clinic club codes community company design digital directory earth education email energy events express family farm fashion finance fit foundation fun games "
+           "global group guide guru health help hosting house how institute land life link live love ltd management market marketing media moe name network news ninja page partners photo photos pics place plus press pro red rocks school "
+           "science services social software solutions space studio support systems team technology tips today tools top tours town training travel university video watch website wiki win wine work works world wtf zone mobi aero asia cat coop int "
+           "jobs mil museum post tel travel bank icu vip dad day foo nexus new google".split())
 ADDRESS = re.compile(r"(?i)(?:https?://)?(?:[\w-]+(?:\.[\w-]+)*|\d+(?:\.\d+){3}|\[[0-9a-f:]+\])(?::\d+)?(?:[/?#]\S*)?")
 START = "https://lite.duckduckgo.com/lite/"                 # a search page that is small, quick, and made for windows like this one
 SEARCH = START + "?q="
@@ -140,7 +145,9 @@ def paint(sheet, photo, boxes, finer):
             continue
         wide, high = (2, 4) if finer else (1, 1)
         corners = [photo[min(len(photo) - 1, r * high + (high - 1) * (r > top))][min(len(photo[0]) - 1, c * wide + (wide - 1) * (c > left))] for r in (top, under - 1) for c in (left, right - 1)]
+        even = all(max(abs(a - b) for a, b in zip(c, corners[0])) < 24 for c in corners)
         paper = corners[0] if all(light(c) > 0.85 for c in corners) else None        # a drawing on white paper: only the drawing counts
+        night = corners[0] if even and light(corners[0]) < 0.3 else None             # the same on a dark ground, which would be a pattern of single dots
         for r in range(max(0, top), under):
             for c in range(max(0, left), right):
                 if (r, c) in sheet.cells:
@@ -155,7 +162,7 @@ def paint(sheet, photo, boxes, finer):
                             strong = 1.0 if max(abs(a - b) for a, b in zip(p, paper)) > 60 else 0.0
                             p = tuple(max(v, 90) for v in p) if max(p) < 120 else p       # black ink would be lost on a black screen
                         else:
-                            strong = light(p) * 1.15 + 0.03
+                            strong = 0.0 if night and max(abs(a - b) for a, b in zip(p, night)) < 24 else light(p) * 1.15 + 0.03
                         if strong > (ORDER[dx][dy] if finer else 0.02):
                             bits |= DOT[dx, dy]
                             on.append(p)
@@ -224,6 +231,8 @@ def draw(ui, look, photo, cols, rows):
         while c < cols and (r, c) in sheet.cells and c < round((x + w) / CELL):
             c += 1
         room = next((n for n in range(min(most + 1, cols - c)) if (r, c + n) in sheet.cells), min(most + 1, cols - c)) - 1
+        while room < len(text) and c + room + 1 >= cols and c > 1 and (r, c - 1) not in sheet.cells and (r, c - 2) not in sheet.cells:      # at the edge on the right: it begins further left
+            c, room = c - 1, room + 1
         if room >= min(3, len(text)):
             sheet.put(r, c, shorten(text, room), tones[kind], (x, y), over=False)
     for box in look["pictures"]:
@@ -383,6 +392,7 @@ class Window:
             self.typed_plain = False
             self.go("http://" + self.asked[8:])
         elif code.startswith("ERR_CERT"):
+            self.ui.msg, self.ui.details = "", None
             host = urllib.parse.urlsplit(self.asked).netloc
             if self.ui.sure(f"Open {host} without a right certificate?", ["The website can't prove that it is the one it says it is." + {"ERR_CERT_DATE_INVALID": " Its certificate is too old, or the clock of this server is wrong.", "ERR_CERT_AUTHORITY_INVALID": " It made its certificate itself. That is usual for a router, or for your own server."}.get(code, ""),
                                                                                     "On a website that you don't know, don't type a password."], 1, yes="Open it"):
@@ -390,6 +400,7 @@ class Window:
                 self.go(self.asked)
             else:
                 self.say(f"{host} was not opened.")
+                self.ui.msg = ""
         else:
             self.say(WHY.get(code, f"It didn't open: {code.removeprefix('ERR_').replace('_', ' ').lower()}"), True)
 
@@ -440,10 +451,15 @@ class Window:
 
     def choose_file(self, session, more):
         """The page wants a file."""
-        typed = self.ui.ask("Which file? Its whole name, like /home/anita/photo.jpg:")
-        path = os.path.abspath(os.path.expanduser(typed)) if typed else ""
-        if not path or not os.path.isfile(path):
-            self.say(f"There is no file {typed}." if typed else "", bool(typed))
+        from . import files, mine
+        was = os.getcwd()
+        try:
+            os.chdir(mine.HOME)
+            path = files.pick(self.ui, "file")
+        finally:
+            os.chdir(was)
+            self.cols = 0                                   # everything is drawn again
+        if not path:
             return
         if self.engine.folder:                              # Chromium isn't root, so it gets a copy
             copy = os.path.join(self.engine.folder, os.path.basename(path))
@@ -513,6 +529,7 @@ class Window:
     def draw(self):
         ui, look = self.ui, self.look or {}
         url = look.get("url", self.asked)
+        url = self.asked if url.startswith("chrome-error:") else url
         title = look.get("title") or re.sub(r"^https?://(www\.)?", "", url)
         status = [(self.note, "bad" if self.bad else "plain")] if self.note else [(title + (S["dots"] if self.page.loading else ""), "plain")]
         tools = [(f"{S['back']} Back", "go-back", True), ("Forward", "go-forward", False), ("Reload", "go-again", False), ("Start page", "go-start", False), ("Close", "close", True)]
@@ -742,9 +759,10 @@ def browse(ui, target=None, **said):
     except (chrome.Gone, TimeoutError) as e:
         why = str(e)
         if "sandbox" in why.lower():
-            if need(ui, "chromium-sandbox", "On this server Chromium needs this helper, to lock up every website for itself.", "/usr/lib/chromium/chrome-sandbox", lean=True):
-                ui.say("It is installed. Open the browser again.")
-            return
+            if not os.path.exists("/usr/lib/chromium/chrome-sandbox") and need(ui, "chromium-sandbox", "On this server Chromium needs this helper, to lock up every website for itself.", "/usr/lib/chromium/chrome-sandbox", lean=True):
+                engine.close()
+                engine = None
+                return browse(ui, target, **said)
         ui.fail("The browser closed by itself", why.strip()[-1500:] or "Chromium gave no reason. Is there enough memory?")
     finally:
         if engine:

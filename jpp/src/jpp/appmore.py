@@ -4,7 +4,6 @@ import json
 import os
 import re
 import shutil
-import time
 
 from . import system
 from .containers import OLD, SAFE, app, apps, ask, compose_project, engine, image, inspect, inspect_all, port_free, root_for, run_args, step
@@ -45,7 +44,7 @@ def rebuilt(ui, d, new, keep_env=False):
 def still_runs(ui, d, name, seconds=3):
     if not d.get("State", {}).get("Running"):
         return
-    time.sleep(seconds)
+    system.rest(seconds)
     s = inspect(ui, name).get("State", {})
     if not s.get("Running") or s.get("Restarting"):
         ui.say(f"{name} doesn't keep running like this. Type undo to go back, or: why did app {name} stop", bad=True)
@@ -341,7 +340,7 @@ def update_one(ui, name):
     ok, out = ui.sh(f"{e} rm -f {name}{OLD} >/dev/null 2>&1; {e} stop {name} && {e} rename {name} {name}{OLD} && {e} {'run -d' if on else 'create'} {args}", 300)
     if ok and on:
         for _ in range(20):                     # it has to stay alive, and to be healthy when it has a check
-            time.sleep(3)
+            system.rest(3)
             s = inspect(ui, name).get("State", {})
             if s.get("Restarting") or not s.get("Running") or (s.get("Health") or {}).get("Status") == "unhealthy":
                 ok, out = False, f"it didn't keep running: {(s.get('Error') or '')[:100]}"

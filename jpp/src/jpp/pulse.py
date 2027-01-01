@@ -182,6 +182,11 @@ class Machine:
         down = len(off) + sum(n for s, n in self.boxes.items() if s in STILL)
         return up, down, self.number("sites")
 
+    @property
+    def known(self):
+        """Did it say everything once? Before that, nothing may look like a number."""
+        return bool(self.facts)
+
     def saved_at(self):
         """When the last backup was: 02:00 in the last day, or 3d. None: there is none."""
         at = self.facts.get("backup", "").split()

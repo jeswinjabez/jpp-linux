@@ -355,10 +355,11 @@ class Home(unittest.TestCase):
             for which in ("running", "stopped", None):
                 a.run_action("apps.state", which)
             here.apps, here.boxes = {"nginx": True}, {}
-            a.run_action("apps.state", "stopped")
+            with mock.patch.object(a, "page") as page:              # a page with Back, and not only a line above
+                a.run_action("apps.state", "stopped")
+        page.assert_called_once_with("Stopped", "No app is stopped.")
         self.assertEqual(seen, [("Running", ["nginx", "shop"], ["service", "app"]), ("Stopped", ["mariadb", "old"], ["service", "app"]),
                                 ("Running and stopped", ["mariadb", "old", "nginx", "shop"], ["service", "app", "service", "app"])])
-        self.assertEqual(a.msg, "No app is stopped.")
 
     def test_the_numbers_come_from_the_script(self):
         m = pulse.Machine({"name": "x", "host": "", "user": "", "port": 22, "groups": []})

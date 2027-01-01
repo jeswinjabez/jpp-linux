@@ -80,7 +80,7 @@ class Folder(Source):
         sizes.only(self.path)
         found = [Tile("Use this folder", "use", note=self.path)] if self.picks in ("folder", "any") else []
         if self.path != "/":
-            found.append(Tile("Back", "back", note=f"to {os.path.dirname(self.path)}"))
+            found.append(Tile("Up", "back", note=f"to {os.path.dirname(self.path)}"))
         return found + [tile_for(os.path.join(self.path, name), is_folder, size, when) for name, is_folder, size, when in rows]
 
     def up(self):
@@ -154,7 +154,7 @@ class Sizes(Source):
         ui.msg = ""
         rows = sorted(((int(s), p) for s, p in (ln.split("\t", 1) for ln in out.splitlines() if re.match(r"\d+\t/", ln))), reverse=True)
         self.whole = next((s for s, p in rows if p == self.path), 0) or 1
-        found = [Tile("Back", "back", note=f"to {os.path.dirname(self.path)}")] if self.path != "/" else []
+        found = [Tile("Up", "back", note=f"to {os.path.dirname(self.path)}")] if self.path != "/" else []
         for s, p in rows[:300]:
             if p == self.path or s <= 4096:
                 continue
@@ -315,7 +315,7 @@ class Packed(Source):
                 t.size = (t.size or 0) + (0 if is_folder else size)
             else:
                 found[first] = Tile(first, "text" if TEXT.search(first) or "." not in first else "packed" if files.PACKED.search(first) else "other", size, when, data=name)
-        back = [Tile("Back", "back", note=f"to {os.path.basename(self.inner.rstrip('/').rpartition('/')[0]) or os.path.basename(self.file)}")] if self.inner else []
+        back = [Tile("Up", "back", note=f"to {os.path.basename(self.inner.rstrip('/').rpartition('/')[0]) or os.path.basename(self.file)}")] if self.inner else []
         return back + sorted(found.values(), key=lambda t: (t.kind != "folder", t.name.lower()))
 
     def up(self):

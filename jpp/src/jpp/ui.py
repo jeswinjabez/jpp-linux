@@ -4,6 +4,7 @@ From top to bottom: who and where you are, a status panel (messages and errors s
 it), the screen's own content, the input box and the keys. Everything is made of
 text, so it works in PuTTY. theme.py has the colours and characters.
 """
+import base64
 import curses
 import errno
 import getpass
@@ -204,6 +205,9 @@ class Ui:
         self.tick = 1000             # how long to wait for a key before the screen is drawn again
         self.idle = False            # nobody pressed anything since the screen was drawn
         self.later = None            # a key that was read already
+        self.ahead = []              # [(key, click, pasted)]: what was pressed while j++ waited for a command
+        self.jobs = 0                # how many jobs are open, one in the other
+        self.clock_at = None         # (column, text, colour) of the clock in the line at the top
         self.about = None            # what the whole page that is open is about, if it is about one thing
         self.pasted = self.text_clip = ""       # what the terminal pasted, and what was copied in a text window
         self.rubout = None           # is Backspace another key than Ctrl+H here?
@@ -282,17 +286,54 @@ class Ui:
         if self.patient:
             signal.setitimer(signal.ITIMER_REAL, seconds)
 
-    def still_busy(self, *_):
+    def breathe(self):
+        """Called again and again while j++ waits for a command. The clock goes on, and Esc, or a click on Back, gets out of a job that
+        only looks. What is typed meanwhile counts when it is done."""
+        if curses.isendwin() or not self.stack:
+            return
+        if self.clock_at and not self.painter:
+            col, said, tone = self.clock_at
+            now = daytime.text()
+            if now != said and len(now) == len(said):
+                self.put(0, col, now, tone)
+                self.clock_at = col, now, tone
+                self.scr.refresh()
+        self.scr.timeout(0)
+        try:
+            while (k := self._key(False)) is not None:
+                found = [(k, self.clicked, self.pasted)] + [("mouse", w, "") for w in self.waiting]
+                self.waiting = []
+                for key in found:
+                    y, x, what = key[1]
+                    out = key[0] == "esc" or key[0] == "mouse" and what == "click" and self.under(y, x) == ("key", "esc")
+                    if key[0] == "^c":
+                        raise KeyboardInterrupt
+                    if out and system.CARRYING:
+                        self.still_busy("This is being done right now. Ctrl+C stops it.")
+                    elif out and self.jobs:
+                        self.ahead = []
+                        raise system.Left
+                    elif key[0]:
+                        self.ahead.append(key)
+                self.scr.timeout(0)
+        except SystemExit:                                  # the window is gone. What was begun is still finished
+            if not system.CARRYING:
+                raise
+        finally:
+            self.scr.timeout(self.tick)
+
+    def still_busy(self, says="One moment\u2026", *_):
         """In the box where somebody types, so nobody thinks that Enter did nothing."""
+        says = asc(says if isinstance(says, str) else "One moment\u2026")       # the timer calls it with its number
         try:
             if not curses.isendwin():
                 H, W = self.scr.getmaxyx()
                 room = min(W - 2 - self.left * 2, WIDEST) - 6
                 if self.painter:
-                    self.put(H - 2, self.left, asc("One moment\u2026"), self.at("soft"))
+                    self.put(H - 2, self.left, says, self.at("soft"))
                     self.scr.refresh()
                     return
-                self.put(H - 3, self.left + 4, shorten(asc("One moment\u2026"), room).ljust(room), self.at("soft", "panel"))
+                self.put(H - 3, self.left + 4, shorten(says, room).ljust(room), self.at("soft", "panel"))
                 self.scr.refresh()
         except curses.error:
             pass
@@ -311,6 +352,8 @@ class Ui:
         if self.waiting:
             self.clicked = self.waiting.pop(0)
             return "mouse"
+        if self.ahead and not self.later:
+            self.later, self.clicked, self.pasted = self.ahead.pop(0)
         k, self.later = self.later or self._key(), None
         if k is None:
             return None
@@ -319,8 +362,8 @@ class Ui:
             return ""                # the number before it did the job already, so this Enter isn't for the new screen
         return k
 
-    def _key(self):
-        if self.tick == 1000:
+    def _key(self, wait=True):
+        if wait and self.tick == 1000:
             self.scr.timeout(1010 - int(daytime.now() % 1 * 1000))       # with every second of the clock at the top
         try:
             k = self.scr.get_wch()
@@ -358,10 +401,10 @@ class Ui:
                 self.rubout = False
         return self.rubout
 
-    def _next(self):
+    def _next(self, special=False):
         try:
             k = self.scr.get_wch()
-            return k if isinstance(k, str) else ""
+            return k if special or isinstance(k, str) else ""
         except (curses.error, KeyboardInterrupt):
             return ""
 
@@ -369,9 +412,15 @@ class Ui:
         """The rest of a key that starts with Esc. Unknown ones do nothing, so they never end up as text."""
         self.scr.timeout(40)
         try:
-            code = self._next()
+            code = self._next(True)
             if not code:
                 return "esc"
+            if code == "\x1b" or not isinstance(code, str):  # Esc, and a click or another key that came together with it
+                k = self._code() if code == "\x1b" else self._events() if code == curses.KEY_MOUSE else KEYS.get(code, "")
+                if k in ("mouse", "esc"):
+                    self.ahead.append((k, self.clicked, self.pasted))
+                    return "esc"
+                return k                                    # Alt and an arrow is the arrow
             if code == "O":
                 code += self._next()
             elif code == "[":
@@ -758,6 +807,11 @@ class Ui:
         top = len(rows)
         for y, row in enumerate(rows):
             self.draw_row(y, row, x)
+        self.clock_at, col = None, x
+        for text, tone in rows[0]:
+            if re.fullmatch(r"\d\d:\d\d:\d\d", text):
+                self.clock_at = col, text, tone
+            col += len(text)
         view = max(1, H - foot - top)
         if callable(body):
             made = body(w, view)
@@ -1804,13 +1858,13 @@ class Ui:
         return False
 
     def sure(self, title, lines, level, name=None, yes="Go ahead", no="Stop", told=()):
-        """level 1: one key. level 2: red box, type the name (or 'yes'). told: [(question, answer)] to show first."""
-        name = name or "yes"
+        """level 1: one key or one click. level 2: a red box and two steps, so that nobody deletes something by accident: Y twice, or two
+        clicks. Nothing has to be typed. told: [(question, answer)] to show first."""
         title, lines = system.one(title), [ln if ln.startswith((" ", "+", "-")) else system.one(ln) for ln in lines]
-        buf, scroll = "", 0
+        scroll = 0
         red = level >= 2
         tone = "red" if red else "yellow"
-        sure = False                                        # with the mouse: two clicks instead of the name
+        sure = False                                        # red: the first of the two steps is done
         since, wide = time.monotonic(), max([len(clean(n)) for n, _ in told] + [0])
         returns = bool(told) and self.form is not None
         while True:
@@ -1830,11 +1884,9 @@ class Ui:
             head = shorten(clean(title), w - 8)
             rows = self.box(w, [(f" {head} ", self.at(tone, bold=True))], body or [""], self.at(tone, bold=True))
             scroll, _, view = self.frame(
-                self._crumbs("Are you sure?"), rows, buf=buf, scroll=scroll, color=tone, accent=tone,
-                prompt=f"Type {name} and Enter to go ahead" if red else "",
-                buttons=None if red else [("Y", yes, "green"), ("N", no, "red")],
-                tools=[("Click again to go ahead" if sure else yes, "do-it", sure), (no, "stop", False)] if red else None,
-                keys=[("Enter", yes[0].lower() + yes[1:]), ("\u2191\u2193", "scroll"), ("Esc", "change it" if returns else no[0].lower() + no[1:])])
+                self._crumbs("Are you sure?"), rows, scroll=scroll, color=tone, accent=tone,
+                buttons=[("Y", f"{yes}: press or click once more" if sure else yes, "red" if sure else "green"), ("N", no, "red")],
+                keys=[("Y" if red else "Enter", yes[0].lower() + yes[1:]), ("\u2191\u2193", "scroll"), ("Esc", "change it" if returns else no[0].lower() + no[1:])])
             k, _, what = self._mouse_key(self.getkey())
             if k == "enter" and time.monotonic() - since < 0.6:
                 since = time.monotonic()     # it was meant for the screen before, or Enter is being held down
@@ -1847,24 +1899,14 @@ class Ui:
                 scroll += 1 if k == "down" else view
             elif k in ("up", "pgup"):
                 scroll = max(0, scroll - (1 if k == "up" else view))
-            elif k in ("esc", "^c", "place", "stop") or (not red and k in ("n", "N")):
-                self.went_back = k not in ("^c", "place", "stop", "n", "N")
+            elif k in ("esc", "^c", "place", "n", "N"):
+                self.went_back = k not in ("^c", "place", "n", "N")
                 self.say("Stopped. Nothing was changed.")
                 return False
-            elif not red:
-                if k in ("y", "Y", "enter"):
-                    break
-            elif k == "do-it":
-                if sure and time.monotonic() - since > 0.4:       # a double click is only one of the two
+            elif k in ("y", "Y") or k == "enter" and not red:
+                if not red or sure and time.monotonic() - since > 0.4:       # a double click is only one of the two
                     break
                 sure, since = True, time.monotonic()
-            elif k == "enter":
-                if buf.strip() == name:
-                    break
-                self.say("That didn't match, so nothing was run.", bad=True)
-                return False
-            else:
-                buf = self.after_key(k, buf)
         self.draw()
         return self.may_change(title)
 

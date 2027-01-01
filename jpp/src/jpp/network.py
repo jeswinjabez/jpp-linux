@@ -4,6 +4,7 @@ A change of the address could cut you off, so it goes back by itself: the server
 minutes for a "keep it" from somebody who really got in with the new address.
 """
 import collections
+import fcntl
 import functools
 import glob
 import ipaddress
@@ -25,7 +26,42 @@ DONE = f"{STATE}/done"
 WAIT = 180
 
 
+def from_linux(args):
+    """What "ip -j" says about cards, addresses and the way out, read from Linux itself. For a small Debian that doesn't have that program."""
+    if args[-1] == "default" and "-6" not in args:
+        try:
+            with open("/proc/net/route") as f:
+                ways = [ln.split() for ln in f.readlines()[1:]]
+        except OSError:
+            return []
+        return [{"dst": "default", "gateway": socket.inet_ntoa(struct.pack("<I", int(w[2], 16))), "dev": w[0]} for w in ways if int(w[1], 16) == 0 == int(w[7], 16)]
+    if "addr" not in args:
+        return []
+    found = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        for index, name in socket.if_nameindex():
+            on = int(in_sys(name, "flags") or "0", 16)
+            card = {"ifindex": index, "ifname": name, "flags": ["UP"] * (on & 1) + ["NO-CARRIER"] * (in_sys(name, "carrier") == "0"), "operstate": in_sys(name, "operstate").upper(), "address": in_sys(name, "address"), "addr_info": []}
+            try:
+                v4, mask = (fcntl.ioctl(s.fileno(), what, struct.pack("256s", name.encode()[:15]))[20:24] for what in (0x8915, 0x891b))
+                card["addr_info"].append({"family": "inet", "local": socket.inet_ntoa(v4), "prefixlen": bin(int.from_bytes(mask, "big")).count("1"), "scope": "host" if v4[0] == 127 else "global"})
+            except OSError:
+                pass                                        # it has none
+            found.append(card)
+    try:
+        with open("/proc/net/if_inet6") as f:
+            for raw, _, size, scope, _, name in (ln.split() for ln in f):
+                for card in found:
+                    if card["ifname"] == name:
+                        card["addr_info"].append({"family": "inet6", "local": str(ipaddress.ip_address(bytes.fromhex(raw))), "prefixlen": int(size, 16), "scope": {"00": "global", "10": "host"}.get(scope, "link")})
+    except (OSError, ValueError):
+        pass
+    return found
+
+
 def ip_json(ui, *args):
+    if not system.have("ip"):
+        return from_linux(args)
     ok, out = look(ui, "ip", "-j", *args)
     try:
         return json.loads(out) if ok and out.strip() else []
@@ -883,7 +919,7 @@ def use(ui, target=None, **said):
     ui.say("Measuring for 2 seconds...")
     a = traffic()
     target = target if target in a else None                # "how much traffic has the server": not a card called "has"
-    time.sleep(2)
+    system.rest(2)
     b = traffic()
     rows = [(n, system.gigabytes(b[n][0]), system.gigabytes(b[n][1]), f"{(b[n][0] - a.get(n, b[n])[0]) * 4 / 1e6:.1f} Mbit/s", f"{(b[n][1] - a.get(n, b[n])[1]) * 4 / 1e6:.1f} Mbit/s")
             for n in b if (n == target if target else n != "lo" and not n.startswith("veth"))]

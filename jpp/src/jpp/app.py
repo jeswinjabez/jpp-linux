@@ -1,5 +1,7 @@
 """j++: the home screen, the areas, plain-English input and Linux passthrough."""
+import contextlib
 import curses
+import errno
 import inspect
 import os
 import re
@@ -12,7 +14,7 @@ import threading
 import time
 import traceback
 
-from . import __version__, backup, browser, daytime, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, settings, spec, system, theme, watch
+from . import __version__, backup, browser, daytime, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, settings, spec, system, tables, theme, watch
 from . import (actions, apache, appmore, appshop, balance, ca, chores, cicd, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, desktop, directory, filetools, firmware, fwmore, iscsi, jobs, kernel, kube, kubemore, ldapserver, limits, liveview, locks, loghost,
                machines, mailserver, monitor, netmore, netserver, nettools, otherdb, own, people, power, printers, quotas, registry, router, safe, security, shares, sitemore, sitetools, standby, storage, swarm, sync, systems, textjobs,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi, windomain)  # noqa: F401 (their jobs)
@@ -437,7 +439,8 @@ class App(Ui):
             self.say(f"This needs admin rights, and {system.me()} isn't an admin here.", bad=True)
             return False
         limited = self.role() == "operator" and system.me() not in system.admins()
-        if subprocess.run(["sudo", "-n", "-v"], capture_output=True, stdin=subprocess.DEVNULL).returncode != 0:
+        # An account that never needs a password is asked for one by "sudo -v" all the same, when its group has another rule.
+        if all(subprocess.run(["sudo", "-n", how], capture_output=True, stdin=subprocess.DEVNULL).returncode for how in ("-v", "true")):
             self.leave()
             print("\nj++ needs your password for admin rights" + (f" ({why})" if why else "") + ".")
             ok = subprocess.run(["sudo", "-v"]).returncode == 0
@@ -516,7 +519,8 @@ class App(Ui):
                 cmd = ["sudo", "-n"] + cmd
         if not look and not self.wait_for_apt(cmd, lambda text: (self.say(text), self.draw())):
             return 130, "Stopped."
-        code, out = system.run(cmd, timeout=timeout, input_text=input_text)
+        with contextlib.nullcontext() if look else system.to_the_end():
+            code, out = system.run(cmd, timeout=timeout, input_text=input_text)
         if not look:
             system.SEEN.clear()             # what it changed isn't somebody else's change
         if code != 0 and not look:
@@ -677,6 +681,7 @@ class App(Ui):
         self.warned = None
         system.SEEN.clear()
         self.changed = self.renewed = False
+        self.jobs += 1
         self.purpose = ""
         self.no_admin = False           # the password wasn't given in this job: don't ask again just to look
         try:
@@ -686,14 +691,27 @@ class App(Ui):
                     break
                 except Again:
                     self.form = self.walk = None
+        except system.Left:                 # Esc while it was looking for something: simply back
+            self.form = self.walk = None
+            if self.msg.endswith(("...", "\u2026")):
+                self.msg, self.details = "", None
         except KeyboardInterrupt:
             self.say("Stopped.")
         except (Stop, Back):
             self.form = self.walk = None
             self.say("Stopped. Nothing was changed.")
+        except OSError as e:
+            if e.errno not in (errno.ENOSPC, errno.EDQUOT, errno.EROFS):
+                own.remember_error(f"typed: {redact(str(getattr(self, 'whole', '')))[:200]}\n{traceback.format_exc()}")
+                self.say(f"Something went wrong in j++: {e.__class__.__name__}: {e}", bad=True)
+            else:
+                self.say("This disk can only be read right now, so nothing was saved. To see why, type: what's wrong" if e.errno == errno.EROFS else
+                         "The disk is full, so nothing was saved. To make room, type: what uses the most space", bad=True)
         except Exception as e:
             own.remember_error(f"typed: {redact(str(getattr(self, 'whole', '')))[:200]}\n{traceback.format_exc()}")
             self.say(f"Something went wrong in j++: {e.__class__.__name__}: {e}", bad=True)
+        finally:
+            self.jobs -= 1
         if self.after and self.renewed:     # the list is empty now, or it wasn't made again
             _, _, self.msg, self.msg_bad, self.details = self.after
             self.after = None
@@ -1339,14 +1357,19 @@ class App(Ui):
 
     def real_sql(self, line):
         """Is this SQL for a database, and not a question to the server itself (select * from people)?"""
-        if not dbopen.on_the_server(line) or not self.has_databases():
+        if not dbopen.on_the_server(line):
             return False
-        if not query.is_query(line):
+        here = self.has_databases()
+        if here and not query.is_query(line):
             return True
         named = [w.lower() for w in re.findall(r"(?i)\b(?:from|into|update|table|join|describe|desc)\s+[`\"]?([\w.$-]+)", dbopen.bare_names(line))]
-        if any(query.table_of(w) for w in named):
+        if any(w in tables.SAID for w in named):
             return False
-        return bool(inside.about(self, line).table) or not re.match(r"(?i)\s*(select|with)\b", line)
+        if here and inside.about(self, line).table or re.match(r"(?i)\s*(insert\s+into|(create|alter|drop|truncate)\s+table)\s", line):
+            return True
+        if any(query.table_of(w) for w in named):           # a name with a mistake in it
+            return False
+        return not re.match(r"(?i)\s*(select|with)\b", line) if here else bool(re.match(r"(?i)\s*(update\s+\S+\s+set|delete\s+from)\s", line))
 
     def has_databases(self):
         return bool(databases.engines()) or bool(databases.here())
@@ -1529,7 +1552,7 @@ Back: the orange Back at the top left goes to the screen you came from, like Esc
 Letters: type one and press Enter. L Linux shell, S settings, U undo, Q exit. / searches, like "/logs".
   ? explains the screen you are on.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
-  Commands that delete data (rm -r, find -delete, mkfs...) ask you to type yes.
+  Commands that delete data (rm -r, find -delete, mkfs...) ask first, and then once more.
 Linux shell: type L and press Enter. It shows the Linux commands that j++ ran, and starts in the folder
   you opened last. Type exit, j++ or Ctrl+D to come back.
 Names: the name of a job, exactly as it is in the lists, starts that job.
@@ -1540,7 +1563,7 @@ Something is broken? Say it: "nginx won't start", "no internet", "what's wrong",
   If it can't tell, "create a report" puts the logs an expert needs into one file.
 
 Files: type a folder, like /var/log, to open it. Everything in it is a small box with its name and its
-  size. A double click opens it, and the box Back goes one folder up. Ctrl and a click chooses several,
+  size. A double click opens it, and the box Up goes one folder up. Ctrl and a click chooses several,
   Delete takes all of them. The right button next to the boxes has a new text file, sorting by size,
   and the classic view with one line for each file. Logs, the Trash, backups and what a search found
   look the same.
@@ -1556,7 +1579,7 @@ Live view: what uses the server right now. A click on the head of any column sor
   click turns it round. The right button on a program: end it, or restart its service.
 
 Undo: what j++ changes can be undone with "undo", or later in Security \u203a History. Before it deletes
-  something for good, you type its name, or click twice.
+  something for good it asks: press Y, or click, and then once more.
 
 Look-only mode: everybody can look, but changes ask for the admin password. Type "read only mode"
   to turn it on, "unlock" to allow changes for a while and "lock" to lock again. How long that is,
@@ -1665,6 +1688,7 @@ def main(argv=None):
         app = None
         try:
             app = App(scr, terminal)
+            system.MEANWHILE = app.breathe
             app.window_size = window
             if not window.fits and window.on and not app.settings.get("small"):
                 app.settings["small"] = True                    # said once
@@ -1682,6 +1706,7 @@ def main(argv=None):
     try:
         curses.wrapper(run)
     finally:
+        system.MEANWHILE = None
         window.back()
     if reborn:
         os.environ["JPP_SAYS"] = reborn[0]

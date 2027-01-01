@@ -1,6 +1,5 @@
 """Containers: well-known apps, ready to start. Each needs only a port and a place for its data."""
 import re
-import time
 
 from . import router, system
 from .containers import apps, docker_here, inspect, port_free
@@ -137,7 +136,7 @@ def new(ui, w, target=None, **said):
         state, again = seen.get("State", {}), seen.get("RestartCount") or 0
         if ok or again > 3 or not state.get("Running") and _ > 3:
             break
-        time.sleep(2)
+        system.rest(2)
     url = f"{here}:{port}" if key in NO_PAGE else f"http://{here}:{port}/{PAGE.get(key, '')}".rstrip("/")
     text = f"Address     {url}\n" + "".join(f"{'Password' if len(made) == 1 else k}    {v}\n" for k, v in made.items()) + f"\nFirst: {first}."
     if made:

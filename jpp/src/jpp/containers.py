@@ -133,7 +133,9 @@ def state(ui, target=None):
     """What the numbers Running and Stopped on the home screen count: the services behind websites, databases and mail, and the
     containers. target: running or stopped, None for all of them with the stopped ones first."""
     from .steps import ACTIONS
-    here = ui.live.pulse.here
+    here, began = ui.live.pulse.here, time.monotonic()
+    while ui.live.pulse.running and not here.known and time.monotonic() - began < 15:       # a click right after j++ opened
+        system.rest(0.1)
     about = {n: d for n, _, d in system.list_services()} if here.apps else {}
     rows = [(n, "running" if system.is_active(n) == "active" else "stopped", about.get(n, "service"), "") for n in sorted(here.apps)]
     if here.boxes:
@@ -141,7 +143,8 @@ def state(ui, target=None):
     boxes = {r[0] for r in rows[len(here.apps):]}
     rows = sorted((r for r in rows if target in (None, r[1])), key=lambda r: (r[1] == "running", r[0]))
     if not rows:
-        ui.say({"running": "No app is running yet.", "stopped": "No app is stopped."}.get(target, "There are no apps yet."))
+        name, says = {"running": ("Running", "No app is running yet."), "stopped": ("Stopped", "No app is stopped.")}.get(target, ("Running and stopped", "There are no apps yet."))
+        ui.page(name, says)
         return
     i = ui.choose({"running": "Running", "stopped": "Stopped"}.get(target, "Running and stopped"), lines_of(rows),
                   things=[Thing("app", r[0], running=r[1] == "running") if r[0] in boxes else Thing("service", r[0], state="active" if r[1] == "running" else "inactive") for r in rows])
@@ -200,7 +203,7 @@ def new(ui, w, target=None, **said):
     if outside and not where:
         lines.append(f"Docker opens port {outside} itself, also when the firewall is on." if e == "docker" else f"To let others in, the firewall must let port {outside} in.")
     if carry_out(ui, f"Start {name}?", [step(ui, args, undo=f"rm -f {name}", data="\n".join(pairs) + "\n" if pairs else None, show=shown)], f"{name} is started.", lines):
-        time.sleep(1.5)
+        system.rest(1.5)
         state = inspect(ui, name).get("State", {})
         if not state.get("Running") or state.get("Restarting"):
             ui.say(f"{name} stopped right away. Type: why did app {name} stop", bad=True)
@@ -392,7 +395,7 @@ def update(ui, w, target=None, **said):
     if carry_out(ui, f"Update {name}?", plan, f"{name} uses the new {image} now.",
                  ["The app stops for a moment and starts again with the new image and the same settings, ports and folders.",
                   "The old one is kept, stopped, so undo brings it back.", "Files inside the app that aren't in a kept folder are gone."]) and on:
-        time.sleep(3)
+        system.rest(3)
         if not inspect(ui, name).get("State", {}).get("Running"):
             ui.say(f"The new {name} doesn't keep running. Type undo to go back to the old one, or: why did app {name} stop", bad=True)
 

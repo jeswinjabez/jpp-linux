@@ -1304,7 +1304,7 @@ def apply(ui, finding, fix, service, depth):
         return
     ok, text = fix.after() if fix.after else (True, "")
     if ok and service:
-        time.sleep(1)                       # a service that crashes does so right away
+        system.rest(1)                       # a service that crashes does so right away
         ok = system.is_active(service) == "active"
         text = f"{service} is running." if ok else ""
         if ok:

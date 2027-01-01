@@ -250,12 +250,12 @@ def lines(ui, m, w):
 def columns(w):
     """[(key, title, width)] of what fits in a list this wide. The name takes what is left."""
     if w >= 104:
-        return [("name", "PROGRAM", 0), ("cpubar", "CPU", 10), ("cpu", "", 5), ("membar", "MEMORY", 10), ("mem", "", 7), ("disk", "DISK", 9), ("who", "OWNER", 11), ("old", "RUNNING", 7), ("unit", "SERVICE", 18)]
+        return [("name", "PROGRAM", 0), ("cpubar", "CPU", 10), ("cpu", "", 5), ("membar", "MEMORY", 10), ("mem", "", 7), ("disk", "DISK", 9), ("who", "OWNER", 11), ("old", "RUNNING", 8), ("unit", "SERVICE", 18)]
     if w >= 84:
-        return [("name", "PROGRAM", 0), ("cpubar", "CPU", 8), ("cpu", "", 5), ("mem", "MEMORY", 7), ("disk", "DISK", 9), ("who", "OWNER", 10), ("old", "RUNNING", 7), ("unit", "SERVICE", 12)]
+        return [("name", "PROGRAM", 0), ("cpubar", "CPU", 8), ("cpu", "", 5), ("mem", "MEMORY", 7), ("disk", "DISK", 9), ("who", "OWNER", 10), ("old", "RUNNING", 8), ("unit", "SERVICE", 12)]
     if w >= 68:
-        return [("name", "PROGRAM", 0), ("cpubar", "CPU", 6), ("cpu", "", 5), ("mem", "MEMORY", 7), ("disk", "DISK", 9), ("who", "OWNER", 9), ("old", "RUNNING", 7)]
-    return [("name", "PROGRAM", 0), ("cpu", "CPU", 5), ("mem", "MEMORY", 7), ("who", "OWNER", 8), ("old", "RUNNING", 7)]
+        return [("name", "PROGRAM", 0), ("cpubar", "CPU", 6), ("cpu", "", 5), ("mem", "MEMORY", 7), ("disk", "DISK", 9), ("who", "OWNER", 9), ("old", "RUNNING", 8)]
+    return [("name", "PROGRAM", 0), ("cpu", "CPU", 5), ("mem", "MEMORY", 7), ("who", "OWNER", 8), ("old", "RUNNING", 8)]
 
 
 SORT_OF = {"cpubar": "cpu", "membar": "memory", "mem": "memory"}            # the other ones have the name of their column
@@ -546,14 +546,7 @@ def end(ui, p):
         return
     if p.unit and ui.blocked(["systemctl", "stop", p.unit]):
         return
-    if not ui.may_change(f"end {p.name}"):
-        return
-    typed = ui.ask(f"End {p.name}? What isn't saved in it is lost. Type part of its name to go ahead:")
-    if not typed:
-        ui.say("Stopped. Nothing was changed.")
-        return
-    if typed.lower() not in p.name.lower():
-        ui.say(f"{typed} isn't part of the name {p.name}, so nothing was ended.", bad=True)
+    if not ui.confirm(f"End {p.name}?", ["What isn't saved in it is lost."], 2, yes="End it"):
         return
     if not there(p):
         ui.say(f"{p.name} has ended already.")

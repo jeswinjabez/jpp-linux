@@ -199,7 +199,7 @@ def make(ui, w, target=None, **said):
     unit = f"/etc/systemd/system/{name}.service"
     if carry_out(ui, f"Make the service {name}?", [Put(unit, text, "644"), RELOAD, Run(f"systemctl enable --now {name}", undo=f"systemctl disable --now {name}")],
                  f"{name} is running.", ["It starts now, again after a crash, and with the server."]):
-        time.sleep(2)
+        system.rest(2)
         if system.is_active(name) not in ("active", "activating") or system.show_unit(name, "NRestarts").get("NRestarts", "0") != "0":
             ui.say(f"{name} doesn't keep running. For the reason, type: what's wrong with {name}", bad=True)
 
@@ -312,7 +312,7 @@ def measure(seconds=1.0):
                 pass
         return found
     a, start = ticks(), time.monotonic()
-    time.sleep(seconds)
+    system.rest(seconds)
     b, took = ticks(), time.monotonic() - start
     hz, page, rows = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"), []
     import pwd
@@ -947,7 +947,7 @@ def busy(ui, target=None):
                 found[m.group(1)] += int(m.group(2))
         return found
     a, pa, start = disk_numbers(), programs_(), time.monotonic()
-    time.sleep(3)
+    system.rest(3)
     b, pb, took = disk_numbers(), programs_(), time.monotonic() - start
     ui.msg = ""
     rows = [(d, f"{(b[d][0] - a[d][0]) / took / 1e6:.1f} MB/s", f"{(b[d][1] - a[d][1]) / took / 1e6:.1f} MB/s", f"{min(100, (b[d][2] - a[d][2]) / took / 10):.0f}%") for d in b if d in a]
@@ -1387,6 +1387,10 @@ def now_(ui, target=None):
 
 
 WSL_CONF = "/etc/wsl.conf"
+# Linux moves its clock by the whole distance of the zone when a program sets one for the first time after the start. systemd prevents
+# that, but not in a container, and not everywhere in a Linux inside Windows. So: did the clock jump meanwhile? Then it goes back.
+STEADY = ('a=$(date +%s); u=$(cut -d. -f1 /proc/uptime); {}; r=$?; b=$(( $(date +%s) - a - $(cut -d. -f1 /proc/uptime) + u )); '
+          'if [ $b -gt 60 ] || [ $b -lt -60 ]; then date -s "@$(( $(date +%s) - b ))" > /dev/null; fi; exit $r')
 
 
 @action("sys.zone")
@@ -1409,7 +1413,7 @@ def zone(ui, w, target=None, **said):
     if name != old:
         by_hand = "ln -sfn /usr/share/zoneinfo/{0} /etc/localtime && echo {0} > /etc/timezone"      # without systemd, or when the old one is a name that Debian doesn't know
         known = code == 0 and old in zones
-        plan = [Run(f"timedatectl set-timezone {name}", undo=f"timedatectl set-timezone {old}") if known else Run(by_hand.format(name), undo=by_hand.format(old))]
+        plan = [Run(STEADY.format(f"timedatectl set-timezone {name}"), undo=STEADY.format(f"timedatectl set-timezone {old}"), show=f"timedatectl set-timezone {name}") if known else Run(by_hand.format(name), undo=by_hand.format(old))]
     conf = read(ui, WSL_CONF) or ""
     if daytime.in_windows() and not re.search(r"(?mi)^\s*useWindowsTimezone\s*=\s*false", conf):
         rest = re.sub(r"(?mi)^\s*useWindowsTimezone\s*=.*\n?", "", conf)
@@ -1459,7 +1463,7 @@ def sync_now(ui, target=None):
         return
     for _ in range(16):
         ui.say("Asking the time servers...")
-        time.sleep(0.5)
+        system.rest(0.5)
         if unit != "systemd-timesyncd" or "NTPSynchronized=yes" in system.run(["timedatectl", "show"])[1]:
             moved = time.time() - time.monotonic() - before
             ui.say(f"The clock is right: {time.strftime('%H:%M:%S')}." + (f" It was {abs(moved):.1f} seconds {'behind' if moved > 0 else 'ahead'}." if abs(moved) > 0.5 else " It was right already."))

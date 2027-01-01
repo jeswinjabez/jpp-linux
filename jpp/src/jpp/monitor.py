@@ -481,7 +481,7 @@ def add_server(ui, w, target=None, **said):
             return
     closed, until = [s["name"] for s in good if not metrics(s["host"])], time.monotonic() + 15
     while closed and time.monotonic() < until:                     # a slow server needs a moment to start it
-        time.sleep(1)
+        system.rest(1)
         closed = [s["name"] for s in good if s["name"] in closed and not metrics(s["host"])]
     if closed:
         ui.say(f"{' and '.join(closed)}: port 9100 is closed for this server. Something between them blocks it, maybe the firewall of the hoster.", bad=True)

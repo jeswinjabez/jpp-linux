@@ -240,7 +240,7 @@ class OnlyEsc(unittest.TestCase):
         self.assertEqual(a.stack[-1].sel, 1)
         a.scr = Layers(24, 80, ["\x1b"])
         a.scr.ends = True
-        with mock.patch.object(a, "_next", lambda: ""), self.assertRaises(SystemExit):
+        with mock.patch.object(a, "_next", lambda *_: ""), self.assertRaises(SystemExit):
             a.loop()
         self.assertEqual(a.stack[-1].crumbs, ["j++", "Apps and websites", "Containers"])
 

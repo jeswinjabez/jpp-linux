@@ -1,7 +1,7 @@
 """The j++ map: the areas, their screens, and every job j++ can do.
 
 A job is job(action, name, short line, level, sentences...).
-Level: 0 runs straight away, 1 asks before it starts, 2 deletes something for good, so you type its name. None of this stands on a screen.
+Level: 0 runs straight away, 1 asks before it starts, 2 deletes something for good, so it takes two steps. None of this stands on a screen.
 The sentences are the plain-English ways to ask for it. A word in {} is a name to fill in,
 like {person}; a word in () may be left out.
 """

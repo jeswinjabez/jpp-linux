@@ -199,9 +199,9 @@ class End(unittest.TestCase):
         name, _, start, _ = liveview.read_stat(text)
         return child, liveview.Program(child.pid, start, "me", os.geteuid(), name, " ".join(cmd), "")
 
-    def end(self, p, typed, **more):
+    def end(self, p, sure=True, **more):
         a = app()
-        a.ask = mock.Mock(return_value=typed)
+        a.confirm = mock.Mock(return_value=sure)
         a.capture = lambda cmd, **k: (subprocess.run(["sh", "-c", '"$@"', "sh", *cmd]).returncode, "")      # sh has its own kill
         for k, v in more.items():
             setattr(a, k, v)
@@ -209,16 +209,16 @@ class End(unittest.TestCase):
             liveview.end(a, p)
         return a, note
 
-    def test_a_wrong_name_ends_nothing(self):
+    def test_it_asks_first_and_nothing_has_to_be_typed(self):
         child, p = self.program("sleep", "50")
-        for typed in ("nginx", None, ""):
-            a, note = self.end(p, typed)
-            self.assertIsNone(child.poll())
-            note.assert_not_called()
+        a, note = self.end(p, False)
+        self.assertIsNone(child.poll())
+        note.assert_not_called()
+        self.assertEqual(a.confirm.call_args.args[2], 2)           # a red question: two steps
 
-    def test_part_of_the_name_ends_it(self):
+    def test_a_yes_ends_it(self):
         child, p = self.program("sleep", "50")
-        a, note = self.end(p, "SLE")
+        a, note = self.end(p)
         self.assertEqual(child.wait(2), -signal.SIGTERM)
         self.assertIn("sleep was ended.", a.msg)
         note.assert_called_once()
@@ -226,36 +226,36 @@ class End(unittest.TestCase):
     def test_what_does_not_listen_is_forced(self):
         child, p = self.program(sys.executable, "-c", "import signal, time; signal.signal(15, signal.SIG_IGN); print('x', flush=True); time.sleep(50)")
         with mock.patch.object(liveview, "gone", side_effect=lambda p, patience, real=liveview.gone: real(p, min(patience, 0.4))):
-            a, note = self.end(p, p.name)
+            a, note = self.end(p)
         self.assertEqual(child.wait(2), -signal.SIGKILL)
         self.assertIn("by force", a.msg)
 
     def test_never_j_itself_nor_the_first_program(self):
         for pid in (1, os.getpid(), os.getppid()):
             p = liveview.Program(pid, 0, "root", 0, "x", "x", "")
-            a, note = self.end(p, "x")
-            a.ask.assert_not_called()
+            a, note = self.end(p)
+            a.confirm.assert_not_called()
             self.assertTrue(a.msg_bad)
 
     def test_another_program_with_the_same_number_is_left_alone(self):
         child, p = self.program("sleep", "50")
         p.start += 1
-        self.end(p, "sleep")
+        self.end(p)
         self.assertIsNone(child.poll())
 
     def test_a_service_that_starts_again_is_named(self):
         child, p = self.program("sleep", "50")
         p.unit = "shop"
         with mock.patch.object(system, "is_active", return_value="active"):
-            a, _ = self.end(p, "sleep", blocked=lambda *k: False)
+            a, _ = self.end(p, blocked=lambda *k: False)
         self.assertIn("stop shop", a.msg)
 
     def test_remote_login_is_guarded(self):
         p = liveview.Program(5, 0, "root", 0, "sshd", "sshd", "ssh")
         asked = []
-        a, _ = self.end(p, "sshd", blocked=lambda cmd, *k: asked.append(cmd) or True)
+        a, _ = self.end(p, blocked=lambda cmd, *k: asked.append(cmd) or True)
         self.assertEqual(asked, [["systemctl", "stop", "ssh"]])
-        a.ask.assert_not_called()
+        a.confirm.assert_not_called()
 
 
 class Grow(unittest.TestCase):

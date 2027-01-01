@@ -1130,7 +1130,7 @@ def mail_retry(ui, target=None):
         ui.say("No mail is waiting.")
     elif n:
         if carry_out(ui, "Try the waiting mail again", [Run("postqueue -f")], f"{system.many(n, 'mail')} tried again now.", ask=False):
-            time.sleep(3)
+            system.rest(3)
             left = waiting_mail(ui)
             ui.say(f"All {system.many(n, 'mail')} went out." if not left else f"{system.many(left, 'mail')} still waiting. For the reason, type: show waiting mail", bad=bool(left))
 
