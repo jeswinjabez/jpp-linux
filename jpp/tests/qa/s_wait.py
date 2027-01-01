@@ -25,7 +25,7 @@ def start(say="", who="root"):
     if say:
         t.type(say)
         t.key("enter", quiet=0.3, most=2)
-        if t.wait("The best one is on top", 3) is not None:
+        if t.wait("The best one is on top", 10) is not None:
             t.key("enter", quiet=0.2, most=1)
     return t
 

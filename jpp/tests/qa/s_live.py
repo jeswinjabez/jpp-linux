@@ -359,9 +359,11 @@ def _():
     a = rows(t)[0]
     for _ in range(6):
         t.mouse(25, 40, 65, quiet=0.1)
+    t.read(until=lambda: rows(t)[0] != a, most=3)
     assert rows(t)[0] != a, t.text()
     for _ in range(9):
         t.mouse(25, 40, 64, quiet=0.1)
+    t.read(until=lambda: rows(t)[0].split()[1] == a.split()[1], most=3)
     assert rows(t)[0].split()[1] == a.split()[1], t.text()
 
 

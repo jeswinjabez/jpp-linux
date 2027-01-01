@@ -187,7 +187,10 @@ def job_check(area, sub, jobs, more):
                             top(t)
                     DEEP[label] = turn + 2
                 at = card(t, label)
+                left = body(t)
                 t.mouse(*at, quiet=0.1)                          # one click: it is chosen, and nothing happens
+                if kinds and what == "message":                  # the message of the job before is gone now, on a busy server a bit later
+                    t.read(until=lambda: body(t) != left, most=5)
                 assert t.crumbs() == here, f"one click already opened {t.crumbs()}"
                 time.sleep(0.62)
                 was = body(t)

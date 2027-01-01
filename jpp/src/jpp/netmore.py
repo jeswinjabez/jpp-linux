@@ -6,7 +6,7 @@ import json
 import os
 import re
 
-from .network import address_plan, cards, change_address, interfaces_text, ip_json, main_card, manager, one_address, pick_card, used_card
+from .network import address_plan, cards, change_address, interfaces_text, ip_json, main_card, manager, one_address, pick_card, settled, used_card
 from .steps import Put, Run, action, carry_out, guided, is_number, lines_of, look, q, read, table
 
 HOLD = "/etc/jpp/net"
@@ -196,6 +196,7 @@ def used(ui, address):
 
 @action("net.extras")
 def show(ui, target=None):
+    settled(ui)
     rows, here = [], {c["ifname"]: c for c in cards(ui, True)}
     for x in extras():
         if x["kind"] == "address":
@@ -366,6 +367,7 @@ def bridge(ui, w, target=None, **said):
 @action("net.dropextra")
 @guided("Remove one of these networks", "Which one")
 def drop(ui, w, target=None, **said):
+    settled(ui)
     rows = extras()
     name = w.pick("Which one", [(x["name"], f"{x['name']}   {KINDS[x['kind']]}{'   ' + (x.get('address') or x.get('to') or '') if x['kind'] in ('address', 'route') else ''}") for x in rows], given=said.get("name") or target,
                   empty="There are none that j++ made.")

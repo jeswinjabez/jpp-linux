@@ -216,8 +216,22 @@ def card(ui, w, target=None, **said):
               ["After a restart of the server it is on again." if on else ""])
 
 
+def settled(ui):
+    """The way back of an earlier change runs by itself, so that no lost connection can stop it. On a slow server it
+    needs half a minute, and its last steps would take away a part of the next change. So that one waits for it."""
+    if not os.path.isdir(STATE):
+        return
+    for n in range(90):
+        if not look(ui, "systemctl", "list-units", "--no-legend", "--plain", "--state=active,activating,deactivating", "jpp-net-go.service", "jpp-net-back*.service", "jpp-net-undo-*.service")[1].strip():
+            return
+        if n == 0:
+            ui.say("The last change of the network isn't finished yet. One moment...")
+        system.rest(1)
+
+
 def manager(ui):
     """What looks after the network here: NetworkManager, netplan, networkd or ifupdown."""
+    settled(ui)
     if system.is_active("NetworkManager") == "active":
         return "NetworkManager"
     if system.have("netplan") and glob.glob("/etc/netplan/*.yaml"):

@@ -189,6 +189,33 @@ class TheNetwork(unittest.TestCase):
                 self.assertNotIn("asked", "\n".join(a.scr.lines()))
 
 
+class TheWayBack(unittest.TestCase):
+    """A change of the network that is being undone runs on by itself."""
+
+    def setUp(self):
+        self.ui, self.at = QuietApp(), tempfile.mkdtemp()
+        for where in (mock.patch.object(network, "STATE", self.at), mock.patch.object(system, "rest")):
+            self.addCleanup(where.stop)
+            self.rest = where.start()
+
+    def test_the_next_change_waits_for_it(self):
+        answers = ["jpp-net-undo-17.service loaded active running sh back.sh\n"] * 3 + [""]
+        with mock.patch.object(network, "look", lambda *a, **k: (True, answers.pop(0))):
+            network.settled(self.ui)
+        self.assertEqual((answers, self.rest.call_count, len(self.ui.said)), ([], 3, 1))
+        self.assertIn("isn't finished yet", self.ui.said[0])
+
+    def test_nobody_waits_for_ever(self):
+        with mock.patch.object(network, "look", lambda *a, **k: (True, "jpp-net-undo-17.service loaded active running x")):
+            network.settled(self.ui)
+        self.assertEqual(self.rest.call_count, 90)
+
+    def test_without_a_change_nothing_is_asked(self):
+        os.rmdir(self.at)
+        with mock.patch.object(network, "look", side_effect=AssertionError):
+            network.settled(self.ui)
+
+
 class Behind(unittest.TestCase):
     """A question at the bottom, and the cards behind it."""
     def test_a_click_on_a_card_closes_the_question_and_counts(self):

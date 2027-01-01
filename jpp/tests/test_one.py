@@ -89,7 +89,7 @@ class TwoAdmins(InAFolder):
         self.assertIn("by hand", self.text())
 
     def test_two_histories_at_once(self):
-        script = f"import sys; sys.path.insert(0, {os.path.join(HERE, '..', 'src')!r}); from jpp import history; history.DIR={self.at!r}; history.FILE={history.FILE!r}\nfor n in range(40): history.add(f'{{sys.argv[1]}} {{n}}', 'x', look=True); history.mark_undone(0)"
+        script = f"import sys; sys.path.insert(0, {os.path.dirname(os.path.dirname(history.__file__))!r}); from jpp import history; history.DIR={self.at!r}; history.FILE={history.FILE!r}\nfor n in range(40): history.add(f'{{sys.argv[1]}} {{n}}', 'x', look=True); history.mark_undone(0)"
         both = [subprocess.Popen(["python3", "-B", "-c", script, who]) for who in "ab"]
         self.assertEqual([p.wait(60) for p in both], [0, 0])
         self.assertEqual(len(history.load()), 80)
