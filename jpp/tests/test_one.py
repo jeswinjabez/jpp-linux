@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from helpers import QuietApp
-from jpp import actions, app, cicd, desktop, history, kubemore, manual, missing, monitor, own, steps, storage, system, upkeep, windomain
+from jpp import actions, app, cicd, desktop, history, jobs, kubemore, limits, manual, missing, monitor, own, steps, storage, system, upkeep, windomain
 from jpp.steps import Put, Run
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -212,6 +212,22 @@ class NotAnyMore(unittest.TestCase):
             self.assertIsNone(missing.about(line), line)
         for line in ("set up ceph", "selinux", "flatpak apps", "add a dns record at route53"):
             self.assertTrue(missing.about(line), line)
+
+
+class Recordings(unittest.TestCase):
+    def test_the_person_is_who_had_the_number_that_day(self):
+        self.assertEqual(limits.whose("20270101-060719-0-6626-0-anna-b.c.cast"), "anna-b.c")
+        self.assertEqual(limits.whose("20270101-060719-0-6626-0.cast"), "root")                 # from before 1.0
+        self.assertEqual(limits.whose("20270101-060719-0-6626-0-.cast"), "root")
+        self.assertEqual(limits.whose("20270101-060719-0-6626-4012345.cast"), "4012345")
+        self.assertEqual(limits.whose("notes.cast"), "?")
+
+
+class Times(unittest.TestCase):
+    def test_a_calendar_of_systemd_in_plain_words(self):
+        for text, words in (("*-*-* *:00:00", "every hour"), ("hourly", "every hour"), ("*-*-* *:17:00", "every hour at minute 17"), ("*-*-* *:00/5:00", "every 5 minutes"), ("*-*-* *:0/1", "every minute"),
+                            ("*-*-* 06,18:00:00", "every day at 06:00 and 18:00"), ("Sun *-*-* 03:10:00", "every Sunday at 03:10"), ("*-*-* *:03/5:00", "*-*-* *:03/5:00")):
+            self.assertEqual(jobs.calendar_words(text), words)
 
 
 class SmallerVolume(unittest.TestCase):

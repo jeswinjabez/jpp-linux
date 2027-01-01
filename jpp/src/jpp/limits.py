@@ -187,7 +187,7 @@ def limits(ui, w, target=None, **said):
 GROUP, STORE, KEEP = "jpp-recorded", "/var/log/sessions", 90
 MATCH = f"# Written by j++: what these people do is recorded\nMatch Group {GROUP}\n    ForceCommand /usr/bin/python3 -I /usr/lib/jpp/jpp/record.py\nMatch all\n"
 SOCKET = "[Unit]\nDescription=Takes the recordings of sessions (j++)\n\n[Socket]\nListenStream=/run/jpp-record.sock\nSocketMode=0666\nAccept=yes\nMaxConnections=500\n\n[Install]\nWantedBy=sockets.target\n"
-TAKER = f"[Unit]\nDescription=One recorded session (j++)\n\n[Service]\nStandardInput=socket\nStandardOutput=journal\nUMask=0077\nExecStart=/bin/sh -c 'mkdir -p {STORE} && exec cat > {STORE}/$$(date +%%Y%%m%%d-%%H%%M%%S)-%i.cast'\nNoNewPrivileges=yes\nProtectHome=yes\nPrivateNetwork=yes\nLimitFSIZE=2G\n"
+TAKER = f"[Unit]\nDescription=One recorded session (j++)\n\n[Service]\nStandardInput=socket\nStandardOutput=journal\nUMask=0077\nExecStart=/bin/sh -c 'i=%i; n=$$(getent passwd $${{i##*-}} | cut -d: -f1 | tr / _); mkdir -p {STORE} && exec cat > {STORE}/$$(date +%%Y%%m%%d-%%H%%M%%S)-%i-$$n.cast'\nNoNewPrivileges=yes\nProtectHome=yes\nPrivateNetwork=yes\nLimitFSIZE=2G\n"
 
 
 def recorded():
@@ -218,6 +218,18 @@ def record_off(ui, w, target=None, **said):
     carry_out(ui, f"Record {name} no longer?", [Run(f"gpasswd -d {name} {GROUP}", undo=f"usermod -aG {GROUP} {name}")], f"{name} isn't recorded any more. The recordings stay for {KEEP} days.")
 
 
+def whose(file):
+    """Who was recorded: DATE-TIME-N-PROCESS-NUMBER-NAME.cast. The number says the kernel, not the recording. The name was written
+    down that day, because Linux gives the number of a deleted account to the next new one. (Before 1.0 there was only the number.)"""
+    m = re.match(r"\d+-\d+-\d+-\d+-(\d+)(?:-(.*))?\.cast$", file)
+    if not m or m.group(2):
+        return m.group(2) if m else "?"
+    try:
+        return pwd.getpwuid(int(m.group(1))).pw_name
+    except KeyError:
+        return m.group(1)
+
+
 def casts(ui):
     """[(file, person, when, minutes, size)]"""
     ok, out = look(ui, "sh", "-c", f"cd {STORE} 2>/dev/null && for f in $(ls -1r *.cast 2>/dev/null | head -300); do printf '%s\\t%s\\t%s\\t' \"$f\" \"$(stat -c %s \"$f\")\" \"$(tail -n 1 \"$f\" | cut -c1-20)\"; head -n 1 \"$f\"; done", root=True, timeout=60)
@@ -229,12 +241,7 @@ def casts(ui):
         except (IndexError, ValueError):
             continue
         last = re.match(r"\[([\d.]+)", c[2])
-        uid = c[0].rsplit(".", 1)[0].rsplit("-", 1)[-1]
-        try:                    # who it was says the kernel, not the recording
-            name = pwd.getpwuid(int(uid)).pw_name
-        except (KeyError, ValueError):
-            name = uid
-        rows.append((c[0], name, head.get("timestamp", 0), float(last.group(1)) if last else 0, int(c[1]), head.get("title", "")))
+        rows.append((c[0], whose(c[0]), head.get("timestamp", 0), float(last.group(1)) if last else 0, int(c[1]), head.get("title", "")))
     return rows
 
 

@@ -1276,7 +1276,7 @@ def recorded_people():
     person("mravi")
     do("record the sessions of mravi")
     assert d.login("mravi", "Old-Word-7") == "in"
-    until_works("grep -l 'echo in' /var/log/sessions/*-$(id -u mravi).cast")        # it is written when the session has ended
+    until_works("grep -l 'echo in' /var/log/sessions/*-mravi.cast")        # it is written when the session has ended
     r = thing("record.list", "recording", None, person="mravi")
     has(pick(r, "Play it", "As text").text, "echo in")
     pick(r, "Stop recording")

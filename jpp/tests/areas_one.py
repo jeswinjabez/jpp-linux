@@ -167,6 +167,7 @@ def the_way_to_an_app_in_kubernetes():
 def copies_that_follow_the_work():
     if not cluster():
         return
+    sh("k3s kubectl delete hpa busy --ignore-not-found")        # of an earlier run
     app("busy")
     do("scale an app in kubernetes automatically", "?busy", "1", "3", "50")
     eq(kube("get hpa busy -o jsonpath={.spec.minReplicas}:{.spec.maxReplicas}"), "1:3")
@@ -220,7 +221,7 @@ def a_copy_of_the_whole_kubernetes():
     assert not works("k3s kubectl get deploy second"), "it came after the copy"
     until_works("[ \"$(k3s kubectl exec deploy/first -- cat /data/x)\" = before ]", 180)
     do("back up kubernetes every night", "7", "?Every day", "02:10")
-    has(do("show jobs").text, "kubernetes-copy")
+    has(do("show jobs", "-").text, "kubernetes-copy")
     sh("bash /etc/jpp/jobs/kubernetes-copy.sh")
     do("remove the job kubernetes-copy")
     do("remove an app from kubernetes", "?first")

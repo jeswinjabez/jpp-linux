@@ -148,6 +148,11 @@ def calendar_words(text):
     names = {"hourly": "every hour", "daily": "every day at 00:00", "weekly": "every Monday at 00:00", "monthly": "on day 1 of every month at 00:00"}
     if t in names:
         return names[t]
+    m = re.fullmatch(r"\*-\*-\* \*:(\d+)(?:/(\d+))?(?::0?0)?", t)
+    if m and m.group(2) and int(m.group(1)) == 0:
+        return "every minute" if int(m.group(2)) == 1 else f"every {int(m.group(2))} minutes"
+    if m and not m.group(2):
+        return "every hour" if int(m.group(1)) == 0 else f"every hour at minute {int(m.group(1))}"
     m = re.fullmatch(r"(?:(\w{3}) )?\*-\*-(\*|\d+) ([\d,]+):(\d\d)(?::00)?", t)
     if not m:
         return t
