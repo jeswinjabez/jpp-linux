@@ -1,5 +1,6 @@
 """Alerts: every five minutes systemd starts "j++ --watch". It looks at the server, writes down how
 busy it was, and sends one message when something goes wrong and one when it is fine again."""
+import fcntl
 import glob
 import http.client
 import json
@@ -154,6 +155,12 @@ def background(argv):
     if not s:
         return 0
     os.makedirs(DIR, mode=0o755, exist_ok=True)
+    with open(f"{DIR}/lock", "a") as lock:              # two at once would both tell the same news
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _look(s)
+
+
+def _look(s):
     now = time.time()
     numbers = {"time": round(now), "disk": system.disk_percent("/"), "memory": system.memory_percent(), "cpu": cpu_percent(), "load": os.getloadavg()[0]}
     remember(DAY, numbers, 8 * 86400)

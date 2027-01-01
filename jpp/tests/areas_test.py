@@ -1246,7 +1246,7 @@ def alerts():
         eq(len(chat.got), n + 1)
         has(chat.got[-1], "t-broken stopped with an error")
         sh("j++ --watch")
-        eq(len(chat.got), n + 1, "it was told twice")
+        eq(len(chat.got), n + 1, f"it was told twice: {chat.got[n:]}")
         sh("systemctl reset-failed t-broken")
         sh("j++ --watch")
         eq(len(chat.got), n + 2)

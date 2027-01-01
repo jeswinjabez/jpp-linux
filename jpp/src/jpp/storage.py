@@ -295,6 +295,12 @@ def lvm_grow(ui, w, target=None, **said):
               ["Its files stay, and it can be used meanwhile. Making it smaller again takes longer: nobody may use it then."], undoable=False)
 
 
+def smallest(out):
+    """How many blocks the files need, as resize2fs -P says, or None."""
+    m = re.search(r"(?m)^[^:\n]+:\s+(\d+)\s*$", out)
+    return int(m.group(1)) if m else None
+
+
 @action("lvm.shrink")
 @guided("Make a volume smaller", "Which volume", "New size")
 def lvm_shrink(ui, w, target=None, **said):
@@ -313,11 +319,11 @@ def lvm_shrink(ui, w, target=None, **said):
         return
     ok, out = look(ui, "resize2fs", "-P", dev, root=True, timeout=120)
     block = re.search(r"Block size:\s+(\d+)", look(ui, "dumpe2fs", "-h", dev, root=True)[1])
-    least = re.search(r"(\d+)\s*$", out.strip())
+    least = smallest(out)
     if not ok or not least or not block:
         ui.fail(f"I can't find out how small {v['name']} may get", out)
         return
-    least = int(least.group(1)) * int(block.group(1)) * 1.1 / 1e9 + 0.05           # a bit of room, so that it works
+    least = least * int(block.group(1)) * 1.1 / 1e9 + 0.05           # a bit of room, so that it works
     now = v["size"] / 1e9
     if least >= now * 0.98:
         ui.say(f"{v['name']} is as small as it can get: its files need {least:.1f} of {now:.1f} GB.")

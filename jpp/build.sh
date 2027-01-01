@@ -18,6 +18,6 @@ find "$STAGE/usr/share" -type f -exec chmod 644 {} +
 chmod 755 "$STAGE/usr/bin/j++" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm" "$STAGE/DEBIAN/prerm"
 chmod 644 "$STAGE/etc/profile.d/jpp-login.sh" "$STAGE/DEBIAN/control" "$STAGE/DEBIAN/conffiles"
 mkdir -p dist
-dpkg-deb --root-owner-group --build "$STAGE" "dist/jpp_${VERSION}_all.deb"
+dpkg-deb -Zxz --root-owner-group --build "$STAGE" "dist/jpp_${VERSION}_all.deb"
 rm -rf "$STAGE"
 echo "Built dist/jpp_${VERSION}_all.deb"

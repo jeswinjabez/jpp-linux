@@ -99,7 +99,7 @@ In that menu, `†` means that j++ asks "Are you sure?" first. `‡` means that 
 
 ## Status
 
-Version 0.14.0 is a test version. New since 0.13.0: every number on the home screen is a door to its place, a graph of the visits, a page with all alerts, a Settings page, an orange Back on every screen, and 30 new jobs. They came out of a list of 800 daily tasks of people who keep servers and databases running, build and deliver software, or look after Linux. j++ also understands about 400 more sentences, and it has eight more ready-made apps (Jenkins, SonarQube, RabbitMQ, Kafka, RustFS, HashiCorp Vault, Jaeger, Loki). New since 0.12.0: the home screen exactly as in the picture, a window that grows to the size it needs, a Live view of what uses the server, and Ctrl+F that finds exactly the word in quotes. New since 0.11.0: a look of orange and white dots, a home screen that is live, other servers on the home screen, folders, logs and the Trash as boxes to click, a page for reading and writing texts, a browser, five looks that work from everywhere, and the mouse wheel on every screen. New since 0.10.2: a list on every search, with the best job on top; plain English for what a Linux command does, and the real SQL or Redis command for what is inside a database; one screen with all database settings; and more than 130 new jobs, nearly all for databases. There are 1091 jobs now. `TESTING.md` says what was tested where, and what wasn't yet.
+Version 1.0.0 is the first full version. New since 0.14.0: j++ updates itself, tells what is new and takes its settings to another server. Much more for Kubernetes (namespaces, secrets, jobs at fixed times, storage, Helm, a copy of the whole cluster). Ansible, Terraform, runners for GitHub and GitLab, images for several processors, and names at Cloudflare. A domain controller for Windows computers, a desktop on the server for Remote Desktop, own alert rules, a Wi-Fi network made by the server, new firmware, and volumes that can get smaller. There are 1164 jobs now. `CHANGELOG.md` has the older versions, and `TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 
@@ -117,6 +117,11 @@ sh build.sh
 
 This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt doesn't allow `+` at the end of a name, but the command is `j++`.
 
+## Tests and releases on GitHub
+
+- Every change runs the workflow `tests`: the unit tests, and the package built, installed and removed on Debian 13 and 12.
+- A new release is one button: Actions, `release`, Run workflow. It builds the package from `main`, tries it, and publishes it with the text of `CHANGELOG.md`. It never starts by itself.
+
 ## Project layout
 
 - `src/jpp/app.py`: what happens with everything you type or pick, Linux passthrough, L shell, and the one gate every command goes through
@@ -128,7 +133,7 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/match.py`: plain-English matching
 - `src/jpp/form.py`: finding all questions of a job, for its form
 - `src/jpp/steps.py`: checks for answers, and carrying out a plan with undo
-- `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`, `machines.py`, `systems.py`, `vpn.py`, `router.py`, `netserver.py`, `printers.py`, `balance.py`, `standby.py`, `mailserver.py`, `monitor.py`, `loghost.py`, `kube.py`, `swarm.py`, `webapps.py`, `sitetools.py`, `apache.py`, `dbserver.py`, `dbopen.py`, `dblook.py`, `dbsafe.py`, `dbmove.py`, `dbsettings.py`, `dbguard.py`, `dbcopy.py`, `dbcluster.py`, `otherdb.py`, `filetools.py`, `sync.py`, `iscsi.py`, `limits.py`, `quotas.py`, `twostep.py`, `ldapserver.py`, `units.py`, `appmore.py`, `kubemore.py`, `cicd.py`, `desktop.py`, `windomain.py`, `firmware.py`, `wifi.py`, `chores.py`, `sitemore.py`, `registry.py`, `appshop.py`, `netmore.py`, `wifi.py`, `nettools.py`, `storage.py`, `crypt.py`, `virus.py`, `ca.py`, `safe.py`, `locks.py`, `fwmore.py`, `kernel.py`, `vault.py`, `power.py`, `whole.py`, `upmore.py`: the jobs of the areas
+- `src/jpp/websites.py`, `databases.py`, `shares.py`, `rights.py`, `people.py`, `roles.py`, `directory.py`, `containers.py`, `network.py`, `servers.py`, `security.py`, `upkeep.py`, `jobs.py`, `backup.py`, `watch.py`, `machines.py`, `systems.py`, `vpn.py`, `router.py`, `netserver.py`, `printers.py`, `balance.py`, `standby.py`, `mailserver.py`, `monitor.py`, `loghost.py`, `kube.py`, `swarm.py`, `webapps.py`, `sitetools.py`, `apache.py`, `dbserver.py`, `dbopen.py`, `dblook.py`, `dbsafe.py`, `dbmove.py`, `dbsettings.py`, `dbguard.py`, `dbcopy.py`, `dbcluster.py`, `otherdb.py`, `filetools.py`, `sync.py`, `iscsi.py`, `limits.py`, `quotas.py`, `twostep.py`, `ldapserver.py`, `units.py`, `appmore.py`, `kubemore.py`, `cicd.py`, `desktop.py`, `windomain.py`, `firmware.py`, `chores.py`, `sitemore.py`, `registry.py`, `appshop.py`, `netmore.py`, `wifi.py`, `nettools.py`, `storage.py`, `crypt.py`, `virus.py`, `ca.py`, `safe.py`, `locks.py`, `fwmore.py`, `kernel.py`, `vault.py`, `power.py`, `whole.py`, `upmore.py`: the jobs of the areas
 - `src/jpp/own.py`: j++ itself: update, settings for another server, remove. `manual.py`: the manual, here and for `man j++`
 - `src/jpp/inside.py`: what a sentence says about a database, and what belongs inside it
 - `src/jpp/missing.py`: what j++ can't do yet, for an honest answer

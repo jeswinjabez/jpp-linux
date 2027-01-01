@@ -555,7 +555,7 @@ def blocks():
     def walk(items, disk, depth, parent):
         for b in items:
             b = dict(b, disk=disk or b["name"], depth=depth, parent=parent, size=int(b.get("size") or 0), kids=b.get("children") or [])
-            if b["type"] not in ("loop", "rom") or b.get("mountpoint") and b["type"] == "loop" and "/snap" not in b["mountpoint"] or os.environ.get("JPP_LOOP"):
+            if b["type"] not in ("loop", "rom") or b["type"] == "loop" and b["kids"] or b.get("mountpoint") and b["type"] == "loop" and "/snap" not in b["mountpoint"] or os.environ.get("JPP_LOOP"):
                 flat.append(b)
                 walk(b["kids"], disk or b["name"], depth + 1, b["name"])
     try:

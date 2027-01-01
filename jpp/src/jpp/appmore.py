@@ -399,14 +399,18 @@ def scan(ui, w, target=None, **said):
         return
     bundle = "/etc/ssl/certs/ca-certificates.crt"
     trust = f"-v {bundle}:{bundle}:ro " if os.path.exists(bundle) else ""             # it trusts whom this server trusts, for networks with a certificate authority of their own
-    line = (f"set -e; trap 'rm -f {folder}/image.tar' EXIT; {e} image inspect {SCANNER} >/dev/null 2>&1 || {e} pull {SCANNER}; install -d -m 700 {folder}; {e} save -o {folder}/image.tar {q(name)}; echo Looking for holes, this takes a minute...; "
+    line = (f"set -e; rm -f {folder}/last.json {folder}/last.txt; trap 'rm -f {folder}/image.tar' EXIT; {e} image inspect {SCANNER} >/dev/null 2>&1 || {e} pull {SCANNER}; install -d -m 700 {folder}; {e} save -o {folder}/image.tar {q(name)}; echo Looking for holes, this takes a minute...; "
             f"{e} run --rm --cap-drop ALL --cap-add DAC_READ_SEARCH -v {folder}/image.tar:/image.tar:ro -v jpp-trivy:/root/.cache {trust}{SCANNER} image --input /image.tar --quiet --scanners vuln --format json > {folder}/last.json 2> {folder}/last.txt")
     ui.interactive(line, root=True, wait=False)
     ok, out = look(ui, "cat", f"{folder}/last.json", root=True)
     try:
         found = [(r.get("Target", ""), v) for r in json.loads(out).get("Results") or [] for v in r.get("Vulnerabilities") or []]
     except ValueError:
-        said = look(ui, "tail", "-c", "700", f"{folder}/last.txt", root=True)[1]
+        began, said = look(ui, "tail", "-c", "700", f"{folder}/last.txt", root=True)
+        if not began:                           # it didn't come as far as the scan
+            there_ = inspect(ui, SCANNER, "image")
+            ui.fail(f"The scanner couldn't be {'started' if there_ else 'downloaded'}, so I can't say anything about the image", "" if there_ else f"Try it by hand to see why: {e} pull {SCANNER}")
+            return
         ui.fail("The scan didn't finish, so I can't say anything about the image" + (": the list of holes couldn't be downloaded" if "DB" in said else ""), said)
         return
     order = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]

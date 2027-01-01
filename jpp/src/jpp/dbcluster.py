@@ -556,7 +556,7 @@ def mongo_set(ui, w, target=None, **said):
     plan, wait = [], f"for i in $(seq 60); do docker exec {app} mongosh --quiet --eval 'db.hello().ok' 2>/dev/null | grep -q 1 && exit 0; sleep 1; done; docker logs --tail 10 {app}; exit 1"
     for s, ip in far:
         guard = otherdb.guard_steps(app, [27017], ",".join(sorted({x for x in ips + ([old] if old else []) if x != ip})))
-        plan += [Run(servers.far(s, "command -v docker >/dev/null || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -y docker.io; }; docker pull -q " + image), show=f"(on {s['name']}) docker pull {image}", timeout=2400), Run(servers.far(s, keyfile), data=key, show=f"(on {s['name']}) the common key"),
+        plan += [Run(servers.far(s, "command -v docker >/dev/null || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get -o DPkg::Lock::Timeout=600 install -y docker.io; }; docker pull -q " + image), show=f"(on {s['name']}) docker pull {image}", timeout=2400), Run(servers.far(s, keyfile), data=key, show=f"(on {s['name']}) the common key"),
                  Run(servers.far(s, run()), undo=servers.far(s, f"docker rm -f {app}"), show=f"(on {s['name']}) docker run {image} --replSet jpp"), *[Run(servers.far(s, g.shell), show=f"(on {s['name']}) only the other servers may reach it", fine=True) for g in guard], Run(servers.far(s, wait), show=f"(on {s['name']}) wait until it answers", timeout=100)]
     members_ = ", ".join(f"{{_id: {n}, host: '{ip}:{port}', priority: {2 if n == 0 else 1}}}" for n, ip in enumerate(ips))
     begin = 'rs.initiate({_id: "jpp", members: [' + members_ + ']})'

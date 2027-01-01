@@ -604,7 +604,7 @@ def to_far(ui, w, target=None, **said):
         note = [f"Its users are on {s['name']} already ({', '.join(folk)}), so they keep what they may do with it." if db.kind == "postgres" else f"Its users don't go along: {', '.join(folk)}. " + (f"Make them on {s['name']}, inside a database: CREATE USER 'name'@'localhost' IDENTIFIED BY 'password'; GRANT ALL PRIVILEGES ON {new}.* TO 'name'@'localhost';")]
     package = "mariadb-server" if db.kind == "mysql" else "postgresql"
     make = f"echo {q('CREATE DATABASE ' + db.ident(new) + (' CHARACTER SET utf8mb4' if db.kind == 'mysql' else '') + ';')} | " + " ".join(map(q, db.cmd()))
-    plan = [] if has else [Run(servers.far(s, f"export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -y {package}"), show=f"(on {s['name']}) apt-get install {package}", timeout=1800)]
+    plan = [] if has else [Run(servers.far(s, f"export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get -o DPkg::Lock::Timeout=600 install -y {package}"), show=f"(on {s['name']}) apt-get install {package}", timeout=1800)]
     drop = f"echo {q('DROP DATABASE ' + db.ident(new) + ';')} | " + " ".join(map(q, db.cmd()))
     plan.append(Run(servers.far(s, make), undo=servers.far(s, drop), show=f"(on {s['name']}) CREATE DATABASE {new}"))
     plan.append(Run(f"set -o pipefail; ({dump}) | gzip -1 | " + servers.far(s, f"gunzip | ({db.load_line(new)}) >/dev/null"), show=f"copy {name} to {s['name']}", timeout=36000))

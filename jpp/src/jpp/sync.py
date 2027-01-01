@@ -76,7 +76,7 @@ def new(ui, w, target=None, **said):
     if server:
         code, out = servers.on(s, f"command -v {program} && mkdir -p {q(to)} && ls -A {q(to)} | head -3 | wc -l", True, 40)
         if code and not servers.reason(s, code, out):
-            first = [Run(servers.far(s, f"export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -y {program} && mkdir -p {q(to)}"), show=f"(on {server}) apt-get install {program}", timeout=600)]
+            first = [Run(servers.far(s, f"export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get -o DPkg::Lock::Timeout=600 install -y {program} && mkdir -p {q(to)}"), show=f"(on {server}) apt-get install {program}", timeout=600)]
         elif code:
             ui.say(f"{server}: {servers.reason(s, code, out)}", bad=True)
             return

@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from helpers import QuietApp
-from jpp import actions, app, cicd, desktop, history, kubemore, manual, missing, monitor, own, steps, system, windomain
+from jpp import actions, app, cicd, desktop, history, kubemore, manual, missing, monitor, own, steps, storage, system, upkeep, windomain
 from jpp.steps import Put, Run
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -212,6 +212,22 @@ class NotAnyMore(unittest.TestCase):
             self.assertIsNone(missing.about(line), line)
         for line in ("set up ceph", "selinux", "flatpak apps", "add a dns record at route53"):
             self.assertTrue(missing.about(line), line)
+
+
+class SmallerVolume(unittest.TestCase):
+    def test_a_volume_inside_a_disk_image_is_seen(self):
+        """j++ leaves out the images of snap packages, but not a volume that lies in an image and is in use."""
+        out = json.dumps({"blockdevices": [
+            {"name": "/dev/loop1", "type": "loop", "size": 5, "fstype": "squashfs", "mountpoint": "/snap/core/1"}, {"name": "/dev/loop2", "type": "loop", "size": 0},
+            {"name": "/dev/loop7", "type": "loop", "size": 9, "fstype": "LVM2_member", "mountpoint": None, "children": [{"name": "/dev/mapper/a-b", "type": "lvm", "size": 7, "fstype": "ext4", "mountpoint": "/srv/b"}]}]})
+        with mock.patch.object(system, "run", lambda *a, **k: (0, out)):
+            self.assertEqual([(b["name"], b.get("mountpoint"), b["parent"]) for b in upkeep.blocks()], [("/dev/loop7", None, None), ("/dev/mapper/a-b", "/srv/b", "/dev/loop7")])
+
+    def test_the_smallest_size_is_read_in_any_order(self):
+        """resize2fs says its own version beside the answer, before or after it."""
+        for out in ("resize2fs 1.47.2 (1-Jan-2025)\nEstimated minimum size of the filesystem: 7328\n", "Estimated minimum size of the filesystem: 7328\nresize2fs 1.47.2 (1-Jan-2025)\n\n"):
+            self.assertEqual(storage.smallest(out), 7328)
+        self.assertIsNone(storage.smallest("resize2fs: Bad magic number in super-block"))
 
 
 if __name__ == "__main__":

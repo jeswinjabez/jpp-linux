@@ -437,7 +437,7 @@ def uptime(ui, target=None):
 
 
 EXPORTER = """set -e
-command -v prometheus-node-exporter >/dev/null || {{ export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -yq --no-install-recommends prometheus-node-exporter; }}
+command -v prometheus-node-exporter >/dev/null || {{ export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get -o DPkg::Lock::Timeout=600 install -yq --no-install-recommends prometheus-node-exporter; }}
 mkdir -p {folder}
 printf '# Written by j++: only this address may ask.\\n[Service]\\nIPAddressDeny=any\\nIPAddressAllow=localhost {me}\\n' > {drop}
 systemctl daemon-reload; systemctl enable -q prometheus-node-exporter; systemctl restart prometheus-node-exporter

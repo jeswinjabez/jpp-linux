@@ -198,8 +198,9 @@ def is_active(name):
     return word if word in ACTIVE_STATES else "unknown"
 
 
-# What apt and dpkg hold on to while they work. A second apt gives up at once when one of these is taken.
-APT_LOCKS = ("/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock", "/var/lib/apt/lists/lock", "/var/cache/apt/archives/lock")
+# What apt and dpkg hold on to while they work. A second apt gives up at once when one of these is taken. Debian's own daily
+# check lets go of them now and then, and takes them again: only its own lock says whether it is done.
+APT_LOCKS = ("/var/lib/apt/daily_lock", "/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock", "/var/lib/apt/lists/lock", "/var/cache/apt/archives/lock")
 APT = re.compile(r"\bapt(?:-get)?\b(?![^|;&]* -s\b)[^|;&]*\s(?:install|remove|purge|update|upgrade|full-upgrade|dist-upgrade|autoremove|build-dep)\b|\bdpkg\s+(?:-i|-r|-P|--configure|--install|--remove|--purge)\b")
 
 

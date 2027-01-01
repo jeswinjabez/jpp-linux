@@ -114,7 +114,7 @@ def invite(ui, w, target=None, **said):
         return
     ok, ip = look(ui, "getent", "ahostsv4", peer["host"])
     ip = ip.split()[0] if ok and ip.split() else peer["host"]
-    install = "export DEBIAN_FRONTEND=noninteractive; command -v docker >/dev/null || { apt-get update -q; apt-get install -y docker.io docker-cli || apt-get install -y docker.io; } || exit 1; " \
+    install = "export DEBIAN_FRONTEND=noninteractive; command -v docker >/dev/null || { apt-get update -q; apt-get -o DPkg::Lock::Timeout=600 install -y docker.io docker-cli || apt-get -o DPkg::Lock::Timeout=600 install -y docker.io; } || exit 1; " \
               f"command -v ufw >/dev/null && {{ {'; '.join(f'ufw allow from {mine} to any {p} >/dev/null' for p in PORTS)}; }}; true"
     plan = [*doors(ui, ip), Run(servers.far(peer, install), show=f"(on {name}) install Docker when it isn't there, open the firewall for {mine}", timeout=900),
             Run(servers.far(peer, f"read -r t; docker swarm join --token \"$t\" {mine}:2377"), data=word(ui, role) + "\n", undo=servers.far(peer, "docker swarm leave --force"), show=f"(on {name}) docker swarm join {mine}:2377   (with the token)", timeout=90)]

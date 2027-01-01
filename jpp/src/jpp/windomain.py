@@ -132,7 +132,7 @@ def setup(ui, w, target=None, **said):
             *router.allow(ui, *[f"allow from {n} to any port {ports} proto {kind}" for n in nets for ports, kind in ((TCP, "tcp"), ("49152:65535", "tcp"), (UDP, "udp"))])]
     if not carry_out(ui, f"Make this server the domain controller of {name}?", plan, f"The domain {name} is there", [f"Short name: {brief}. Its first admin is called Administrator.", "This server should have a fixed address, and do nothing else with Samba.", f"Names it doesn't know it asks at {asks}."], undoable=False):
         return
-    network.use_dns(ui, [ip], "Should this server ask its own domain for names?", "This server asks its own domain for names")
+    network.use_dns(ui, [ip], "Should this server ask its own domain for names?", "This server asks its own domain for names", name)
     ui.page(f"The domain {name}", f"Domain          {name}\nShort name      {brief}\nAdmin           Administrator\nPassword        {word if made else '(the one you chose)'}\nAddress         {ip}\n\n## A Windows computer joins it\n\n1. Set its DNS server to {ip}\n"
             f"2. Settings, System, About, Domain or workgroup: {name}\n3. Log in as Administrator, and restart it\n\nWindows Home can't join a domain, Windows Pro can. The clocks may differ by 5 minutes at most.\n\n## Next\n\nadd a person to the windows domain")
 
@@ -236,10 +236,16 @@ def unperson(ui, w, target=None, **said):
 is_group = matches(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,60}", "Letters, digits, spaces, - and _ please.")
 
 
+def inside(names, most=5):
+    """The first few who are in a group. Windows writes some of its own only as a number, like S-1-5-17."""
+    names = [n for n in names if not n.startswith("S-1-")]
+    return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "") or "nobody"
+
+
 @action("dc.groups")
 def show_groups(ui, target=None):
     rows = sorted((g for g in everything(ui)["groups"] if not g["own"] or g["people"]), key=lambda g: (g["own"], g["name"].lower()))
-    ui.page("Groups in the Windows domain", table([(g["name"], ", ".join(g["people"][:12]) or "nobody", "of Windows itself" if g["own"] else "") for g in rows], ["Group", "Who", ""], of=[Thing("dcgroup", g["name"], own=g["own"]) for g in rows]) or "No group yet. Type: make a group in the windows domain")
+    ui.page("Groups in the Windows domain", table([(g["name"], "of Windows" if g["own"] else "yours", inside(g["people"])) for g in rows], ["Group", "", "Who is in it"], of=[Thing("dcgroup", g["name"], own=g["own"]) for g in rows]) or "No group yet. Type: make a group in the windows domain")
 
 
 @action("dc.group")
@@ -273,4 +279,4 @@ def remove(ui, target=None):
                                                   Run("rm -rf /var/lib/samba/private /var/lib/samba/sysvol /var/lib/samba/*.tdb; install -d -m 700 /var/lib/samba/private"), Run(f"rm -f {CONF}; [ ! -e {CONF}.before-domain ] || mv {CONF}.before-domain {CONF}; [ ! -e /etc/krb5.conf.before-domain ] || mv /etc/krb5.conf.before-domain /etc/krb5.conf", show="put the old settings back"),
                                                   *router.close(ui, *[f"allow from {n} to any port {ports} proto {kind}" for _, n in router.own_networks(ui) for ports, kind in ((TCP, "tcp"), ("49152:65535", "tcp"), (UDP, "udp"))])],
                  f"The domain {realm} is gone", ["Nobody can log in with it any more." + (f" These computers still belong to it: {', '.join(left[:10])}." if left else ""), "A copy of everything stays in /var/backups/jpp."], level=2, name=realm, undoable=False):
-        network.use_dns(ui, asks, f"Should this server ask {asks[0]} for names again?", f"This server asks {asks[0]} for names")
+        network.use_dns(ui, asks, f"Should this server ask {asks[0]} for names again?", f"This server asks {asks[0]} for names", "")

@@ -357,7 +357,7 @@ def names_at_cloudflare():
 @test("apt:prometheus")
 def own_rules_for_alerts():
     if not works("systemctl is-active prometheus"):
-        do("monitor.setup")
+        do("monitor.setup", "?3 months")
     until_works("curl -sf http://127.0.0.1:9090/-/ready", 60)
     do("add an alert rule", "Free memory", "99.9", "0", "memory-low")
     has(do("show my alert rules").text, "memory-low")
@@ -458,9 +458,20 @@ def a_desktop_from_another_computer():
     finally:
         screen.kill()
         screen.wait()
+        sh("umount -l /tmp/com.freerdp* 2>/dev/null; true")        # the client leaves a dead folder behind
     do("remove the remote desktop", "Only the way in")
     assert not works("dpkg -s xrdp | grep -q 'ok installed'") and not works("getent group remote-desktop")
     gone("anita", "bert")
+
+
+@test()
+def joins_a_domain():
+    """The other side of the test below, on a second server."""
+    name, _, word = os.environ.get("JPP_JOINS", "").partition(":")
+    if word:
+        from areas_test import typing
+        has(typing(word + "\n", lambda: do(f"join domain {name}", "Administrator")).text, f"{name} now")
+        has(do("company login status").text, "Active Directory", name)
 
 
 @test(("apt:samba-ad-dc", "apt:krb5-user"))
@@ -486,13 +497,13 @@ def a_domain_for_windows_computers():
     do("make a group in the windows domain", "?A new group", "Cooks")
     do("add somebody to a group in the windows domain", "Cooks", "Add olga")
     has(sh("samba-tool group listmembers Cooks"), "olga")
-    has(do("groups in the windows domain").text, "Cooks", "Olga")
+    has(do("groups in the windows domain").text, "Cooks", "yours", "olga")
     far = os.environ.get("JPP_JOIN", "")
     if far:                                                     # another server joins it with j++, like an office computer would
         ip = sh("hostname -I").split()[0]
-        sh(f"ssh -o StrictHostKeyChecking=no root@{far} \"printf 'nameserver {ip}\\n' > /etc/resolv.conf; cd /opt/jtests && JPP_BREAK_THIS_MACHINE=yes python3 robot.py do directory.join office.firma.test Administrator Chef-Soup-77\"")
+        print(sh(f"ssh -o StrictHostKeyChecking=no root@{far} 'printf \"nameserver {ip}\\n\" > /etc/resolv.conf; cd /opt/jtests && LANG=C.UTF-8 JPP_BREAK_THIS_MACHINE=yes JPP_JOINS=office.firma.test:Chef-Soup-77 python3 areas_test.py joins_a_domain'"))
         until_works(f"ssh -o StrictHostKeyChecking=no root@{far} 'id olga@office.firma.test || id olga'", 60)
-        has(do("computers in the windows domain").text, sh(f"ssh -o StrictHostKeyChecking=no root@{far} hostname -s"))
+        has(do("computers in the windows domain").text, sh(f"ssh -o StrictHostKeyChecking=no root@{far} hostname -s").upper())
     do("delete a person from the windows domain", "olga")
     assert "olga" not in sh("samba-tool user list")
     has(do("dc.pause", "Administrator", fails=True).text, "way back in")

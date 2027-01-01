@@ -65,6 +65,7 @@ SLOTS = {
 SERVICES = {"docker", "podman", "mysql", "mariadb", "postgresql", "redis", "ssh", "sshd", "nginx", "apache2", "apache", "cron", "ufw",
             "fail2ban", "samba", "backup", "networking"}
 APPS = {"grafana", "prometheus", "roundcube", "wordpress", "nextcloud", "gitlab", "gitea", "traefik", "portainer", "registry", "trivy", "adminer", "mongodb", "mongo", "webmail", "haproxy", "cups", "k3s", "keepalived", "dovecot", "postfix", "rspamd", "squid", "dnsmasq", "chrony"}      # so may an app be called
+APPS |= {_m.group(1) for _p in spec.PHRASES["shop.new"] if (_m := re.fullmatch(r"install ([a-z\d]{3,})", _p))} - {"actual"}         # memos, jellyfin ...: names, in every sentence
 WHEN = {"tonight", "tomorrow", "today", "yesterday", "later", "now", "soon", "monday", "sunday", "night", "day", "week", "hour"}
 WIDE = {"text"}                     # takes several words
 OPEN_SLOTS = {"name", "to", "text", "path", "package", "image", "host", "role", "server"}      # may be a word j++ also uses itself
