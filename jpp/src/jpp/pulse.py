@@ -9,6 +9,7 @@ import calendar
 import collections
 import os
 import re
+import select
 import shlex
 import signal
 import socket
@@ -83,7 +84,8 @@ LOOP = "export LC_ALL=C; own=$1; turn=0; n=0\nwhile :; do\n" + QUICK + "\nif [ $
 # Some numbers are only for admins (locked accounts, failed logins, certificates). A login that may use sudo without a
 # password gets them too, so the boxes show the same as j++ on that server itself.
 START = 'if [ "$(id -u)" != 0 ] && sudo -n sh -c : 2>/dev/null; then exec sudo -n sh -s "$XDG_SESSION_ID"; else exec sh -s "$XDG_SESSION_ID"; fi'
-NOTICE = ("-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4")          # a dead connection shows after about 20 seconds
+NOTICE = servers.NOTICE
+ADMIN = ["sudo", "-n", "-k"]    # the same here: only where sudo never asks. -k: a password that was typed a moment ago doesn't count
 
 
 STILL = ("exited", "dead", "stopped", "restarting")         # containers that should run and don't
@@ -279,6 +281,7 @@ class Pulse:
         self.here = Machine(servers.HERE)
         self.others, self.view = [], None                   # view: the name of the server that the boxes show, None for this one
         self._far, self._list, self._wake, self.running = {}, None, threading.Event(), False
+        self._admin = self._shell = None                    # may this person read what only admins see, and the shell for it
 
     @property
     def viewed(self):
@@ -311,6 +314,7 @@ class Pulse:
         self.running = False
         for p in list(self._far.values()):
             self._end(p)
+        self._close()
 
     # ---------- this server ----------
     def look_here(self):
@@ -332,14 +336,51 @@ class Pulse:
         while self.running:
             try:
                 self.know_servers()
-                out = subprocess.run(["sh", "-c", f"export LC_ALL=C; me=yes; turn={turn}\n{SLOW}"], capture_output=True, text=True, errors="replace", timeout=120,
-                                     stdin=subprocess.DEVNULL, start_new_session=True).stdout
-                self.here.slow([ln for ln in out.splitlines() if not ln.startswith("@")])
+                self.here.slow([ln for ln in self._ask(f"export LC_ALL=C; me=yes; turn={turn}\n{SLOW}").splitlines() if not ln.startswith("@")])
             except Exception:                               # a number on a box is never worth an error on the screen
                 pass
             turn += 1
             self._wake.wait(20)
             self._wake.clear()
+
+    def _ask(self, script):
+        """What the script says, read with the rights of an admin where sudo never asks this person for a password."""
+        if self._admin is None:
+            self._admin = os.geteuid() != 0 and system.have("sudo") and system.me() in system.admins() and not subprocess.run(
+                [*ADMIN, "sh", "-c", ":"], capture_output=True, stdin=subprocess.DEVNULL, timeout=20).returncode
+        if self._admin:
+            out = self._ask_admin(script)
+            if out is not None:
+                return out
+            self._admin = False
+        return subprocess.run(["sh", "-c", script], capture_output=True, text=True, errors="replace", timeout=120, stdin=subprocess.DEVNULL, start_new_session=True).stdout
+
+    def _ask_admin(self, script, patience=120):
+        """One shell for as long as j++ is open: sudo writes one line into the log, and not one every 20 seconds."""
+        try:
+            if self._shell is None:
+                self._shell = subprocess.Popen([*ADMIN, "sh", "-s"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0, start_new_session=True)
+            p, out, end = self._shell, b"", time.monotonic() + patience
+            p.stdin.write(f"(\n{script}\n) < /dev/null\n".encode())
+            while not out.endswith(b"@end\n"):
+                new = os.read(p.stdout.fileno(), 65536) if select.select([p.stdout], [], [], max(0, end - time.monotonic()))[0] else b""
+                if not new:                                 # it ended, or something in it hangs
+                    self._close()
+                    return None
+                out += new
+            return out.decode(errors="replace")
+        except (OSError, ValueError):
+            self._close()
+            return None
+
+    def _close(self):
+        """The shell ends by itself when nobody can write to it any more."""
+        p, self._shell = self._shell, None
+        for end in (p.stdin, p.stdout) if p else ():
+            try:
+                end.close()
+            except OSError:
+                pass
 
     # ---------- the others ----------
     def know_servers(self):

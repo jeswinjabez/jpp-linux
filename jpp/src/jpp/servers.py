@@ -33,6 +33,9 @@ def store(ui, rows, title, done, lines=(), ask=True):
     return carry_out(ui, title, [Put(FILE, text, "644")], done, lines, ask=ask)
 
 
+NOTICE = ("-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4")          # a dead connection ends after about 20 seconds
+
+
 def ssh(server, *extra):
     return ["ssh", "-p", str(server["port"]), "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new",
             "-o", "ServerAliveInterval=15", *extra, f"{server['user']}@{server['host']}"]
@@ -261,7 +264,7 @@ def login(ui, w, target=None, **said):
         ui.interactive(f"ssh {q(given)}", note="Type exit to come back to j++.", wait=False)
         return
     s = pick(ui, w, given, "Which server", one=True)
-    if ui.interactive(f"ssh -p {s['port']} {q(s['user'] + '@' + s['host'])}", note="Type exit to come back to j++.", wait=False) == 255:
+    if ui.interactive(f"ssh {' '.join(NOTICE)} -p {s['port']} {q(s['user'] + '@' + s['host'])}", note="Type exit to come back to j++.", wait=False) == 255:
         ui.say(f"The connection to {s['name']} ended with an error.", bad=True)
 
 
@@ -272,9 +275,14 @@ def work_there(ui, m, box=""):
         ui.say(f"{m.name}: {m.why or 'still connecting'}", bad=m.state == "away")
         return
     there = m.facts.get("jpp") == "yes"
-    login = f"ssh -t -p {m.server['port']} {q(m.server['user'] + '@' + m.server['host'])}"
-    rows = [(f"Open j++ on {m.name}", lambda: ui.interactive(f"{login} j++", wait=False))] if there else []
-    rows += [(f"Open Linux on {m.name}", lambda: ui.interactive(login, note="Type exit to come back to j++.", wait=False)), ("Go back to this server", lambda: setattr(ui.live.pulse, "view", None))]
+    login = f"ssh {' '.join(NOTICE)} -t -p {m.server['port']} {q(m.server['user'] + '@' + m.server['host'])}"
+
+    def go(cmd, **more):
+        if ui.interactive(cmd, wait=False, **more) == 255:
+            ui.say(f"The connection to {m.name} is gone.", bad=True)
+
+    rows = [(f"Open j++ on {m.name}", lambda: go(f"{login} j++"))] if there else []
+    rows += [(f"Open Linux on {m.name}", lambda: go(login, note="Type exit to come back to j++.")), ("Go back to this server", lambda: setattr(ui.live.pulse, "view", None))]
     i = ui.choose(f"{box} on {m.name}" if box else m.name, [r[0] for r in rows],
                   "" if there else f"j++ isn't on {m.name} yet, so its boxes only show how it is doing. Install j++ there to change something.")
     if i is not None:

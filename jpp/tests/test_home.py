@@ -1,6 +1,7 @@
 """The home screen: live numbers in dots, everything inside its box, several servers, and what works from everywhere."""
 import os
 import re
+import shutil
 import tempfile
 import time
 import unittest
@@ -66,6 +67,48 @@ class AnotherServer(unittest.TestCase):
     def test_a_dead_connection_is_noticed_soon(self):
         every, times = (int(o.split("=")[1]) for o in pulse.NOTICE if "=" in o)
         self.assertLessEqual(every * times, 20)
+
+
+class ThisServer(unittest.TestCase):
+    """LOCKED and CERTS are only for admins. Where sudo never asks for a password, the boxes show them too."""
+
+    def pulse(self, sudo, admins=("anita",), **more):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        with open(d + "/sudo", "w") as f:
+            f.write(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {d}/log\n{sudo}\n")
+        os.chmod(d + "/sudo", 0o755)
+        for m in (mock.patch.dict(os.environ, {"PATH": d + ":" + os.environ["PATH"]}), mock.patch("os.geteuid", return_value=1000), mock.patch.object(system, "me", return_value="anita"),
+                  mock.patch.object(system, "admins", return_value=set(admins))):
+            m.start()
+            self.addCleanup(m.stop)
+        p = pulse.Pulse()
+        self.addCleanup(p._close)
+        return p, lambda: open(d + "/log").read().splitlines() if os.path.exists(d + "/log") else []
+
+    def test_with_the_rights_of_an_admin_and_one_line_in_the_log(self):
+        p, log = self.pulse("shift 2; WHO=root exec \"$@\"")
+        for n in (1, 2, 3):
+            self.assertEqual(p._ask(f"echo {n} $WHO; cat; echo @end"), f"{n} root\n@end\n")
+        self.assertEqual(log(), ["-n -k sh -c :", "-n -k sh -s"])
+
+    def test_without_them_as_before(self):
+        p, log = self.pulse("exit 1")
+        for _ in range(3):
+            self.assertEqual(p._ask("echo ${WHO:-me}; echo @end"), "me\n@end\n")
+        self.assertEqual(log(), ["-n -k sh -c :"])
+
+    def test_nobody_else_is_written_down_as_refused(self):
+        p, log = self.pulse("exit 1", admins=("ben",))
+        self.assertEqual(p._ask("echo me; echo @end"), "me\n@end\n")
+        self.assertEqual(log(), [])
+
+    def test_when_that_shell_ends_or_hangs(self):
+        p, _ = self.pulse("shift 2; [ \"$2\" = -s ] && exit; exec \"$@\"")
+        self.assertEqual(p._ask("echo fine; echo @end"), "fine\n@end\n")
+        p, _ = self.pulse("shift 2; exec \"$@\"")
+        self.assertIsNone(p._ask_admin("sleep 5; echo @end", patience=0.2))
+        self.assertIsNone(p._shell)
 
 
 class Home(unittest.TestCase):
