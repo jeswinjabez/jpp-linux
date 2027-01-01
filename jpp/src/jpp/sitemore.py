@@ -157,7 +157,7 @@ def draw(title, sites, past, when):
 def board():
     try:
         with open(BOARD) as f:
-            return json.load(f)
+            return json.loads(system.saw(BOARD, f.read()))
     except (OSError, ValueError):
         return None
 
@@ -392,7 +392,7 @@ def docker_settings(ui, w, target=None, **said):
         return
     live = now.get("live-restore") and new.get("live-restore")
     again = "systemctl reset-failed docker 2>/dev/null; systemctl restart docker"
-    carry_out(ui, "Change the settings of Docker?", [Put(DAEMON, json.dumps(new, indent=2) + "\n", "644"), Run(f"dockerd --validate --config-file={DAEMON} 2>&1"), Run(again, undo=again, timeout=300)],
+    carry_out(ui, "Change the settings of Docker?", [Put(DAEMON, json.dumps(new, indent=2) + "\n", "644"), Run(f"! dockerd --help | grep -q -e --validate || dockerd --validate --config-file={DAEMON} 2>&1", show=f"dockerd --validate --config-file={DAEMON}"), Run(again, undo=again, timeout=300)],
               "Docker uses it now.", extra + (["Docker restarts. Your apps go on meanwhile."] if live else ["Docker restarts, and so do all apps: they are away for a moment."]), level=1 if live else 2)
 
 

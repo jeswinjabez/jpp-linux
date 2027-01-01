@@ -174,12 +174,17 @@ def read(ui, path):
     """A file's text, or None when it isn't there."""
     try:
         with open(path, errors="replace") as f:
-            return f.read()
+            return system.saw(path, f.read())
     except FileNotFoundError:
-        return None
+        return system.saw(path, None)
     except OSError:
         code, out = ui.capture(["cat", path], root=True, look=True)
-        return out if code == 0 else None
+        return system.saw(path, out) if code == 0 else None
+
+
+def changed(ui, before):
+    """The first of these files that isn't any more as it was. before: {path: its mark}"""
+    return next((path for path, was in before.items() if system.mark(read(ui, path)) != was), None)
 
 
 def look(ui, *cmd, root=False, timeout=30, data=None):
@@ -219,6 +224,8 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
     for n, step in enumerate(plan):
         if isinstance(step, Run) and ui.blocked(step.argv, [p.shell for p in plan[:n] if isinstance(p, Run)]):
             return False
+    before = {p.path: system.SEEN.get(p.path) for p in plan if isinstance(p, Put) and (not p.secret or p.path in system.SEEN)}
+    before = {path: was or system.mark(read(ui, path)) for path, was in before.items()}
     if ask or ui.must_ask or ui.settings.get("always_ask"):
         text = list(lines) + ([""] if lines else []) + preview(ui, plan)
         if undoable and any(isinstance(p, Put) or p.undo for p in plan) and not re.search(r"can't be undone|for good", " ".join(lines)):
@@ -226,6 +233,11 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
         if not ui.confirm(title, text, level, name):
             return False
     elif not ui.may_change(title):
+        return False
+    other = changed(ui, before)
+    if other:
+        system.SEEN.clear()
+        ui.say(f"{other} was changed meanwhile, maybe by another admin. Nothing was done, so their change is still there. Please start again.", bad=True)
         return False
     ui.acted()
     back, again, begun = [], [], time.time()
@@ -252,9 +264,11 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
         if code == 0:
             back += [(c, step.root) for c in reversed(undo)]
     undo = [c for c, _ in back[::-1] + (again if back else [])] if undoable else []
+    wrote = {path: system.mark(read(ui, path)) for path in before}
+    system.SEEN.clear()
     note = re.sub(r"[.,]? (Next|First|Then|Now) ?(type)?: .*", "", log or done, flags=re.S)       # what to do next isn't what was done
     history.add(note, "; ".join(("sudo " if p.root else "") + p.show for p in plan), undo=undo or None,
-                undo_what=undo_what or f"Take back: {note}", root=any(p.root for p in plan), took=round(time.time() - begun, 1))
+                undo_what=undo_what or f"Take back: {note}", root=any(p.root for p in plan), took=round(time.time() - begun, 1), wrote=wrote if undo else None)
     ui.say(done + ("" if done[-1:] in ".!?:" else ".") + (" Type undo to take it back." if undo else ""))
     return True
 
@@ -269,7 +283,9 @@ def need(ui, package, why, program=None, lean=False, before=""):
     if all(system.installed(p) for p in packages):
         return True
     if system.have(program) or (program == packages[0] and system.installed(program)):
-        packages = [p for p in packages[1:] if not system.installed(p)]           # the program is there, but maybe not its helpers
+        # The program is there, but maybe not its helpers. Its own package can have another name here, when it isn't from Debian.
+        own = None if not packages[0].startswith(program) and any(p.startswith(program + "-") for p in packages) else packages[0]
+        packages = [p for p in packages if p != own and not system.installed(p)]
         if not packages:
             return True
         package = " ".join(packages)

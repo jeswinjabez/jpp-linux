@@ -8,6 +8,7 @@ like {person}; a word in () may be left out.
 
 from .spec_base import job, sub
 from . import spec_daily as DAILY
+from . import spec_one as ONE
 from . import spec_databases as DB
 from .spec_deep import APPS, DNS_MORE, FIREWALL_MORE, HEAT, JOBS_MORE, KEEP, KEEP_MORE, LOGS_MORE, NET, NET_MORE, SAFETY, SERVICES_MORE, START_MORE, USUAL_PROGRAMS, WAY_OUT
 from .spec_extra import BASES, DIRECTORY, FILE_JOBS, LIMITS, SHARED, SITES, WILDCARD
@@ -468,7 +469,7 @@ CONTAINERS = {
             job("apps.shell", "Go inside an app", "Type exit to come back", 0, "open a shell in an app", "go inside app {app}",
                 "shell in container {app}"),
             job("apps.files", "Copy a file in or out", "", 0, "copy a file into an app", "copy a file out of an app"),
-            job("apps.remove", "Remove an app", "Its image and data stay", 1, "remove an app", "delete app {app}",
+            job("apps.remove", "Remove an app", "Its image and data stay", 1, "remove an app", "remove app {app}", "delete app {app}",
                 "remove container {app}"),
             job("apps.install", "Install Docker or Podman", "", 1, "install docker", "install podman", "install containers"),
         ], [
@@ -527,7 +528,7 @@ CONTAINERS = {
             job("volumes.restore", "Put app data back", "From a backup", 2, "restore app data", "restore volume {volume}"),
             job("volumes.remove", "Delete app data", "", 2, "delete app data", "delete volume {volume}"),
             job("appnet.list", "App networks", "Which apps can talk", 0, "app networks", "docker networks"),
-            job("appnet.add", "Make an app network", "", 1, "create an app network", "create docker network {name}"),
+            job("appnet.add", "Make an app network", "", 1, "create an app network", "create a docker network", "create docker network {name}"),
             job("apps.space", "Room used by apps", "", 0, "how much space do apps use", "docker disk use"),
         ], [
             job("volumes.size", "Size of app data", "", 0, "size of volume {volume}", "how big is volume {volume}"),
@@ -1059,8 +1060,9 @@ for _box in BOXES:
 for _area in AREAS:
     _area.setdefault("inside", "")
     for _screen in _area["subs"]:
-        _screen["options"] += DAILY.ON.get(_screen["name"], [])
-        _screen["more"] += DAILY.MORE.get(_screen["name"], [])
+        for _new in (DAILY, ONE):
+            _screen["options"] += _new.ON.get(_screen["name"], [])
+            _screen["more"] += _new.MORE.get(_screen["name"], [])
 BY_NAME = {a["name"]: a for a in AREAS}
 
 
@@ -1084,7 +1086,7 @@ for _area, _screen, _job in every():
     if _job["action"] not in JOBS or _job["say"]:
         JOBS[_job["action"]] = _job
     if _job["say"]:
-        PHRASES[_job["action"]] = [*_job["say"], *(p for more in (DB.SAYINGS, DAILY.SAYINGS) for p in more.get(_job["action"], ()) if p not in _job["say"])]
+        PHRASES[_job["action"]] = [*_job["say"], *(p for more in (DB.SAYINGS, DAILY.SAYINGS, ONE.SAYINGS) for p in more.get(_job["action"], ()) if p not in _job["say"] and p not in ONE.MOVED.get(_job["action"], ()))]
 
 
 # ---------- Settings: the icon in the line at the top ----------
@@ -1106,10 +1108,10 @@ SETTINGS = {"name": "Settings", "items": "System \u00b7 Network \u00b7 People \u
     group("Power and start", "Restart|Shut down|Sleep|Power button", "sys.reboot=Restart;sys.poweroff=Shut down;sys.cancel=Planned restart;power.button=Power button;power.lid;power.sleep=Sleep;boot.target=Text or desktop;boot.wait=Start menu waits;kernel.choose=Kernel"),
     group("Storage", "Free space|Make room|Swap|Logs", "disks.free=Free space;disks.clean;disks.setswap=Swap;logs.size;trash.old=Old files in the Trash;disks.mount;quota.set;backup.new=Backups"),
     group("Programs", "Installed|Add|Remove|Usual programs", "updates.installed=Installed;updates.add;updates.remove;default.programs;services.boot=Start by themselves;updates.sources;updates.hold;updates.clean"),
-    group("Updates", "Waiting|By themselves|History", "updates.check;updates.install;updates.auto=Install by themselves;updates.reboot;updates.history=Last updates"),
+    group("Updates", "Waiting|By themselves|History", "updates.check;updates.install;updates.auto=Install by themselves;updates.reboot;updates.history=Last updates;own.update=Update j++;own.version=About j++"),
     group("Notifications", "Mail or chat|What to watch|Pause", "alerts.setup=Alerts by mail or chat;alerts.rules;alerts.pause;alerts.test;alerts.past;report.daily"),
     group("Protection", "Firewall|Remote login|Break-ins", "fw.toggle=Firewall;sec.ssh=Remote login;ssh.root=Login as root;ssh.port=Port of remote login;ban.status=Break-in protection;ban.rules=How strict it is;virus.auto=Look for viruses;look.toggle=Look-only mode;check.all"),
-    group("Advanced", "Kernel|Variables|Limits", "kernel.settings;env.list;shell.path;shell.umask;limits.set=Limits of a person;services.limit=Limits of a service;logrot.list"),
+    group("Advanced", "Kernel|Variables|Limits", "kernel.settings;env.list;shell.path;shell.umask;limits.set=Limits of a person;services.limit=Limits of a service;logrot.list;own.send=j++ settings to another server"),
 ]}
 SETTINGS["cards"] = SETTINGS["subs"]
 AREAS.append(SETTINGS)

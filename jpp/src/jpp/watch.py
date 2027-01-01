@@ -1,5 +1,6 @@
 """Alerts: every five minutes systemd starts "j++ --watch". It looks at the server, writes down how
 busy it was, and sends one message when something goes wrong and one when it is fine again."""
+import fcntl
 import glob
 import http.client
 import json
@@ -31,7 +32,7 @@ CHATS = {"slack": "Slack or Mattermost", "teams": "Microsoft Teams", "discord": 
 def settings():
     try:
         with open(FILE) as f:
-            data = json.load(f)
+            data = json.loads(system.saw(FILE, f.read()))
     except (OSError, ValueError):
         return None
     return dict(data, rules=dict(RULES, **data.get("rules", {})))
@@ -154,6 +155,12 @@ def background(argv):
     if not s:
         return 0
     os.makedirs(DIR, mode=0o755, exist_ok=True)
+    with open(f"{DIR}/lock", "a") as lock:              # two at once would both tell the same news
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _look(s)
+
+
+def _look(s):
     now = time.time()
     numbers = {"time": round(now), "disk": system.disk_percent("/"), "memory": system.memory_percent(), "cpu": cpu_percent(), "load": os.getloadavg()[0]}
     remember(DAY, numbers, 8 * 86400)
@@ -196,7 +203,7 @@ def background(argv):
 def fine(key):
     kind, _, name = key.partition(" ")
     return {"disk": f"The disk {name} has room again.", "memory": "The memory has room again.", "cpu": "The processor isn't busy any more.", "service": f"{name.removeprefix('jpp-job-')} works again.",
-            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "watched": f"{name} answers again.", "farfull": f"The disk of {name} has room again.", "restart": "The server restarted.",
+            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "watched": f"{name} answers again.", "farfull": f"The disk of {name} has room again.", "restart": "The server restarted.", "rule": f"The rule {name} is quiet again.",
             "dbconnections": f"{name} has room for more connections again.", "dbquery": f"The long question at {name} is over.", "dbcopy": f"The live copy {name} is up to date again.", "dbanswer": f"{name} answers again.", "dblimit": f"The database {name} is smaller than its limit again."}.get(kind, f"{key}: fine again.")
 
 

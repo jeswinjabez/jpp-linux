@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 from helpers import QuietApp
-from jpp import appshop, chores, match, sitemore, spec, spec_daily, steps, system
+from jpp import appshop, chores, match, sitemore, spec, spec_daily, spec_one, steps, system
 
 
 class Chores(unittest.TestCase):
@@ -64,14 +64,14 @@ class Chores(unittest.TestCase):
             self.assertTrue(sitemore.is_range(bad), bad)
 
     def test_every_new_job_is_on_a_screen(self):
-        jobs = [j["action"] for part in (spec_daily.MORE, spec_daily.ON) for rows in part.values() for j in rows]
+        jobs = [j["action"] for part in (spec_daily.MORE, spec_daily.ON, spec_one.MORE, spec_one.ON) for rows in part.values() for j in rows]
         screens = {s["name"]: {o["action"] for o in s["options"] + s["more"]} for a in spec.AREAS for s in a["subs"]}
         self.assertEqual(len(jobs), len(set(jobs)))
-        for name in [*spec_daily.MORE, *spec_daily.ON]:
+        for name in [*spec_daily.MORE, *spec_daily.ON, *spec_one.MORE, *spec_one.ON]:
             self.assertIn(name, screens)
         for j in jobs:
             self.assertIn(j, steps.ACTIONS)
-        self.assertEqual([k for k in spec_daily.SAYINGS if k not in spec.JOBS], [])
+        self.assertEqual([k for k in [*spec_daily.SAYINGS, *spec_one.SAYINGS, *spec_one.MOVED] if k not in spec.JOBS], [])
 
     def test_no_name_out_of_a_sentence_without_one(self):
         for line, job in (("make a symbolic link", "files.link"), ("replace a word in a file", "text.replace"), ("run a script when a file is uploaded", "onfile.add"), ("hold back a package", "updates.hold"),

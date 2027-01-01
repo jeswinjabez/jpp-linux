@@ -44,7 +44,7 @@ def tidy(text):
     text = text.replace("\u2019", "'").strip().rstrip("?!. ")
     text = POLITE.sub("", text) or text
     for pattern, word in JOINED:
-        text = pattern.sub(word, text) if not pattern.flags & re.I else text
+        text = pattern.sub(word, text)
     return text
 
 
@@ -65,6 +65,7 @@ SLOTS = {
 SERVICES = {"docker", "podman", "mysql", "mariadb", "postgresql", "redis", "ssh", "sshd", "nginx", "apache2", "apache", "cron", "ufw",
             "fail2ban", "samba", "backup", "networking"}
 APPS = {"grafana", "prometheus", "roundcube", "wordpress", "nextcloud", "gitlab", "gitea", "traefik", "portainer", "registry", "trivy", "adminer", "mongodb", "mongo", "webmail", "haproxy", "cups", "k3s", "keepalived", "dovecot", "postfix", "rspamd", "squid", "dnsmasq", "chrony"}      # so may an app be called
+APPS |= {_m.group(1) for _p in spec.PHRASES["shop.new"] if (_m := re.fullmatch(r"install ([a-z\d]{3,})", _p))} - {"actual"}         # memos, jellyfin ...: names, in every sentence
 WHEN = {"tonight", "tomorrow", "today", "yesterday", "later", "now", "soon", "monday", "sunday", "night", "day", "week", "hour"}
 WIDE = {"text"}                     # takes several words
 OPEN_SLOTS = {"name", "to", "text", "path", "package", "image", "host", "role", "server"}      # may be a word j++ also uses itself
@@ -180,9 +181,12 @@ _VOCAB = sorted({w for w in set(_CANON) | {w for _ps in spec.PHRASES.values() fo
 _VOCAB_SET = set(_VOCAB) | {w for _a in spec.AREAS for w in re.findall(r"[a-z]{3,}", _a["name"].lower())}          # "upkeep" isn't a typo of "keep"
 _RARE = {}
 KNOWN |= WHEN
+_JOBS_OF = {}                       # {word: the jobs that are asked for with it}
+for _s in SENTENCES:
+    for _w in _s.literals:
+        _JOBS_OF.setdefault(_w, set()).add(_s.action)
 for _w in KNOWN:
-    _n = len({s.action for s in SENTENCES if _w in s.literals})
-    _RARE[_w] = math.log(1 + len(spec.PHRASES) / (1 + _n))
+    _RARE[_w] = math.log(1 + len(spec.PHRASES) / (1 + len(_JOBS_OF.get(_w, ()))))
 
 
 def typed_tokens(text):

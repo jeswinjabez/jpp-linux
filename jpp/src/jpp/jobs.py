@@ -8,6 +8,7 @@ import time
 
 from . import people as folk
 from . import system
+from .form import kept
 from .steps import Put, Run, Stop, action, carry_out, guided, is_name, is_number, lines_of, look, menu, q, read
 from .things import Thing
 
@@ -147,6 +148,11 @@ def calendar_words(text):
     names = {"hourly": "every hour", "daily": "every day at 00:00", "weekly": "every Monday at 00:00", "monthly": "on day 1 of every month at 00:00"}
     if t in names:
         return names[t]
+    m = re.fullmatch(r"\*-\*-\* \*:(\d+)(?:/(\d+))?(?::0?0)?", t)
+    if m and m.group(2) and int(m.group(1)) == 0:
+        return "every minute" if int(m.group(2)) == 1 else f"every {int(m.group(2))} minutes"
+    if m and not m.group(2):
+        return "every hour" if int(m.group(1)) == 0 else f"every hour at minute {int(m.group(1))}"
     m = re.fullmatch(r"(?:(\w{3}) )?\*-\*-(\*|\d+) ([\d,]+):(\d\d)(?::00)?", t)
     if not m:
         return t
@@ -187,8 +193,7 @@ def cron_jobs(ui):
 
 def timers(ui):
     found = []
-    code, out = system.run(["systemctl", "list-unit-files", "--type=timer", "--no-legend", "--plain"], plain=True)
-    units = [ln.split()[0] for ln in out.splitlines() if ln.split() and "@." not in ln.split()[0]]
+    units = system.unit_files("timer")
     if not units:
         return []
     names = ["Id", "ActiveState", "UnitFileState", "NextElapseUSecRealtime", "LastTriggerUSec", "Unit", "Description", "TimersCalendar", "FragmentPath"]
@@ -223,6 +228,7 @@ def stamp(text):
     return time.mktime(time.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")) if m else 0
 
 
+@kept
 def every(ui):
     order = {"jpp": 0, "cron": 1, "timer": 2}
     return sorted(cron_jobs(ui) + timers(ui), key=lambda j: (order[j.kind], j.name))

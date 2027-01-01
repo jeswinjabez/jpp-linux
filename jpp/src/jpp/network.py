@@ -616,7 +616,8 @@ def drop_dns(ui, w, target=None, **said):
     use_dns(ui, left, f"Don't use {one} any more?", f"This server asks only {' and '.join(left)} now.")
 
 
-def use_dns(ui, servers, title, done):
+def use_dns(ui, servers, title, done, try_="debian.org"):
+    """try_: a name that they must know. In a network without the internet debian.org isn't known to anybody."""
     kind = manager(ui)
     if system.is_active("systemd-resolved") == "active":
         plan = [Put("/etc/systemd/resolved.conf.d/jpp.conf", f"# Written by j++.\n[Resolve]\nDNS={' '.join(servers)}\nDomains=~.\n"),
@@ -637,8 +638,9 @@ def use_dns(ui, servers, title, done):
             text = read(ui, path)
             if text is not None:                        # so an automatic address doesn't bring the old ones back
                 plan.append(Put(path, re.sub(old, "", text).rstrip("\n") + "\n" + line + "\n"))
-    plan.append(Run("for n in 1 2 3; do getent hosts debian.org >/dev/null && exit 0; sleep 1; done; echo 'Names could not be looked up with these servers.'; exit 1"))
-    carry_out(ui, title, plan, done, ["If looking up a name fails with them, j++ puts the old ones back."])
+    if try_:
+        plan.append(Run(f"for n in 1 2 3; do getent hosts {try_} >/dev/null && exit 0; sleep 1; done; echo 'Names could not be looked up with these servers.'; exit 1"))
+    carry_out(ui, title, plan, done, ["If looking up a name fails with them, j++ puts the old ones back."] if try_ else [])
 
 
 @action("net.flushdns")

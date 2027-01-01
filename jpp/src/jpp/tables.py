@@ -81,6 +81,7 @@ def _people(ui, q, notes, want):
     last = people.last_logins(ui) if "last_login" in want else {}
     state = people.shadow(ui) if "password" in want else {}
     admins = system.admins() if want & {"admin", "permission"} else ()
+    groups = people.groups_of_all() if "groups" in want else {}
     for name, full, home, shell in people.people():
         try:
             number = pwd.getpwnam(name).pw_uid
@@ -88,7 +89,7 @@ def _people(ui, q, notes, want):
             number = None
         yield {"name": name, "full_name": full, "admin": yes(name in admins), "last_login": last.get(name), "home": home, "shell": shell, "number": number, "permission": "admin" if name in admins else "normal",
                "password": people.password_state(state.get(name)) if state else None,
-               "groups": " ".join(g for g in people.groups_of(name) if g != name) if "groups" in want else None}, \
+               "groups": " ".join(g for g in groups.get(name, []) if g != name) if "groups" in want else None}, \
             Thing("person", name, locked=people.locked(state.get(name)) if state else None)
 
 
@@ -113,8 +114,8 @@ def _services(ui, q, notes, want):
     from .actions import DOING
     boot, memory, since = {}, {}, {}
     if "at_start" in want:
-        _, out = system.run(["systemctl", "list-unit-files", "--type=service", "--no-legend", "--no-pager"], plain=True)
-        boot = {ln.split()[0].removesuffix(".service"): ln.split()[1] for ln in out.splitlines() if len(ln.split()) > 1}
+        _, out = system.run(["systemctl", "show", "--all", "--type=service", "-p", "Id", "-p", "UnitFileState", "*.service"], plain=True)
+        boot = {p["Id"].removesuffix(".service"): p.get("UnitFileState", "") for p in system.blocks(out) if p.get("Id")}
     if want & {"memory", "runtime"}:
         _, out = system.run(["systemctl", "show", "--type=service", "--state=active", "-p", "Id", "-p", "MemoryCurrent", "-p", "ActiveEnterTimestampMonotonic", "*.service"], plain=True)
         for part in out.split("\n\n"):

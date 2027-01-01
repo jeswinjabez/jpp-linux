@@ -1,4 +1,5 @@
 """j++: the home screen, the areas, plain-English input and Linux passthrough."""
+import copy
 import curses
 import json
 import inspect
@@ -11,11 +12,12 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 from . import __version__, backup, browser, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, settings, spec, system, theme, watch
-from . import (actions, apache, appmore, appshop, balance, ca, chores, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, directory, filetools, fwmore, iscsi, jobs, kernel, kube, ldapserver, limits, liveview, locks, loghost,
-               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, people, power, printers, quotas, registry, router, safe, security, shares, sitemore, sitetools, standby, storage, swarm, sync, systems, textjobs,
-               upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi)  # noqa: F401 (their jobs)
+from . import (actions, apache, appmore, appshop, balance, ca, chores, cicd, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, desktop, directory, filetools, firmware, fwmore, iscsi, jobs, kernel, kube, kubemore, ldapserver, limits, liveview, locks, loghost,
+               machines, mailserver, monitor, netmore, netserver, nettools, otherdb, own, people, power, printers, quotas, registry, router, safe, security, shares, sitemore, sitetools, standby, storage, swarm, sync, systems, textjobs,
+               upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi, windomain)  # noqa: F401 (their jobs)
 from .steps import ACTIONS, Back, Stop
 from .report import redact
 from .theme import S, asc
@@ -31,7 +33,10 @@ FULLSCREEN = {"top", "htop", "btop", "nano", "vi", "vim", "nvim", "less", "more"
               "tmux", "screen", "mc", "watch", "emacs", "bash", "sh", "zsh", "python3"}
 
 
-def load_settings():
+_last = {}
+
+
+def _settings_file():
     try:
         with open(SETTINGS) as f:
             data = json.load(f)
@@ -40,10 +45,25 @@ def load_settings():
         return {}
 
 
+def load_settings():
+    data = _settings_file()
+    _last.clear()
+    _last.update(copy.deepcopy(data))
+    return data
+
+
 def save_settings(data):
+    """Only what changed here is written. j++ can be open twice, and the other one may have saved something else."""
+    now = _settings_file()
+    now.update({k: v for k, v in data.items() if v != _last.get(k)})
+    for k in _last.keys() - data.keys():
+        now.pop(k, None)
     os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
-    with open(SETTINGS, "w") as f:
-        json.dump(data, f, indent=2)
+    with open(SETTINGS + ".new", "w") as f:
+        json.dump(now, f, indent=2)
+    os.replace(SETTINGS + ".new", SETTINGS)
+    _last.clear()
+    _last.update(copy.deepcopy(data))
 
 
 def mark_for(level):
@@ -125,6 +145,8 @@ def understood(fn, said):
 
 
 class App(Ui):
+    reborn = ""                         # what to say when a newer j++ takes over
+
     def __init__(self, scr, terminal=None):
         super().__init__(scr)
         self.settings = load_settings()
@@ -282,6 +304,11 @@ class App(Ui):
     FONT = {"putty": "Click with the right mouse button on the line at the very top of the window, then: Change Settings, Appearance (under Window), Change, Cascadia Mono, OK, Apply. (Not in the list? Tick \"Allow selection of variable-pitch fonts\" there.) "
                      "To keep it: Session, Default Settings, Save, before you press Apply.",
             "windows": "Click with the right mouse button on the line at the very top of the window, then: Properties (or Settings), Font, Cascadia Mono, OK."}
+
+    def begin_again(self, text):
+        """Leave, and open the j++ that is installed now (after an update)."""
+        self.reborn = text
+        raise SystemExit(0)
 
     def first_look(self):
         """Once on a new kind of terminal: does its font have the small dots? Only the person at the screen can see that."""
@@ -548,6 +575,8 @@ class App(Ui):
         if not look and not self.wait_for_apt(cmd, lambda text: (self.say(text), self.draw())):
             return 130, "Stopped."
         code, out = system.run(cmd, timeout=timeout, input_text=input_text)
+        if not look:
+            system.SEEN.clear()             # what it changed isn't somebody else's change
         if code != 0 and not look:
             often = system.started_too_often(" ".join(cmd))
             if often:                   # systemd refuses a service that started 5 times in 10 seconds
@@ -588,6 +617,7 @@ class App(Ui):
         if note:
             print(note)
         code = self.in_terminal(full) if self.wait_for_apt(cmd, print) else 130
+        system.SEEN.clear()
         if wait:
             self.press_enter("\nPress Enter to go back to j++ ")
         self.come_back()
@@ -703,6 +733,7 @@ class App(Ui):
     def safely(self, fn):
         """Do something and keep j++ open if it breaks."""
         self.warned = None
+        system.SEEN.clear()
         self.changed = self.renewed = False
         self.purpose = ""
         self.no_admin = False           # the password wasn't given in this job: don't ask again just to look
@@ -719,6 +750,7 @@ class App(Ui):
             self.form = self.walk = None
             self.say("Stopped. Nothing was changed.")
         except Exception as e:
+            own.remember_error(f"typed: {redact(str(getattr(self, 'whole', '')))[:200]}\n{traceback.format_exc()}")
             self.say(f"Something went wrong in j++: {e.__class__.__name__}: {e}", bad=True)
         if self.after and self.renewed:     # the list is empty now, or it wasn't made again
             _, _, self.msg, self.msg_bad, self.details = self.after
@@ -1606,7 +1638,8 @@ BACKGROUND = {"--backup": backup.background, "--watch": watch.background, "--rig
               "--dhcp-look": netserver.dhcp_look, "--snmp": monitor.background, "--update-apps": appmore.background, "--dyndns": nettools.background, "--countries": fwmore.background,
               "--scan-viruses": virus.background, "--watch-files": virus.file_background, "--encrypted-backup": vault.background, "--whole-copy": whole.background,
               "--db-measure": dblook.background, "--db-time": dbsafe.background, "--rows-to-sql": dbmove.file_to_sql, "--db-convert": dbmove.convert, "--db-fetch": dbmove.fetch,
-              "--mail-question": dbmove.mail_background, "--daily-report": dbmove.daily_background, "--status-page": sitemore.background}
+              "--mail-question": dbmove.mail_background, "--daily-report": dbmove.daily_background, "--status-page": sitemore.background, "--cloud-name": cicd.background,
+              "--take-settings": own.background}
 
 
 def leave_shell():
@@ -1652,7 +1685,7 @@ def main(argv=None):
     if argv and argv[0] in ("--help", "-h"):
         print("j++: a plain-English home screen for your Debian server.\n\n"
               "  j++            open j++\n  j++ --check    print the status bar and exit\n"
-              "  j++ --version  show the version\n\nInside j++, type help.")
+              "  j++ --version  show the version\n  j++ WORDS      open j++ and do that, like: j++ show the disks\n\nInside j++, type help. The manual: man j++")
         return 0
     if argv and argv[0] == "--check":
         return check()
@@ -1669,10 +1702,12 @@ def main(argv=None):
     window.asked()
     term = os.environ.get("TERM", "")
     os.environ["TERM"] = theme.better_term(term)            # only for j++'s own screens
+    words, hello, reborn = " ".join(a for a in argv if not a.startswith("--")), os.environ.pop("JPP_SAYS", ""), []
 
     def run(scr):
         if term:
             os.environ["TERM"] = term
+        app = None
         try:
             app = App(scr, terminal)
             app.window_size = window
@@ -1684,12 +1719,19 @@ def main(argv=None):
                 app.say("j++ is made for a window of 124 x 42 letters. Pull at the corner of this one to see everything big.")
             app.buf = terminal.typed
             app.safely(lambda: network.pending(app))
+            if hello:
+                app.say(hello)
+            app.pending = app.pending or words or None
             app.loop()
         except SystemExit:
-            pass
+            if app is not None and app.reborn:
+                reborn.append(app.reborn)
     try:
         curses.wrapper(run)
     finally:
         window.back()
+    if reborn:
+        os.environ["JPP_SAYS"] = reborn[0]
+        os.execv("/usr/bin/j++", ["/usr/bin/j++"])
     print("Bye from j++. Type j++ to open it again.")
     return 0

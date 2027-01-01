@@ -209,5 +209,5 @@ def crypt_remove(ui, w, target=None, **said):
         return
     tab, fstab = read(ui, TAB) or "", read(ui, "/etc/fstab") or ""
     plan += [Put(TAB, "".join(ln for ln in tab.splitlines(True) if ln.split()[:1] != [r["name"]])), Put("/etc/fstab", "".join(ln for ln in fstab.splitlines(True) if ln.split()[:1] != [f"/dev/mapper/{r['name']}"])), RELOAD,
-             Run(f"cryptsetup erase -q {r['dev']}; {'rm -f ' + r['dev'] if os.path.isfile(r['dev']) or r['dev'].startswith(FILES) else 'wipefs -a -q ' + r['dev']}")] + ([Run(f"rm -f {r['key']}")] if r["key"].startswith(KEYS) else [])
+             Run(f"cryptsetup erase -q {r['dev']}; {'rm -f ' + r['dev'] if os.path.isfile(r['dev']) or r['dev'].startswith(FILES) else 'wipefs -a -q ' + r['dev'] + '; udevadm trigger --settle ' + r['dev'] + ' 2>/dev/null; true'}")] + ([Run(f"rm -f {r['key']}")] if r["key"].startswith(KEYS) else [])
     carry_out(ui, f"Erase {r['name']}?", plan, f"{r['name']} is erased.", [f"Everything on it{' (' + r['folder'] + ')' if r['folder'] else ''} is lost for good, also for somebody with the password."], level=2, name=r["name"], undoable=False)

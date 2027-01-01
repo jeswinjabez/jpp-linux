@@ -282,7 +282,9 @@ def unmake(ui, target=None, **said):
             ui.say("There's no service that was made by hand here.")
             return
         names = sorted(own, key=lambda n: not own[n])
-        i = ui.choose("Remove which service?", lines_of([(n, "made with j++" if own[n] else "made by hand", system.is_active(n)) for n in names]), things=[service_thing(n) for n in names])
+        with system.asked_once(names):
+            states = [system.is_active(n) for n in names]
+        i = ui.choose("Remove which service?", lines_of([(n, "made with j++" if own[n] else "made by hand", s) for n, s in zip(names, states)]), things=[service_thing(n) for n in names])
         if i is None:
             return
         name = names[i]
@@ -553,7 +555,7 @@ def blocks():
     def walk(items, disk, depth, parent):
         for b in items:
             b = dict(b, disk=disk or b["name"], depth=depth, parent=parent, size=int(b.get("size") or 0), kids=b.get("children") or [])
-            if b["type"] not in ("loop", "rom") or b.get("mountpoint") and b["type"] == "loop" and "/snap" not in b["mountpoint"] or os.environ.get("JPP_LOOP"):
+            if b["type"] not in ("loop", "rom") or b["type"] == "loop" and b["kids"] or b.get("mountpoint") and b["type"] == "loop" and "/snap" not in b["mountpoint"] or os.environ.get("JPP_LOOP"):
                 flat.append(b)
                 walk(b["kids"], disk or b["name"], depth + 1, b["name"])
     try:

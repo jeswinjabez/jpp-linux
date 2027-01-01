@@ -1,14 +1,14 @@
-# Testing j++ 0.14.0 in a Debian virtual machine
+# Testing j++ 1.0.0 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_0.14.0_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_1.0.0_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_0.14.0_all.deb
+       sudo apt install ./jpp_1.0.0_all.deb
        j++
 
 3. The window grows to 124 x 42 letters by itself, also in the Windows command prompt (Windows Terminal may not follow: pull at its corner). j++ first asks whether you see two round dials made of small dots. If not, it says how to choose the font Cascadia Mono, and draws with big dots until then. Type `theme` to change it later.
@@ -73,11 +73,12 @@ Type these as they are. j++ shows a short form for the rest, then all your answe
 - **Local network:** `set up a vpn`, `add a phone to the vpn` (shows a code to scan), `share the internet`, `forward port 8080 to 192.168.1.20`, `block a website`, `add a printer`, `share visits between servers`, `let a second server take over` (needs a second server)
 - **Mail server:** `set up a mail server` (needs a domain of your own), `add a mailbox`, `mail dns settings` (what to enter at the domain, and is it right), `show sent and received mail`
 - **New in 0.14.0:** `what does nginx depend on`, `deleted files still using disk space`, `watch what a program does`, `stress test the cpu`, `send a message to everybody who is logged in`, `history of etc` and then `bring back a file in etc`, `find the right mtu`, `rename many files at once`, `split a big file into parts`, `write an iso to a usb stick` (it offers only sticks that are free), `change the label of a disk`, `make a python environment`, `load test my website` (only websites of this server), `send 10% of the visitors to the new version` (for a site that stands before an app), `make a status page`, `show the error budget`, `run a script when a webhook comes`, `change the docker daemon settings`, `downgrade a package`, `make a server like this one` (needs a second server)
+- **New in 1.0.0:** `update j++`, `what is new in j++`, `copy my j++ settings to another server`, `read the manual`. With Kubernetes: `make a kubernetes namespace`, `keep a secret in kubernetes`, `add a job at fixed times in kubernetes`, `scale the app automatically when it is busy`, `install a helm chart`, `back up the kubernetes cluster`. `run the playbook /root/site.yml` (Ansible), `run terraform`, `install a github runner`, `change a dns record at cloudflare`. `set up a remote desktop`, then open it with Remote Desktop from Windows. On a server of its own: `set up a domain controller`, `add a person to the windows domain`. `create a prometheus alert rule`, `shrink a logical volume`, `update the firmware`, `make a wi-fi hotspot`
 - **Monitoring:** `set up monitoring`, `show graphs`, `monitor website example.com`, `watch another server`, `collect the logs of all servers here`
 
 Careful with `give out addresses`: in a network at home, your router does that already, and two at once cause trouble. j++ looks for the other one and warns.
 
-Also try to ask for something that j++ can't do, like `make a wi-fi hotspot` or `telephone system`. It says so, instead of starting something else.
+Also try to ask for something that j++ can't do, like `telephone system` or `install a flatpak app`. It says so, instead of starting something else.
 
 ## Things that must be refused, or asked twice
 
@@ -96,7 +97,7 @@ Then type `nginx won't start` in j++. It shows the line and offers the last copy
 
 ## What was tested, and where
 
-Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 1091 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
+Everything was tested on Debian 13, by a program that does each job and then checks the result with ordinary Linux commands. For most jobs it presses real keys on an 80 x 24 screen. Nearly all changes were also undone again. There are 1164 jobs now. For 0.8.0, the new jobs were done for real, and every one of the 910 jobs was opened, left with Esc, and opened once more with other answers, without a crash. The lines of the table that name an older version were not done again, because nothing changed there. For 0.9, the screens, the search and Favorites are new, but the jobs themselves are the same as in 0.8.1. So 0.9 got a shorter check: the tests for developers below that change nothing, every job opened and left with Esc on Debian 13, and a walk through the new screens with real keys on Debian 13, on Debian 12 (only the first screens) and in PuTTY for Linux. The jobs were not done for real again.
 
 For 0.10.2 the whole check ran again, on clean copies of Debian 13 in containers. 135 groups of jobs and 39 of the 53 tests of the right-click menus were done for real. Every one of the 910 jobs was opened and left with Esc on Debian 13, and opened on Debian 13 and 12, without a crash. The search was used with real keys on Debian 13, on Debian 12 and in PuTTY for Linux: more than 80 different words and SQL questions, with the results opened by Enter, by number and with a double click. Not done again this time, because a container or its network can't do it: disks, swap, snapshots, RAID, ZFS, encrypted disks, kernels, USB, Wi-Fi, WireGuard, virtual and joined network cards, folders shared with NFS, printers, virtual machines and LXC, Active Directory and other company logins, Kubernetes, the shared port of Docker Swarm, certificates from Let's Encrypt, and downloads like WordPress. For these, the table says when they were tested.
 
@@ -112,6 +113,17 @@ The new jobs were done for real too, with two servers for "a server like this on
 
 800 daily tasks (200 each of site reliability engineers, database administrators, DevOps engineers and Linux admins) were typed as plain sentences. For 749 the right job is on top of the list, before it was 598. 18 are not possible yet, and j++ says so. 21 are nothing for a program like this.
 
+For 1.0.0 everything was built first. Then one full scan only collected what went wrong, the logs were read together, and the repairs came in one go. On clean copies of Debian 13, 277 groups of jobs were done for real, and 14 failed. On Debian 12, 138 groups were done for real, for the first time so many, and 13 failed. Every one of the 1164 jobs was opened, left with Esc, and opened again from the menus of the right mouse button, without a crash. After the repairs everything ran once more on fresh servers. What still fails there needs something that a container doesn't have: folders shared with NFS, printers, special network cards, and the shared port of Docker Swarm. On Debian 12 a name for a changing address is the only one left, because the test network doesn't tell a server its address on the internet.
+
+New in this scan:
+
+- **Dangerous answers.** 25,560 answers that try to trick a program (quotes, `;`, `$(...)`, line breaks, options that start with a minus) were given to the fields of all jobs. None of them was ever run by a shell. Passwords never stood on a command line, in the history, or in a file that everybody may read.
+- **Very big servers.** With 3,000 people, 1,500 services, 120 apps in containers and many log files, every job opens within 4 seconds, where some needed up to a minute before. The one exception is the comparison of every file of the system with its package: 14 seconds.
+- **Two admins at once**, changing the same file: the second one is told, and nothing is lost.
+- **Removing j++:** nobody is locked out, and keys, sites and databases stay.
+
+800 daily tasks (200 each of site reliability engineers, database administrators, DevOps engineers and Linux admins) were typed as plain sentences once more. For 766 the right job is on top of the list. One is not possible yet, and j++ says so. The others stand further down in the list, are Linux commands that j++ sends to the Linux shell, or are nothing for a program like this.
+
 | Where | What |
 |---|---|
 | Debian 13 on a PC (amd64), in a container | The eight older areas and all menus, except what needs a whole machine |
@@ -123,9 +135,12 @@ The new jobs were done for real too, with two servers for "a server like this on
 | Containers (amd64), some with a second server | The new jobs of 0.8.0. **Containers:** change and limit an app, health checks, an own registry, ready-made apps, updates by themselves, a scan for security holes. **Networking:** a second address, VLAN, joined cards, bridges and routes with four ways of setting up a network (Debian's own, systemd-networkd, Netplan, NetworkManager), capture traffic, wake a computer, a name for a changing address, a web proxy. **Security:** viruses (with the harmless EICAR test file), rootkits, an alarm for changed files, own certificates, the safe for passwords, rules for what goes out, and blocked countries. **Upkeep:** encrypted backups here, on a second server and in a cloud (WebDAV), log files, limits for a service, a job when a file changes, keyboard, a battery (played by a program) |
 | Whole virtual machines (amd64) | The new jobs of 0.8.0 that need one: Wi-Fi (with two pretend Wi-Fi cards), which program uses the network, speed and a speed limit, encrypted disks, AppArmor, USB devices (with a pretend keyboard that was plugged in and out), kernels and their modules, RAID with a disk that breaks, volume groups, Btrfs, ZFS, and a password at the start of the server. **Copy of the whole server:** made, then brought back on an empty and bigger disk of another machine. All 37,000 files were the same, except the few that belong to the way back itself. The same with a server that starts with UEFI. The older jobs with **printers**, **network disks** and **Docker Swarm** were done once more here |
 | Debian 12 | The move from Debian 12 to 13, done by j++ on a small system, three times. All 910 jobs were also opened on Debian 12, without a crash. For 0.14.0 all 1091 jobs were opened there once more, without a crash; they were not done for real. 0.6.0 and 0.7.0 don't start on Debian 12; 0.8.0 does again |
-| A clean Debian 13 with the finished package | The first start and one job of each new area. The jobs behind the right-click menus of the older areas and all 27 repairs of "What's wrong?": for 0.4.0 |
-| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1. For 0.8.0: every job was opened, and 15 groups of new jobs were done for real (Debian's own network setup, VLAN and routes, which program uses the network, encrypted disks, kernels and their modules, own certificates, the safe, what goes out, the alarm for changed files, encrypted backups, log files, limits, a job when a file changes, keyboard). The copy of the whole server doesn't work on ARM, because Debian has no program for it there; j++ says so. What came with 0.5.0, 0.6.0 and 0.7.0: not on ARM |
-| PuTTY for Linux | For 0.14.0: home at 124 x 42 and 100 x 30, clicks on its numbers and on the name of the server, Settings, the alerts and their menu, a new job from a sentence, folders and a log. For 0.13.0: the window that grows and shrinks, the first question, home and Keep it running at 124 x 42. For 0.12.0: home, folders, menus, texts and logs at 80 x 24 and 100 x 30. Before that, the older screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
+| Debian 12, for 1.0.0 | 138 groups of jobs done for real, among them backups, databases, containers, break-in protection, a remote desktop, Ansible and monitoring. All 1164 jobs opened and left with Esc |
+| Containers (amd64), two of them as two servers | The new jobs of 1.0.0. **Domain controller:** set up, people and groups, and a second Linux computer that joins the domain and logs in with a name from it. **Remote desktop:** a real login with the program FreeRDP from the server itself, and somebody who may not get in. Ansible on a second server, Terraform, names at Cloudflare (a stand-in), the settings of j++ on another server, own alert rules in Prometheus, and removing j++ |
+| A whole virtual machine (amd64) | The new jobs of 1.0.0 that need one. **Kubernetes:** namespaces, settings and secrets, jobs at fixed times, storage, copies that follow the work, a chart of Helm, and the whole cluster saved and brought back. **Wi-Fi hotspot** with two pretend Wi-Fi cards. A volume made smaller, with its files compared before and after. Again: the copy of the whole server, kernels, encrypted disks and printers |
+| A clean Debian 13 with the finished package | For 1.0.0: the update from 0.14.0, where the settings stayed the same, and removing it (only what people set for themselves stays in their home folders). The first start and one job of each new area. The jobs behind the right-click menus of the older areas and all 27 repairs of "What's wrong?": for 0.4.0 |
+| Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1. For 0.8.0: every job was opened, and 15 groups of new jobs were done for real (Debian's own network setup, VLAN and routes, which program uses the network, encrypted disks, kernels and their modules, own certificates, the safe, what goes out, the alarm for changed files, encrypted backups, log files, limits, a job when a file changes, keyboard). The copy of the whole server doesn't work on ARM, because Debian has no program for it there; j++ says so. What came with 0.5.0, 0.6.0 and 0.7.0: not on ARM. For 1.0.0, 14 groups were done for real: a remote desktop with a real login, Ansible, Terraform, names at Cloudflare (a stand-in), own alert rules with Prometheus, firmware, an own directory, own certificates, folders that stay the same, and what j++ does with itself |
+| PuTTY for Linux | For 1.0.0: the first question, home at 124 x 42, a sentence that opens a new job, its form, and What is new in j++. For 0.14.0: home at 124 x 42 and 100 x 30, clicks on its numbers and on the name of the server, Settings, the alerts and their menu, a new job from a sentence, folders and a log. For 0.13.0: the window that grows and shrinks, the first question, home and Keep it running at 124 x 42. For 0.12.0: home, folders, menus, texts and logs at 80 x 24 and 100 x 30. Before that, the older screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
 | Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
 | Company login | OpenLDAP: for 0.4.0. Active Directory with a Samba domain controller: only for 0.3.0 |
 | Certificates | With Let's Encrypt's own test server: for 0.4.0 |
@@ -135,11 +150,15 @@ Not tested, so please look at these first:
 
 - The page for `apt install j++` on GitHub itself. The same page, with a key only for the test, was tried from a computer next to it: a new install on Debian 13 and an update on Debian 12
 - PuTTY on Windows
+- A real Windows computer in the domain, and Remote Desktop from Windows. Both were done from Linux
+- Signing in a runner at the real GitHub or GitLab, and changing a name at the real Cloudflare. They need accounts
+- An image for two kinds of processors, because the builder for it couldn't be downloaded on the test machines
+- New firmware for real hardware. Virtual machines have none
 - A real Wi-Fi card, a real battery (UPS), temperature sensors, a graphics card, and USB sticks on a real computer. The test machines have none
 - The lists of blocked countries, of viruses and of security holes from their real websites, because the test machines couldn't reach them. The same jobs were done with small lists of our own
 - The copy of the whole server with Secure Boot turned on, and on a server with RAID or volume groups
 - Virtual machines on ARM with "Debian 13, ready to use", and a virtual machine with Windows
-- Kubernetes: the download of k3s, because the test machines couldn't reach its website. The program itself came from its official Docker image. Also a second server in Kubernetes
+- Kubernetes: the download of k3s and Helm, because the test machines couldn't reach its website. The program itself came from its official Docker image. Also a second server in Kubernetes
 - WordPress and Nextcloud: the download from their own websites, because the test machines couldn't reach them. The same files came from their official Docker images
 - Cloud drives of the real Google, Dropbox and Microsoft, and the DNS of Cloudflare, Amazon and Google for certificates. They need accounts
 - A network disk (iSCSI) between two real servers
@@ -164,6 +183,7 @@ The last three are only for a machine you throw away afterwards. Tests for progr
 - `JPP_DISK=/dev/vdb`: an empty disk. `JPP_ADDRESS=ADDRESS/24,ADDRESS/24,GATEWAY`: two free addresses. `JPP_RESTART=yes`: may install all updates. These work only on a whole (virtual) machine.
 - `/root/cirros.img`: a small disk image for the tests of virtual machines. CirrOS is good for that.
 - `JPP_PEER=ADDRESS`: a second server that you can throw away too. Root of this one must be able to log in there with a key.
+- `JPP_DC=yes`: may make this server a domain controller. Only on a server of its own. `JPP_JOIN=ADDRESS`: a second server that joins that domain (it gets `JPP_JOINS` by itself).
 - `JPP_AD=Administrator:PASSWORD`: a machine that can find the domain `firm.test`.
 - `/opt/webapps/wordpress.tar.gz` and `/opt/webapps/nextcloud.tar.bz2`, with their checksum files: for the tests of ready-made web apps, where the internet isn't reachable.
 - `/opt/pebble/pebble` and `/opt/pebble/pebble-challtestsrv`: Let's Encrypt's test server, for free certificates.

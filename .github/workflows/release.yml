@@ -1,0 +1,69 @@
+# The button for a new release. It only runs when somebody who may write to this repository presses it:
+# Actions, "release", Run workflow. It builds the package out of the main branch and publishes it with the text of CHANGELOG.md.
+name: release
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git python3 procps iproute2 openssh-client sudo gh
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Which version is it
+        run: |
+          version=$(sed -n 's/^Version: //p' jpp/packaging/DEBIAN/control)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::error::Version $version is published already."
+            exit 1
+          fi
+          sed -n "/^## $version\$/,/^## /p" jpp/CHANGELOG.md | sed '1d;/^## /d' > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::jpp/CHANGELOG.md says nothing about version $version."
+            exit 1
+          fi
+      - name: Unit tests
+        working-directory: jpp/tests
+        run: ls test_*.py | xargs -P "$(nproc)" -I{} sh -c 'python3 -m unittest -q "${1%.py}" > "/tmp/$1.log" 2>&1 || { echo "::error::$1"; cat "/tmp/$1.log"; exit 1; }' _ {}
+      - name: Build the package and try it
+        run: |
+          sh jpp/build.sh
+          apt-get install -yq "./jpp/dist/jpp_${VERSION}_all.deb"
+          test "$(j++ --version)" = "j++ $VERSION"
+      - name: Publish
+        run: |
+          cat >> notes.md <<END
+
+          ## Install or update (Debian 12 or 13)
+
+          \`\`\`
+          sudo apt update && sudo apt install -y wget && wget -nv -O- https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh | sh
+          \`\`\`
+
+          SHA-256 of the package: \`$(sha256sum "jpp/dist/jpp_${VERSION}_all.deb" | cut -d' ' -f1)\`
+          END
+          gh release create "v$VERSION" "jpp/dist/jpp_${VERSION}_all.deb" --target "$GITHUB_SHA" --title "j++ $VERSION" --notes-file notes.md
+      # A release that a workflow makes doesn't start other workflows, so the page for "apt install" is started here, once it is set up.
+      - name: Renew the page for apt
+        env:
+          KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: if [ -n "$KEY" ]; then gh workflow run apt.yml --ref main; else echo "There is no page for apt yet. jpp/repo/SETUP.md shows how to make it."; fi

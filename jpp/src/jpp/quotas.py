@@ -220,7 +220,8 @@ def address(ui):
 @action("sftp.make")
 @guided("Let a person only copy files", "Who")
 def sftp_make(ui, w, target=None, **said):
-    here = [p for p in people() if p not in members() and p != system.me()]
+    done, me = set(members()), system.me()
+    here = [p for p in people() if p not in done and p != me]
     name = w.pick("Who", [(p, p) for p in here], given=said.get("person") or target, empty="There is nobody else.")
     base = f"{ROOT}/{name}"
     import pwd

@@ -99,7 +99,7 @@ def watch_program(ui, w, target=None, **said):
     if not need(ui, "strace", "This shows every wish that a program has to Linux."):
         return
     name = system.run(["ps", "-o", "comm=", "-p", pid])[1].strip() or "The program"
-    file = f"/tmp/jpp-watch-{pid}-{int(time.time())}"
+    file = f"/run/jpp-watch-{pid}-{int(time.time())}"             # only root can put something there
     more = {"files": "-e trace=%file -y", "net": "-e trace=%network -yy", "slow": "-c -w", "all": "-y"}[what]
     ui.say(f"Watching {name} for {SECONDS} seconds. It is a little slower meanwhile...")
     ui.capture(["sh", "-c", f"umask 077; timeout -s INT {SECONDS} strace -f -qq -s 60 {more} -o {file} -p {pid}; true"], root=True, timeout=SECONDS + 20)
@@ -550,7 +550,7 @@ def like(ui, w, target=None, **said):
     wanted = [p.split(":")[0] for p in wanted if not skip.search(p)]
     script = ["set -e", "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1"]
     if wanted:
-        script += ["apt-get update -q >/dev/null", f"for p in {' '.join(wanted)}; do apt-cache show $p >/dev/null 2>&1 && echo $p; done > /tmp/jpp-like", "xargs -r apt-get install -y -q < /tmp/jpp-like >/dev/null", "rm -f /tmp/jpp-like"]
+        script += ["apt-get update -q >/dev/null", f"for p in {' '.join(wanted)}; do if apt-cache show $p >/dev/null 2>&1; then echo $p; fi; done | xargs -r apt-get install -y -q >/dev/null"]
     lines = [f"Programs that are new there: {len(wanted)}" + (f" ({', '.join(wanted[:8])}{'...' if len(wanted) > 8 else ''})" if wanted else "")]
     if what == "all":
         names = []

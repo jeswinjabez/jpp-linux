@@ -145,7 +145,7 @@ def setup(ui, w, target=None, **said):
     theirs = settings(socket.gethostname(), there_, here, address, number, list(value), 100)
     code64 = base64.b64encode(theirs.encode()).decode()
     door = "ufw allow proto vrrp from {}"
-    put = (f"export DEBIAN_FRONTEND=noninteractive; dpkg -s keepalived >/dev/null 2>&1 || {{ apt-get update -q; apt-get install -y keepalived; }} || exit 1; [ -e {CONF} ] && [ ! -e {OLD} ] && cp -p {CONF} {OLD}; "
+    put = (f"export DEBIAN_FRONTEND=noninteractive; dpkg -s keepalived >/dev/null 2>&1 || {{ apt-get update -q; apt-get -o DPkg::Lock::Timeout=600 install -y keepalived; }} || exit 1; [ -e {CONF} ] && [ ! -e {OLD} ] && cp -p {CONF} {OLD}; "
            f"echo {code64} | base64 -d > {CONF} && keepalived -t -f {CONF} && systemctl enable -q keepalived && systemctl restart keepalived || exit 1; command -v ufw >/dev/null && {door.format(here['ip'])}; true")
     off = f"systemctl disable -q --now keepalived; rm -f {CONF}; [ ! -e {OLD} ] || mv {OLD} {CONF}; command -v ufw >/dev/null && ufw delete allow proto vrrp from {here['ip']}; true"
     plan = [Put(CONF, mine, "644"), Run(f"keepalived -t -f {CONF}"), Run("systemctl enable -q keepalived"), Run("systemctl restart keepalived", undo="systemctl disable -q --now keepalived"),

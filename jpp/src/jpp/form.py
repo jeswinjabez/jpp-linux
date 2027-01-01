@@ -201,6 +201,7 @@ class Form:
     def __init__(self, ui, title, names, job):
         self.ui, self.title, self.names, self.job = ui, title, list(names), job
         self.answers, self.fields, self.seen = {}, [], {}
+        self.kept = {}                              # lists that take long to make, for the next question of this form
         self.known = set()                          # questions that surely come
         self.more = False                           # more questions may follow after these
         self.refusal = ""                           # why the job doesn't want these answers
@@ -384,6 +385,21 @@ class Form:
             return None
         finally:
             ui.form, ui.walk = before
+
+
+def kept(fn):
+    """For a list that takes long on a big server: fn(ui, ...) is asked once in a form, not again for each of its questions.
+    Outside a form, and once the job did something, it is always asked anew."""
+    @functools.wraps(fn)
+    def run(ui, *args):
+        form = getattr(ui, "form", None)
+        if form is None or form.acted:
+            return fn(ui, *args)
+        key = (fn.__module__, fn.__name__, *args)
+        if key not in form.kept:
+            form.kept[key] = fn(ui, *args)
+        return list(form.kept[key])
+    return run
 
 
 def guided(title, *names):

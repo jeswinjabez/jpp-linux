@@ -22,7 +22,7 @@ HERE = {"name": "this server", "host": "", "user": "", "port": 22, "groups": []}
 def load():
     try:
         with open(FILE) as f:
-            rows = json.load(f)
+            rows = json.loads(system.saw(FILE, f.read()))
         return [dict(HERE, **s) for s in rows if isinstance(s, dict) and s.get("name") and s.get("host")]
     except (OSError, ValueError):
         return []

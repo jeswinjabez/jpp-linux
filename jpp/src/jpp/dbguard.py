@@ -57,6 +57,8 @@ def guessers(ui, w, target=None, **said):
             plan += [Put(PG_FILTER, "# Written by j++\n[Definition]\nfailregex = \\[<HOST>\\] \\S* ?FATAL:\\s+(?:password authentication failed|no pg_hba\\.conf entry|role \".*\" does not exist)\n            host=<HOST> .*FATAL:\\s+password authentication failed\nignoreregex =\n", "644")]
             plan += [] if "%h" in old else [sql(db, "ALTER SYSTEM SET log_line_prefix = '%m [%p] %q%u@%d [%h] ';", undo="ALTER SYSTEM RESET log_line_prefix;"), sql(db, "SELECT pg_reload_conf();", undo="SELECT pg_reload_conf();", show="load the settings again")]
             text += f"\n[jpp-postgresql]\nenabled = true\nfilter = jpp-postgresql\nport = {port}\nlogpath = /var/log/postgresql/*.log\nbackend = auto\nmaxretry = {tries}\nfindtime = 10m\nbantime = {span}\n"
+    if "backend = systemd" not in (read(ui, "/etc/fail2ban/jail.d/jpp.local") or ""):      # Debian 12 keeps no auth.log, and fail2ban doesn't start without it
+        text += "\n[sshd]\nbackend = systemd\n"
     plan += [Put(JAIL, text, "644"), Run("systemctl enable -q fail2ban"), Run("systemctl restart fail2ban", undo="systemctl restart fail2ban"), Run("for n in 1 2 3 4 5 6 7 8; do fail2ban-client status | grep -q jpp- && exit 0; sleep 1; done; fail2ban-client status", show="fail2ban-client status")]
     carry_out(ui, "Block addresses that guess database passwords?", plan, f"After {tries} wrong passwords, an address is blocked for {dict([('1h', 'one hour'), ('1d', 'one day'), ('1w', 'one week')])[span]}.", ["This server itself is never blocked.", "Programs on other servers with an old password in their settings are blocked too."])
 
@@ -238,11 +240,16 @@ def pool(ui, w, target=None, **said):
     if not need(ui, "pgbouncer", "PgBouncer keeps a few connections to PostgreSQL open and shares them among many programs.", "pgbouncer"):
         return
     word = strong_password(24)
+    version = tuple(int(n) for n in re.findall(r"\d+", system.run(["dpkg-query", "-W", "-f", "${Version}", "pgbouncer"])[1])[:2]) or (1, 24)
+    asks_one = version >= (1, 19)               # an older one looks the passwords up in the database that is asked for, so each has to know how
     text = (f"; Written by j++: a pool of connections for PostgreSQL\n[databases]\n* = host=127.0.0.1 port={ask(ui, db, 'SHOW port;')[0][0]} auth_user=jpp_pool\n\n[pgbouncer]\nlisten_addr = {'*' if who else '127.0.0.1'}\nlisten_port = {port}\nunix_socket_dir = /var/run/postgresql\nauth_type = scram-sha-256\nauth_file = /etc/pgbouncer/userlist.txt\n"
-            f"auth_query = SELECT usename, passwd FROM jpp_pool_login($1)\nauth_dbname = postgres\nadmin_users = postgres, pgbouncer\npool_mode = {how}\nmax_client_conn = 1000\ndefault_pool_size = {size}\nreserve_pool_size = 5\nserver_reset_query = DISCARD ALL\nignore_startup_parameters = extra_float_digits,options\nmax_prepared_statements = 200\nlogfile = /var/log/postgresql/pgbouncer.log\npidfile = /var/run/postgresql/pgbouncer.pid\n")
-    make = (f"DO $$ BEGIN CREATE ROLE jpp_pool LOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$; ALTER ROLE jpp_pool PASSWORD {lit(word)}; CREATE OR REPLACE FUNCTION jpp_pool_login(name text) RETURNS TABLE (usename name, passwd text) LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS 'SELECT usename, passwd FROM pg_shadow WHERE usename = $1'; "
+            f"auth_query = SELECT usename, passwd FROM jpp_pool_login($1)\n{'auth_dbname = postgres' if asks_one else ''}\nadmin_users = postgres, pgbouncer\npool_mode = {how}\nmax_client_conn = 1000\ndefault_pool_size = {size}\nreserve_pool_size = 5\nserver_reset_query = DISCARD ALL\nignore_startup_parameters = extra_float_digits,options\n{'max_prepared_statements = 200' if version >= (1, 21) else ''}\nlogfile = /var/log/postgresql/pgbouncer.log\npidfile = /var/run/postgresql/pgbouncer.pid\n")
+    role = f"DO $$ BEGIN CREATE ROLE jpp_pool LOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$; ALTER ROLE jpp_pool PASSWORD {lit(word)};"
+    make = ("CREATE OR REPLACE FUNCTION jpp_pool_login(name text) RETURNS TABLE (usename name, passwd text) LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS 'SELECT usename, passwd FROM pg_shadow WHERE usename = $1'; "
             "REVOKE ALL ON FUNCTION jpp_pool_login(text) FROM PUBLIC; GRANT EXECUTE ON FUNCTION jpp_pool_login(text) TO jpp_pool;")
-    plan = [sql(db, make, undo="DROP FUNCTION IF EXISTS jpp_pool_login(text); DROP ROLE IF EXISTS jpp_pool;", show="a database user jpp_pool that may only look up passwords (scrambled)")]
+    plan = [sql(db, role, undo="DROP ROLE IF EXISTS jpp_pool;", show="a database user jpp_pool that may only look up passwords (scrambled)")]
+    for base in [None] if asks_one else [None, "template1", *(n for n, _, _ in databases.databases(ui, db))]:          # template1: new databases are copied from it
+        plan.append(sql(db, make, undo="DROP FUNCTION IF EXISTS jpp_pool_login(text);", show=f"the way to look them up, in {base or 'postgres'}", database=base))
     plan += [Put("/etc/pgbouncer/userlist.txt", f"\"jpp_pool\" \"{word}\"\n", "640", secret=True), Put(POOL, text, "640"), Run("chown postgres:postgres /etc/pgbouncer/userlist.txt /etc/pgbouncer/pgbouncer.ini"), Run("systemctl enable -q pgbouncer"), Run("systemctl restart pgbouncer", undo="systemctl stop pgbouncer"),
              Run(f"for i in 1 2 3 4 5 6 7 8; do ss -Hltn | grep -q ':{port} ' && exit 0; sleep 1; done; tail -n 8 /var/log/postgresql/pgbouncer.log; exit 1", show=f"wait until port {port} answers")]
     plan += router.allow(ui, f"allow {port}/tcp") if who else []

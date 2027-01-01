@@ -3,6 +3,8 @@
 Each person has a history of their own, for undo. Every change also goes to the log of the
 server (journalctl -t jpp-audit), where nobody can change it afterwards.
 """
+import contextlib
+import fcntl
 import json
 import os
 import subprocess
@@ -17,6 +19,15 @@ def _ensure():
     os.makedirs(DIR, mode=0o700, exist_ok=True)
 
 
+@contextlib.contextmanager
+def _alone():
+    """j++ can be open twice. Only one of them writes at a time."""
+    _ensure()
+    with open(FILE + ".lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
 def audit(what, command):
     """One line in the log of the server. Linux itself notes who wrote it."""
     from .report import redact
@@ -29,17 +40,19 @@ def audit(what, command):
         pass
 
 
-def add(what, command, undo=None, undo_what=None, root=False, look=False, took=None):
-    """undo is a list of shell command strings that put things back. look: nothing was changed."""
+def add(what, command, undo=None, undo_what=None, root=False, look=False, took=None, wrote=None):
+    """undo is a list of shell command strings that put things back. look: nothing was changed.
+    wrote: {file: a mark of what was in it afterwards}, to see later whether it is still like that."""
     if not look:
         audit(what, command)
-    _ensure()
     entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "what": what,
              "command": command, "undo": undo, "undo_what": undo_what,
              "root": root, "undone": False}
     if took is not None:
         entry["took"] = took                # seconds, for "how long does a backup take"
-    with open(FILE, "a") as f:
+    if wrote:
+        entry["wrote"] = wrote
+    with _alone(), open(FILE, "a") as f:
         f.write(json.dumps(entry) + "\n")
 
 
@@ -57,7 +70,6 @@ def load():
 
 
 def _save(rows):
-    _ensure()
     tmp = FILE + ".tmp"
     with open(tmp, "w") as f:
         for r in rows:
@@ -74,20 +86,22 @@ def last_undoable():
 
 
 def mark_undone(index):
-    rows = load()
-    if 0 <= index < len(rows):
-        rows[index]["undone"] = True
-        _save(rows)
+    with _alone():
+        rows = load()
+        if 0 <= index < len(rows):
+            rows[index]["undone"] = True
+            _save(rows)
 
 
 def forget_undo(paths):
     """These were deleted for good: what needs them can't be undone any more."""
-    rows, changed = load(), False
-    for r in rows:
-        if r.get("undo") and not r.get("undone") and any(p in line for p in paths for line in r["undo"]):
-            r["undo"], changed = None, True
-    if changed:
-        _save(rows)
+    with _alone():
+        rows, changed = load(), False
+        for r in rows:
+            if r.get("undo") and not r.get("undone") and any(p in line for p in paths for line in r["undo"]):
+                r["undo"], changed = None, True
+        if changed:
+            _save(rows)
 
 
 def backup_dir():

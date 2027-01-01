@@ -1,6 +1,7 @@
 """Reading the state of the machine: health, services, people, web server."""
 import contextlib
 import glob
+import hashlib
 import os
 import pwd
 import re
@@ -10,6 +11,22 @@ import threading
 import time
 
 from . import guard
+
+
+# What the settings files said when the running job read them. Two admins can work at the same time: before j++ writes a
+# file, it looks whether somebody else changed it meanwhile (steps.carry_out).
+SEEN = {}
+
+
+def mark(text):
+    return "nothing" if text is None else hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
+
+
+def saw(path, text):
+    """Remember what was in a file. Only for the job itself, not for what looks around in the background."""
+    if threading.current_thread() is threading.main_thread():
+        SEEN[path] = mark(text)
+    return text
 
 
 def run(cmd, timeout=15, input_text=None, plain=False):
@@ -158,6 +175,16 @@ def has_unit_file(name):
     return any(os.path.isfile(f"{d}/{name}.service") for d in UNIT_FOLDERS)
 
 
+def unit_files(kind):
+    """The names of all units of a kind ("timer") that have a file. "systemctl list-unit-files" says the same, but it takes
+    five seconds on a server with a thousand of them."""
+    found = set()
+    for d in UNIT_FOLDERS:
+        with contextlib.suppress(OSError):
+            found.update(n for n in os.listdir(d) if n.endswith("." + kind) and "@." not in n)
+    return sorted(found)
+
+
 ACTIVE_STATES = {"active", "inactive", "failed", "activating", "deactivating", "reloading"}
 ENABLED_STATES = {"enabled", "disabled", "static", "masked", "indirect", "generated",
                   "enabled-runtime", "alias", "linked"}
@@ -171,8 +198,9 @@ def is_active(name):
     return word if word in ACTIVE_STATES else "unknown"
 
 
-# What apt and dpkg hold on to while they work. A second apt gives up at once when one of these is taken.
-APT_LOCKS = ("/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock", "/var/lib/apt/lists/lock", "/var/cache/apt/archives/lock")
+# What apt and dpkg hold on to while they work. A second apt gives up at once when one of these is taken. Debian's own daily
+# check lets go of them now and then, and takes them again: only its own lock says whether it is done.
+APT_LOCKS = ("/var/lib/apt/daily_lock", "/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock", "/var/lib/apt/lists/lock", "/var/cache/apt/archives/lock")
 APT = re.compile(r"\bapt(?:-get)?\b(?![^|;&]* -s\b)[^|;&]*\s(?:install|remove|purge|update|upgrade|full-upgrade|dist-upgrade|autoremove|build-dep)\b|\bdpkg\s+(?:-i|-r|-P|--configure|--install|--remove|--purge)\b")
 
 

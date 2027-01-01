@@ -101,7 +101,7 @@ def send(ui, w, target=None, **said):
             return
     results = [(s, 1, servers.on(s, "true", False, 20)[1] or "it can't be reached") for s in chosen if s not in fine]
     for me in sorted({ways[s["name"]][0] for s in fine}):
-        script = ("command -v rsyslogd >/dev/null || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -yq rsyslog; }\n"
+        script = ("command -v rsyslogd >/dev/null || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get -o DPkg::Lock::Timeout=600 install -yq rsyslog; }\n"
                   f"cat > {OUT} <<'END'\n{SEND.format(host=me, port=PORT)}END\nrsyslogd -N1 >/dev/null 2>&1 || {{ rm -f {OUT}; echo 'rsyslog does not like the new settings'; exit 1; }}\n"
                   "systemctl restart rsyslog && logger -t jpp 'This server sends its logs to another one now' && echo its logs come here now")
         results += servers.everywhere(ui, "Send the logs here", [s for s in fine if ways[s["name"]][0] == me], script, True, 600, f"write {OUT}; systemctl restart rsyslog", ask=False, show=False)

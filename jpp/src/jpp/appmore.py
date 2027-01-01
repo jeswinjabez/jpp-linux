@@ -7,7 +7,7 @@ import shutil
 import time
 
 from . import system
-from .containers import OLD, SAFE, app, apps, ask, compose_project, engine, image, inspect, port_free, root_for, run_args, step
+from .containers import OLD, SAFE, app, apps, ask, compose_project, engine, image, inspect, inspect_all, port_free, root_for, run_args, step
 from .steps import Put, Run, action, carry_out, guided, is_number, look, matches, q, table
 from .things import Thing
 from .units import Quiet, tell, timed, untimed
@@ -204,9 +204,10 @@ def health_of(d):
 
 @action("apps.healthy")
 def healthy(ui, target=None):
-    rows, sick = [], []
-    for name, _, state, status, _ in apps(ui):
-        d = inspect(ui, name)
+    rows, sick, all_ = [], [], apps(ui)
+    known = inspect_all(ui, [r[0] for r in all_])
+    for name, _, state, status, _ in all_:
+        d = known.get(name, {})
         test, s = health_of(d), (d.get("State") or {}).get("Health") or {}
         words = {"healthy": "healthy", "unhealthy": "NOT HEALTHY", "starting": "starting"}.get(s.get("Status"), "") if state == "running" else "stopped"
         rows.append((name, words or "runs, no health check", test[:60]))
@@ -267,7 +268,7 @@ UPDATER = "jpp-app-updates"
 def auto_settings(ui=None):
     try:
         with open(AUTO) as f:
-            return json.load(f)
+            return json.loads(system.saw(AUTO, f.read()))
     except (OSError, ValueError):
         return {}
 
@@ -398,14 +399,18 @@ def scan(ui, w, target=None, **said):
         return
     bundle = "/etc/ssl/certs/ca-certificates.crt"
     trust = f"-v {bundle}:{bundle}:ro " if os.path.exists(bundle) else ""             # it trusts whom this server trusts, for networks with a certificate authority of their own
-    line = (f"set -e; trap 'rm -f {folder}/image.tar' EXIT; {e} image inspect {SCANNER} >/dev/null 2>&1 || {e} pull {SCANNER}; install -d -m 700 {folder}; {e} save -o {folder}/image.tar {q(name)}; echo Looking for holes, this takes a minute...; "
+    line = (f"set -e; rm -f {folder}/last.json {folder}/last.txt; trap 'rm -f {folder}/image.tar' EXIT; {e} image inspect {SCANNER} >/dev/null 2>&1 || {e} pull {SCANNER}; install -d -m 700 {folder}; {e} save -o {folder}/image.tar {q(name)}; echo Looking for holes, this takes a minute...; "
             f"{e} run --rm --cap-drop ALL --cap-add DAC_READ_SEARCH -v {folder}/image.tar:/image.tar:ro -v jpp-trivy:/root/.cache {trust}{SCANNER} image --input /image.tar --quiet --scanners vuln --format json > {folder}/last.json 2> {folder}/last.txt")
     ui.interactive(line, root=True, wait=False)
     ok, out = look(ui, "cat", f"{folder}/last.json", root=True)
     try:
         found = [(r.get("Target", ""), v) for r in json.loads(out).get("Results") or [] for v in r.get("Vulnerabilities") or []]
     except ValueError:
-        said = look(ui, "tail", "-c", "700", f"{folder}/last.txt", root=True)[1]
+        began, said = look(ui, "tail", "-c", "700", f"{folder}/last.txt", root=True)
+        if not began:                           # it didn't come as far as the scan
+            there_ = inspect(ui, SCANNER, "image")
+            ui.fail(f"The scanner couldn't be {'started' if there_ else 'downloaded'}, so I can't say anything about the image", "" if there_ else f"Try it by hand to see why: {e} pull {SCANNER}")
+            return
         ui.fail("The scan didn't finish, so I can't say anything about the image" + (": the list of holes couldn't be downloaded" if "DB" in said else ""), said)
         return
     order = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]

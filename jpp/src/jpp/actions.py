@@ -10,7 +10,7 @@ import re
 import shlex
 
 from . import configs, doctor, history, lookonly, notepad, places, report, system
-from .steps import ACTIONS, Put, Run, action, carry_out, guided, is_domain, is_name, look, matches, need, shell, table
+from .steps import ACTIONS, Put, Run, action, carry_out, changed, guided, is_domain, is_name, look, matches, need, shell, table
 from .things import Thing
 
 q = shlex.quote
@@ -601,6 +601,9 @@ def undo_entry(ui, i, r, lines=()):
     if any(ui.blocked(["sh", "-c", c]) for c in r["undo"]):
         return
     back = (r.get("undo_what") or "").removeprefix("Take back: ")
+    other = changed(ui, r.get("wrote") or {})
+    if other:
+        lines = [*lines, f"{other} was changed again after that, by you or by somebody else. This puts the old file back, so those changes go too.", ""]
     if not ui.confirm(f"Undo: {r['what'].rstrip('.')}?", list(lines) + [f"Done at {r['time']}."] + ([f"This puts it back: {back}"] if back and back != r["what"] else []) +
                       ["", "It runs:"] + ["    " + ("sudo " if r.get("root") else "") + c for c in r["undo"]], 1):
         return

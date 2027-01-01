@@ -814,8 +814,7 @@ def remote_login_settings():
 
 @test("fail2ban-client")
 def break_in_protection():
-    sh("rm -f /etc/fail2ban/jail.d/jpp.local; systemctl restart fail2ban")
-    until_works("fail2ban-client ping")
+    sh("rm -f /etc/fail2ban/jail.d/jpp.local; systemctl restart fail2ban", ok=False)      # by itself it doesn't start on Debian 12: no auth.log there
     do("ban.install", "4", "30", "?Never block")
     until_works("fail2ban-client ping")
     eq(sh("fail2ban-client get sshd maxretry; fail2ban-client get sshd bantime"), "4\n1800")
@@ -1247,7 +1246,7 @@ def alerts():
         eq(len(chat.got), n + 1)
         has(chat.got[-1], "t-broken stopped with an error")
         sh("j++ --watch")
-        eq(len(chat.got), n + 1, "it was told twice")
+        eq(len(chat.got), n + 1, f"it was told twice: {chat.got[n:]}")
         sh("systemctl reset-failed t-broken")
         sh("j++ --watch")
         eq(len(chat.got), n + 2)
@@ -2149,6 +2148,7 @@ import areas_keep  # noqa: E402,F401
 import areas_settings  # noqa: E402,F401
 import areas_daily  # noqa: E402,F401
 import areas_chores  # noqa: E402,F401
+import areas_one  # noqa: E402,F401
 
 
 def main():
