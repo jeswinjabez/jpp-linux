@@ -73,7 +73,9 @@ def parts(service=None):
 def create(ui, service=None, problem=""):
     """Collect everything, write the file, and show where it is."""
     if service is None and not problem:
-        problem = ui.ask("What goes wrong, in a few words?", empty=True) or ""
+        problem = ui.ask("What goes wrong, in a few words?", empty=True)
+        if problem is None:                     # Esc, and not an empty answer
+            return
         from .doctor import name_in
         service = name_in(problem) if problem else None
         service = service if service and system.unit_exists(service) else None

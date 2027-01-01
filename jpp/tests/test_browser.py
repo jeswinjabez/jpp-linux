@@ -1,13 +1,18 @@
 """The Browser without Chromium: what was typed, how a page is drawn, and what a click means. pages/ has websites for the real one."""
+import ctypes.util
 import json
 import os
+import shutil
 import struct
+import subprocess
+import sys
+import tempfile
 import unittest
 import zlib
 from unittest import mock
 
 from test_mouse import app
-from jpp import browser, chrome, theme
+from jpp import browser, chrome, nss, theme
 
 
 def look(**more):
@@ -113,6 +118,12 @@ class Drawing(unittest.TestCase):
         self.assertEqual(found[1], " Hello Search… World".replace("…", theme.S["dots"]) if theme.UTF8 else found[1])
         self.assertEqual(found[3], " Menu")
 
+    def test_names_of_buttons_side_by_side_are_whole_when_there_is_room(self):
+        sheet = browser.draw(self.ui, look(words=[[8, 24, 40, "Menu", "t"], [320, 24, 48, "Donate", "t"]], labels=[[240, 24, 32, "Search", "b", 0], [280, 24, 32, "Appearance", "b", 0]]), [], 60, 10)
+        self.assertEqual(text(sheet)[1], " Menu" + " " * 17 + "Search Appearance Donate")
+        self.assertEqual({sheet.places[1, c] for c in range(22, 28)}, {(256.0, 24)})          # every letter is the button
+        self.assertEqual({sheet.places[1, c] for c in range(29, 39)}, {(296.0, 24)})
+
     def test_letters_that_need_two_places(self):
         sheet = browser.draw(self.ui, look(words=[[8, 24, 64, "中文ab", "t"]]), [], 60, 10)
         self.assertEqual(text(sheet)[1], " 中文ab")
@@ -197,6 +208,38 @@ class Press(unittest.TestCase):
         self.w.opened("net::ERR_CONNECTION_REFUSED")
         self.assertEqual(self.page.go.call_count, 1)
         self.assertTrue(self.w.bad)
+
+
+class Trusted(unittest.TestCase):
+    """Chromium doesn't know what this server was told to trust, like the authority of a company. j++ tells it."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder)
+
+    def file(self, name, *ones):
+        path = os.path.join(self.folder, name)
+        with open(path, "w") as f:
+            f.write("".join(f"# a name\n-----BEGIN CERTIFICATE-----\n{one}\n-----END CERTIFICATE-----\n" for one in ones))
+        return path
+
+    def test_only_the_ones_that_somebody_added(self):
+        self.file("debian-a.crt", "AAAA\nBBBB")
+        self.file("debian-b.crt", "CCCC")
+        everything = self.file("all", "AAAA\nBBBB", "CCCC", "MINE\nMINE", "MINE\nMINE")
+        self.assertEqual(nss.own(everything, self.folder + "/*.crt"), ["MINEMINE"])
+
+    def test_nothing_when_the_server_has_no_list(self):
+        self.assertEqual(nss.own(self.folder + "/none", self.folder + "/*.crt"), [])
+        self.assertEqual(nss.own(self.file("all", "AAAA"), self.folder + "/*.crt"), [])          # then nobody can say what was added
+
+    @unittest.skipUnless(shutil.which("openssl") and ctypes.util.find_library("nss3"), "needs the library of Chromium")
+    def test_the_database_that_chromium_reads(self):
+        key, crt = self.folder + "/k", self.folder + "/c"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", key, "-out", crt, "-subj", "/CN=Our company"], check=True, capture_output=True)
+        out = subprocess.run([sys.executable, "-I", nss.__file__, self.folder + "/db"], input="\n".join([*nss.read(crt), "no certificate"]), capture_output=True, text=True)
+        self.assertEqual(out.stdout.strip(), "1", out.stderr)
+        self.assertEqual(sorted(os.listdir(self.folder + "/db")), ["cert9.db", "key4.db", "pkcs11.txt"])
 
 
 class Engine(unittest.TestCase):

@@ -8,6 +8,7 @@ import base64
 import collections
 import fcntl
 import glob
+import hashlib
 import json
 import os
 import pwd
@@ -15,10 +16,13 @@ import shutil
 import signal
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 import zlib
+
+from . import nss
 
 PROGRAMS = ("chromium-headless-shell", "chromium", "google-chrome-stable", "google-chrome")
 CELL, LINE = 8, 16                  # one letter of the terminal, in the dots that a website counts in
@@ -242,6 +246,7 @@ class Chrome:
             if os.geteuid() == 0:
                 os.chown(profile, uid, gid)
         self.uid, self.gid, self.home = uid, gid, home or profile
+        self._trust(profile)
         to_child, self._write = os.pipe()
         self._read, from_child = os.pipe()
         words = [path, *([] if path.endswith("headless-shell") else ["--headless=new"]), "--remote-debugging-pipe", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-gpu",
@@ -267,6 +272,28 @@ class Chrome:
 
     def _own(self, *cmd, uid, gid):
         subprocess.run(cmd, timeout=10, capture_output=True, **self._as(uid, gid))
+
+    def _trust(self, profile):
+        """Chromium also trusts the authorities that somebody added to this server. They stand in a folder of its own, and what
+        this person told Chromium before (~/.pki) goes along. The folder is made new when something changed."""
+        added = nss.own()
+        if not added:
+            return
+        folder, mine = os.path.join(profile, "trust"), os.path.join(self.home, ".pki/nssdb")
+        stamp = hashlib.sha256("\n".join([*added, *(f"{f}:{os.stat(f).st_mtime_ns}" for f in sorted(glob.glob(mine + "/*.db")))]).encode()).hexdigest()
+        known = os.path.join(folder, "known")
+        try:
+            with open(known, encoding="ascii") as f:
+                same = f.read() == stamp
+        except OSError:
+            same = False
+        if not same:
+            try:
+                script = 'umask 077; rm -rf "$1"; mkdir -p "$1/.pki" && if [ -d "$2" ]; then cp -r "$2" "$1/.pki/nssdb"; fi && "$3" -I "$4" "$1/.pki/nssdb" && printf %s "$5" > "$1/known"'
+                subprocess.run(["sh", "-c", script, "j++", folder, mine, sys.executable, nss.__file__, stamp], input="\n".join(added), text=True, timeout=30, capture_output=True, check=True, **self._as(self.uid, self.gid))
+            except (OSError, subprocess.SubprocessError):
+                return                                      # then the question about the certificate comes, as before
+        self.home = folder
 
     # ---------- talking ----------
     def _listen(self):

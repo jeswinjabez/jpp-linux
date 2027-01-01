@@ -2,11 +2,11 @@
 
 ## 1.0.0
 
-- **A real browser:** every website opens, also the ones with programs in them, like google.com. Links, buttons and fields work with the mouse, what you type stands dark on light, and Back and Close are always there. It starts with the search of DuckDuckGo
+- **A real browser:** every website opens, also the ones with programs in them, like google.com. Links, buttons and fields work with the mouse, what you type stands dark on light, and Back and Close are always there. It starts with the search of DuckDuckGo, and trusts the same authorities as the server, also the one of your company
 - **Home screen:** only the numbers and the lines can be clicked, and not the pictures. The clock runs every second and follows the time zone. No question at the start. Back goes to the screen you came from
 - **Favorites** stay after an update and after a new installation
 - **Live view** sorts by every column, and a second click turns it round
-- **Machines:** virtual machines show up by themselves. After a click on a machine, every box is about that one
+- **Machines:** virtual machines show up by themselves. After a click on a machine, every box is about that one. A machine that is down shows after about 20 seconds
 - **Nothing to type before something is deleted:** press Y or click, and then once more
 - **Waiting never stops the screen:** the clock goes on, Esc and Back work at once. A change that began is finished, also when the connection breaks, and Ctrl+C puts everything back
 - **Folders:** Back goes to where you came from, and the box Up is the folder above

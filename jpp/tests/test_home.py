@@ -47,6 +47,27 @@ def inside(a, name):
     return [ln.ljust(300)[a.left + x0:a.left + x1] for ln in a.scr.lines()[r0:r1 + 1]]
 
 
+class AnotherServer(unittest.TestCase):
+    """The numbers of another server come from one shell there. With admin rights, when this login has them without a password."""
+
+    def start(self, **env):
+        import subprocess
+        script = 'echo "own=$1 as $(id -u)"\nexit\n'
+        return subprocess.run(["sh", "-c", pulse.START], input=script, capture_output=True, text=True, env={"PATH": os.environ["PATH"], "XDG_SESSION_ID": "7", **env}).stdout.strip()
+
+    def test_it_knows_its_own_login(self):
+        self.assertIn("own=7", self.start())
+        self.assertIn("own=$1", pulse.LOOP)
+
+    def test_it_takes_the_rights_this_login_has_and_asks_for_nothing(self):
+        self.assertIn("sudo -n", pulse.START)
+        self.assertNotIn("sudo sh", pulse.START)
+
+    def test_a_dead_connection_is_noticed_soon(self):
+        every, times = (int(o.split("=")[1]) for o in pulse.NOTICE if "=" in o)
+        self.assertLessEqual(every * times, 20)
+
+
 class Home(unittest.TestCase):
     def setUp(self):
         self.addCleanup(theme.characters, "square")

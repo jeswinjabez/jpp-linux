@@ -206,6 +206,15 @@ class Behind(unittest.TestCase):
         self.assertEqual(a.ask("What goes wrong?"), "ab")
 
 
+class TheReport(unittest.TestCase):
+    def test_esc_at_its_question_makes_no_report(self):
+        from jpp import report
+        ui = mock.Mock()
+        ui.ask.return_value = None
+        report.create(ui)
+        ui.say.assert_not_called()
+
+
 class Clock(unittest.TestCase):
     """Linux moves its clock when a time zone is set for the first time, where systemd doesn't run as the first program."""
     def moved(self, by, code=0):

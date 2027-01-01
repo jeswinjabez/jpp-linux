@@ -222,19 +222,27 @@ def draw(ui, look, photo, cols, rows):
                     sheet.places[r, side] = x + 4, y
     for f in look["fields"]:
         field(sheet, f, row_of)
-    for x, y, w, text, kind, sign in look["labels"]:
-        c = round(x / CELL)
+    signs = [[row_of(y), round(x / CELL), *rest, x, y] for x, y, *rest in look["labels"]]
+    for i, (r, c, w, text, kind, sign, x, y) in enumerate(signs := sorted(signs, key=lambda i: (i[0], -i[1]))):         # from the right: who has too little room begins further left
         if sign:
-            sheet.put(row_of(y), c, text if theme.UTF8 else "*", at("orange"), over=False)
+            sheet.put(r, c, text if theme.UTF8 else "*", at("orange"), over=False)
             continue
-        r, most = row_of(y), max(20, round(w / CELL))        # a button with only a picture: what it is for, in words
-        while c < cols and (r, c) in sheet.cells and c < round((x + w) / CELL):
+        most, end = max(20, round(w / CELL)), round((x + w) / CELL)          # a button with only a picture: what it is for, in words
+        first = c
+        while c < cols and (r, c) in sheet.cells and c < end:
             c += 1
+        if (r, c) in sheet.cells:                           # its own place is taken, perhaps by the name of the next one: then on the left of that
+            c = next((n for n in range(first - 1, max(-1, first - 12), -1) if (r, n) not in sheet.cells), c)
         room = next((n for n in range(min(most + 1, cols - c)) if (r, c + n) in sheet.cells), min(most + 1, cols - c)) - 1
-        while room < len(text) and c + room + 1 >= cols and c > 1 and (r, c - 1) not in sheet.cells and (r, c - 2) not in sheet.cells:      # at the edge on the right: it begins further left
-            c, room = c - 1, room + 1
+        gap = c
+        while gap > 0 and (r, gap - 1) not in sheet.cells:
+            gap -= 1
+        others = sum(len(o[3]) + 1 for o in signs[i + 1:] if o[0] == r and gap <= o[1] < c)      # the ones on its left need their room too
+        move = max(0, min(min(len(text), most) - room, len(text), c - max(1, gap + (gap > 0)) - others))
+        c, room = c - move, room + move
         if room >= min(3, len(text)):
-            sheet.put(r, c, shorten(text, room), tones[kind], (x, y), over=False)
+            for n in range(c, sheet.put(r, c, shorten(text, room), tones[kind], over=False)):
+                sheet.places[r, n] = x + w / 2, y           # the words can be wider than the picture: each letter is the button
     for box in look["pictures"]:
         if box[4] and (not photo or ui.colours.depth != 256):
             sheet.put(row_of(box[1] + box[3] / 2), round(box[0] / CELL), f"[{box[4]}]", at("faint"), (box[0], box[1] + box[3] / 2), over=False, most=max(4, round(box[2] / CELL)))

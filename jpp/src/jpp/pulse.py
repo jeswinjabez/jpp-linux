@@ -1,14 +1,15 @@
 """What moves on the home screen: how busy a server is right now, and the numbers on its boxes.
 
 This server and every server in the list (servers.py) are measured with the same small script, so the boxes mean the same
-everywhere. It only reads, and asks for no admin rights: what this person may not see is left out. For another server it runs
-over one SSH connection that stays open. j++ doesn't have to be installed there.
+everywhere. It only reads. What this person may not see is left out; nobody is asked for a password. For another server it
+runs over one SSH connection that stays open. j++ doesn't have to be installed there.
 """
 import atexit
 import calendar
 import collections
 import os
 import re
+import shlex
 import signal
 import socket
 import subprocess
@@ -77,7 +78,12 @@ echo @end"""
 
 # For another server: both parts, for ever. It stops by itself when the connection is gone, because nobody reads any more.
 # Its own login there isn't somebody at work.
-LOOP = "export LC_ALL=C; own=$XDG_SESSION_ID; turn=0; n=0\nwhile :; do\n" + QUICK + "\nif [ $((n % 10)) = 0 ]; then\n" + SLOW + "\nturn=$((turn + 1)); fi\nn=$((n + 1)); sleep " + str(FAR) + "\ndone\n"
+LOOP = "export LC_ALL=C; own=$1; turn=0; n=0\nwhile :; do\n" + QUICK + "\nif [ $((n % 10)) = 0 ]; then\n" + SLOW + "\nturn=$((turn + 1)); fi\nn=$((n + 1)); sleep " + str(FAR) + "\ndone\n"
+
+# Some numbers are only for admins (locked accounts, failed logins, certificates). A login that may use sudo without a
+# password gets them too, so the boxes show the same as j++ on that server itself.
+START = 'if [ "$(id -u)" != 0 ] && sudo -n sh -c : 2>/dev/null; then exec sudo -n sh -s "$XDG_SESSION_ID"; else exec sh -s "$XDG_SESSION_ID"; fi'
+NOTICE = ("-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4")          # a dead connection shows after about 20 seconds
 
 
 STILL = ("exited", "dead", "stopped", "restarting")         # containers that should run and don't
@@ -361,7 +367,7 @@ class Pulse:
         while self.running and m in self.others:
             said = []
             try:
-                p = subprocess.Popen([*servers.ssh(m.server), "sh"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                p = subprocess.Popen(["ssh", *NOTICE, *servers.ssh(m.server)[1:], f"sh -c {shlex.quote(START)}"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                                      start_new_session=True)
                 self._far[m.name] = p
                 p.stdin.write(LOOP)
