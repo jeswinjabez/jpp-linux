@@ -325,7 +325,7 @@ def main():
             if ui.crash:
                 crashes += 1
                 print(f"CRASH {action} {line or ''}\n   " + "\n   ".join(ui.log[-6:]) + "\n" + ui.crash[-900:])
-            elif took > 8:
+            elif took > float(os.environ.get("SLOW", 8)):
                 print(f"slow {action} {line or ''}: {took:.0f}s")
     print(f"{len(actions)} jobs, {crashes} crashes")
     sys.exit(1 if crashes else 0)

@@ -1036,7 +1036,7 @@ def check_logins(look):
         return []
     return [Finding("logins", f"Strangers tried {n} wrong passwords over SSH in the last day. That is common on the "
                     f"internet, but it is better to block them.", seen="\n".join(out.splitlines()[-30:]),
-                    fixes=[_install("fail2ban", "Block them by themselves (fail2ban)")])]
+                    fixes=[Fix("Block them by themselves", do=lambda ui: _action(ui, "ban.install"))])]
 
 
 CHECKS = [check_disk, check_inodes, check_readonly, check_oom, check_memory, check_network, check_packages,

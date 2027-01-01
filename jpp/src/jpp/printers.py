@@ -126,7 +126,7 @@ def add(ui, w, target=None, **said):
             need(ui, "foomatic-db-compressed-ppds printer-driver-all", "Older printers need a driver. These are the free ones from Debian.", "foomatic-ppdfile")
         word = w.ask("Brand and model", "Which printer is it? Like: HP LaserJet 1320")
         ok, out = look(ui, "lpinfo", "--make-and-model", word, "-m", root=True, timeout=60)
-        fits = [ln.split(" ", 1) for ln in out.splitlines() if " " in ln][:200]
+        fits = [ln.split(" ", 1) for ln in out.splitlines() if re.match(r"\S*[:/.]\S* ", ln)][:200]         # without what it says when it knows none
         words = word.lower().split()
         fits = [(a, b) for a, b in fits if all(x in b.lower() for x in words)] or fits
         model = w.pick("Driver", [(a, b) for a, b in fits[:60]] + [("drv:///sample.drv/generpcl.ppd", "A simple one that fits many printers (PCL)"), ("drv:///sample.drv/generic.ppd", "A simple one for PostScript printers")])

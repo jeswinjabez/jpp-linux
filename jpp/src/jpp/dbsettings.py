@@ -313,7 +313,8 @@ def pg_file(ui, db, pairs):
     text = read(ui, path) or ""
     for name, value in pairs:
         line = f"{name} = {value}"
-        text = re.sub(rf"(?m)^\s*#?\s*{name}\s*=.*$", line, text, count=1) if re.search(rf"(?m)^\s*{name}\s*=", text) else text.rstrip("\n") + f"\n{line}\n"
+        live = rf"(?m)^[ \t]*{name}[ \t]*=.*$"                 # not the example in a comment above it: the last real one counts
+        text = re.sub(live, lambda _, line=line: line, text) if re.search(live, text) else text.rstrip("\n") + f"\n{line}\n"
     return Put(path, text)
 
 

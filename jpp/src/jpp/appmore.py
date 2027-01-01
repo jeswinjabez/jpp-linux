@@ -7,7 +7,7 @@ import shutil
 import time
 
 from . import system
-from .containers import OLD, SAFE, app, apps, ask, compose_project, engine, image, inspect, port_free, root_for, run_args, step
+from .containers import OLD, SAFE, app, apps, ask, compose_project, engine, image, inspect, inspect_all, port_free, root_for, run_args, step
 from .steps import Put, Run, action, carry_out, guided, is_number, look, matches, q, table
 from .things import Thing
 from .units import Quiet, tell, timed, untimed
@@ -204,9 +204,10 @@ def health_of(d):
 
 @action("apps.healthy")
 def healthy(ui, target=None):
-    rows, sick = [], []
-    for name, _, state, status, _ in apps(ui):
-        d = inspect(ui, name)
+    rows, sick, all_ = [], [], apps(ui)
+    known = inspect_all(ui, [r[0] for r in all_])
+    for name, _, state, status, _ in all_:
+        d = known.get(name, {})
         test, s = health_of(d), (d.get("State") or {}).get("Health") or {}
         words = {"healthy": "healthy", "unhealthy": "NOT HEALTHY", "starting": "starting"}.get(s.get("Status"), "") if state == "running" else "stopped"
         rows.append((name, words or "runs, no health check", test[:60]))

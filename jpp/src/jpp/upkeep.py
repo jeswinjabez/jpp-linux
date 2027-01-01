@@ -282,7 +282,9 @@ def unmake(ui, target=None, **said):
             ui.say("There's no service that was made by hand here.")
             return
         names = sorted(own, key=lambda n: not own[n])
-        i = ui.choose("Remove which service?", lines_of([(n, "made with j++" if own[n] else "made by hand", system.is_active(n)) for n in names]), things=[service_thing(n) for n in names])
+        with system.asked_once(names):
+            states = [system.is_active(n) for n in names]
+        i = ui.choose("Remove which service?", lines_of([(n, "made with j++" if own[n] else "made by hand", s) for n, s in zip(names, states)]), things=[service_thing(n) for n in names])
         if i is None:
             return
         name = names[i]

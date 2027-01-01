@@ -469,7 +469,7 @@ CONTAINERS = {
             job("apps.shell", "Go inside an app", "Type exit to come back", 0, "open a shell in an app", "go inside app {app}",
                 "shell in container {app}"),
             job("apps.files", "Copy a file in or out", "", 0, "copy a file into an app", "copy a file out of an app"),
-            job("apps.remove", "Remove an app", "Its image and data stay", 1, "remove an app", "delete app {app}",
+            job("apps.remove", "Remove an app", "Its image and data stay", 1, "remove an app", "remove app {app}", "delete app {app}",
                 "remove container {app}"),
             job("apps.install", "Install Docker or Podman", "", 1, "install docker", "install podman", "install containers"),
         ], [
@@ -528,7 +528,7 @@ CONTAINERS = {
             job("volumes.restore", "Put app data back", "From a backup", 2, "restore app data", "restore volume {volume}"),
             job("volumes.remove", "Delete app data", "", 2, "delete app data", "delete volume {volume}"),
             job("appnet.list", "App networks", "Which apps can talk", 0, "app networks", "docker networks"),
-            job("appnet.add", "Make an app network", "", 1, "create an app network", "create docker network {name}"),
+            job("appnet.add", "Make an app network", "", 1, "create an app network", "create a docker network", "create docker network {name}"),
             job("apps.space", "Room used by apps", "", 0, "how much space do apps use", "docker disk use"),
         ], [
             job("volumes.size", "Size of app data", "", 0, "size of volume {volume}", "how big is volume {volume}"),

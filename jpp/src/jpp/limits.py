@@ -141,10 +141,8 @@ def limits_of(ui, uid):
 
 @action("limits.list")
 def limits_list(ui, target=None):
-    rows = []
-    for p in people():
-        code, out = system.run(["systemctl", "show", f"user-{p.pw_uid}.slice", "-p", "MemoryCurrent,TasksCurrent"])
-        v = dict(ln.split("=", 1) for ln in out.splitlines() if "=" in ln)
+    rows, all_ = [], list(people())
+    for p, v in zip(all_, system.show_units([f"user-{p.pw_uid}.slice" for p in all_], "MemoryCurrent", "TasksCurrent")):
         mem = int(v["MemoryCurrent"]) if v.get("MemoryCurrent", "").isdigit() else 0
         have = limits_of(ui, p.pw_uid)
         rows.append((p.pw_name, system.gigabytes(mem) if mem else "-", v.get("TasksCurrent", "-") if v.get("TasksCurrent", "").isdigit() else "-", "; ".join(f"{t} {have[k]}" for k, t in (("MemoryMax", "memory"), ("CPUQuota", "processor"), ("TasksMax", "programs")) if k in have) or "no limit"))
@@ -203,7 +201,8 @@ def recorded():
 @action("record.on")
 @guided("Record what somebody types", "Who")
 def record_on(ui, w, target=None, **said):
-    name = who(ui, w, said.get("person") or target, among=[p.pw_name for p in people() if p.pw_name not in recorded()], empty="Everybody is recorded already.")
+    done = set(recorded())
+    name = who(ui, w, said.get("person") or target, among=[p.pw_name for p in people() if p.pw_name not in done], empty="Everybody is recorded already.")
     files = {"/etc/systemd/system/jpp-record.socket": SOCKET, "/etc/systemd/system/jpp-record@.service": TAKER, f"{SSHD}/60-jpp-record.conf": MATCH,
              "/etc/tmpfiles.d/jpp-record.conf": f"# Written by j++: recordings are deleted after {KEEP} days\nd {STORE} 0700 root root {KEEP}d\n"}
     plan = [Run(f"getent group {GROUP} >/dev/null || groupadd --system {GROUP}"), *(Put(f, t, "644") for f, t in files.items() if read(ui, f) != t)]

@@ -1,4 +1,5 @@
 """Containers: apps in Docker or Podman, their images, data, networks and compose groups."""
+import concurrent.futures
 import glob
 import json
 import os
@@ -8,6 +9,7 @@ import time
 from . import notepad, system
 from .files import free_name
 from .pulse import STILL
+from .form import kept
 from .steps import (Put, Run, Stop, absolute, action, carry_out, guided, is_name, is_port, lines_of, look, matches, menu, need, q, read, table,
                     there)
 from .things import Thing
@@ -85,6 +87,18 @@ def inspect(ui, name, kind="container"):
         return json.loads(out)[0] if ok else {}
     except (ValueError, IndexError):
         return {}
+
+
+def inspect_all(ui, names, kind="container"):
+    """The same for many, with one question: {name: what Docker knows}."""
+    found, names = {}, list(names)
+    for n in range(0, len(names), 200):
+        ok, out = ask(ui, kind, "inspect", *names[n:n + 200])
+        try:                                                # it prints what it has, also when one of them is gone meanwhile
+            found.update({d.get("Name", "").lstrip("/"): d for d in json.loads(out[out.index("["):out.rindex("]") + 1])})
+        except ValueError:
+            pass
+    return found
 
 
 def date(text):
@@ -513,10 +527,18 @@ def live(ui, w, target=None, **said):
     notepad.live(ui, f"Live log of {name}", [e, "logs", "-f", "--tail", "200", "-t", name], root=root_for(e))
 
 
+def _logs(ui, names):
+    """[(name, the end of its log)], asked side by side: a server can have a hundred of them."""
+    first = [(n, ask(ui, "logs", "--tail", "3000", n)[1]) for n in names[:1]]          # this one asks for admin rights when they are missing
+    e = engine(ui)
+    cmd = (["sudo", "-n"] if root_for(e) and os.geteuid() != 0 else []) + [e, "logs", "--tail", "3000"]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        return first + list(zip(names[1:], pool.map(lambda n: system.run([*cmd, n], timeout=60)[1], names[1:])))
+
+
 def _grep(ui, names, pattern):
     out = []
-    for name in names:
-        ok, text = ask(ui, "logs", "--tail", "3000", name)
+    for name, text in _logs(ui, names):
         hits = [ln for ln in text.splitlines() if re.search(pattern, ln, re.I)][-60:]
         out += [f"## {name}"] + hits + [""] if hits else []
     return "\n".join(out)
@@ -579,7 +601,9 @@ def image_list(ui, target=None):
 def used_by(ui, name):
     """The apps that were made from an image."""
     id_ = inspect(ui, name, "image").get("Id", "?").replace("sha256:", "")
-    return [r for r in apps(ui) if r[1] in (name, name.removesuffix(":latest")) or inspect(ui, r[0]).get("Image", "").replace("sha256:", "") == id_]
+    rows = apps(ui)
+    known = inspect_all(ui, [r[0] for r in rows])
+    return [r for r in rows if r[1] in (name, name.removesuffix(":latest")) or known.get(r[0], {}).get("Image", "").replace("sha256:", "") == id_]
 
 
 @action("images.apps")
@@ -778,15 +802,18 @@ def compose_edit(ui, w, target=None, **said):
 
 # ---------- app data ----------
 
+@kept
 def volumes(ui):
     """[(name, folder on this server, apps that use it)]"""
     ok, out = ask(ui, "volume", "ls", "-q")
     used = {}
-    for r in apps(ui):
-        for m in inspect(ui, r[0]).get("Mounts") or []:
+    rows = apps(ui)
+    known, places = inspect_all(ui, [r[0] for r in rows]), inspect_all(ui, out.split(), "volume") if ok else {}
+    for r in rows:
+        for m in known.get(r[0], {}).get("Mounts") or []:
             if m.get("Name"):
                 used.setdefault(m["Name"], []).append(r[0])
-    return [(n, inspect(ui, n, "volume").get("Mountpoint", ""), used.get(n, [])) for n in out.split()] if ok else []
+    return [(n, places.get(n, {}).get("Mountpoint", ""), used.get(n, [])) for n in out.split()] if ok else []
 
 
 def volume(ui, w, given=None):

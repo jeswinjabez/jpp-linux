@@ -33,7 +33,7 @@ def looks_that_need_no_answer():
     """Every one of them has to say something that Linux says too."""
     for job, *parts in (("sys.uptime", "Running for"), ("disks.inodes", "/"), ("disks.free", "/"), ("disks.list", ""), ("updates.reboot", ""), ("server.restarts", ""), ("logs.kernel", ""), ("logs.boot", ""), ("logs.errors", ""), ("sys.time", sh("date +%Y")),
                         ("proc.cpu", ""), ("proc.mem", ""), ("proc.tree", "systemd"), ("users.who", ""), ("admin.log", ""), ("admin.list", "root"), ("admin.rules", "root"), ("net.use", "eth0"), ("net.connected", ""), ("net.routes", sh("ip route show default | awk '{print $3}'")),
-                        ("net.ports", ""), ("net.dns", sh("awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf")), ("net.ip", sh("hostname -I | cut -d' ' -f1")), ("sec.last", ""), ("sec.failed", ""), ("updates.history", ""), ("check.open", ""), ("updates.installed", "bash"),
+                        ("net.ports", ""), ("net.dns", sh("awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf")), ("net.ip", sh("hostname -I | cut -d' ' -f1")), ("sec.last", ""), ("sec.failed", ""), ("updates.history", ""), ("check.open", ""), ("updates.installed", sh("apt-mark showmanual | sort | head -1")),
                         ("services.all", "cron"), ("alerts.seen", ""), ("disks.swap", ""), ("modules.list", ""), ("usb.list", ""), ("armor.list", ""), ("env.list", ""), ("hosts.list", "localhost"), ("sys.hardware", "")):
         has(see(job), *parts)
 
@@ -519,7 +519,11 @@ def a_pool_of_connections():
     both()
     do("dbguard.pool", "6432", "20", "Only programs", "After each transaction")
     until_works("ss -Hltn 'sport = :6432' | grep -q .", 20)
-    has(do("dbguard.pool", "See how").text, "")
+    sh("cd /tmp; runuser -u postgres -- psql -qc \"DROP ROLE IF EXISTS swimmer\" -c \"CREATE ROLE swimmer LOGIN PASSWORD 'Swim-Word-7'\"")
+    base = sh("cd /tmp; runuser -u postgres -- psql -Atc \"SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' LIMIT 1\"") or "postgres"
+    eq(sh(f"PGPASSWORD=Swim-Word-7 psql -h 127.0.0.1 -p 6432 -U swimmer -d {base} -Atc 'SELECT 7'"), "7")
+    assert not works(f"PGPASSWORD=wrong psql -h 127.0.0.1 -p 6432 -U swimmer -d {base} -Atc 'SELECT 7'")
+    has(do("dbguard.pool", "See how").text, "swimmer")
     do("dbguard.pool", "Turn it off")
     assert not works("systemctl is-active -q pgbouncer")
 

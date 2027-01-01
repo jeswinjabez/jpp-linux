@@ -172,6 +172,11 @@ def background(args):
         raise SystemExit(1)
 
 
+def version():
+    """Which restic this is, like (0, 18)."""
+    return tuple(int(n) for n in re.findall(r"\d+", system.run(["restic", "version"])[1])[:2]) or (0, 18)
+
+
 def copies(ui, s):
     """[(id, when, size)], the newest first."""
     ui.say(f"Asking {place(s)}…")
@@ -181,7 +186,7 @@ def copies(ui, s):
     except ValueError:
         ui.fail(f"{place(s)} didn't answer well", why(out) or out)
         return None
-    return [(r["short_id"], r["time"][:16].replace("T", " "), system.gigabytes((r.get("summary") or {}).get("total_bytes_processed", 0))) for r in reversed(rows)]
+    return [(r["short_id"], r["time"][:16].replace("T", " "), system.gigabytes(r["summary"]["total_bytes_processed"]) if (r.get("summary") or {}).get("total_bytes_processed") else "") for r in reversed(rows)]          # restic before 0.17 doesn't tell the size
 
 
 @action("vault.copies")
@@ -200,7 +205,7 @@ def back(ui, w, target=None, **said):
     rows = copies(ui, s)
     if rows is None:
         return
-    ident = w.pick("From when", [(i, f"{when}   {size}") for i, when, size in rows], empty="Nothing is saved yet.")
+    ident = w.pick("From when", [(i, f"{when}   {size}".rstrip()) for i, when, size in rows], empty="Nothing is saved yet.")
 
     kinds = {}
 
@@ -219,9 +224,15 @@ def back(ui, w, target=None, **said):
         plan = [Run(f"install -d -m 700 /var/restored {to}"), Run(f"{tool(s)} restore {ident} --target {to} --include {q(path)} 2>&1", timeout=24 * 3600, show=f"restic restore {ident} --target {to} --include {path}", explain=why)]
         carry_out(ui, f"Bring {path} back?", plan, f"It is in {to}{path}. Only an admin can open that folder.")
         return
+    exact = f"mkdir -p {q(path)} && {tool(s)} restore {q(ident + ':' + path)} --target {q(path)} --delete 2>&1", f"restic restore {ident}:{path} --target {path} --delete"       # only ever inside that folder
+    if kinds.get(path) == "dir" and version() < (0, 17):        # it can't leave away what came later, so that is done here
+        if not need(ui, "rsync", "rsync copies folders, and leaves away what wasn't there before."):
+            return
+        exact = (f"t=$(mktemp -d /var/restored/.back.XXXXXX) && trap 'rm -rf \"$t\"' EXIT && {tool(s)} restore {ident} --target \"$t\" --include {q(path)} 2>&1 && mkdir -p {q(path)} && rsync -aHAX --delete \"$t\"{q(path)}/ {q(path)}/",
+                 f"restic restore {ident} --include {path}, then rsync --delete to {path}")
     keep, there = f"{path}.before-{time.strftime('%Y%m%d-%H%M%S')}", look(ui, "test", "-e", path, root=True)[0]
-    plan = [Run(f"cp -a {q(path)} {q(keep)}", undo=f"if [ -e {q(keep)} ]; then rm -rf {q(path)}; mv {q(keep)} {q(path)}; fi", timeout=7200) if there else Run(f"[ ! -e {q(path)} ]", undo=f"rm -rf {q(path)}", show=f"look that there is no {path}"),
-            Run(f"mkdir -p {q(path)} && {tool(s)} restore {q(ident + ':' + path)} --target {q(path)} --delete 2>&1", timeout=24 * 3600, show=f"restic restore {ident}:{path} --target {path} --delete", explain=why) if kinds.get(path) == "dir" else       # only ever inside that folder
+    plan = [Run("install -d -m 700 /var/restored"), Run(f"cp -a {q(path)} {q(keep)}", undo=f"if [ -e {q(keep)} ]; then rm -rf {q(path)}; mv {q(keep)} {q(path)}; fi", timeout=7200) if there else Run(f"[ ! -e {q(path)} ]", undo=f"rm -rf {q(path)}", show=f"look that there is no {path}"),
+            Run(exact[0], timeout=24 * 3600, show=exact[1], explain=why) if kinds.get(path) == "dir" else
             Run(f"{tool(s)} restore {ident} --target / --include {q(path)} 2>&1", timeout=24 * 3600, show=f"restic restore {ident} --target / --include {path}", explain=why)]
     carry_out(ui, f"Put {path} back as it was?", plan, f"{path} is as it was.", [f"What is there now is kept as {keep}." if there else "It isn't there now."])
 

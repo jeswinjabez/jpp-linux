@@ -4,6 +4,8 @@ Nothing is changed: jobs think that their steps worked, but every command is onl
 would run. What only looks really runs. Notes and settings of j++ go to a new folder in /tmp.
 
     python3 hostile.py [action ...]        PART=1/4 does only every fourth job
+    LEAKS=1 python3 hostile.py             answers normally, and looks where passwords end up: on a command line, in
+                                           the history, or in a file that everybody may read
 """
 import os
 import re
@@ -67,6 +69,92 @@ def check(ui, cmd, data):
     return bad
 
 
+SECRET = "Geheim-Wort-77x"
+
+
+class Curious(robot.Robot):
+    """Says yes to everything, and every password is the same word, so that it can be found again."""
+
+    def __init__(self, seed):
+        super().__init__("look", seed=seed)
+        self.given, self.yes, self.used = [], True, False
+
+    def ask(self, question, default="", secret=False, empty=False):
+        if secret:
+            self.count()
+            self.used, a = True, SECRET
+        else:
+            a = super().ask(question, default, secret, empty)
+        self.given.append((question[:60], a))
+        return a
+
+    def spy(self, cmd, data):
+        argv = [str(c) for c in (cmd if isinstance(cmd, list) else ["sh", "-c", cmd])]
+        if any(SECRET in a for a in argv):
+            note("ON THE COMMAND LINE", self.running, self.given, " ".join(argv))
+        if data and SECRET in str(data):
+            modes = re.findall(r"(?:-m|chmod) ?0?([0-7]{3,4})\b", " ".join(argv))
+            if modes and int(modes[-1][-1]):
+                note("FOR EVERYBODY TO READ", self.running, self.given, " ".join(argv)[:300])
+
+    def capture(self, cmd, root=False, input_text=None, timeout=60, look=False):
+        self.spy(cmd, input_text)
+        if not look and not guard.read_only(cmd):
+            return 0, ""
+        return super().capture(cmd, root, input_text, min(timeout or 20, 20), look)
+
+    def interactive(self, cmd, root=False, wait=True, note=""):
+        self.spy(cmd, None)
+        return 0
+
+    def may_change(self, title=""):
+        return True
+
+    def sure(self, title, lines, level, name=None, yes="", no="", told=()):
+        if any(SECRET in ln for ln in lines):
+            note("SHOWN BEFORE THE YES", self.running, self.given, next(ln for ln in lines if SECRET in ln))
+        return super().sure(title, lines, level, name, told=told)
+
+
+def leaks(actions):
+    from jpp import doctor, form, history
+
+    def write_file(ui, path, text, root=True, mode=None):
+        if SECRET in text:
+            now = os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o644
+            if (int(mode, 8) if mode else now) & 0o4:
+                note("FOR EVERYBODY TO READ", ui.running, ui.given, f"{path} {mode}")
+        return 0, "", []
+    doctor.write_file = write_file
+    form.strong_password = lambda *a, **k: SECRET
+    for m in list(sys.modules.values()):
+        if getattr(m, "__name__", "").startswith("jpp.") and hasattr(m, "strong_password"):
+            m.strong_password = form.strong_password
+    used, crashes = 0, 0
+    for action in actions:
+        for seed in range(6):
+            ui = Curious(seed)
+            signal.alarm(60)
+            try:
+                ui.run_action(action)
+            except robot.Lost as e:
+                print(f"SLOW {action}: {str(e)[:200]}", flush=True)
+            finally:
+                signal.alarm(0)
+            used += ui.used
+            crashes += bool(ui.crash)
+            if ui.crash:
+                note("CRASH", action, ui.given, ui.crash[-600:])
+            for e in history.load():
+                if SECRET in str(e):
+                    note("IN THE HISTORY", action, ui.given, str(e))
+            if os.path.exists(history.FILE):
+                os.unlink(history.FILE)
+            if not ui.given and seed:
+                break
+    print(f"{len(actions)} jobs, {used} times a password, {crashes} crashes, {len(found)} notes")
+
+
 class Hostile(robot.Robot):
     def __init__(self, seed):
         super().__init__("look", seed=seed)
@@ -116,6 +204,8 @@ def main():
     rest, part = sys.argv[1:], os.environ.get("PART", "1/1").split("/")
     actions = rest or list(ACTIONS)[int(part[0]) - 1::int(part[1])]
     signal.signal(signal.SIGALRM, robot.alarm)
+    if os.environ.get("LEAKS"):
+        return leaks(actions)
     real = system.run
 
     def run(cmd, *a, **k):                       # what modules start without the screen

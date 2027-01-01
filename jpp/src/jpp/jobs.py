@@ -8,6 +8,7 @@ import time
 
 from . import people as folk
 from . import system
+from .form import kept
 from .steps import Put, Run, Stop, action, carry_out, guided, is_name, is_number, lines_of, look, menu, q, read
 from .things import Thing
 
@@ -187,8 +188,7 @@ def cron_jobs(ui):
 
 def timers(ui):
     found = []
-    code, out = system.run(["systemctl", "list-unit-files", "--type=timer", "--no-legend", "--plain"], plain=True)
-    units = [ln.split()[0] for ln in out.splitlines() if ln.split() and "@." not in ln.split()[0]]
+    units = system.unit_files("timer")
     if not units:
         return []
     names = ["Id", "ActiveState", "UnitFileState", "NextElapseUSecRealtime", "LastTriggerUSec", "Unit", "Description", "TimersCalendar", "FragmentPath"]
@@ -223,6 +223,7 @@ def stamp(text):
     return time.mktime(time.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")) if m else 0
 
 
+@kept
 def every(ui):
     order = {"jpp": 0, "cron": 1, "timer": 2}
     return sorted(cron_jobs(ui) + timers(ui), key=lambda j: (order[j.kind], j.name))

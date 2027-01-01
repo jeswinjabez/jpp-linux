@@ -283,7 +283,9 @@ def need(ui, package, why, program=None, lean=False, before=""):
     if all(system.installed(p) for p in packages):
         return True
     if system.have(program) or (program == packages[0] and system.installed(program)):
-        packages = [p for p in packages[1:] if not system.installed(p)]           # the program is there, but maybe not its helpers
+        # The program is there, but maybe not its helpers. Its own package can have another name here, when it isn't from Debian.
+        own = None if not packages[0].startswith(program) and any(p.startswith(program + "-") for p in packages) else packages[0]
+        packages = [p for p in packages if p != own and not system.installed(p)]
         if not packages:
             return True
         package = " ".join(packages)

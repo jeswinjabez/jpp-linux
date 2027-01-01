@@ -217,8 +217,8 @@ def planned():
 
 def by_themselves():
     """How many services start with the server."""
-    out = said("systemctl", "list-unit-files", "--type=service", "--state=enabled", "--no-legend", "--plain")
-    return f"{len(out.splitlines())} services" if out else None
+    names = {os.path.basename(f) for d in ("wants", "requires") for f in glob.glob(f"/etc/systemd/system/*.{d}/*.service")}
+    return system.many(len(names), "service") if names else None
 
 
 def swap():

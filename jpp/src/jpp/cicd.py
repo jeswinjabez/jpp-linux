@@ -100,7 +100,7 @@ def play(ui, w, target=None, **said):
     if not names:
         ui.say("This isn't a playbook: it doesn't say for which servers it is (hosts:).", bad=True)
         return
-    chosen = [servers.HERE] if set(names) <= {"localhost", "127.0.0.1"} else servers.pick(ui, w, said.get("server"))
+    chosen = [servers.HERE] if set(names) <= {"localhost", "127.0.0.1"} or not servers.load() else servers.pick(ui, w, said.get("server"))
     what = w.pick("What", [("try", "Only try it: show what would change"), ("do", "Do it")])
     if not need(ui, "ansible", "Ansible sets up servers after a list of steps, called a playbook.", "ansible-playbook"):
         return
@@ -432,7 +432,7 @@ def cloud_name(ui, w, target=None, **said):
     full = domain if name in ("@", domain) else name if name.endswith("." + domain) else f"{name}.{domain}"
     kind = w.pick("What it is", [(k, f"{k}   {t}") for k, t in TYPES], given=kind_was or None)
     now = [r for r in records(ui, data, zone) if r["name"] == full and r["type"] == kind]
-    from .network import is_ip
+    from .router import is_ip
     checks = {"A": lambda t: None if re.fullmatch(r"\d+(\.\d+){3}", t) and not is_ip(t) else "An address like 203.0.113.5, please.", "AAAA": lambda t: None if ":" in t and not is_ip(t) else "A long address with colons, please.", "CNAME": is_host, "MX": is_host}
     content = w.ask("Leads to", {"TXT": "The text:"}.get(kind, "Where does it lead to?"), now[0]["content"] if len(now) == 1 else "", given=said.get("ip"), check=checks.get(kind))
     proxied = kind in ("A", "AAAA", "CNAME") and w.pick("Through Cloudflare", [(False, "No: visitors come straight to the server"), (True, "Yes: Cloudflare stands in front, only for websites")], given=now[0].get("proxied") if len(now) == 1 else None)

@@ -303,6 +303,8 @@ def lvm_shrink(ui, w, target=None, **said):
     if v["snap"]:
         ui.say(f"{v['name']} is a snapshot. Remove it instead.", bad=True)
         return
+    if not v["kind"]:                       # what udev knows can be old: look at the volume itself
+        v["kind"] = look(ui, "blkid", "-p", "-s", "TYPE", "-o", "value", dev, root=True)[1].strip()
     if v["kind"] not in ("ext2", "ext3", "ext4"):
         ui.say(f"A volume with {v['kind'] or 'nothing j++ knows on it'} can't be made smaller. Only ext4 can. Make a smaller new one, and copy the files there.", bad=True)
         return
@@ -540,5 +542,5 @@ def pool_remove(ui, w, target=None, **said):
         plan.append(Run(f"zpool destroy {name}"))
     else:
         disks = " ".join(b["name"] for b in blocks() if b["fstype"] == "btrfs" and b.get("uuid") == next((x.get("uuid") for x in blocks() if x.get("mountpoint") == folder), None))
-        plan += [Run(f"umount {q(folder)}"), *out_of_fstab(ui, folder), Run(f"wipefs -a -q {disks}")]
+        plan += [Run(f"umount {q(folder)}"), *out_of_fstab(ui, folder), Run(f"wipefs -a -q {disks}"), Run(f"udevadm trigger --settle {disks}", fine=True)]
     carry_out(ui, f"Remove {name}?", plan, f"{name} is gone, and its disks are free.", [f"Everything in {folder}, and all its snapshots, are lost for good."], level=2, name=name, undoable=False)

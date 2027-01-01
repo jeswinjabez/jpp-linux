@@ -67,7 +67,7 @@ def cluster():
 
 def app(name, *answers):
     if not works(f"k3s kubectl get deploy {name}"):
-        do("run an app in kubernetes", "nginx:alpine", name, "80", *(answers or ("Only other apps", "", "1", "")))
+        do("run an app in kubernetes", "nginx:alpine", "?default", name, "80", *(answers or ("Only other apps", "", "1", "")))
         until_works(f"[ \"$(k3s kubectl get deploy {name} -o jsonpath={{.status.readyReplicas}})\" = 1 ]", 90)
 
 
@@ -76,7 +76,7 @@ def kubernetes_settings_and_secrets():
     if not cluster():
         return
     app("pot")
-    do("make a secret in kubernetes", "pot-secret", "PASSWORD='so up' USER=shop")
+    do("make a secret in kubernetes", "?default", "pot-secret", "PASSWORD='so up' USER=shop")
     has(do("show kubernetes secrets").text, "pot-secret", "secret", "PASSWORD, USER")
     has(do("show the value of a kubernetes secret", "?pot-secret").text, "so up", "shop")
     do("give a secret to an app in kubernetes", "?pot-secret", "?pot", "As variables")
@@ -86,7 +86,7 @@ def kubernetes_settings_and_secrets():
     until_works("[ \"$(k3s kubectl exec deploy/pot -- printenv PASSWORD)\" = stew ]", 60)
     eq(kube("exec deploy/pot -- printenv USER"), "shop", "the other value stays")
     write_text("/tmp/menu.conf", "today: soup\n")
-    do("create a configmap", "pot-menu", "/tmp/menu.conf")
+    do("create a configmap", "?default", "pot-menu", "/tmp/menu.conf")
     do("use a configmap in a deployment", "?pot-menu", "?pot", "As files", "/etc/menu")
     eq(kube("exec deploy/pot -- cat /etc/menu/menu.conf"), "today: soup")
     undo()
@@ -100,9 +100,10 @@ def kubernetes_settings_and_secrets():
 def kubernetes_namespaces():
     if not cluster():
         return
+    sh("k3s kubectl delete ns team-two --ignore-not-found")
     do("create the namespace team-two")
     has(do("show the namespaces").text, "team-two", "0 apps")
-    do("run an app in kubernetes", "nginx:alpine", "pan", "80", "Only other apps", "", "1", "", "?team-two")
+    do("run an app in kubernetes", "nginx:alpine", "team-two", "pan", "80", "Only other apps", "", "1", "")
     eq(kube("get deploy -n team-two -o name"), "deployment.apps/pan")
     has(do("show the namespaces").text, "1 app")
     has(do("delete namespace team-two", no=True).text, "pan")
@@ -114,7 +115,7 @@ def kubernetes_namespaces():
 def kubernetes_jobs_at_fixed_times():
     if not cluster():
         return
-    do("add a cron job in kubernetes", "busybox", "echo soup is ready", "cook", "Every day", "03:00")
+    do("add a cron job in kubernetes", "busybox", "echo soup is ready", "?default", "cook", "Every day", "03:00")
     has(do("show kubernetes cron jobs").text, "cook", "busybox")
     eq(kube("get cronjob cook -o jsonpath={.spec.schedule}"), "0 3 * * *")
     has(do("run a kubernetes job now", "?cook").text, "soup is ready")
@@ -123,7 +124,7 @@ def kubernetes_jobs_at_fixed_times():
     eq(kube("get cronjob cook -o jsonpath={.spec.suspend}"), "true")
     do("pause a kubernetes cronjob", "?cook")
     eq(kube("get cronjob cook -o jsonpath={.spec.suspend}"), "false")
-    do("add a cron job in kubernetes", "busybox", "echo burnt; exit 3", "burn", "Every day", "04:00")
+    do("add a cron job in kubernetes", "busybox", "echo burnt; exit 3", "?default", "burn", "Every day", "04:00")
     has(do("run a kubernetes job now", "burn", fails=True).text, "burnt", "fail")
     do("remove a kubernetes cronjob", "burn")
     do("remove a kubernetes cronjob", "?cook")
@@ -174,7 +175,7 @@ def copies_that_follow_the_work():
         until_works("k3s kubectl get hpa busy -o jsonpath={.status.currentMetrics} | grep -q averageUtilization", 180)
         kube("exec deploy/busy -- sh -c 'for i in 1 2 3; do (timeout 100 sh -c \"while :; do :; done\" &) ; done'")
         until_works("[ \"$(k3s kubectl get hpa busy -o jsonpath={.status.desiredReplicas})\" -gt 1 ]", 150)
-    has(do("scale busy in kubernetes", "2", no=True).text, "by itself")
+    has(do("scale busy in kubernetes", no=True).text, "by itself")
     do("scale an app in kubernetes automatically", "?busy", "Stop it")
     assert not works("k3s kubectl get hpa busy")
     do("remove an app from kubernetes", "?busy")
@@ -188,7 +189,7 @@ def charts_of_helm():
     for name, text in CHART.items():
         os.makedirs(os.path.dirname(f"{F}/pot/{name}"), exist_ok=True)
         write_text(f"{F}/pot/{name}", text)
-    has(do("install a helm chart", f"{F}/pot", "lunch", "word=stew").text, "The word is stew")
+    has(do("install a helm chart", f"{F}/pot", "?default", "lunch", "word=stew").text, "The word is stew")
     eq(kube("exec deploy/lunch-web -- printenv WORD"), "stew")
     has(do("show helm charts").text, "lunch", "pot-0.1.0")
     do("update a helm chart", "?lunch", "copies=2")
@@ -245,7 +246,7 @@ def an_image_for_two_processors():
 @test("apt:ansible")
 def a_playbook_of_ansible():
     folder()
-    write_text(f"{F}/soup.yml", "- hosts: kitchen\n  gather_facts: false\n  tasks:\n    - name: cook\n      copy: {content: 'soup\\n', dest: /srv/one/pot}\n")
+    write_text(f"{F}/soup.yml", "- hosts: kitchen\n  gather_facts: false\n  tasks:\n    - name: cook\n      copy: {content: \"soup\\n\", dest: /srv/one/pot}\n")
     has(do("try a playbook without changing anything", f"{F}/soup.yml", "?this server", "?Only try").text, "worked", "1 changed")
     assert not os.path.exists(f"{F}/pot")
     has(do(f"run the playbook {F}/soup.yml", "?this server", "Do it").text, "worked", "1 changed")
@@ -467,6 +468,7 @@ def a_domain_for_windows_computers():
     if works("testparm -s 2>/dev/null | grep -q '^\\[public'") or os.environ.get("JPP_DC") != "yes":
         print("   (only on a server of its own: JPP_DC=yes)")
         return
+    sh("systemctl stop slapd", ok=False)                        # it has the same ports, and j++ refuses then
     has(do("show the windows domain", fails=True).text, "set up a domain controller")
     do("set up a domain controller", "office.firma.test", "OFFICE", "Chef-Soup-77", "Chef-Soup-77")
     has(do("show the windows domain").text, "office.firma.test", "are found", "Windows Server")

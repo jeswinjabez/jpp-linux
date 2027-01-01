@@ -29,7 +29,13 @@ def change(text, part, **values):
     def fix(m):
         block = m.group(0)
         for k, v in values.items():
-            block = re.sub(rf"(?m)^[;#]?\s*{k}\s*=.*$", lambda _: f"{k}={v}", block, count=1) if re.search(rf"(?m)^[;#]?\s*{k}\s*=", block) else block.rstrip("\n") + f"\n{k}={v}\n\n"
+            live, example = rf"(?m)^[ \t]*{k}[ \t]*=.*$", rf"(?m)^[;#][ \t]*{k}[ \t]*=.*$"
+            if re.search(live, block):                      # every one of them: the last one counts
+                block = re.sub(live, lambda _: f"{k}={v}", block)
+            elif re.search(example, block):
+                block = re.sub(example, lambda _: f"{k}={v}", block, count=1)
+            else:
+                block = block.rstrip("\n") + f"\n{k}={v}\n\n"
         return block
     return re.sub(rf"(?ms)^\[{re.escape(part)}\].*?(?=^\[|\Z)", fix, text, count=1)
 
@@ -60,11 +66,13 @@ def setup(ui, w, target=None, **said):
         return
     ini, ses = read(ui, INI) or "", read(ui, SESMAN) or ""
     again = "systemctl restart xrdp-sesman xrdp"
+    only = 'case "$now" in *0.0.0.0:*|*"*:"*|*"[::]:"*) echo "It would be open to the whole network."; exit 1;; esac; ' if way == "ssh" else ""
     plan = [Run(f"getent group {GROUP} >/dev/null || groupadd --system {GROUP}"), Run(f"usermod -aG {GROUP} {q(who)}", undo=f"gpasswd -d {q(who)} {GROUP}"), Run("usermod -aG ssl-cert xrdp"),
             Put(INI, change(ini, "Globals", port="tcp://127.0.0.1:3389" if way == "ssh" else "3389", security_layer="tls", crypt_level="high"), "644"),
             Put(SESMAN, change(ses, "Security", AllowRootLogin="false", TerminalServerUsers=GROUP, AlwaysGroupCheck="true"), "644"),
             Run(f"update-alternatives --set x-session-manager {start}", fine=True), Run("systemctl enable -q xrdp xrdp-sesman"), Run(again, undo=again),
-            Run("for i in $(seq 15); do ss -Hltn 'sport = :3389' | grep -q . && exit 0; sleep 1; done; journalctl -u xrdp -n 8 -o cat --no-pager; exit 1", show="wait until port 3389 is open", timeout=30), *(router.allow(ui, f"allow from {way} to any port 3389 proto tcp") if way != "ssh" else [])]
+            Run(f"for i in $(seq 15); do ss -Hltn 'sport = :3389' | grep -q . && break; sleep 1; done; now=$(ss -Hltn 'sport = :3389' | awk '{{print $4}}'); {only}[ -n \"$now\" ] && exit 0; journalctl -u xrdp -n 8 -o cat --no-pager; exit 1",
+                show="wait until port 3389 is open" + (", and only for this server itself" if way == "ssh" else ""), timeout=30), *(router.allow(ui, f"allow from {way} to any port 3389 proto tcp") if way != "ssh" else [])]
     if carry_out(ui, "Show a desktop to other computers?", plan, f"The remote desktop is ready for {who}", [f"{title.split(':')[0]}, {memory}.", f"{who} logs in with the usual password of this server. An admin called root can't."]):
         ui.page("How to open the desktop", how(ui, who, way))
 

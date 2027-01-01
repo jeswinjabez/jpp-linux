@@ -330,7 +330,7 @@ def setup(ui, w, target=None, **said):
     again = "systemctl restart prometheus prometheus-node-exporter"
     old = "".join(f"[ ! -e {f}.before-jpp ] || cp -p {f}.before-jpp {f}; " for f in (CONF, ARGS, "/etc/default/prometheus-node-exporter"))
     plan = [Run("; ".join(f"[ -e {f}.before-jpp ] || cp -p {f} {f}.before-jpp" for f in (CONF, ARGS, "/etc/default/prometheus-node-exporter")), undo=old + "true", show=f"cp -p {CONF} {CONF}.before-jpp (and the same for the files in /etc/default)"),
-            Run(f"install -d -m 755 {HOME}", undo=f"rm -rf {HOME}"), Put(SERVERS, json.dumps([{"targets": ["127.0.0.1:9100"], "labels": {"name": here()}}], indent=1) + "\n", "644"), Put(WEB, "[]\n", "644"), Put(f"{HOME}/began", f"{time.time():.0f}\n", "644"),
+            Run(f"install -d -m 755 {HOME}", undo=f"rm -rf {HOME}"), Put(SERVERS, json.dumps([{"targets": ["127.0.0.1:9100"], "labels": {"name": here()}}], indent=1) + "\n", "644"), Put(WEB, "[]\n", "644"), Put(RULES, rules_text([]), "644"), Put(f"{HOME}/began", f"{time.time():.0f}\n", "644"),
             Put(CONF, SETTINGS.format(servers=SERVERS, web=WEB), "644"), Put(ARGS, args(keep), "644"),
             Put("/etc/default/prometheus-node-exporter", '# Written by j++: only this server itself may ask.\nARGS="--web.listen-address=127.0.0.1:9100"\n', "644"),
             Run("promtool check config " + CONF, explain=lambda out: None), Run("systemctl enable -q prometheus prometheus-node-exporter"), Run(again, undo=again), READY]

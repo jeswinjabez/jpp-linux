@@ -246,7 +246,7 @@ def crons(ui, target=None):
 
 
 @action("kube.cron")
-@guided("A job at fixed times in Kubernetes", "Image", "Command", "Name", "How often", "Time", "Namespace")
+@guided("A job at fixed times in Kubernetes", "Image", "Command", "Namespace", "Name", "How often", "Time")
 def cron(ui, w, target=None, **said):
     here(ui)
     image = w.ask("Image", "Which image does the work? Like busybox or postgres:17", given=said.get("image"), check=is_image)
@@ -487,7 +487,7 @@ def helm(ui):
 
 
 def charts(ui, h):
-    ok, out = look(ui, "sh", "-c", f"{h[0]} list -A -a -o json", root=h[1], timeout=40)
+    ok, out = look(ui, "sh", "-c", f"case $({h[0]} version --short) in v3*) all=-a;; esac; {h[0]} list -A $all -o json", root=h[1], timeout=40)        # Helm 4 lists them all by itself
     try:
         return [c for c in json.loads(out[out.index("["):]) if c["namespace"] not in OWN]
     except ValueError:
@@ -650,7 +650,7 @@ def unchart(ui, w, target=None, **said):
 
 SAVE = r"""umask 077; d={home}; t=$(mktemp -d {home}/.new.XXXXXX); trap 'rm -r "$t"' EXIT
 mkdir -p "$t/server"; hostname > "$t/server-name"; {bin} --version | head -n 1 > "$t/version"
-if [ -d {state}/server/db/etcd ]; then {bin} etcd-snapshot save --etcd-snapshot-dir "$t" --name etcd >/dev/null
+if [ -d {state}/server/db/etcd/member ]; then {bin} etcd-snapshot save --etcd-snapshot-dir "$t" --name etcd >/dev/null
 else python3 - "$t/state.db" <<'X'
 import sqlite3, sys
 a, b = sqlite3.connect("file:{state}/server/db/state.db?mode=ro", uri=True, timeout=30), sqlite3.connect(sys.argv[1])

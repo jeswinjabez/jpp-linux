@@ -57,6 +57,19 @@ def password_state(fields):
     return "set"
 
 
+def groups_of_all():
+    """{name: its groups} for everybody, with one look at the list: asking for each takes long with thousands of people."""
+    groups, found = grp.getgrall(), {}
+    called = {g.gr_gid: g.gr_name for g in groups}
+    for u in pwd.getpwall():
+        found[u.pw_name] = [called[u.pw_gid]] if u.pw_gid in called else []
+    for g in groups:
+        for n in g.gr_mem:
+            if g.gr_name not in found.setdefault(n, []):
+                found[n].append(g.gr_name)
+    return found
+
+
 def groups_of(name):
     try:
         main = pwd.getpwnam(name).pw_gid
@@ -145,9 +158,9 @@ def day(seconds):
 @action("users.list")
 def show(ui, target=None):
     last, state, admins = last_logins(ui), shadow(ui), system.admins()
-    rows = []
+    rows, all_ = [], groups_of_all()
     for name, full, home, shell in people():
-        groups = [g for g in groups_of(name) if g != name and g != "users"]
+        groups = [g for g in all_.get(name, []) if g != name and g != "users"]
         rows.append((name, full or "-", "admin" if name in admins else "", day(last.get(name)), password_state(state.get(name)), " ".join(groups)))
     ui.page("People", table(rows, ["Name", "Full name", "", "Last login", "Password", "Groups"],
                             of=lambda r: Thing("person", r[0], locked=None if r[4] == "?" else locked(state.get(r[0])))) or
@@ -367,8 +380,8 @@ def expire(ui, w, target=None, **said):
 
 @action("users.idle")
 def idle(ui, target=None):
-    last, state = last_logins(ui), shadow(ui)
-    rows = [(n, day(last.get(n)), password_state(state.get(n)), "admin" if n in system.admins() else "")
+    last, state, admins = last_logins(ui), shadow(ui), system.admins()
+    rows = [(n, day(last.get(n)), password_state(state.get(n)), "admin" if n in admins else "")
             for n, *_ in people() if last.get(n, 0) < time.time() - 90 * 86400]
     ui.page("Not logged in for 90 days", table(rows, ["Name", "Last login", "Password", ""], of="person") + "\n\nTo close one, type: lock NAME" if rows else
             "Everybody logged in during the last 90 days.")
@@ -576,9 +589,10 @@ def admin_list(ui, target=None):
 @action("admin.give")
 @guided("Make someone an admin", "Who")
 def admin_give(ui, w, target=None, **said):
-    name = who(ui, w, said.get("person") or target, only=None if said.get("person") or target else lambda n: n not in system.admins(),
+    admins = system.admins()
+    name = who(ui, w, said.get("person") or target, only=None if said.get("person") or target else lambda n: n not in admins,
                empty="Everybody here is an admin already.")
-    if name in system.admins():
+    if name in admins:
         ui.say(f"{name} is an admin already.")
         return
     if not need(ui, "sudo", "sudo lets admins do their work without the password of root.", "sudo"):

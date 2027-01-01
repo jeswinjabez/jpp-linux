@@ -814,8 +814,7 @@ def remote_login_settings():
 
 @test("fail2ban-client")
 def break_in_protection():
-    sh("rm -f /etc/fail2ban/jail.d/jpp.local; systemctl restart fail2ban")
-    until_works("fail2ban-client ping")
+    sh("rm -f /etc/fail2ban/jail.d/jpp.local; systemctl restart fail2ban", ok=False)      # by itself it doesn't start on Debian 12: no auth.log there
     do("ban.install", "4", "30", "?Never block")
     until_works("fail2ban-client ping")
     eq(sh("fail2ban-client get sshd maxretry; fail2ban-client get sshd bantime"), "4\n1800")

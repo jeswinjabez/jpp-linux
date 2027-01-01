@@ -380,7 +380,7 @@ def synced_folders():
     eq(tree("/srv/copy"), "two\none")
     has(sh("find /srv/copy/.jpp-old -type f"), "/own")
     has(do("which folders are kept the same").text, "pics", "/srv/copy", "done")
-    sh("rm /srv/pics/2; echo new > /srv/pics/a/1")
+    sh("sleep 1.1; rm /srv/pics/2; echo new > /srv/pics/a/1")           # rsync looks at size and second
     do("sync the folders now", "pics")
     eq(tree("/srv/copy"), "new")
     sh("mv /srv/pics /srv/pics.gone; mkdir /srv/pics")

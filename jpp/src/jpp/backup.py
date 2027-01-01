@@ -646,7 +646,7 @@ def restore(ui, w, target=None, **said):
             plan.append(Run(f"mkdir -p {q(p)} && rsync -aHAX --relative {q(p)}/ {safe}/ && rsync -aHAX{extra} {q(src)}/ {q(p)}/" if exists else f"mkdir -p {q(p)} && rsync -aHAX {q(src)}/ {q(p)}/",
                             undo=f"rsync -aHAX --delete {q(safe + p)}/ {q(p)}/" if exists else f"rm -rf {q(p)}", timeout=None))
         else:
-            plan.append(Run((f"cp -a --parents {q(p)} {safe}/ && " if exists else f"mkdir -p {q(os.path.dirname(p))} && ") + f"rsync -aHAX {q(src)} {q(p)}", undo=f"cp -a {q(safe + p)} {q(p)}" if exists else f"rm -f {q(p)}", timeout=None))
+            plan.append(Run((f"rsync -aHAX --relative {q(p)} {safe}/ && " if exists else f"mkdir -p {q(os.path.dirname(p))} && ") + f"rsync -aHAX {q(src)} {q(p)}", undo=f"cp -a {q(safe + p)} {q(p)}" if exists else f"rm -f {q(p)}", timeout=None))
     stamp = time.strftime("%d %B, %H:%M", time.localtime(next(t[1] for t in when if t[0] == folder)))
     carry_out(ui, f"Restore {path or 'everything'}?", plan, f"{path or 'Everything'} is back as it was on {stamp}.",
               ["What is there now is saved first, so undo can bring it back.", "Programs that use these files may need a restart."], level=1 if path else 2, name=s["name"])

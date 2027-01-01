@@ -38,7 +38,7 @@ MORE = {
     ],
     "Many servers": [
         job("play.run", "Run a playbook of Ansible", "On your servers", 1, "run an ansible playbook", "run a playbook", "run the playbook {path}", "ansible playbook", "run ansible", "ansible", "try a playbook without changing anything", "test an ansible playbook"),
-        job("terra.run", "Carry out a plan of Terraform", "Servers from a file", 1, "run terraform", "terraform apply", "terraform plan", "terraform", "apply a terraform plan", "run terraform in {path}", "make servers with terraform", "carry out a terraform plan", "what would terraform change"),
+        job("terra.run", "Carry out a plan of Terraform", "Servers from a file", 1, "run terraform", "install terraform", "terraform apply", "terraform plan", "terraform", "apply a terraform plan", "run terraform in {path}", "make servers with terraform", "carry out a terraform plan", "what would terraform change"),
         job("terra.away", "Take down what Terraform made", "", 2, "terraform destroy", "take down what terraform made", "remove what terraform made", "delete the servers of terraform"),
         job("dc.setup", "A domain controller", "One login for all Windows computers", 1, "set up a domain controller", "make this server a domain controller", "domain controller", "active directory domain controller", "create a windows domain", "make a windows domain", "set up active directory", "active directory server", "own active directory", "samba domain controller"),
         job("dc.status", "The Windows domain", "Computers in it", 0, "show the windows domain", "show the domain controller", "is the domain controller working", "computers in the windows domain", "which computers are in the domain", "check the windows domain"),

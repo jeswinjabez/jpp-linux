@@ -7,7 +7,7 @@ from unittest import mock
 import helpers  # noqa: F401
 from test_screens import SIZES, Paper, make
 from jpp import theme
-from jpp.form import Looking, Reached, guided
+from jpp.form import Looking, Reached, guided, kept
 from jpp.steps import Run, carry_out
 from jpp.ui import fitting
 
@@ -289,6 +289,33 @@ class Lists(unittest.TestCase):
         a = make()
         a.scr = Film(keys=[*"back", ENTER])
         self.assertEqual(a.choose("Pick a person", ["anita", "back", "carl"]), 1)
+
+
+class Kept(unittest.TestCase):
+    """A list that takes long is made once for all questions of a form, and made anew everywhere else."""
+
+    def test_once_in_a_form(self):
+        made = []
+
+        @kept
+        def slow(ui):
+            made.append(1)
+            return ["a", "b"]
+
+        @guided("Try", "Which", "Name", "Word")
+        def job(ui, w, target=None, **said):
+            which = w.pick("Which", [(x, x) for x in slow(ui)], given=said.get("which"))
+            return which, w.ask("Name", "Name:", given=said.get("name")), w.ask("Word", "Word:", given=said.get("word"))
+        ui = helpers.QuietApp()
+        slow(ui), slow(ui)
+        self.assertEqual(len(made), 2)
+        ui.choose, answers = lambda *a, **k: 1, ["one", "two"]
+        ui.ask = lambda *a, **k: answers.pop(0)
+        self.assertEqual(job(ui), ("b", "one", "two"))
+        self.assertEqual(len(made), 3)
+        ui.form = mock.Mock(acted=True, kept={})
+        slow(ui), slow(ui)
+        self.assertEqual(len(made), 5, "after a change it looks again")
 
 
 class Stand(unittest.TestCase):

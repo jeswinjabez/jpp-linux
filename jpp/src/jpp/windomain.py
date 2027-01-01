@@ -9,6 +9,7 @@ from .things import Thing
 
 CONF, DB, UNIT = "/etc/samba/smb.conf", "/var/lib/samba/private/sam.ldb", "samba-ad-dc"
 TCP, UDP = "53,88,135,139,389,445,464,636,3268,3269", "53,88,123,137,138,389,464"
+OWN_PORTS = (88, 389, 464, 636, 3268, 3269)
 # What Samba's own program can't do without showing the password in the list of processes. It reads what to do from its input.
 TOOL = r'''
 import json, sys
@@ -99,9 +100,14 @@ def setup(ui, w, target=None, **said):
     if not ip:
         ui.say("This server has no address yet. First type: fixed ip address", bad=True)
         return
-    taken = [str(r[2] or "something") for r in network.listening(ui) if str(r[0]) == "53" and r[4]]
+    busy = network.listening(ui)
+    taken = [str(r[2] or "something") for r in busy if r[0] == 53 and r[4]]
     if taken:
         ui.say(f"{taken[0]} answers questions for names (port 53) here already. A domain controller must do that itself. First type: stop the dns server", bad=True)
+        return
+    other = next((r for r in busy if r[0] in OWN_PORTS and r[2] not in ("samba", "winbindd", "smbd")), None)
+    if other:                               # Samba stops by itself a moment after its start when one of them isn't free
+        ui.say(f"{other[2]} uses port {other[0]} on this server already, and a domain controller needs that one itself. Take another server for it" + (", or type: stop slapd" if other[2] == "slapd" else "."), bad=True)
         return
     name = w.ask("Domain", "Name of the domain, like office.example.com. Nobody may use it outside: not the name of your website itself.", given=said.get("domain") or target,
                  check=lambda t: is_domain(t) or ("It can't end in .local: many devices look for those names in another way." if t.endswith(".local") else None)).lower()
@@ -122,7 +128,7 @@ def setup(ui, w, target=None, **said):
             tool({"do": "provision", "realm": name.upper(), "short": brief, "ip": ip, "ask": asks, "word": word}, f"samba-tool domain provision --realm={name.upper()} --domain={brief} --server-role=dc --dns-backend=SAMBA_INTERNAL   (with the password)", timeout=600),
             Run("[ ! -e /etc/krb5.conf ] || cp -p /etc/krb5.conf /etc/krb5.conf.before-domain; cp /var/lib/samba/private/krb5.conf /etc/krb5.conf", undo="[ ! -e /etc/krb5.conf.before-domain ] || cp -p /etc/krb5.conf.before-domain /etc/krb5.conf", show="use the Kerberos settings of Samba"),
             Run(f"systemctl unmask {UNIT} && systemctl enable -q {UNIT} && systemctl restart {UNIT}", undo=f"systemctl disable -q --now {UNIT}", timeout=90),
-            Run(f"for i in $(seq 40); do ss -Hltn 'sport = :389' | grep -q . && ss -Hlun 'sport = :53' | grep -q . && exit 0; sleep 1; done; journalctl -u {UNIT} -n 12 -o cat --no-pager; exit 1", show="wait until the domain answers", timeout=60),
+            Run(f"for i in $(seq 40); do ss -Hltn 'sport = :389' | grep -q . && ss -Hlun 'sport = :53' | grep -q . && {{ sleep 4; systemctl is-active -q {UNIT} && exit 0; break; }}; sleep 1; done; journalctl -u {UNIT} -n 12 -o cat --no-pager; exit 1", show="wait until the domain answers", timeout=60),
             *router.allow(ui, *[f"allow from {n} to any port {ports} proto {kind}" for n in nets for ports, kind in ((TCP, "tcp"), ("49152:65535", "tcp"), (UDP, "udp"))])]
     if not carry_out(ui, f"Make this server the domain controller of {name}?", plan, f"The domain {name} is there", [f"Short name: {brief}. Its first admin is called Administrator.", "This server should have a fixed address, and do nothing else with Samba.", f"Names it doesn't know it asks at {asks}."], undoable=False):
         return

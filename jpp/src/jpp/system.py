@@ -175,6 +175,16 @@ def has_unit_file(name):
     return any(os.path.isfile(f"{d}/{name}.service") for d in UNIT_FOLDERS)
 
 
+def unit_files(kind):
+    """The names of all units of a kind ("timer") that have a file. "systemctl list-unit-files" says the same, but it takes
+    five seconds on a server with a thousand of them."""
+    found = set()
+    for d in UNIT_FOLDERS:
+        with contextlib.suppress(OSError):
+            found.update(n for n in os.listdir(d) if n.endswith("." + kind) and "@." not in n)
+    return sorted(found)
+
+
 ACTIVE_STATES = {"active", "inactive", "failed", "activating", "deactivating", "reloading"}
 ENABLED_STATES = {"enabled", "disabled", "static", "masked", "indirect", "generated",
                   "enabled-runtime", "alias", "linked"}
