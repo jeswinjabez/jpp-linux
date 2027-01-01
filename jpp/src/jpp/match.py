@@ -44,7 +44,7 @@ def tidy(text):
     text = text.replace("\u2019", "'").strip().rstrip("?!. ")
     text = POLITE.sub("", text) or text
     for pattern, word in JOINED:
-        text = pattern.sub(word, text) if not pattern.flags & re.I else text
+        text = pattern.sub(word, text)
     return text
 
 
@@ -181,9 +181,12 @@ _VOCAB = sorted({w for w in set(_CANON) | {w for _ps in spec.PHRASES.values() fo
 _VOCAB_SET = set(_VOCAB) | {w for _a in spec.AREAS for w in re.findall(r"[a-z]{3,}", _a["name"].lower())}          # "upkeep" isn't a typo of "keep"
 _RARE = {}
 KNOWN |= WHEN
+_JOBS_OF = {}                       # {word: the jobs that are asked for with it}
+for _s in SENTENCES:
+    for _w in _s.literals:
+        _JOBS_OF.setdefault(_w, set()).add(_s.action)
 for _w in KNOWN:
-    _n = len({s.action for s in SENTENCES if _w in s.literals})
-    _RARE[_w] = math.log(1 + len(spec.PHRASES) / (1 + _n))
+    _RARE[_w] = math.log(1 + len(spec.PHRASES) / (1 + len(_JOBS_OF.get(_w, ()))))
 
 
 def typed_tokens(text):
