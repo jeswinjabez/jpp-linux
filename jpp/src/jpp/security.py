@@ -899,8 +899,9 @@ def waiting(ui, fresh=True):
     if fresh and ui.can_admin() and not ui.lock.locked:
         ui.say("Looking for new updates...")
         ui.capture(["apt-get", "update", "-q"], root=True, timeout=300, look=True)
-        ui.say("")
     code, out = system.run(["apt", "list", "--upgradable"], plain=True, timeout=60)
+    if fresh:
+        ui.say("")                      # not before: on a slow server the list needs some seconds, too
     rows = []
     for ln in out.splitlines():
         m = re.match(r"([^/\s]+)/(\S+)\s+(\S+)\s+\S+\s+\[.*?:\s*(\S+?)\]", ln)

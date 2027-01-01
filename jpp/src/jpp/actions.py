@@ -219,11 +219,11 @@ def updates_check(ui, target=None):
     else:
         ui.say("Checking for new updates...")
         code, out = ui.capture(["apt-get", "update", "-q"], root=True, timeout=300)
-        ui.say("")
         if code != 0:
             ui.fail("Couldn't check for new updates", out, "sudo apt update")
             return
     code, up = system.run(["apt", "list", "--upgradable"], plain=True, timeout=60)
+    ui.say("")                          # not before: on a slow server the list needs some seconds, too
     rows = re.findall(r"(?m)^([^/\s]+)/(\S+) (\S+) .*from: ([^\]]+)\]", up)
     text = "Everything is up to date."
     if rows:
