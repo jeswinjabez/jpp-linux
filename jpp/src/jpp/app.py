@@ -1510,8 +1510,8 @@ Search: on the home screen, what you type is searched in everything. Inside an a
   there: in Databases, "backup" shows the jobs for its backups. Esc goes back, to search more. A click
   on the search picture at the left is the same as Enter. Five looks work from everywhere: "ip
   address", "disk space", "who's logged in", "uptime" and "open ports".
-Places: the name of an area or a section works everywhere and takes you there at once, without Esc.
-  Like "databases", "open vpn", "logs" or "go to firewall".
+Places: "open vpn" or "go to firewall" takes you there at once from every screen, without Esc. Inside
+  an area the name alone is enough, like "databases". On the home screen a name can also show a list.
 Forms: a job shows all its questions together in one short form. Enter goes to the next one, Esc one
   back. Then you see all your answers and exactly what will happen. Esc there goes back to the form.
   Nothing changes before you say yes.

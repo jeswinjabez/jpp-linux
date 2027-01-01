@@ -1,5 +1,6 @@
 """Reading the state of the machine: health, services, people, web server."""
 import contextlib
+import functools
 import glob
 import hashlib
 import os
@@ -49,6 +50,42 @@ def rest(seconds):
         time.sleep(min(left, 0.1) if look else left)
         if look:
             look()
+
+
+ASKED = None                    # while a form looks for its questions: what the network said already, so nobody waits for the same answer twice
+
+
+def aside(fn):
+    """For a function that waits for the network without a command: the screen lives on meanwhile, and Esc gets out."""
+    @functools.wraps(fn)
+    def waiting(*a, **k):
+        look, key = _on_screen(), (getattr(fn, "__qualname__", fn), *(repr(x) if isinstance(x, (str, int, float, list, tuple, dict, bytes)) else type(x) for x in (*a, *k.items())))
+        known = ASKED if threading.current_thread() is threading.main_thread() else None
+        if known is not None and key in known:
+            got, wrong = known[key]
+        elif not look and known is None:
+            return fn(*a, **k)
+        else:
+            said = []
+
+            def ask():
+                try:
+                    said.append((fn(*a, **k), None))
+                except BaseException as e:                  # it is raised again where somebody waits for it
+                    said.append((None, e))
+            t = threading.Thread(target=ask, daemon=True)
+            t.start()
+            while t.is_alive():
+                t.join(0.1)
+                if look and t.is_alive():
+                    look()
+            got, wrong = said[0]
+            if known is not None:
+                known[key] = got, wrong
+        if wrong:
+            raise wrong
+        return got
+    return waiting
 
 
 @contextlib.contextmanager

@@ -859,6 +859,7 @@ def check_oom(look):
     return [_oom(look, m.group(1) if m else "a program", "\n".join(lines))]
 
 
+@system.aside
 def _reaches(host, port, timeout=2):
     try:
         socket.create_connection((host, port), timeout=timeout).close()

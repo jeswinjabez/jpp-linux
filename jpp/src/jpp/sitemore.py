@@ -24,6 +24,7 @@ ID = r"[a-z0-9][a-z0-9-]{0,30}"
 
 # ---------- how many visitors ----------
 
+@system.aside
 def is_here(host):
     """Does this name lead to this server? A test of somebody else's website is an attack."""
     try:

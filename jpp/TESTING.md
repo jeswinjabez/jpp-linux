@@ -87,7 +87,7 @@ Also try to ask for something that j++ can't do, like `telephone system` or `ins
 
 - `sudo ufw deny 22` (it would lock you out): refused
 - `sudo deluser YOURNAME sudo`, when you're the only admin: refused
-- `rm -r /tmp/test`: asks you to type yes
+- `rm -r /tmp/test`: a red question. It takes two steps: Y, or a click, and then once more
 - `don't restart ssh`: runs nothing
 - `read only mode`, then `touch x`: asks for the admin password. `unlock for 15 minutes` changes how long it stays open.
 

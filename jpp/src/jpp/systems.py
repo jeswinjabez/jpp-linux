@@ -97,6 +97,7 @@ def new(ui, w, target=None, **said):
               undo_what=f"Delete {name}, with everything in it", log=f"Made the Linux system {name}")
 
 
+@system.aside
 def newest(system_name, arch):
     """The newest version of a system that the image server has now, or None."""
     import urllib.request

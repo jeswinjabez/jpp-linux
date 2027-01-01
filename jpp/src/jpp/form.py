@@ -13,7 +13,7 @@ import signal
 import threading
 import time
 
-from . import guard
+from . import guard, system
 from .theme import asc
 
 
@@ -200,7 +200,7 @@ class Form:
 
     def __init__(self, ui, title, names, job):
         self.ui, self.title, self.names, self.job = ui, title, list(names), job
-        self.answers, self.fields, self.seen = {}, [], {}
+        self.answers, self.fields, self.seen, self.asked = {}, [], {}, {}
         self.kept = {}                              # lists that take long to make, for the next question of this form
         self.known = set()                          # questions that surely come
         self.more = False                           # more questions may follow after these
@@ -214,6 +214,7 @@ class Form:
         ui = Looking(self.ui, self.seen)
         walk = ui.walk = Walk(self, ui, False)
         self.more, self.refusal, ended = False, "", False
+        was, system.ASKED = system.ASKED, self.asked
         try:
             self.job(ui, walk)
             ended = True
@@ -227,6 +228,7 @@ class Form:
             self.more = True
         finally:
             signal.setitimer(signal.ITIMER_VIRTUAL, 0)
+            system.ASKED = was
         self.fields = walk.fields
         self.known = {f.key for f in walk.fields}
         missing = self.missing()

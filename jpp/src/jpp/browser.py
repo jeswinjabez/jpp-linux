@@ -763,6 +763,10 @@ def browse(ui, target=None, **said):
                 engine.close()
                 engine = None
                 return browse(ui, target, **said)
+        if "Failed to move to new namespace" in why:
+            ui.fail("The browser can't open here", "j++ runs inside a container that doesn't let the browser lock up websites. Without that, a bad website could reach this server, so j++ doesn't open it. "
+                                                   "On a normal server, in a virtual machine and in WSL it works.\n\nWith Docker, the container needs these options: --cap-add SYS_ADMIN --security-opt seccomp=unconfined")
+            return
         ui.fail("The browser closed by itself", why.strip()[-1500:] or "Chromium gave no reason. Is there enough memory?")
     finally:
         if engine:

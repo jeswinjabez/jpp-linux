@@ -710,6 +710,7 @@ def iso_get(ui, w, target=None, **said):
     ui.say(f"{name} is here. Type: new virtual machine")
 
 
+@system.aside
 def debian_disc(ui, kind):
     import urllib.request
     where = DEBIAN_ISO.format(kind)

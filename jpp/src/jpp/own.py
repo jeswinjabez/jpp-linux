@@ -31,6 +31,7 @@ def number(version):
     return tuple(int(x) for x in re.findall(r"\d+", version)[:3])
 
 
+@system.aside
 def newest():
     """What GitHub says about the newest release: {"version", "url", "sha", "news"}. Raises OSError or ValueError."""
     with urllib.request.urlopen(urllib.request.Request(NEWEST, headers={"User-Agent": "jpp", "Accept": "application/vnd.github+json"}), timeout=20) as r:

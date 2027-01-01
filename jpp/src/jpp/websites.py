@@ -81,6 +81,13 @@ def folder(ui, w, target=None, **said):
     files.open_folder(ui, (system.site_values(s[2], "root") or ["/var/www/html"])[0])
 
 
+@system.aside
+def load(address, headers):
+    """(the number of the answer, its size) of a page."""
+    with urllib.request.urlopen(urllib.request.Request(address, headers=headers), timeout=8) as r:
+        return r.status, len(r.read())
+
+
 @action("sites.test")
 def test(ui, target=None, **said):
     target = target or said.get("url") or said.get("domain")
@@ -104,10 +111,9 @@ def test(ui, target=None, **said):
     for what, address, headers in tries:
         start = time.monotonic()
         try:
-            with urllib.request.urlopen(urllib.request.Request(address, headers=headers), timeout=8) as r:
-                size = len(r.read())
-                rows.append((what, "works", f"answer {r.status}, {system.gigabytes(size)}, {time.monotonic() - start:.1f} seconds"))
-                good = True
+            status, size = load(address, headers)
+            rows.append((what, "works", f"answer {status}, {system.gigabytes(size)}, {time.monotonic() - start:.1f} seconds"))
+            good = True
         except urllib.error.HTTPError as e:
             rows.append((what, "answers with an error", f"{e.code} {e.reason}"))
         except Exception as e:
@@ -356,6 +362,7 @@ def errorlog(ui, target=None):
 
 # ---------- certificates ----------
 
+@system.aside
 def certificate_of(host, port=443):
     """(days left, issuer, names, trusted) of the certificate a server shows."""
     trusted, why = True, ""
@@ -587,7 +594,7 @@ def free_certificate(ui, w, target=None, **said):
     unknown, elsewhere, mine = [], [], set(system.run(["hostname", "-I"])[1].split() + [public_address()])
     for n in names:
         try:
-            if not {a[4][0] for a in socket.getaddrinfo(n, None)} & mine:
+            if not {a[4][0] for a in system.aside(socket.getaddrinfo)(n, None)} & mine:
                 elsewhere.append(n)
         except socket.gaierror as e:
             if e.errno == socket.EAI_AGAIN:
@@ -762,8 +769,9 @@ def domain_remove(ui, w, target=None, **said):
 @guided("Does a domain point here?", "Domain")
 def domain_check(ui, w, target=None, **said):
     name = w.ask("Domain", "Which domain?", given=said.get("domain") or target, check=is_domain)
+    ui.ready()
     try:
-        theirs = sorted({a[4][0] for a in socket.getaddrinfo(name, None)})
+        theirs = sorted({a[4][0] for a in system.aside(socket.getaddrinfo)(name, None)})
     except socket.gaierror as e:
         ui.say(f"I can't look up {name}: {system.no_answer(e)}" if e.errno == socket.EAI_AGAIN else
                f"{name} has no address yet. Set it where you bought the domain (an A record).", bad=True)
@@ -777,6 +785,7 @@ def domain_check(ui, w, target=None, **said):
         ("" if hit else "\n\nIf this server is behind a router, the router must pass ports 80 and 443 on to it."))
 
 
+@system.aside
 def public_address():
     for url in ("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com"):
         try:

@@ -1122,6 +1122,7 @@ def package_service(ui, w, target=None, **said):
             ACTIONS["services.status"](ui, names[i])
 
 
+@system.aside
 def fetch(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
         return r.read(1 << 20)

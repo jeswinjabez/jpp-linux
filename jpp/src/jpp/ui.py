@@ -1811,7 +1811,10 @@ class Ui:
             if default and not buf and not secret:
                 keys.append(("Tab", "change it"))
             self.draw(prompt=question, buf=shown, color="yellow", hint=default, keys=keys + [("Esc", "back")])
-            k, _, _ = self._mouse_key(self.getkey())
+            k, y, what = self._mouse_key(self.getkey())
+            if k == "mouse" and what in ("click", "double", "right") and not buf.strip() and 2 < y < self.scr.getmaxyx()[0] - 4:
+                self.waiting.insert(0, (*self.pointer, what))       # on something behind the question: the question closes, and the click counts there
+                k = "esc"
             if k in (None, "", "resize", "mouse"):
                 continue
             typed = buf.strip()

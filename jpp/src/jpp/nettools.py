@@ -256,6 +256,7 @@ def dyn(ui, w, target=None, **said):
               f"{domain} points to this server now. Every 5 minutes j++ looks if the address is still the same.", ["At home, the router must also send ports on to this server, like port 443 for websites."])
 
 
+@system.aside
 def public_ip():
     import urllib.request
     for url in ("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://checkip.amazonaws.com"):

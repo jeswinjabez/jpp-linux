@@ -7,6 +7,9 @@
 - **Favorites** stay after an update and after a new installation
 - **Live view** sorts by every column, and a second click turns it round
 - **Machines:** virtual machines show up by themselves. After a click on a machine, every box is about that one
+- **Nothing to type before something is deleted:** press Y or click, and then once more
+- **Waiting never stops the screen:** the clock goes on, Esc and Back work at once. A change that began is finished, also when the connection breaks, and Ctrl+C puts everything back
+- **Folders:** Back goes to where you came from, and the box Up is the folder above
 - **j++ looks after itself:** update j++, what is new in j++, copy my j++ settings to another server, read the manual (also `man j++`), remove j++
 - **Kubernetes:** namespaces, settings and secrets, jobs at fixed times, storage, copies that follow the work, ready-made apps with Helm, and a copy of the whole cluster
 - **For DevOps:** playbooks of Ansible, Terraform, runners for GitHub and GitLab, images for several kinds of processors, names at Cloudflare

@@ -78,8 +78,8 @@ def the_failed_mark():
     write_text(unit, "[Service]\nExecStart=/bin/false\n")
     sh("systemctl daemon-reload; systemctl start fails; sleep 1", ok=False)
     has(sh("systemctl --failed --plain"), "fails")
-    has(do("services.failed", "-").text, "fails")
-    do("services.clear", "fails")
+    has(do("services.failed", "?fails").text, "fails")
+    do("services.clear", "?fails")
     assert "fails" not in sh("systemctl --failed --plain")
     sh(f"rm {unit}; systemctl daemon-reload")
 

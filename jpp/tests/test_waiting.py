@@ -143,6 +143,69 @@ class Red(unittest.TestCase):
             self.assertFalse(a.sure("Delete shop?", ["It is gone."], 2))
 
 
+class TheNetwork(unittest.TestCase):
+    """What waits for the network without a command of its own."""
+    def setUp(self):
+        self.was = system.MEANWHILE, system.ASKED
+
+    def tearDown(self):
+        system.MEANWHILE, system.ASKED = self.was
+
+    def test_the_screen_lives_on_and_the_answer_comes(self):
+        seen = []
+        system.MEANWHILE = lambda: seen.append(1)
+        self.assertEqual(system.aside(lambda a, b=0: (time.sleep(0.45), a + b)[1])(3, b=4), 7)
+        self.assertGreater(len(seen), 2)
+
+    def test_esc_gets_out(self):
+        def esc():
+            raise system.Left
+        system.MEANWHILE, began = esc, time.monotonic()
+        with self.assertRaises(system.Left):
+            system.aside(time.sleep)(5)
+        self.assertLess(time.monotonic() - began, 1)
+
+    def test_what_goes_wrong_is_told(self):
+        system.MEANWHILE = lambda: None
+        with self.assertRaises(OSError):
+            system.aside(open)("/there/is/nothing")
+
+    def test_a_form_asks_the_network_only_once(self):
+        asked = []
+        system.ASKED = {}
+        ask = system.aside(lambda ip: asked.append(ip) or ip[::-1])
+        self.assertEqual([ask("1.2"), ask("1.2"), ask("3.4")], ["2.1", "2.1", "4.3"])
+        self.assertEqual(asked, ["1.2", "3.4"])
+
+    def test_the_questions_of_a_job_come_without_asking_anybody(self):
+        """The search for the questions of a job must not do the job."""
+        from jpp import network, websites
+        for job, mod, name in (("net.lookupat", network, "ask_one"), ("net.lookup", network.socket, "getaddrinfo"), ("net.owner", network.socket, "gethostbyaddr"), ("sites.domaincheck", websites.socket, "getaddrinfo")):
+            if job not in app_.ACTIONS:
+                continue
+            with self.subTest(job), mock.patch.object(mod, name, side_effect=AssertionError("asked")):
+                a = app(24, 80, ["\x1b"] * 9)
+                a.safely(lambda job=job: a.run_action(job))
+                self.assertNotIn("asked", "\n".join(a.scr.lines()))
+
+
+class Behind(unittest.TestCase):
+    """A question at the bottom, and the cards behind it."""
+    def test_a_click_on_a_card_closes_the_question_and_counts(self):
+        a = app(24, 80, [])
+        a.stack.append(a.area_screen(next(x for x in app_.spec.BOXES if x["name"] == "Keep it running")))
+        a.draw()
+        y, x = find(a, "Logs")
+        a.scr.keys = code("left", y, x + 1)
+        self.assertIsNone(a.ask("What goes wrong?", empty=True))
+        self.assertEqual((a.getkey(), a.getclick()), ("mouse", (y, x + 1, "click")))
+
+    def test_what_is_typed_already_isnt_lost(self):
+        a = app(24, 80, ["a", *code("left", 8, 10), "b", "\n"])
+        a.draw()
+        self.assertEqual(a.ask("What goes wrong?"), "ab")
+
+
 class Clock(unittest.TestCase):
     """Linux moves its clock when a time zone is set for the first time, where systemd doesn't run as the first program."""
     def moved(self, by, code=0):
