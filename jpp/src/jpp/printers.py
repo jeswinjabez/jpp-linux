@@ -31,8 +31,20 @@ def printers(ui):
     """[{name, uri, state, on, takes, default, jobs, shared, why}]"""
     if not system.have("lpstat"):
         return []
-    ok, out = look(ui, "lpstat", "-l", "-p", "-d", "-v", "-a", "-o", timeout=20)
-    if not ok and not re.search(r"(?m)^printer |No destinations", out):
+
+    def ask(seconds):
+        ok, out = look(ui, "lpstat", "-l", "-p", "-d", "-v", "-a", "-o", timeout=seconds)
+        return out if ok or re.search(r"(?m)^printer |No destinations", out) else None
+
+    out = ask(20)
+    if out is None and look(ui, "systemctl", "is-active", "cups")[1].strip() in ("active", "activating", "reloading"):
+        ui.say("The print service (CUPS) is busy. j++ waits for it, up to two minutes...")          # it can wait for others itself, or start again after a crash
+        end = time.monotonic() + 120
+        while out is None and time.monotonic() < end:
+            system.rest(1)
+            out = ask(max(5, int(end - time.monotonic())))
+        ui.say("")
+    if out is None:
         ui.say("The print service (CUPS) doesn't answer just now. Try again in a minute, or type: what's wrong with cups", bad=True)
         raise Stop
     rows, now = {}, None

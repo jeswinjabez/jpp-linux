@@ -79,8 +79,8 @@ def undo():
 
 
 def soon(cmd, seconds=30):
-    """Does it work within this time?"""
-    end = time.time() + seconds
+    """Does it work within this time? PATIENCE=4: four times as long, for an emulated machine."""
+    end = time.time() + seconds * float(os.environ.get("PATIENCE", 1))
     while not works(cmd):
         if time.time() > end:
             return False

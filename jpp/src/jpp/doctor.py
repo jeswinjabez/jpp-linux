@@ -50,6 +50,7 @@ PROBLEMS = collections.OrderedDict([
     ("apt_locked", "Another installation is running"),
     ("fstab", "A disk that isn't there is set to connect at start"),
     ("busy", "The server is very busy"),
+    ("colours", "Printing waits for its colour helper"),
     ("timeout", "The service takes too long to start"),
     ("too_often", "The service failed too many times in a row"),
     ("stopped", "The service is switched off"),
@@ -63,7 +64,7 @@ DEFAULT_PORT = {"nginx": 80, "apache2": 80, "ssh": 22, "mariadb": 3306, "mysql":
                 "redis-server": 6379}
 OWN_LOGS = {"nginx": ["/var/log/nginx/error.log"], "apache2": ["/var/log/apache2/error.log"],
             "mariadb": ["/var/log/mysql/error.log"], "mysql": ["/var/log/mysql/error.log"],
-            "redis-server": ["/var/log/redis/redis-server.log"],
+            "redis-server": ["/var/log/redis/redis-server.log"], "cups": ["/var/log/cups/error_log"],
             "postgresql": ["/var/log/postgresql/*.log"]}
 SECRET_PATH = re.compile(r"^/root(/|$)|/\.ssh(/|$)|^/etc/(shadow|gshadow|sudoers)|/private(/|$)|\.key$|\.pem$")
 
@@ -151,8 +152,13 @@ class Look:
         return self.said
 
 
+MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec"
+MONTH = re.compile(r"(\d\d)/(" + "|".join(re.findall("...", MONTHS)) + r")/(\d{4}):")
+
+
 def _recent(line, since):
     """False when a log line carries a date from before since."""
+    line = MONTH.sub(lambda m: f"{m.group(3)}-{MONTHS.index(m.group(2)) // 3 + 1:02}-{m.group(1)} ", line)       # 01/Jan/2027:17:49:02, like CUPS
     m = re.search(r"(\d{4})[-/](\d\d)[-/](\d\d)[ T](\d\d):(\d\d):(\d\d)", line)
     if not m:
         return True
@@ -620,6 +626,14 @@ def _r_dns(look, m, line):
 def _r_oom(look, m, line):
     found = check_oom(look)
     return found[0] if found else _oom(look, look.service or "a program", line)
+
+
+@rule(r"Create(Profile|Device) failed: org\.freedesktop\.DBus\.Error\.(NoReply|TimedOut)|Failed to activate service .?'org\.freedesktop\.ColorManager")
+def _r_colours(look, m, line):
+    # Debian can set the helper up after the system bus has read its rules: the bus doesn't know the account colord then
+    return Finding("colours", "For each printer, CUPS waits 25 seconds for its colour helper (colord). The helper is turned away, "
+                   "because its account was made after the rules were read.", seen=line,
+                   fixes=[Fix("Read the rules again", ["systemctl reload dbus"] + again(look), why="Nothing else is stopped by this.")])
 
 
 @rule(r"start operation timed out|result 'timeout'")

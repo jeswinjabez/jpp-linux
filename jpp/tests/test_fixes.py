@@ -7,11 +7,12 @@ import re
 import socket
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from jpp import databases, doctor, match, security, spec, steps, storage, system, websites
+from jpp import databases, doctor, match, printers, security, spec, steps, storage, system, websites
 
 SLOW = """/usr/sbin/mariadbd, Version: 11.8.6-MariaDB. started with:
 Time\t\t    Id Command\tArgument
@@ -235,6 +236,62 @@ class Zfs(unittest.TestCase):
         ok, _, said = self.try_it(self.NEW, added=(False, "modprobe: ERROR: could not insert 'zfs': Key was rejected by service"))
         self.assertFalse(ok)
         self.assertIn("Secure Boot", said)
+
+
+class PrintService(unittest.TestCase):
+    """CUPS answers nobody while it waits for others itself, right after a new printer."""
+    def ask(self, answers, state="active"):
+        said, waits, clock = [], [], [0]
+        ui = mock.Mock()
+        ui.say = lambda text, bad=False: said.append((text, bad))
+
+        def look(ui, *cmd, timeout=None, **_):
+            if cmd[0] == "systemctl":
+                return state == "active", state + "\n"
+            waits.append(timeout)
+            clock[0] += timeout - 1
+            return answers.pop(0)
+        with mock.patch.object(printers, "look", look), mock.patch.object(system, "have", lambda p: True), \
+                mock.patch.object(system, "rest", lambda s: clock.__setitem__(0, clock[0] + s)), mock.patch.object(printers.time, "monotonic", lambda: clock[0]):
+            try:
+                rows = printers.printers(ui)
+            except printers.Stop:
+                rows = None
+        return rows, said, waits
+
+    def test_it_waits(self):
+        fine = (True, "printer Office is idle.  enabled since now\nsystem default destination: Office\ndevice for Office: ipp://x/\n")
+        for state in ("active", "activating"):                      # activating: it starts again after a crash
+            rows, said, waits = self.ask([(False, ""), (False, "lpstat: Connection refused"), fine], state)
+            self.assertEqual([r["name"] for r in rows], ["Office"])
+            self.assertIn("j++ waits for it", said[0][0])
+            self.assertEqual((said[-1], len(waits)), (("", False), 3))
+        self.assertEqual(self.ask([fine])[1:], ([], [20]))
+
+    def test_it_says_so_when_it_stays_silent(self):
+        for state in ("active", "failed"):
+            rows, said, waits = self.ask([(False, "")] * 9, state)
+            self.assertIsNone(rows)
+            self.assertTrue(said[-1][1] and "doesn't answer" in said[-1][0])
+            self.assertEqual(len(waits) > 1, state == "active")
+            self.assertLess(sum(waits), 160)
+
+
+class ColourHelper(unittest.TestCase):
+    """CUPS hangs 25 seconds at a time when the system bus doesn't know the account colord yet."""
+    LINE = "W [01/Jan/2027:17:49:02 +0000] CreateProfile failed: org.freedesktop.DBus.Error.NoReply:Did not receive a reply."
+
+    def test_found(self):
+        look = doctor.Look("cups")
+        for line in (self.LINE, "dbus-daemon[518]: [system] Failed to activate service 'org.freedesktop.ColorManager': timed out (service_start_timeout=25000ms)"):
+            [f] = doctor.from_text(look, [line])
+            self.assertEqual((f.key, f.fixes[0].cmds[0]), ("colours", "systemctl reload dbus"))
+        self.assertEqual(doctor.from_text(look, ["W [01/Jan/2027:17:49:02 +0000] CreateProfile failed: org.freedesktop.ColorManager.AlreadyExists:profile id"]), [])
+
+    def test_old_lines_dont_count(self):
+        then = time.mktime((2027, 1, 1, 17, 49, 2, 0, 0, -1))
+        self.assertTrue(doctor._recent(self.LINE, then - 5))
+        self.assertFalse(doctor._recent(self.LINE, then + 5))
 
 
 class Calls(unittest.TestCase):
