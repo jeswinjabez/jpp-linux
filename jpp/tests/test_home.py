@@ -434,6 +434,19 @@ class Home(unittest.TestCase):
         self.assertEqual((m.disks, m.running()[:2], m.facts["firewall"]), ([("/", 71, 1024000)], (1, 3), "off"))
 
 
+class LastBackup(unittest.TestCase):
+    def test_the_time_stays_the_same(self):
+        m = pulse.Machine({"name": "x", "host": "", "user": "", "port": 22, "groups": []})
+        at = int(time.time()) // 60 * 60 - 3600 + 42                    # an hour ago, 42 seconds after the full minute
+        for late in (0, 15, 19, 40):                                    # the answer is up to 20 seconds old when it is shown
+            m.facts["backup"] = f"{at} {int(time.time()) - late}"
+            self.assertEqual(m.saved_at(), time.strftime("%H:%M", time.localtime(at)))
+        m.facts["backup"] = f"{at - 3 * 86400} {int(time.time())}"
+        self.assertEqual(m.saved_at(), "3d")
+        m.facts["backup"] = f" {int(time.time())}"
+        self.assertIsNone(m.saved_at())
+
+
 class Everywhere(unittest.TestCase):
     """What works on every screen."""
 

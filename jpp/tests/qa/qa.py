@@ -61,7 +61,8 @@ class J(Term):
         return []
 
     def at_home(self):
-        return "SERVER OVERVIEW" in self.text() and not self.crumbs() or "ONLINE" in self.text() and not self.crumbs() or "FAVORITES" in self.text()
+        """A question of a job can stand below the boxes of home: then the line at the top names the job."""
+        return not self.crumbs() and any(w in self.text() for w in ("SERVER OVERVIEW", "ONLINE", "FAVORITES"))
 
     def home(self):
         for _ in range(12):

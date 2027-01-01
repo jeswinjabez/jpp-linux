@@ -66,6 +66,11 @@ def body(t):
     return "\n".join(t.lines()[1:])
 
 
+def core(t):
+    """The screen without the numbers that change by themselves."""
+    return "\n".join(ln for ln in t.lines()[1:] if "CPU" not in ln)
+
+
 def double(t, at, until, most=12):
     began = time.monotonic()
     t.raw(f"\x1b[<0;{at[1] + 2};{at[0] + 1}M\x1b[<0;{at[1] + 2};{at[0] + 1}m")
@@ -141,10 +146,11 @@ def screen_check(area, sub):
     return fn
 
 
-def settle(t, was, section, label, most=45):
-    """After a click on a job: wait until something is there. Gives what it is."""
+def settle(t, moved, section, label, most=45):
+    """After a click on a job: wait until something is there. Gives what it is. Two jobs in a row can have the same answer, so
+    what counts is that something moved in between."""
     end = time.monotonic() + most
-    t.read(until=lambda: body(t) != was, most=6)
+    t.read(until=moved, most=6)
     while time.monotonic() < end:
         t.read(0.25, 4)
         text = t.text()
@@ -157,7 +163,7 @@ def settle(t, was, section, label, most=45):
         if re.search(r"(?im)(\.\.\.|\u2026)\s*(\u2502\s*)?$|Looking|looking|Asking|Reading|Searching|Measuring|This can take", "\n".join(t.lines()[2:7])) and t.crumbs() == section:
             continue
         if t.crumbs() == section and on_cards(t, label):
-            return "message" if body(t) != was else "nothing"
+            return "message" if moved() else "nothing"
         return "page"
     return "waits"
 
@@ -165,13 +171,15 @@ def settle(t, was, section, label, most=45):
 def job_check(area, sub, jobs, more):
     def fn():
         t = get()
-        bad, kinds = [], {}
+        bad, kinds, what = [], {}, ""
         section = ["Home", *([area["inside"]] if area["inside"] else []), area["name"], *([sub["name"]] if sub else [])]
         for name, o in [("", o) for o in jobs] + [("More", o) for o in more]:
             label = o["label"]
             try:
                 if not t.alive():
                     t = get()
+                if what == "message":                            # the next job can have the same answer: away with this one first
+                    t.home()
                 into(t, area, sub)
                 here = section
                 if name:
@@ -187,16 +195,18 @@ def job_check(area, sub, jobs, more):
                             top(t)
                     DEEP[label] = turn + 2
                 at = card(t, label)
-                left = body(t)
                 t.mouse(*at, quiet=0.1)                          # one click: it is chosen, and nothing happens
-                if kinds and what == "message":                  # the message of the job before is gone now, on a busy server a bit later
-                    t.read(until=lambda: body(t) != left, most=5)
                 assert t.crumbs() == here, f"one click already opened {t.crumbs()}"
                 time.sleep(0.62)
-                was = body(t)
+                was, some = core(t), []
+
+                def moved():
+                    if not some and core(t) != was:
+                        some.append(1)
+                    return bool(some)
                 began = time.monotonic()
-                double(t, at, lambda: body(t) != was and t.crumbs() != here or t.dead, most=0.5)
-                what = settle(t, was, here, label)
+                double(t, at, lambda: moved() and t.crumbs() != here or t.dead, most=0.5)
+                what = settle(t, moved, here, label)
                 took = time.monotonic() - began
                 kinds[what] = kinds.get(what, 0) + 1
                 if took > 5:

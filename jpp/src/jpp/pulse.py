@@ -201,7 +201,7 @@ class Machine:
         if len(at) < 2:
             return None
         ago = int(at[1]) - int(at[0])
-        return time.strftime("%H:%M", time.localtime(time.time() - ago)) if ago < 86400 else short_time(ago).replace(" ", "")
+        return time.strftime("%H:%M", time.localtime(int(at[0]))) if ago < 86400 else short_time(ago).replace(" ", "")
 
     def requests(self, many):
         """How many visits all websites had, and how many bytes they sent: ([visits per minute], their average, bytes in the last minute).
