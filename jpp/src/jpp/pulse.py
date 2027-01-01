@@ -79,7 +79,8 @@ echo @end"""
 
 # For another server: both parts, for ever. It stops by itself when the connection is gone, because nobody reads any more.
 # Its own login there isn't somebody at work.
-LOOP = "export LC_ALL=C; own=$1; turn=0; n=0\nwhile :; do\n" + QUICK + "\nif [ $((n % 10)) = 0 ]; then\n" + SLOW + "\nturn=$((turn + 1)); fi\nn=$((n + 1)); sleep " + str(FAR) + "\ndone\n"
+# How busy the processor is needs two looks: the first two come right after each other, before the slow part, so the number is there with the others.
+LOOP = "export LC_ALL=C; own=$1; turn=0; n=0\n" + QUICK + "\nsleep 0.5\nwhile :; do\n" + QUICK + "\nif [ $((n % 10)) = 0 ]; then\n" + SLOW + "\nturn=$((turn + 1)); fi\nn=$((n + 1)); sleep " + str(FAR) + "\ndone\n"
 
 # Some numbers are only for admins (locked accounts, failed logins, certificates). A login that may use sudo without a
 # password gets them too, so the boxes show the same as j++ on that server itself.

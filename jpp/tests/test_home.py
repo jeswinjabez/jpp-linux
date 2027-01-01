@@ -1,6 +1,7 @@
 """The home screen: live numbers in dots, everything inside its box, several servers, and what works from everywhere."""
 import os
 import re
+import subprocess
 import shutil
 import tempfile
 import time
@@ -59,6 +60,30 @@ class AnotherServer(unittest.TestCase):
     def test_it_knows_its_own_login(self):
         self.assertIn("own=7", self.start())
         self.assertIn("own=$1", pulse.LOOP)
+
+    def test_processor_is_there_with_the_others(self):
+        """The use of the processor needs two looks. On another server both come before the slow part, not seconds after it."""
+        m = pulse.Machine({"name": "x", "host": "10.0.0.9", "user": "x", "port": 22, "groups": []})
+        p = subprocess.Popen(["sh", "-s", "1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            p.stdin.write(pulse.LOOP)
+            p.stdin.close()
+            block = []
+            for ln in p.stdout:
+                if ln == "@slow\n":
+                    break
+                if ln == "@quick\n":
+                    block = []
+                elif ln == "@end\n":
+                    m.quick(block)
+                else:
+                    block.append(ln.rstrip())
+        finally:
+            pulse.Pulse._end(p)
+            p.stdout.close()
+            p.wait()
+        self.assertIsNotNone(m.cpu)
+        self.assertIsNotNone(m.down_now)
 
     def test_it_takes_the_rights_this_login_has_and_asks_for_nothing(self):
         self.assertIn("sudo -n", pulse.START)

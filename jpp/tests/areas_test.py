@@ -2158,6 +2158,7 @@ def main():
     if os.environ.get("PART"):                       # "2/4": the second of four parts, for more machines at once
         n, of = map(int, os.environ["PART"].split("/"))
         todo = todo[n - 1::of]
+    todo.sort(key=lambda t: t[0].__name__.startswith("away_with"))          # what takes a program away comes last, or the tests after it have nothing to work with
     if SERVICE == "sleeper":
         sh("printf '[Service]\\nExecStart=/usr/bin/tail -f /dev/null\\n[Install]\\nWantedBy=multi-user.target\\n' > /etc/systemd/system/sleeper.service; systemctl daemon-reload; systemctl enable sleeper; systemctl restart sleeper")
     bad = 0

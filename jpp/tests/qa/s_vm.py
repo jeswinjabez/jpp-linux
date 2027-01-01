@@ -145,7 +145,8 @@ def _():
     calm(t)
     assert "web2" in t.text(), t.text()
     for _ in range(2):
-        put(t, "\u25c4 Back")
+        r, c = t.find("\u25c4 Back")[0]                     # it stands in the second line, where put() doesn't look
+        t.mouse(r, c + 1)
         calm(t)
     assert t.at_home(), t.text()
 

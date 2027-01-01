@@ -770,7 +770,7 @@ Every one is tried for real before a version comes out. `README.md` says how.
 
 708. Making one: the box Machines, 'Virtual machines', 'Make a virtual machine', the form, 'Go ahead': does it run afterwards?
 709. Is the new one in the list, with its state, memory and address?
-710. Does the home screen count it under VMS, and does a click on that number open the list of virtual machines?
+710. Does the home screen count it under VMS, and does a click on that number go to the virtual machines, with it in their list, and back again?
 711. Right click, 'Details': are its processor, memory, disk and network shown?
 712. Right click, 'Make a snapshot': is it there afterwards?
 713. Right click, 'Stop it', 'Pull the plug': is it off?
@@ -862,7 +862,7 @@ Every one is tried for real before a version comes out. `README.md` says how.
 787. Synced folders: 'Keep two folders the same', 'Make them the same now', 'Stop keeping them the same', 'Folders that stay the same' done for real, and is the result right in Linux?
 788. Synced to a server: 'Keep two folders the same', 'Make them the same now', 'Stop keeping them the same' done for real, and is the result right in Linux?
 789. Cloud webdav: 'Connect cloud storage' done for real, and is the result right in Linux?
-790. Cloud s3: 'Connect cloud storage' done for real, and is the result right in Linux?
+790. Connect a cloud storage that speaks S3: do files really arrive there and come back?
 791. Copy only people: 'Add somebody who only copies files', 'Let a person only copy files', 'Allow normal login again', 'Who may only copy files' done for real, and is the result right in Linux?
 792. Network disks: 'Give a disk to another server', 'Use a disk of a NAS', 'Disconnect one', 'Stop giving a disk', 'All network disks' done for real, and is the result right in Linux?
 793. Disk room: 'Limit the room of a person', 'Who uses how much' done for real, and is the result right in Linux?
@@ -872,7 +872,7 @@ Every one is tried for real before a version comes out. `README.md` says how.
 797. Zfs pool: 'Make a ZFS or Btrfs disk', 'Remove a ZFS or Btrfs disk' done for real, and is the result right in Linux?
 798. Encrypted backup here: 'Run one now', 'Make an encrypted backup', 'Stop one', 'The backup of an old server', 'Bring files back', 'All encrypted backups' done for real, and is the result right in Linux?
 799. Encrypted backup away: 'Connect cloud storage' done for real, and is the result right in Linux?
-800. The whole server: 'Copy the whole server', 'Copy it by itself', 'Bring the whole server back', 'New copy of it now', 'Copies of the whole server' done for real, and is the result right in Linux?
+800. Copy the whole server to one file, so that it can come back on an empty disk: is the copy there and whole, also by itself every week?
 801. A smaller volume: 'Make a volume smaller' done for real, and is the result right in Linux?
 802. Make copy move rename trash: 'Empty the Trash', 'What's in the Trash', 'Put something back' done for real, and is the result right in Linux?
 803. Edit a file and compare: 'Find a file', 'Make a shortcut (link)', 'Find text inside files' done for real, and is the result right in Linux?
@@ -896,7 +896,7 @@ Every one is tried for real before a version comes out. `README.md` says how.
 818. What a program does: 'Watch what a program does' done for real, and is the result right in Linux?
 819. A stress test: 'Stress test' done for real, and is the result right in Linux?
 820. Etc with a memory: 'History of /etc', 'Write down the changes in /etc', 'Bring back a file in /etc' done for real, and is the result right in Linux?
-821. Start options: 'Start options of the kernel' done for real, and is the result right in Linux?
+821. Start options of the kernel: are they in the start menu file, and does undo take them out again?
 822. An older version: 'An older version of a package' done for real, and is the result right in Linux?
 823. Programs that crashed: 'Programs that crashed' done for real, and is the result right in Linux?
 824. My name in git: 'Your name and mail for Git' done for real, and is the result right in Linux?
@@ -979,7 +979,7 @@ Every one is tried for real before a version comes out. `README.md` says how.
 
 ## Done for real: Monitoring
 
-892. An error budget: 'How much downtime is left' done for real, and is the result right in Linux?
+892. How much downtime is left this month: does the number come from the real measurements?
 893. The battery: 'Set up the battery (UPS)', 'Stop using the battery', 'Temperature', 'Battery for power cuts', 'Ready for a power cut?' done for real, and is the result right in Linux?
 894. Graphs of a server: 'Set up monitoring', 'How long the numbers are kept', 'How busy a server was', 'All servers next to each other', 'Status of the monitoring' done for real, and is the result right in Linux?
 895. Watch websites: 'Watch a website', 'Stop watching something', 'Everything that is watched', 'How often they could be reached', 'How fast a website answered' done for real, and is the result right in Linux?
@@ -996,17 +996,17 @@ Every one is tried for real before a version comes out. `README.md` says how.
 903. Ask the network: 'Ping', 'Look up a name', 'Speed and errors of a card', 'The way to a server', 'Test a port of this server', 'Check everything at once' and 1 more done for real, and is the result right in Linux?
 904. What a website answers: 'Free a port', 'What a website answers first' done for real, and is the result right in Linux?
 905. Restart the network: 'Restart the network' done for real, and is the result right in Linux?
-906. Networks set up by Debian itself (ifupdown): fixed address, VLAN, bridge, bond: are they really there, also after a restart of the network?
-907. The same with systemd-networkd?
-908. The same with netplan?
-909. The same with NetworkManager?
+906. Networks set up by Debian itself (ifupdown): fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+907. Networks set up by systemd-networkd: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+908. Networks set up by Netplan: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+909. Networks set up by NetworkManager: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
 910. Capture traffic: 'Capture traffic', 'What was captured', 'Delete captures' done for real, and is the result right in Linux?
 911. Who uses the network: 'Install software', 'Speed between two servers', 'Limit the speed of a card', 'Which program uses it' done for real, and is the result right in Linux?
 912. Dynamic dns: 'A name for a changing address', 'Send the address now', 'Stop following with a name', 'Names that follow this server' done for real, and is the result right in Linux?
 913. Wake a computer: 'Wake a computer', 'Forget one of them', 'Computers I can wake', 'Let others wake this server' done for real, and is the result right in Linux?
 914. Through a proxy: 'No longer use the proxy', 'Go out through a web proxy' done for real, and is the result right in Linux?
-915. Wi-Fi with Debian's own tools: find a network, connect, forget it, make one?
-916. Wi-Fi with NetworkManager: find a network, connect, forget it, make one?
+915. Wi-Fi with Debian's own tools (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
+916. Wi-Fi with NetworkManager (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
 917. Vpn with wireguard: 'Set up a VPN', 'Add a laptop or phone', 'What VPN devices may reach', 'Remove a device', 'Turn the VPN on or off', 'Remove the VPN' and 2 more done for real, and is the result right in Linux?
 918. Vpn with openvpn: 'Set up a VPN', 'Add a laptop or phone', 'Remove a device', 'Remove the VPN', 'Who's connected' done for real, and is the result right in Linux?
 919. This server in another vpn: 'Connect this server to a VPN', 'Disconnect from a VPN', 'Who's connected' done for real, and is the result right in Linux?
@@ -1045,7 +1045,7 @@ Every one is tried for real before a version comes out. `README.md` says how.
 949. Login keys: 'Add a key', 'Remove a key', 'Whose keys are here' done for real, and is the result right in Linux?
 950. Roles: 'Give a role', 'Take a role away' done for real, and is the result right in Linux?
 951. Company login: 'Connect to an LDAP server', 'Who may log in', 'Give a role', 'Leave the domain', 'Test a person', 'Is it connected?' done for real, and is the result right in Linux?
-952. Active directory: 'Who may log in', 'Give a role', 'Leave the domain', 'Join Active Directory', 'Is it connected?', 'Test a person' done for real, and is the result right in Linux?
+952. Join a company domain (Active Directory, played by Samba): can only the allowed people log in, and nobody after leaving it?
 953. More about people: 'Change name or shell', 'Make someone an admin', 'Log someone out', 'Who never logged in', 'Password rules' done for real, and is the result right in Linux?
 
 ## Done for real: Security
