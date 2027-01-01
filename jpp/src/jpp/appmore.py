@@ -267,7 +267,7 @@ UPDATER = "jpp-app-updates"
 def auto_settings(ui=None):
     try:
         with open(AUTO) as f:
-            return json.load(f)
+            return json.loads(system.saw(AUTO, f.read()))
     except (OSError, ValueError):
         return {}
 

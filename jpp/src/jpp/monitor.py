@@ -231,7 +231,7 @@ def targets(path):
     """{name: address} of one of the lists."""
     try:
         with open(path) as f:
-            return {r["labels"]["name"]: r["targets"][0] for r in json.load(f)}
+            return {r["labels"]["name"]: r["targets"][0] for r in json.loads(system.saw(path, f.read()))}
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         return {}
 

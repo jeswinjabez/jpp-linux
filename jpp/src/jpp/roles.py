@@ -36,7 +36,7 @@ def load():
     """{"people": {name: role}, "groups": {name: role}}"""
     try:
         with open(FILE) as f:
-            data = json.load(f)
+            data = json.loads(system.saw(FILE, f.read()))
         return {k: {str(n): r for n, r in data.get(k, {}).items() if r in ORDER} for k in ("people", "groups")}
     except (OSError, ValueError, AttributeError):
         return {"people": {}, "groups": {}}

@@ -157,7 +157,7 @@ def draw(title, sites, past, when):
 def board():
     try:
         with open(BOARD) as f:
-            return json.load(f)
+            return json.loads(system.saw(BOARD, f.read()))
     except (OSError, ValueError):
         return None
 

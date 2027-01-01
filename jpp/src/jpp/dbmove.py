@@ -709,7 +709,7 @@ def app_address(ui, w, target=None, **said):
 def saved_questions():
     try:
         with open(QUERIES) as f:
-            return json.load(f)
+            return json.loads(system.saw(QUERIES, f.read()))
     except (OSError, ValueError):
         return []
 

@@ -1,4 +1,5 @@
 """j++: the home screen, the areas, plain-English input and Linux passthrough."""
+import copy
 import curses
 import json
 import inspect
@@ -32,7 +33,10 @@ FULLSCREEN = {"top", "htop", "btop", "nano", "vi", "vim", "nvim", "less", "more"
               "tmux", "screen", "mc", "watch", "emacs", "bash", "sh", "zsh", "python3"}
 
 
-def load_settings():
+_last = {}
+
+
+def _settings_file():
     try:
         with open(SETTINGS) as f:
             data = json.load(f)
@@ -41,10 +45,25 @@ def load_settings():
         return {}
 
 
+def load_settings():
+    data = _settings_file()
+    _last.clear()
+    _last.update(copy.deepcopy(data))
+    return data
+
+
 def save_settings(data):
+    """Only what changed here is written. j++ can be open twice, and the other one may have saved something else."""
+    now = _settings_file()
+    now.update({k: v for k, v in data.items() if v != _last.get(k)})
+    for k in _last.keys() - data.keys():
+        now.pop(k, None)
     os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
-    with open(SETTINGS, "w") as f:
-        json.dump(data, f, indent=2)
+    with open(SETTINGS + ".new", "w") as f:
+        json.dump(now, f, indent=2)
+    os.replace(SETTINGS + ".new", SETTINGS)
+    _last.clear()
+    _last.update(copy.deepcopy(data))
 
 
 def mark_for(level):
@@ -126,6 +145,8 @@ def understood(fn, said):
 
 
 class App(Ui):
+    reborn = ""                         # what to say when a newer j++ takes over
+
     def __init__(self, scr, terminal=None):
         super().__init__(scr)
         self.settings = load_settings()
@@ -554,6 +575,8 @@ class App(Ui):
         if not look and not self.wait_for_apt(cmd, lambda text: (self.say(text), self.draw())):
             return 130, "Stopped."
         code, out = system.run(cmd, timeout=timeout, input_text=input_text)
+        if not look:
+            system.SEEN.clear()             # what it changed isn't somebody else's change
         if code != 0 and not look:
             often = system.started_too_often(" ".join(cmd))
             if often:                   # systemd refuses a service that started 5 times in 10 seconds
@@ -594,6 +617,7 @@ class App(Ui):
         if note:
             print(note)
         code = self.in_terminal(full) if self.wait_for_apt(cmd, print) else 130
+        system.SEEN.clear()
         if wait:
             self.press_enter("\nPress Enter to go back to j++ ")
         self.come_back()
@@ -709,6 +733,7 @@ class App(Ui):
     def safely(self, fn):
         """Do something and keep j++ open if it breaks."""
         self.warned = None
+        system.SEEN.clear()
         self.changed = self.renewed = False
         self.purpose = ""
         self.no_admin = False           # the password wasn't given in this job: don't ask again just to look

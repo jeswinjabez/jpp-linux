@@ -31,7 +31,7 @@ CHATS = {"slack": "Slack or Mattermost", "teams": "Microsoft Teams", "discord": 
 def settings():
     try:
         with open(FILE) as f:
-            data = json.load(f)
+            data = json.loads(system.saw(FILE, f.read()))
     except (OSError, ValueError):
         return None
     return dict(data, rules=dict(RULES, **data.get("rules", {})))

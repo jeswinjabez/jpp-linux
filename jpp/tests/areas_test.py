@@ -2149,6 +2149,7 @@ import areas_keep  # noqa: E402,F401
 import areas_settings  # noqa: E402,F401
 import areas_daily  # noqa: E402,F401
 import areas_chores  # noqa: E402,F401
+import areas_one  # noqa: E402,F401
 
 
 def main():

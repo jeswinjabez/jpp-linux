@@ -1,0 +1,55 @@
+# Tests every change on Debian 13 and 12: the unit tests, and whether the package can be built, installed, updated and removed.
+name: tests
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["jpp/**", "install.sh", ".github/workflows/tests.yml"]
+  pull_request:
+    paths: ["jpp/**", "install.sh", ".github/workflows/tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debian:
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: ["13", "12"]
+    runs-on: ubuntu-latest
+    container: debian:${{ matrix.debian }}
+    timeout-minutes: 20
+    steps:
+      - name: Programs for the tests
+        run: apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git python3 python3-pyflakes procps iproute2 openssh-client sudo man-db file
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Unit tests
+        working-directory: jpp/tests
+        run: ls test_*.py | xargs -P "$(nproc)" -I{} sh -c 'python3 -m unittest -q "${1%.py}" > "/tmp/$1.log" 2>&1 && echo "fine  $1" || { echo "::error::$1"; cat "/tmp/$1.log"; exit 1; }' _ {}
+      - name: Names that don't exist
+        run: |
+          python3 -m pyflakes jpp/src jpp/tests | grep -E ": undefined name|invalid syntax" && exit 1 || true
+      - name: Build, install, remove
+        run: |
+          sh jpp/build.sh
+          apt-get install -yq ./jpp/dist/jpp_*_all.deb
+          j++ --version
+          j++ --help
+          j++ --check || true
+          MANPAGER=cat man j++ | head -5
+          apt-get purge -yq jpp
+          test ! -e /usr/lib/jpp && test ! -e /usr/bin/j++ && test ! -e /etc/jpp
+      - uses: actions/upload-artifact@v6
+        if: matrix.debian == '13'
+        with:
+          name: package
+          path: jpp/dist/jpp_*_all.deb
+          retention-days: 14

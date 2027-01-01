@@ -352,7 +352,7 @@ is_mac = r"([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"
 def sleepers():
     try:
         with open(WAKE) as f:
-            return json.load(f)
+            return json.loads(system.saw(WAKE, f.read()))
     except (OSError, ValueError):
         return {}
 

@@ -1,6 +1,7 @@
 """Reading the state of the machine: health, services, people, web server."""
 import contextlib
 import glob
+import hashlib
 import os
 import pwd
 import re
@@ -10,6 +11,22 @@ import threading
 import time
 
 from . import guard
+
+
+# What the settings files said when the running job read them. Two admins can work at the same time: before j++ writes a
+# file, it looks whether somebody else changed it meanwhile (steps.carry_out).
+SEEN = {}
+
+
+def mark(text):
+    return "nothing" if text is None else hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
+
+
+def saw(path, text):
+    """Remember what was in a file. Only for the job itself, not for what looks around in the background."""
+    if threading.current_thread() is threading.main_thread():
+        SEEN[path] = mark(text)
+    return text
 
 
 def run(cmd, timeout=15, input_text=None, plain=False):

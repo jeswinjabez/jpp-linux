@@ -17,7 +17,7 @@ WSREP = "mariadb -NBe \"SHOW GLOBAL STATUS WHERE Variable_name IN ('wsrep_cluste
 def load():
     try:
         with open(FILE) as f:
-            return json.load(f)
+            return json.loads(system.saw(FILE, f.read()))
     except (OSError, ValueError):
         return {}
 

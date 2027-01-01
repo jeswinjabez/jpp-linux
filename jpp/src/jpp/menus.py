@@ -952,7 +952,7 @@ def alertrule(ui, t):
 
 @menu("hotspot", "Network", "Wi-Fi", opens="wifi.guests")
 def hotspot(ui, t):
-    return [Entry("Who is in it", "wifi.guests"), Entry("Change its name or password", "wifi.share"), Entry("Turn it off", "wifi.unshare")]
+    return [Entry("Who is in it", "wifi.guests"), Entry("Copy its name", lambda ui: ui.copy_out(t.name)), Entry("Turn it off", "wifi.unshare")]
 
 
 @menu("desk", "Keep it running", "Server basics")
