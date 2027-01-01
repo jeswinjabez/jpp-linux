@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+# Recording people over SSH stopped when j++ was removed. Now that it is back, it goes on.
+if [ "$1" = configure ] && [ -f /var/lib/jpp/60-jpp-record.conf ] && [ -d /etc/ssh/sshd_config.d ]; then
+    mv /var/lib/jpp/60-jpp-record.conf /etc/ssh/sshd_config.d/60-jpp-record.conf
+    if [ -d /run/systemd/system ]; then systemctl try-reload-or-restart ssh || true; fi
+fi

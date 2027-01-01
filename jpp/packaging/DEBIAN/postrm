@@ -1,5 +1,29 @@
 #!/bin/sh
 set -e
-if [ "$1" = "purge" ]; then
-    rm -rf /etc/jpp
+if [ "$1" = purge ]; then
+    # Jobs that only work with j++. Everything else goes on: sharing the internet, your own jobs, encrypted disks.
+    for unit in /etc/systemd/system/jpp-*.service; do
+        [ -f "$unit" ] || continue
+        name=$(basename "$unit" .service)
+        script=/etc/jpp/jobs/${name#jpp-job-}.sh
+        if grep -q '^Exec[A-Za-z]*=.*/usr/bin/j++' "$unit" || { [ -f "$script" ] && grep -q '^/usr/bin/j++ --' "$script"; }; then
+            if [ -d /run/systemd/system ]; then systemctl disable -q --now "$name.timer" 2>/dev/null || systemctl disable -q --now "$name.service" 2>/dev/null || true; fi
+            rm -f "$unit" "/etc/systemd/system/$name.timer" "/etc/systemd/system/timers.target.wants/$name.timer"
+            [ ! -f "$script" ] || rm -f "$script"
+        fi
+    done
+    # Files that only j++ reads.
+    for file in autostart look-only unlock-minutes servers.json roles.json watch.json snmp.json cloudflare.json charts.json wake.json \
+                filewatch.json status-page.json apps-auto.json database-questions.json database-cluster.json database-limits.json \
+                firewall-off.txt jpp-kernel.off 01_jpp.off whole-keep; do
+        rm -f "/etc/jpp/$file"
+    done
+    rm -rf /etc/jpp/dyndns /etc/jpp/backups /etc/jpp/net /etc/jpp/webapps /var/lib/jpp/units /var/lib/jpp/watch /var/lib/jpp/60-jpp-record.conf
+    find /etc/jpp -maxdepth 1 \( -name '*.off' -o -name 'jpp-*.service' -o -name 'jpp-*.timer' \) -type f -delete 2>/dev/null || true
+    find /etc/jpp -depth -type d -empty -delete 2>/dev/null || true
+    if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+    if [ -d /etc/jpp ]; then
+        echo "These stay in /etc/jpp, because other programs on this server use them, or they are keys that nobody could make again:"
+        find /etc/jpp -mindepth 1 -maxdepth 1 -printf '  %f\n' | sort
+    fi
 fi

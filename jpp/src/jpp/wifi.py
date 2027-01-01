@@ -205,3 +205,151 @@ def power(ui, w, target=None, **said):
     carry_out(ui, f"Turn Wi-Fi {'on' if off else 'off'}?", [Run(f"rfkill {'unblock' if off else 'block'} wifi", undo=f"rfkill {'block' if off else 'unblock'} wifi")], f"Wi-Fi is {'on' if off else 'off'}.", [f"It is {'off' if off else 'on'} now."])
 
 
+
+
+# ---------- a network of its own (hotspot) ----------
+
+SPOT, SPOT_NET, SPOT_UNIT = "/etc/jpp/hotspot.json", "/etc/network/interfaces.d/jpp-hotspot", "/etc/systemd/system/jpp-hotspot.service"
+SPOT_DHCP = """# Written by j++: addresses and names for the Wi-Fi network {ssid}
+interface={card}
+bind-dynamic
+except-interface=lo
+no-hosts
+dhcp-range={net}.20,{net}.250,255.255.255.0,12h
+dhcp-option=option:router,{net}.1
+dhcp-option=option:dns-server,{net}.1
+dhcp-leasefile=/var/lib/misc/jpp-hotspot.leases
+dhcp-authoritative
+"""
+SPOT_SERVICE = """# Written by j++.
+[Unit]
+Description=Addresses for the Wi-Fi network of this server (made with j++)
+After=hostapd@{card}.service
+BindsTo=hostapd@{card}.service
+
+[Service]
+ExecStartPre=/sbin/ip link set {card} up
+ExecStartPre=-/sbin/ip addr add {net}.1/24 dev {card}
+ExecStart=/usr/sbin/dnsmasq -k --conf-file=/etc/jpp/hotspot-dnsmasq.conf
+ExecStopPost=-/sbin/ip addr del {net}.1/24 dev {card}
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def spot(ui):
+    """{"card", "ssid", "net"} of the Wi-Fi network this server makes, or None."""
+    import json
+    try:
+        return json.loads(read(ui, SPOT) or "")
+    except ValueError:
+        return None
+
+
+def can_be_spot(ui, card):
+    """Can this card make a network? Most can, some can only join one."""
+    ok, out = look(ui, "sh", "-c", f"iw phy $(cat /sys/class/net/{q(card)}/phy80211/name) info", root=True)
+    modes = re.search(r"Supported interface modes:(.*?)\n\s*(?:Band|\w[\w ]*:)", out, re.S)
+    return not ok or not modes or re.search(r"\* AP\b", modes.group(1)) is not None
+
+
+@action("wifi.share")
+@guided("Make a Wi-Fi network", "Which card", "Name", "Password", "Country", "The internet")
+def share(ui, w, target=None, **said):
+    import json
+
+    from . import network, router
+    old = spot(ui)
+    if old:
+        ui.say(f"This server makes the network {old['ssid']} already. To change it, first type: stop the hotspot")
+        return
+    if not tools(ui):
+        return
+    card = the_card(ui, w)
+    main = network.main_card(ui)[0]
+    if card in (main, network.used_card(ui)):
+        ui.say(f"This server is on the internet through {card} itself. For a network of its own it needs a cable, or a second Wi-Fi card.", bad=True)
+        return
+    if not can_be_spot(ui, card):
+        ui.say(f"{card} can only join a network, not make one. Another card, or a USB stick for Wi-Fi, can.", bad=True)
+        return
+    name = w.ask("Name", "Name of the network:", given=said.get("name") or target, check=lambda t: None if 1 <= len(t.encode()) <= 32 else "At most 32 letters, please.")
+    word, made = w.password(who=name)
+    if len(word) < 8 or len(word) > 63:
+        ui.say("A Wi-Fi password has 8 to 63 characters.", bad=True)
+        return
+    asked = (re.findall(r"country (\w\w):", look(ui, "iw", "reg", "get", root=True)[1]) + ["00"])[0]
+    land = w.ask("Country", "In which country is it? Two letters, like IN or DE. The law there says which channels may be used:", "" if asked == "00" else asked, check=lambda t: None if re.fullmatch(r"[A-Za-z]{2}", t) else "Two letters, like IN.").upper()
+    online = bool(main) and w.yes("The internet", f"Whoever is in it can use the internet through {main}", "No internet, only this server")
+    notes = [f"Password: {word}" if made else "", "It is a network for the 2.4 GHz band, which every device knows."]
+    if manager(ui) == "NetworkManager":
+        plan = [Run(f"nmcli connection add type wifi con-name jpp-hotspot ifname {q(card)} ssid {q(name)} 802-11-wireless.mode ap 802-11-wireless.band bg ipv4.method shared ipv6.method disabled connection.autoconnect yes", undo="nmcli connection delete jpp-hotspot"),
+                Run("read -r w; printf 'set wifi-sec.key-mgmt wpa-psk\\nset wifi-sec.proto rsn\\nset wifi-sec.pairwise ccmp\\nset wifi-sec.psk %s\\nsave persistent\\nquit\\n' \"$w\" | nmcli connection edit jpp-hotspot >/dev/null", data=word + "\n", show="save the password in jpp-hotspot"),
+                Run(f"iw reg set {land}", fine=True), Run("nmcli --wait 40 connection up jpp-hotspot", timeout=60), Put(SPOT, json.dumps({"card": card, "ssid": name, "net": "", "manager": "nm"}) + "\n", "644")]
+        if not need(ui, "dnsmasq-base", "dnsmasq gives the devices in this network an address.", "dnsmasq"):
+            return
+    else:
+        if not need(ui, "hostapd", "hostapd makes a Wi-Fi network.", lean=True) or not need(ui, "dnsmasq-base", "dnsmasq gives the devices in this network an address.", "dnsmasq") or online and not router.iptables(ui):
+            return
+        nets = [n for _, n in router.own_networks(ui)]
+        net = next(f"10.{n}.0" for n in range(77, 250) if not any(x.startswith(f"10.{n}.") for x in nets) and "10.0.0.0/8" not in nets)
+        conf = (f"# Written by j++\ninterface={card}\ndriver=nl80211\nssid2={name.encode().hex()}\nutf8_ssid=1\ncountry_code={land}\nieee80211d=1\nhw_mode=g\nchannel=6\nieee80211n=1\nwmm_enabled=1\nctrl_interface=/run/hostapd\n"
+                f"wpa=2\nwpa_key_mgmt=WPA-PSK WPA-PSK-SHA256\nrsn_pairwise=CCMP\nieee80211w=1\nwpa_psk={psk(name, word)}\n")
+        values = {"ssid": name, "card": card, "net": net}
+        main_text = read(ui, "/etc/network/interfaces") or ""
+        ours = re.search(rf"(?m)^\s*iface\s+{re.escape(card)}\s", main_text + (read(ui, FILE) or ""))
+        if ours:
+            ui.say(f"{card} is set up to join another network. First type: forget a wifi network", bad=True)
+            return
+        rows = router.rules(ui)
+        plan = [Put(f"/etc/hostapd/{card}.conf", conf, "600", secret=True), Put("/etc/jpp/hotspot-dnsmasq.conf", SPOT_DHCP.format(**values), "644"), Put(SPOT_UNIT, SPOT_SERVICE.format(**values), "644"), Put(SPOT, json.dumps(values) + "\n", "644"),
+                Run("systemctl daemon-reload", undo="systemctl daemon-reload"), Run("rfkill unblock wifi 2>/dev/null; true", show="rfkill unblock wifi"), Run("systemctl disable -q --now hostapd 2>/dev/null; true", show="systemctl disable hostapd   (it runs for this card alone)"),
+                Run(f"systemctl enable -q hostapd@{card} jpp-hotspot && systemctl restart hostapd@{card} jpp-hotspot", undo=f"systemctl disable -q --now jpp-hotspot hostapd@{card}", timeout=60, explain=lambda out: f"{card} didn't make the network. Its log: journalctl -u hostapd@{card}"),
+                Run(f"for i in $(seq 15); do iw dev {q(card)} info | grep -q 'type AP' && systemctl is-active -q jpp-hotspot && exit 0; sleep 1; done; journalctl -u hostapd@{card} -u jpp-hotspot -n 12 -o cat --no-pager; exit 1", show=f"wait until {card} makes the network", timeout=30),
+                *router.allow(ui, f"allow in on {card} to any port 53", f"allow in on {card} to any port 67 proto udp"), *(router.plan_for(ui, [r for r in rows if r[:2] != ("share", card)] + [("share", card, main)]) if online else [])]
+    if carry_out(ui, f"Make the Wi-Fi network {name}?", plan, f"The network {name} is there, also after a restart", [n for n in notes if n]):
+        ui.page(f"The Wi-Fi network {name}", f"Name       {name}\nPassword   {word if made else '(the one you chose)'}\n\nWho is in it: type hotspot status", things=Thing("hotspot", name))
+
+
+@action("wifi.guests")
+def guests(ui, target=None):
+    s = spot(ui)
+    if not s:
+        ui.say("This server doesn't make a Wi-Fi network. Type: make a wifi hotspot")
+        return
+    ok, out = look(ui, "iw", "dev", s["card"], "station", "dump", root=True)
+    names = {}
+    for file in ("/var/lib/misc/jpp-hotspot.leases", f"/var/lib/NetworkManager/dnsmasq-{s['card']}.leases"):
+        for ln in (read(ui, file) or "").splitlines():
+            c = ln.split()
+            if len(c) >= 4:
+                names[c[1].lower()] = (c[2], "" if c[3] == "*" else c[3])
+    rows = []
+    for part in re.split(r"(?m)^Station ", out)[1:]:
+        mac = part[:17].lower()
+        signal = re.search(r"signal:\s+(-?\d+)", part)
+        since = re.search(r"connected time:\s+(\d+)", part)
+        ip, name = names.get(mac, ("", ""))
+        rows.append((name or "a device", ip, mac, words(int(signal.group(1))) if signal else "", f"{int(since.group(1)) // 60} minutes" if since else ""))
+    on = look(ui, "iw", "dev", s["card"], "info", root=True)[1]
+    ui.page(f"The Wi-Fi network {s['ssid']}", (f"It is on, made by {s['card']}." if "type AP" in on else f"It is OFF. Type: what's wrong with hostapd@{s['card']}") + "\n\n" + (table(rows, ["Who is in it", "Address", "Card", "Signal", "Since"]) or "Nobody is in it now."), things=None if rows else Thing("hotspot", s["ssid"]))
+
+
+@action("wifi.unshare")
+def unshare(ui, target=None):
+    from . import router
+    s = spot(ui)
+    if not s:
+        ui.say("This server doesn't make a Wi-Fi network.")
+        return
+    card = s["card"]
+    if s.get("manager") == "nm":
+        plan = [Run("nmcli connection delete jpp-hotspot"), Run(f"rm -f {SPOT}")]
+    else:
+        rows = router.rules(ui)
+        plan = [Run(f"systemctl disable -q --now jpp-hotspot hostapd@{card}"), Run(f"rm -f {SPOT} {SPOT_UNIT} /etc/hostapd/{q(card)}.conf /etc/jpp/hotspot-dnsmasq.conf; systemctl daemon-reload"),
+                *router.close(ui, f"allow in on {card} to any port 53", f"allow in on {card} to any port 67 proto udp"), *(router.plan_for(ui, [r for r in rows if r[:2] != ("share", card)]) if any(r[:2] == ("share", card) for r in rows) else [])]
+    carry_out(ui, f"Stop the Wi-Fi network {s['ssid']}?", plan, f"The network {s['ssid']} is gone", ["Whoever is in it loses the connection."], undoable=False)

@@ -7,10 +7,15 @@ STAGE=$(mktemp -d)
 cp -a packaging/. "$STAGE/"
 mkdir -p "$STAGE/usr/lib/jpp"
 cp -a src/run.py src/jpp "$STAGE/usr/lib/jpp/"
+cp CHANGELOG.md "$STAGE/usr/lib/jpp/jpp/"
+mkdir -p "$STAGE/usr/share/man/man1"
+(cd "$STAGE/usr/lib/jpp" && python3 -B -m jpp.manual) | gzip -9n > "$STAGE/usr/share/man/man1/j++.1.gz"
+gzip -9nc CHANGELOG.md > "$STAGE/usr/share/doc/jpp/changelog.gz"
 find "$STAGE" -name __pycache__ -prune -exec rm -rf {} +
 find "$STAGE" -type d -exec chmod 755 {} +
 find "$STAGE/usr/lib/jpp" -type f -exec chmod 644 {} +
-chmod 755 "$STAGE/usr/bin/j++" "$STAGE/DEBIAN/postrm" "$STAGE/DEBIAN/prerm"
+find "$STAGE/usr/share" -type f -exec chmod 644 {} +
+chmod 755 "$STAGE/usr/bin/j++" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm" "$STAGE/DEBIAN/prerm"
 chmod 644 "$STAGE/etc/profile.d/jpp-login.sh" "$STAGE/DEBIAN/control" "$STAGE/DEBIAN/conffiles"
 mkdir -p dist
 dpkg-deb --root-owner-group --build "$STAGE" "dist/jpp_${VERSION}_all.deb"

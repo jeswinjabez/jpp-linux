@@ -292,7 +292,42 @@ def lvm_grow(ui, w, target=None, **said):
         return
     size = w.ask("How much", f"How many GB more? {free / 1e9:.1f} are free. \"all\" takes everything:", "all", check=lambda t: None if t == "all" or re.fullmatch(r"\d+(\.\d+)?", t) and 0.01 <= float(t) <= free / 1e9 else f"A number up to {free / 1e9:.1f}, or all.")
     carry_out(ui, f"Make {v['name']} bigger?", [Run(f"lvextend -q -r {'-l +100%FREE' if size == 'all' else f'-L +{megs(size)}m'} {v['group']}/{v['name']}", timeout=1800)], f"{v['name']} is bigger now.",
-              ["Its files stay, and it can be used meanwhile. It can't be made smaller again."], undoable=False)
+              ["Its files stay, and it can be used meanwhile. Making it smaller again takes longer: nobody may use it then."], undoable=False)
+
+
+@action("lvm.shrink")
+@guided("Make a volume smaller", "Which volume", "New size")
+def lvm_shrink(ui, w, target=None, **said):
+    v = pick_volume(ui, w, target)
+    key, dev, folder = f"{v['group']}/{v['name']}", v["dev"], v["folder"]
+    if v["snap"]:
+        ui.say(f"{v['name']} is a snapshot. Remove it instead.", bad=True)
+        return
+    if v["kind"] not in ("ext2", "ext3", "ext4"):
+        ui.say(f"A volume with {v['kind'] or 'nothing j++ knows on it'} can't be made smaller. Only ext4 can. Make a smaller new one, and copy the files there.", bad=True)
+        return
+    if folder in ("/", "/usr", "/var", "/boot", "/home", "[SWAP]"):
+        ui.say(f"The server itself runs on {folder}. That can only be made smaller when the server is started from a CD or a stick.", bad=True)
+        return
+    ok, out = look(ui, "resize2fs", "-P", dev, root=True, timeout=120)
+    block = re.search(r"Block size:\s+(\d+)", look(ui, "dumpe2fs", "-h", dev, root=True)[1])
+    least = re.search(r"(\d+)\s*$", out.strip())
+    if not ok or not least or not block:
+        ui.fail(f"I can't find out how small {v['name']} may get", out)
+        return
+    least = int(least.group(1)) * int(block.group(1)) * 1.1 / 1e9 + 0.05           # a bit of room, so that it works
+    now = v["size"] / 1e9
+    if least >= now * 0.98:
+        ui.say(f"{v['name']} is as small as it can get: its files need {least:.1f} of {now:.1f} GB.")
+        return
+    size = w.ask("New size", f"How many GB in all? It has {now:.1f}, and its files need at least {least:.1f}:", given=said.get("size"), check=lambda t: None if re.fullmatch(r"\d+(\.\d+)?", t) and least <= float(t) < now else f"A number from {least:.1f} to {now:.1f}, please.")
+    busy = " ".join(look(ui, "fuser", "-m", dev, root=True)[1].split(":")[-1].split()) if folder else ""
+    users = look(ui, "ps", "-o", "comm=", "-p", ",".join(re.findall(r"\d+", busy)))[1].split() if re.findall(r"\d+", busy) else []
+    plan = [Run(f"umount {q(folder)}", undo=f"mount {q(folder)}", explain=lambda out: "A program still uses it." if "busy" in out else None) if folder else None, Run(f"e2fsck -f -y {q(dev)}; [ $? -le 2 ]", show=f"e2fsck -f -y {dev}", timeout=7200),
+            Run(f"resize2fs {q(dev)} {int((float(size) * 1e9 - 20e6) / 1024)}K && lvreduce -q -y -f -L {int(float(size) * 1e9 / 1024)}K {q(key)} && resize2fs {q(dev)}", show=f"resize2fs {dev} {size}G; lvreduce -L {size}G {key}", timeout=7200),
+            Run(f"mount {q(folder)}") if folder else None]
+    carry_out(ui, f"Make {v['name']} smaller?", plan, f"{v['name']} has {size} GB now. Its group {v['group']} has the rest", [f"From {now:.1f} to {size} GB. Its files stay. But when the power fails meanwhile, they can be lost: make a backup first."]
+              + ([f"Nobody can use {folder} until it is done."] if folder else []) + ([f"These programs use it now, so it may not work: {', '.join(dict.fromkeys(users))}"] if users else []), level=2, name=v["name"], undoable=False)
 
 
 @action("lvm.adddisk")

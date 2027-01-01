@@ -97,6 +97,9 @@ class Job:
         self.kind, self.on = kind, on
 
 
+THINGS.update(kubespace=Thing("kubespace", "shop", own=False), kubesetting=Thing("kubesetting", "secret shop"), kubecron=Thing("kubecron", "nightly", off=False), kubedisk=Thing("kubedisk", "shop-data"), kubechart=Thing("kubechart", "web"),
+              runner=Thing("runner", "shop", unit="actions.runner.shop.service"), cloudname=Thing("cloudname", "www A", id="1", domain="example.com"), alertrule=Thing("alertrule", "disk-full"), hotspot=Thing("hotspot", "Guests"),
+              desk=Thing("desk", "anita"), dcperson=Thing("dcperson", "olga", off=False), dcgroup=Thing("dcgroup", "Cooks", own=False))
 THINGS["task"] = Thing("task", "nightly", job=Job())
 THINGS.update(dbquestion=Thing("dbquestion", "sales"), dbfiles=Thing("dbfiles", "/var/backups/jpp/databases/files/a"))
 

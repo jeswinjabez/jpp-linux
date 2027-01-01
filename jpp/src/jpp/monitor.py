@@ -16,7 +16,7 @@ import urllib.parse
 import urllib.request
 
 from . import router, servers, system
-from .steps import SELF, Put, Run, action, carry_out, guided, is_host, is_name, is_url, lines_of, look, need, q, read, table
+from .steps import SELF, Put, Run, action, carry_out, guided, is_host, is_name, is_number, is_url, lines_of, look, need, q, read, table
 from .theme import S
 from .things import Thing
 
@@ -34,6 +34,8 @@ SETTINGS = """# Written by j++. To change it: j++, Monitoring. The settings from
 global:
   scrape_interval: 1m
   evaluation_interval: 1m
+
+rule_files: [/etc/prometheus/jpp/rules.yml]
 
 scrape_configs:
   - job_name: servers
@@ -686,11 +688,130 @@ def troubles(rules):
         bad[f"watched {n}"] = (f"The website {n} doesn't answer.", 1)
     for n in values("jpp_device_up == 0", "device"):
         bad[f"watched {n}"] = (f"{n} doesn't answer.", 1)
+    for key, text in firing():
+        bad[f"rule {key}"] = (text, 1)
     if rules.get("disk"):
         for n, full in values(f"max by (name) (100 * (1 - node_filesystem_avail_bytes{{{DISKS}}} / node_filesystem_size_bytes{{{DISKS}}})) >= {int(rules['disk'])}").items():
             if n != here():
                 bad[f"farfull {n}"] = (f"A disk of {n} is {full:.0f}% full.", 1)
     return bad
+
+
+# ---------- own alert rules ----------
+
+RULES = HOME + "/rules.yml"
+# what to look at: (words, formula, the sign in front of the number, above or below, usual number)
+LOOKS = {
+    "memory": ("Free memory in %", "100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes", "%", "<", "10"),
+    "cpu": ("How busy the processor is, in %", '100 * (1 - avg by (name) (rate(node_cpu_seconds_total{mode="idle"}[5m])))', "%", ">", "90"),
+    "load": ("Programs that wait for the processor (load per core)", "node_load5 / on (name) group_left () count by (name) (node_cpu_seconds_total{mode=\"idle\"})", "", ">", "2"),
+    "disk": ("Free room on a disk in %", f"100 * min by (name, mountpoint) (node_filesystem_avail_bytes{{{DISKS}}} / node_filesystem_size_bytes{{{DISKS}}})", "%", "<", "15"),
+    "io": ("How busy a disk is, in %", "100 * max by (name) (rate(node_disk_io_time_seconds_total[5m]))", "%", ">", "90"),
+    "in": ("What comes in over the network, in MB per second", f"sum by (name) (rate(node_network_receive_bytes_total{{{CARDS}}}[5m])) / 1e6", " MB/s", ">", "100"),
+    "out": ("What goes out over the network, in MB per second", f"sum by (name) (rate(node_network_transmit_bytes_total{{{CARDS}}}[5m])) / 1e6", " MB/s", ">", "100"),
+    "slow": ("How long a website takes to answer, in seconds", "probe_duration_seconds", " seconds", ">", "3"),
+    "cert": ("Days until the certificate of a website runs out", "(probe_ssl_earliest_cert_expiry - time()) / 86400", " days", "<", "14"),
+}
+
+
+def own_rules(ui=None):
+    """[{name, expr, for, words}]"""
+    try:
+        with open(RULES) as f:
+            text = f.read()
+        return [{"name": r["alert"], "expr": r["expr"], "for": r.get("for", "0m"), "words": r.get("annotations", {}).get("words", "")} for g in json.loads(text[text.index("{"):])["groups"] for r in g["rules"]]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def firing():
+    """[(name of the rule and what it is about, words)] of everything Prometheus warns about now, also by rules of somebody else."""
+    try:
+        with urllib.request.urlopen(f"{URL}/api/v1/alerts", timeout=15) as r:
+            alerts = json.load(r)["data"]["alerts"]
+    except (OSError, ValueError, KeyError):
+        return []
+    out = []
+    for a in alerts:
+        if a.get("state") != "firing":
+            continue
+        who = a["labels"].get("name") or a["labels"].get("instance", "")
+        where = a["labels"].get("mountpoint", "")
+        notes = a.get("annotations", {})
+        text = notes.get("words") or notes.get("summary") or notes.get("description") or a["labels"]["alertname"]
+        out.append((" ".join(x for x in (a["labels"]["alertname"], who, where) if x), text[:300].rstrip(".") + "."))
+    return out
+
+
+def rules_text(rows):
+    return "# Written by j++. To change it: j++, Alerts, Own alert rules\n" + json.dumps({"groups": [{"name": "jpp", "rules": [{"alert": r["name"], "expr": r["expr"], "for": r["for"], "annotations": {"words": r["words"]}} for r in rows]}]}, indent=1) + "\n"
+
+
+def keep_rules(ui, rows, title, done, lines=()):
+    again = "systemctl reload prometheus"
+    conf = read(ui, CONF) or ""
+    plan = [Put(RULES, rules_text(rows), "644")]
+    if "rule_files" not in conf:                            # the monitoring was set up by an older j++
+        plan.append(Put(CONF, re.sub(r"(?m)^scrape_configs:", f"rule_files: [{RULES}]\n\nscrape_configs:", conf, count=1), "644"))
+    plan += [Run(f"promtool check rules {RULES}"), Run(again, undo=again)]
+    return carry_out(ui, title, plan, done, lines)
+
+
+def wrong_formula(text):
+    """None when Prometheus understands it, else its words."""
+    try:
+        with urllib.request.urlopen(f"{URL}/api/v1/query?" + urllib.parse.urlencode({"query": text}), timeout=15) as r:
+            return None if json.load(r)["data"]["resultType"] == "vector" else "This formula gives no list of numbers."
+    except urllib.error.HTTPError as e:
+        try:
+            return "Prometheus says: " + json.load(e)["error"][:200]
+        except (ValueError, KeyError):
+            return f"Prometheus answers with error {e.code}."
+    except (OSError, ValueError, KeyError):
+        return "Prometheus doesn't answer."
+
+
+@action("rule.list")
+def show_rules(ui, target=None):
+    if not ready(ui):
+        return
+    now = {k.split(" ")[0] for k, _ in firing()}
+    rows = own_rules()
+    ui.page("Own alert rules", table([(r["name"], "WARNS NOW" if r["name"] in now else "quiet", re.sub(r" of \{\{.*", "", r["words"]), f"for {r['for'][:-1]} minutes", r["expr"][-30:] if r["expr"].split()[-2:-1] in (["<"], [">"]) else "") for r in rows], ["Rule", "", "Looks at", "", ""], of=[Thing("alertrule", r["name"]) for r in rows])
+            or "No rule of your own yet. Type: add an alert rule")
+
+
+@action("rule.add")
+@guided("Own alert rule", "What to look at", "Formula", "Above or below", "Number", "For how long", "Name")
+def rule_add(ui, w, target=None, **said):
+    if not ready(ui):
+        return
+    key = w.pick("What to look at", [(k, v[0]) for k, v in LOOKS.items()] + [("own", "Something else: a formula for Prometheus (PromQL)")])
+    words, expr, unit, side, usual = LOOKS.get(key, ("", "", "", ">", ""))
+    if key == "own":
+        expr = w.ask("Formula", "The formula, without the comparison. Like rate(node_disk_read_bytes_total[5m])", check=wrong_formula)
+        words = expr
+    side = w.pick("Above or below", [(">", "Warn when it is above a number"), ("<", "Warn when it is below a number")], given=side if key != "own" else None)
+    number = w.ask("Number", f"{words}: warn when it is {'above' if side == '>' else 'below'}", usual, check=lambda t: None if re.fullmatch(r"-?\d+(\.\d+)?", t) else "A number, please.")
+    long = w.ask("For how long", "For how many minutes must it be like that?", "5", check=is_number(0, 1440))
+    rows = own_rules()
+    have = [r["name"] for r in rows]
+    name = w.ask("Name", "Name for the rule:", next(n for n in ([key] if key != "own" else []) + [f"{key}{i}" for i in range(2, 99)] if n not in have), check=lambda t: (None if re.fullmatch(r"[A-Za-z_][\w-]{0,40}", t) else "Letters, digits, - and _ please.") or ("There is a rule with that name already." if t in have else None))
+    text = f"{re.sub(r', in .*| in %| in MB per second| in seconds', '', words)} of {{{{ or $labels.name $labels.instance }}}} {{{{ $labels.mountpoint }}}}: {{{{ $value | printf \"%.1f\" }}}}{unit}"
+    if keep_rules(ui, [*rows, {"name": name, "expr": f"{expr} {side} {number}", "for": f"{long}m", "words": text}], f"Warn when {words[0].lower() + words[1:]} is {'above' if side == '>' else 'below'} {number}?", f"The rule {name} is on. It counts for everything that is watched"):
+        from . import watch
+        if not watch.settings():
+            ui.say("The rule is on. Nobody gets a message yet: type: warn me when something is wrong")
+
+
+@action("rule.remove")
+@guided("Remove an own alert rule", "Which one")
+def rule_remove(ui, w, target=None, **said):
+    if not ready(ui):
+        return
+    rows = own_rules()
+    name = w.pick("Which one", list(zip([r["name"] for r in rows], lines_of([(r["name"], r["expr"][-60:]) for r in rows]))), given=said.get("name") or target, empty="There is no rule of your own.")
+    keep_rules(ui, [r for r in rows if r["name"] != name], f"Remove the rule {name}?", f"The rule {name} is gone")
 
 
 # ---------- Grafana ----------

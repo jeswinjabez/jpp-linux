@@ -196,7 +196,7 @@ def background(argv):
 def fine(key):
     kind, _, name = key.partition(" ")
     return {"disk": f"The disk {name} has room again.", "memory": "The memory has room again.", "cpu": "The processor isn't busy any more.", "service": f"{name.removeprefix('jpp-job-')} works again.",
-            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "watched": f"{name} answers again.", "farfull": f"The disk of {name} has room again.", "restart": "The server restarted.",
+            "backup": f"The backup {name} worked.", "certificate": "The certificate is new.", "logins": "The wrong passwords stopped.", "website": f"{name} answers again.", "watched": f"{name} answers again.", "farfull": f"The disk of {name} has room again.", "restart": "The server restarted.", "rule": f"The rule {name} is quiet again.",
             "dbconnections": f"{name} has room for more connections again.", "dbquery": f"The long question at {name} is over.", "dbcopy": f"The live copy {name} is up to date again.", "dbanswer": f"{name} answers again.", "dblimit": f"The database {name} is smaller than its limit again."}.get(kind, f"{key}: fine again.")
 
 

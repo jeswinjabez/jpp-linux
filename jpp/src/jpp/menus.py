@@ -708,7 +708,7 @@ def logline(ui, t):
 # Where a kind of alert belongs.
 ALERT_AT = {"service": "Keep it running/Services", "disk": "Files and storage/Disks and swap", "memory": "Keep it running/Processes", "cpu": "Keep it running/Processes", "backup": "Files and storage/Backups and snapshots",
             "certificate": "Websites/HTTPS certificates", "website": "Websites/Sites", "logins": "Security/Who logged in", "restart": "Keep it running/Server basics", "watched": "Monitoring/Servers and websites",
-            "farfull": "Monitoring/Servers and websites", "heat": "Monitoring/Heat and power", "power": "Monitoring/Heat and power", "battery": "Monitoring/Heat and power", "raid": "Files and storage/RAID and volumes",
+            "farfull": "Monitoring/Servers and websites", "rule": "Monitoring/Graphs", "heat": "Monitoring/Heat and power", "power": "Monitoring/Heat and power", "battery": "Monitoring/Heat and power", "raid": "Files and storage/RAID and volumes",
             **{f"db{k}": "Databases/Speed" for k in ("connections", "query", "answer", "limit")}, "dbcopy": "Databases/Copy on a second server"}
 
 
@@ -892,7 +892,33 @@ def node(ui, t):
 @menu("kubeapp", "Apps and websites", "Kubernetes", opens="kube.logs")
 def kubeapp(ui, t):
     return [Entry("Its log", "kube.logs", t.name), Entry("More or fewer copies", "kube.scale", t.name) if t.app != "DaemonSet" else None, Entry("New version", "kube.update", t.name), Entry("Restart it", "kube.restart", t.name, ask=True),
-            Entry("Go back to the version before", "kube.back", t.name), Entry("Go inside", "kube.shell", t.name), Entry("Remove it", "kube.remove", t.name)]
+            Entry("Go back to the version before", "kube.back", t.name), Entry("Go inside", "kube.shell", t.name), Entry("Name or port it is reached at", "kube.open", t.name) if t.app != "DaemonSet" else None,
+            Entry("Open a port to it", "kube.port", t.name), Entry("Copies that follow the work", "kube.auto", t.name) if t.app != "DaemonSet" else None, Entry("Keep a folder of it", "kube.disk", t.name) if t.app == "Deployment" else None, Entry("Remove it", "kube.remove", t.name)]
+
+
+@menu("kubespace", "Apps and websites", "Kubernetes")
+def kubespace(ui, t):
+    return [Entry("Make another namespace", "kube.space"), None if t.own else Entry("Remove it", "kube.unspace", t.name)]
+
+
+@menu("kubesetting", "Apps and websites", "Kubernetes", opens="kube.value")
+def kubesetting(ui, t):
+    return [Entry("Show its values", "kube.value", t.name), Entry("Change its values", "kube.setting", t.name), Entry("Give it to an app", "kube.give", t.name), Entry("Remove it", "kube.unsetting", t.name)]
+
+
+@menu("kubecron", "Apps and websites", "Kubernetes", opens="kube.cronlog")
+def kubecron(ui, t):
+    return [Entry("Log of the last run", "kube.cronlog", t.name), Entry("Run it now", "kube.cronnow", t.name), Entry("Let it run again" if t.off else "Pause it", "kube.cronpause", t.name), Entry("Remove it", "kube.uncron", t.name)]
+
+
+@menu("kubedisk", "Apps and websites", "Kubernetes")
+def kubedisk(ui, t):
+    return [Entry("Delete it", "kube.undisk", t.name)]
+
+
+@menu("kubechart", "Apps and websites", "Kubernetes")
+def kubechart(ui, t):
+    return [Entry("New version or other settings", "kube.chartup", t.name), Entry("Go back to an older state", "kube.chartback", t.name), Entry("Remove it", "kube.unchart", t.name)]
 
 
 @menu("swarmnode", "Containers", "Swarm")
@@ -903,6 +929,45 @@ def swarmnode(ui, t):
 @menu("swarmapp", "Containers", "Swarm", opens="swarm.logs")
 def swarmapp(ui, t):
     return [Entry("Its log", "swarm.logs", t.name), Entry("More or fewer copies", "swarm.scale", t.name), Entry("New version", "swarm.update", t.name), Entry("Restart it", "swarm.restart", t.name, ask=True), Entry("Remove it", "swarm.remove", t.name)]
+
+
+# ---------- runners, names at Cloudflare, own alert rules ----------
+
+@menu("runner", "Keep it running", "Scheduled jobs")
+def runner(ui, t):
+    return [Entry("Its log", "services.logs", t.unit), Entry("Restart it", "services.restart", t.unit, ask=True), Entry("Remove it", "runner.remove", t.name)]
+
+
+@menu("cloudname", "Websites", "Domains")
+def cloudname(ui, t):
+    return [Entry("Change it", "cloud.name", t.name, said={"domain": t.domain}), Entry("Remove it", "cloud.unname", t.name, said={"domain": t.domain})]
+
+
+@menu("alertrule", "Monitoring", "Graphs")
+def alertrule(ui, t):
+    return [Entry("Remove it", "rule.remove", t.name), Entry("Add another one", "rule.add")]
+
+
+# ---------- the Wi-Fi network of this server, the remote desktop, the Windows domain ----------
+
+@menu("hotspot", "Network", "Wi-Fi", opens="wifi.guests")
+def hotspot(ui, t):
+    return [Entry("Who is in it", "wifi.guests"), Entry("Change its name or password", "wifi.share"), Entry("Turn it off", "wifi.unshare")]
+
+
+@menu("desk", "Keep it running", "Server basics")
+def desk(ui, t):
+    return [Entry("End this desktop", "desk.end", t.name), Entry("Who may use the remote desktop", "desk.people"), Entry("About this person", "users.details", t.name)]
+
+
+@menu("dcperson", "Machines", "Many servers")
+def dcperson(ui, t):
+    return [Entry("New password", "dc.password", t.name), Entry("Let this person log in again" if t.off else "Turn this person off", "dc.pause", t.name), Entry("Add to a group", "dc.group", said={"person": t.name}), Entry("Delete this person", "dc.unperson", t.name)]
+
+
+@menu("dcgroup", "Machines", "Many servers")
+def dcgroup(ui, t):
+    return [None if t.own and t.name != "Domain Admins" else Entry("Who is in it", "dc.group", t.name), Entry("Make another group", "dc.group")]
 
 
 # ---------- ready-made sites, sites from Git and on Apache ----------
@@ -1117,7 +1182,7 @@ def volgroup(ui, t):
 
 @menu("lvolume", "Files and storage", "RAID and volumes")
 def lvolume(ui, t):
-    return [Entry("Open its folder", lambda ui: go_in(ui, type(t)("folder", t.folder))) if t.folder and t.folder.startswith("/") and t.folder != "/" else None, Entry("Make it bigger", "lvm.grow", t.name), Entry("Remove it", "lvm.remove", t.name)]
+    return [Entry("Open its folder", lambda ui: go_in(ui, type(t)("folder", t.folder))) if t.folder and t.folder.startswith("/") and t.folder != "/" else None, Entry("Make it bigger", "lvm.grow", t.name), Entry("Make it smaller", "lvm.shrink", t.name), Entry("Remove it", "lvm.remove", t.name)]
 
 
 @menu("pool", "Files and storage", "RAID and volumes")

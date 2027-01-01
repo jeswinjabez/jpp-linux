@@ -406,7 +406,7 @@ def show(ui, target=None):
     ui.page("Apps in Kubernetes", text or "No apps of yours run in Kubernetes yet. Type: run an app in kubernetes")
 
 
-def manifest(name, image, copies, port, way, value, env, folder):
+def manifest(name, image, copies, port, way, value, env, folder, space="default"):
     """The objects of one app, as JSON (kubectl reads that too)."""
     labels = {"app": name}
     box = {"name": name, "image": image}
@@ -430,6 +430,8 @@ def manifest(name, image, copies, port, way, value, env, folder):
         if way == "name":
             out.append({"apiVersion": "networking.k8s.io/v1", "kind": "Ingress", "metadata": {"name": name, "labels": labels},
                         "spec": {"rules": [{"host": value, "http": {"paths": [{"path": "/", "pathType": "Prefix", "backend": {"service": {"name": name, "port": {"number": int(port)}}}}]}}]}})
+    for o in out:
+        o["metadata"]["namespace"] = space
     return json.dumps({"apiVersion": "v1", "kind": "List", "items": out}, indent=1)
 
 
@@ -445,11 +447,13 @@ def ready_line(ui, a, seconds=300):
 
 
 @action("kube.run")
-@guided("Run an app in Kubernetes", "Image", "Name", "Port", "How to reach it", "Copies", "Folder", "Settings")
+@guided("Run an app in Kubernetes", "Image", "Namespace", "Name", "Port", "How to reach it", "Copies", "Folder", "Settings")
 def run(ui, w, target=None, **said):
     here(ui)
     image = w.ask("Image", "Which image? Like nginx or postgres:17", given=said.get("image") or target, check=is_image)
-    taken = [a["name"] for a in apps(ui) if a["space"] == "default"]
+    from .kubemore import pick_space
+    space = pick_space(ui, w)
+    taken = [a["name"] for a in apps(ui) if a["space"] == space]
     guess = re.sub(r"[^a-z0-9-]", "-", re.sub(r"[:@][^/]*$", "", image).split("/")[-1].lower())
     name = w.ask("Name", "Name for the app:", guess if guess not in taken else "", check=lambda t: is_app(t) or (f"There's already an app called {t}." if t in taken else None))
     port = w.ask("Port", "Which port does the app use inside? Like 80 for a website. Nothing when it has none.", "80" if re.match(r"(nginx|httpd|caddy)\b", image) else "", optional=True, check=is_port)
@@ -465,11 +469,11 @@ def run(ui, w, target=None, **said):
     copies = "1" if folder else w.ask("Copies", "How many of it, for more visitors? They share the work.", "1", check=is_number(1, 100))
     env = w.ask("Settings", "Settings, like TZ=Asia/Kolkata PASSWORD=secret:", optional=True, check=lambda t: next((f"{x}: write it as NAME=value." for x in containers._split(t) if not re.match(r"[A-Za-z_]\w*=", x)), None))
     pairs = dict(x.split("=", 1) for x in containers._split(env))
-    a = {"name": name, "space": "default", "kind": "Deployment", "labels": {"app": name}}
-    text = manifest(name, image, copies, port, way, value, pairs, folder)
+    a = {"name": name, "space": space, "kind": "Deployment", "labels": {"app": name}}
+    text = manifest(name, image, copies, port, way, value, pairs, folder, space)
     kinds = ["Deployment"] + ["Service"] * bool(port) + ["Ingress"] * (way == "name") + ["Secret with " + ", ".join(pairs)] * bool(pairs) + [f"PersistentVolumeClaim for {folder}"] * bool(folder)
-    plan = [apply_text(ui, undo=f"delete deploy,svc,ing,secret,pvc -l app={name} --ignore-not-found", data=text, show=f"{' '.join(here(ui)[0])} apply -f -   ({', '.join(kinds)})"), ready_line(ui, a)]
-    where = {"name": f"Open http://{value} once the domain points to this server.", "port": f"It is at port {value} of each server of this Kubernetes.", "": f"Other apps reach it as {name}:{port}." if port else ""}[way]
+    plan = [apply_text(ui, undo=f"delete deploy,svc,ing,secret,pvc -n {space} -l app={name} --ignore-not-found", data=text, show=f"{' '.join(here(ui)[0])} apply -f -   ({', '.join(kinds)})"), ready_line(ui, a)]
+    where = {"name": f"Open http://{value} once the domain points to this server.", "port": f"It is at port {value} of each server of this Kubernetes.", "": f"Other apps reach it as {name if space == 'default' else name + '.' + space}:{port}." if port else ""}[way]
     carry_out(ui, f"Run {name} in Kubernetes?", plan, f"{name} runs. {where}".strip(), [f"{image}, {copies} {'copy' if copies == '1' else 'copies'}"] + (["Its data stays on the server where it runs."] if folder else []) + (["Kubernetes opens that port itself, also when the firewall is on."] if way == "port" else []))
 
 
@@ -478,6 +482,9 @@ def run(ui, w, target=None, **said):
 def scale(ui, w, target=None, **said):
     here(ui)
     a = pick(ui, w, said.get("name") or target, kinds=("Deployment", "StatefulSet"))
+    if any(o["spec"]["scaleTargetRef"]["name"] == a["name"] for o in get(ui, "hpa", "-n", a["space"])):
+        ui.say(f"{title(a)} changes the number of its copies by itself. For other numbers, type: copies that follow the work")
+        return
     n = w.ask("Copies", f"How many copies? Now {a['want']}. 0 stops the app.", given=said.get("number"), check=is_number(0, 500))
     if int(n) == a["want"]:
         ui.say(f"{a['name']} has {n} already.")

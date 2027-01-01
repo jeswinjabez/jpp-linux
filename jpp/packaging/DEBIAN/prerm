@@ -4,3 +4,26 @@ set -e
 case "$1" in
     remove|upgrade) find /usr/lib/jpp -depth -name __pycache__ -type d -exec rm -rf {} \; ;;
 esac
+# What j++ set up goes on without it. Only what calls j++ itself rests until it is back, instead of failing every time.
+if [ "$1" = remove ]; then
+    for unit in /etc/systemd/system/jpp-*.service; do
+        if [ -f "$unit" ] && grep -q '^Exec[A-Za-z]*=.*/usr/bin/j++' "$unit" && ! grep -q '^ConditionPathExists=/usr/bin/j++' "$unit"; then
+            sed -i '0,/^\[Unit\]/s|^\[Unit\]|[Unit]\nConditionPathExists=/usr/bin/j++|' "$unit"
+            changed=yes
+        fi
+    done
+    for job in /etc/jpp/jobs/*.sh; do
+        if [ -f "$job" ] && grep -q '^/usr/bin/j++ --' "$job" && ! grep -q '^\[ -x /usr/bin/j++ \]' "$job"; then
+            sed -i '1a [ -x /usr/bin/j++ ] || exit 0' "$job"
+        fi
+    done
+    # People whose work is recorded could not log in any more: the program that records them is part of j++.
+    record=/etc/ssh/sshd_config.d/60-jpp-record.conf
+    if [ -f "$record" ]; then
+        install -d -m 755 /var/lib/jpp
+        mv "$record" /var/lib/jpp/60-jpp-record.conf
+        if [ -d /run/systemd/system ]; then systemctl try-reload-or-restart ssh || true; fi
+        echo "Nobody's work over SSH is recorded any more, until j++ is back."
+    fi
+    if [ -n "$changed" ] && [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+fi
