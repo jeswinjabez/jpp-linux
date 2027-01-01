@@ -406,3 +406,5 @@ def an_error_budget():
     ui = do("show the error budget", "?99.9", fails=True)
     if "set up monitoring" not in ui.text:
         has(ui.text, "Was down", "May be down")
+    else:
+        print("   (no monitoring here, so this is left out)")

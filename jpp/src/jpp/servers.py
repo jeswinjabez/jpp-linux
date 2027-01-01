@@ -134,12 +134,18 @@ def everywhere(ui, title, chosen, script, admin=False, timeout=900, line=None, l
     return results
 
 
+def telling(text, code):
+    """The one line of an answer that says most: the last one, but after a failure the first that names it."""
+    named = [ln for ln in text if re.search(r"(?i)\b(error|failed|cannot|can't|couldn't|unable|denied|not found|no such|refused|invalid|unknown)\b|^E: ", ln)] if code else []
+    return (named[0] if named else text[-1]).strip()
+
+
 def outcome(ui, title, results):
     rows = []
     for s, code, out in results:
         why = None if code == 0 else reason(s, code, out)
         text = [ln for ln in out.splitlines() if ln.strip()]
-        rows.append((s["name"], "good" if code == 0 else "problem", why or (text[-1].strip()[:140] if text else "done" if code == 0 else f"code {code}")))
+        rows.append((s["name"], "good" if code == 0 else "problem", why or (telling(text, code)[:140] if text else "done" if code == 0 else f"code {code}")))
     texts, on_ = lines_of(rows), [Thing("server", s["name"], host=s["host"]) if s["host"] else None for s, _, _ in results]
     bad = sum(1 for r in rows if r[1] == "problem")
     while True:
@@ -474,13 +480,19 @@ def copy(ui, w, target=None, **said):
     outcome(ui, f"Copy {name}", [(s, c, o or f"it is in {folder}/{name}") for s, c, o in results])
 
 
+def again(name):
+    """systemd refuses a service that was started 5 times in 10 seconds. Then the limit is cleared, and it is restarted once more."""
+    return (f"systemctl restart {name} || {{ test \"$(systemctl show -p Result --value {name})\" = start-limit-hit && "
+            f"systemctl reset-failed {name} && systemctl restart {name}; }}")
+
+
 @action("servers.service")
 @guided("Restart a service on many", "Which service", "Which servers")
 def service(ui, w, target=None, **said):
     known(ui)
     name = w.ask("Which service", "Restart which service?", given=said.get("service"), check=is_name)
     chosen = pick(ui, w, said.get("server"))
-    everywhere(ui, f"Restart {name}", chosen, f"systemctl restart {name} && sleep 1 && echo {name} is $(systemctl is-active {name})", True, 120, f"systemctl restart {name}")
+    everywhere(ui, f"Restart {name}", chosen, f"{{ {again(name)}; }} && sleep 1 && echo {name} is $(systemctl is-active {name})", True, 120, f"systemctl restart {name}")
 
 
 @action("servers.past")

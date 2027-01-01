@@ -5,6 +5,7 @@ import http.client
 import os
 import re
 import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -12,7 +13,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from jpp import databases, doctor, match, printers, security, spec, steps, storage, system, websites
+from jpp import databases, doctor, match, printers, security, servers, spec, steps, storage, system, websites
 
 SLOW = """/usr/sbin/mariadbd, Version: 11.8.6-MariaDB. started with:
 Time\t\t    Id Command\tArgument
@@ -358,6 +359,39 @@ class ClosedWindow(unittest.TestCase):
             os.close(keep)
             os.close(slave)
 
+
+class RestartOnMany(unittest.TestCase):
+    """systemd refuses a service that was started 5 times in 10 seconds: then the limit is cleared, and it is restarted once more."""
+
+    def run_with(self, result):
+        """The script with a pretend systemctl, that refuses until the limit is cleared."""
+        with tempfile.TemporaryDirectory() as d:
+            with open(d + "/systemctl", "w") as f:
+                f.write(f"""#!/bin/sh
+echo "$*" >> {d}/log
+case "$1" in restart) test -e {d}/free ;; reset-failed) : > {d}/free ;; show) echo {result} ;; is-active) echo active ;; esac
+""")
+            os.chmod(d + "/systemctl", 0o755)
+            p = subprocess.run(["sh", "-c", f"{{ {servers.again('cron')}; }} && systemctl is-active cron"], capture_output=True, text=True, env={"PATH": d + ":" + os.environ["PATH"]})
+            return p.returncode, p.stdout.strip(), open(d + "/log").read().splitlines()
+
+    def test_limit_is_cleared(self):
+        code, out, did = self.run_with("start-limit-hit")
+        self.assertEqual((code, out), (0, "active"))
+        self.assertEqual(did.count("restart cron"), 2)
+
+    def test_another_fault_stays_a_fault(self):
+        code, out, did = self.run_with("exit-code")
+        self.assertNotEqual(code, 0)
+        self.assertEqual((out, did.count("restart cron"), "reset-failed cron" in did), ("", 1, False))
+
+    def test_the_line_that_says_most(self):
+        said = ["Job for cron.service failed.", "See \"systemctl status cron.service\" and \"journalctl -xeu cron.service\" for details.",
+                "To force a start use \"systemctl reset-failed cron.service\"", "followed by \"systemctl start cron.service\" again."]
+        self.assertEqual(servers.telling(said, 1), "Job for cron.service failed.")
+        self.assertEqual(servers.telling(["Reading package lists...", "E: Unable to locate package soup"], 100), "E: Unable to locate package soup")
+        self.assertEqual(servers.telling(["0 errors", "cron is active"], 0), "cron is active")
+        self.assertEqual(servers.telling(["one", "two"], 3), "two")
 
 if __name__ == "__main__":
     unittest.main()

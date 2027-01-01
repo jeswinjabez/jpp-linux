@@ -196,7 +196,7 @@ def work_with_text_files():
 
 
 @test()
-def pack_and_unpack():
+def pack_a_folder():
     folder()
     do("zip.make", f"{F}/box", "?")
     do("zip.tar", f"{F}/box", "?")
@@ -529,16 +529,20 @@ def a_pool_of_connections():
 
 
 @test()
-def many_servers():
+def a_file_and_a_service_over_there():
     """Needs a second server: JPP_PEER=ADDRESS, root may log in there with the key."""
     peer = os.environ.get("JPP_PEER")
     if not peer:
         return
-    if "daily2" not in see("servers.list"):
-        do("servers.add", peer, "daily2", "root", "22", "", "?No")
+    known = json.loads(read_text("/etc/jpp/servers.json")) if os.path.exists("/etc/jpp/servers.json") else []
+    name = next((x["name"] for x in known if x["host"] == peer), "")            # another test may have added it, with its own name
+    if not name:
+        name = "daily2"
+        do("servers.add", peer, name, "root", "22", "", "?No")
+    there = "?" + name
     folder()
-    do("servers.copy", f"{F}/fruit.txt", "?daily2", "/tmp", "-")
+    do("servers.copy", f"{F}/fruit.txt", there, "/tmp", "-")
     eq(sh(f"ssh -o BatchMode=yes root@{peer} cat /tmp/fruit.txt"), read_text(f"{F}/fruit.txt").strip())
     was = sh(f"ssh -o BatchMode=yes root@{peer} systemctl show -p MainPID --value cron")
-    do("servers.service", "cron", "?daily2", "-")
+    do("servers.service", "cron", there, "-")
     assert sh(f"ssh -o BatchMode=yes root@{peer} systemctl show -p MainPID --value cron") != was

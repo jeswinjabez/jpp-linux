@@ -1,4 +1,4 @@
-# 1048 questions for j++ 1.0.0
+# 1050 questions for j++ 1.0.0
 
 Every one is tried for real before a version comes out. `README.md` says how.
 
@@ -854,7 +854,7 @@ Every one is tried for real before a version comes out. `README.md` says how.
 779. Split and join: 'Split a big file', 'Join the parts of a file' done for real, and is the result right in Linux?
 780. The disk: 'Which program uses the disk most?', 'How fast is the disk?', 'When will the disk be full?', 'How busy the disks are', 'Biggest files' done for real, and is the result right in Linux?
 781. Work with text files: 'Sort the lines of a file', 'Find and replace in a file', 'Last lines of a file', 'First lines of a file', 'Count the words in a file', 'Files changed lately' and 2 more done for real, and is the result right in Linux?
-782. Pack and unpack: 'Extract', 'Look inside' done for real, and is the result right in Linux?
+782. Pack a folder: 'Zip a folder or file', 'Make a .tar.gz', 'Extract', 'Look inside' done for real, and is the result right in Linux?
 783. Locked files: 'Lock a file with a password', 'Open a locked file' done for real, and is the result right in Linux?
 784. Checksums and doubles: 'Files that are there twice', 'Checksum of a file' done for real, and is the result right in Linux?
 785. File from the internet: 'Get a file from the internet' done for real, and is the result right in Linux?
@@ -876,281 +876,283 @@ Every one is tried for real before a version comes out. `README.md` says how.
 801. A smaller volume: 'Make a volume smaller' done for real, and is the result right in Linux?
 802. Make copy move rename trash: 'Empty the Trash', 'What's in the Trash', 'Put something back' done for real, and is the result right in Linux?
 803. Edit a file and compare: 'Find a file', 'Make a shortcut (link)', 'Find text inside files' done for real, and is the result right in Linux?
-804. Rights of files: 'Change the owner' done for real, and is the result right in Linux?
-805. Share a folder: 'Password for a person', 'Stop sharing a folder', 'Remove a person', 'All shared folders' done for real, and is the result right in Linux?
-806. Backups: 'Set up a backup', 'Back up now', 'Restore', 'Stop a backup', 'All backups', 'Test a backup' done for real, and is the result right in Linux?
-807. A backup on another server: 'Set up a backup', 'Also copy to another server', 'Get backups from another server', 'All backups' done for real, and is the result right in Linux?
-808. Connect a share: 'Connect to a share elsewhere', 'Disconnect a share', 'Stop sharing a folder' done for real, and is the result right in Linux?
-809. Nfs shares: 'Share with Linux servers', 'Stop sharing a folder', 'Connect to a share elsewhere', 'Disconnect a share' done for real, and is the result right in Linux?
-810. A new disk: 'Add a new disk', 'Connect or disconnect a disk', 'Disk health', 'Disks and partitions', 'Free space per disk' done for real, and is the result right in Linux?
-811. A bigger disk: 'Use a bigger disk fully' done for real, and is the result right in Linux?
-812. Swap: 'Add or resize swap' done for real, and is the result right in Linux?
-813. Copy files to another server and back: are they the same there?
-814. Old backups: 'Delete old backups' done for real, and is the result right in Linux?
-815. More about files: 'Right settings for a website', 'Move to Trash', 'Make it private', 'Delete what is older than 30 days', 'Get a file on your laptop' done for real, and is the result right in Linux?
-816. A snapshot: 'Take a snapshot', 'Go back to a snapshot', 'Cancel a planned restart' done for real, and is the result right in Linux?
+804. Pack and unpack: 'Extract', 'Look inside' done for real, and is the result right in Linux?
+805. Rights of files: 'Change the owner' done for real, and is the result right in Linux?
+806. Share a folder: 'Password for a person', 'Stop sharing a folder', 'Remove a person', 'All shared folders' done for real, and is the result right in Linux?
+807. Backups: 'Set up a backup', 'Back up now', 'Restore', 'Stop a backup', 'All backups', 'Test a backup' done for real, and is the result right in Linux?
+808. A backup on another server: 'Set up a backup', 'Also copy to another server', 'Get backups from another server', 'All backups' done for real, and is the result right in Linux?
+809. Connect a share: 'Connect to a share elsewhere', 'Disconnect a share', 'Stop sharing a folder' done for real, and is the result right in Linux?
+810. Nfs shares: 'Share with Linux servers', 'Stop sharing a folder', 'Connect to a share elsewhere', 'Disconnect a share' done for real, and is the result right in Linux?
+811. A new disk: 'Add a new disk', 'Connect or disconnect a disk', 'Disk health', 'Disks and partitions', 'Free space per disk' done for real, and is the result right in Linux?
+812. A bigger disk: 'Use a bigger disk fully' done for real, and is the result right in Linux?
+813. Swap: 'Add or resize swap' done for real, and is the result right in Linux?
+814. Copy files to another server and back: are they the same there?
+815. Old backups: 'Delete old backups' done for real, and is the result right in Linux?
+816. More about files: 'Right settings for a website', 'Move to Trash', 'Make it private', 'Delete what is older than 30 days', 'Get a file on your laptop' done for real, and is the result right in Linux?
+817. A snapshot: 'Take a snapshot', 'Go back to a snapshot', 'Cancel a planned restart' done for real, and is the result right in Linux?
 
 ## Done for real: Keep it running
 
-817. What a service depends on: 'What a service depends on' done for real, and is the result right in Linux?
-818. What a program does: 'Watch what a program does' done for real, and is the result right in Linux?
-819. A stress test: 'Stress test' done for real, and is the result right in Linux?
-820. Etc with a memory: 'History of /etc', 'Write down the changes in /etc', 'Bring back a file in /etc' done for real, and is the result right in Linux?
-821. Start options of the kernel: are they in the start menu file, and does undo take them out again?
-822. An older version: 'An older version of a package' done for real, and is the result right in Linux?
-823. Programs that crashed: 'Programs that crashed' done for real, and is the result right in Linux?
-824. My name in git: 'Your name and mail for Git' done for real, and is the result right in Linux?
-825. A script when a webhook comes: 'Run a script when a webhook comes', 'Remove a webhook', 'All webhooks', 'Address of a webhook' done for real, and is the result right in Linux?
-826. All jobs that only show something: does every one say what Linux says too?
-827. A report: 'Create a report' done for real, and is the result right in Linux?
-828. End a program: 'Close a program', 'Force close' done for real, and is the result right in Linux?
-829. The failed mark: 'Clear the failed mark', 'Failed services' done for real, and is the result right in Linux?
-830. Files a program has open: 'Files a program has open' done for real, and is the result right in Linux?
-831. Search the logs: 'Search logs', 'Service logs' done for real, and is the result right in Linux?
-832. A short name: 'A short name for a command' done for real, and is the result right in Linux?
-833. A downloaded package: 'Install a downloaded package' done for real, and is the result right in Linux?
-834. Find software: 'Find software', 'About a package', 'What an update changes' done for real, and is the result right in Linux?
-835. The next debian: 'Move to a new Debian version' done for real, and is the result right in Linux?
-836. More looks: 'Status of a service', 'Look up with one DNS server' done for real, and is the result right in Linux?
-837. Language of the server: 'Language of the server' done for real, and is the result right in Linux?
-838. Kernel settings: 'Change a setting of it', 'Take a kernel setting back', 'Settings of the kernel' done for real, and is the result right in Linux?
-839. Kernel modules: 'Unload a module', 'Never load a module', 'Load a module', 'Drivers and modules' done for real, and is the result right in Linux?
-840. Kernels: 'Kernels', 'Choose the kernel', 'Remove old kernels', 'Install another kernel' done for real, and is the result right in Linux?
-841. Keyboard: 'Keyboard layout', 'Graphics cards', 'Install a graphics driver' done for real, and is the result right in Linux?
-842. Logs are cut: 'Change how a log is cut', 'Cut a log that grows', 'No longer cut a log', 'Cut a log now', 'How logs are cut' done for real, and is the result right in Linux?
-843. Limit a service: 'Limit memory and processor' done for real, and is the result right in Linux?
-844. When a file changes: 'Run a job when a file changes', 'Remove one of those', 'Jobs that wait for a file' done for real, and is the result right in Linux?
-845. A runner for gitlab: 'Add a runner', 'Remove a runner', 'Runners for GitHub and GitLab' done for real, and is the result right in Linux?
-846. Firmware of the hardware: 'Fixes for the processor', 'Install new firmware', 'Firmware of the hardware' done for real, and is the result right in Linux?
-847. A desktop from another computer: 'A desktop from another computer', 'Remove the remote desktop', 'Who may use the remote desktop', 'The remote desktop', 'End the desktop of somebody' done for real, and is the result right in Linux?
-848. J looks after itself: 'Version of j++', 'What is new in j++', 'The manual of j++', 'Tell the makers about a problem' done for real, and is the result right in Linux?
-849. A newer version of j: 'Update j++' done for real, and is the result right in Linux?
-850. Settings for another server: 'Save the settings of j++', 'Use settings of j++ from a file' done for real, and is the result right in Linux?
-851. About this server: 'About this server', 'All devices' done for real, and is the result right in Linux?
-852. The power button and the lid: 'What the power button does', 'When a laptop is closed' done for real, and is the result right in Linux?
-853. Never sleep: 'Let the server sleep' done for real, and is the result right in Linux?
-854. Text or a desktop: 'Start with text or a desktop' done for real, and is the result right in Linux?
-855. The start menu: 'How long the start menu waits' done for real, and is the result right in Linux?
-856. The usual editor: 'Usual programs' done for real, and is the result right in Linux?
-857. Dates and numbers: 'Dates and numbers' done for real, and is the result right in Linux?
-858. The page with the alerts: 'Alerts now' done for real, and is the result right in Linux?
-859. Services: 'Make a service of a program', 'See or edit a service', 'Stop', 'Remove a service you made', 'Service logs' done for real, and is the result right in Linux?
-860. Close and slow programs: 'Give a program less priority' done for real, and is the result right in Linux?
-861. Updates and packages: 'Keep one version', 'About a package', 'Which package a file is from' done for real, and is the result right in Linux?
-862. Clock language message: 'Change the time zone', 'Message at login', 'Restart the server', 'Cancel a planned restart' done for real, and is the result right in Linux?
-863. Logs: 'Room used by logs', 'Recent errors', 'Logs around a time' done for real, and is the result right in Linux?
-864. Scheduled jobs: 'Add a job', 'Change when a job runs', 'Turn a job on or off', 'Run a job now', 'Remove a job', 'All jobs' and 1 more done for real, and is the result right in Linux?
-865. Alerts: 'Warn me when something is wrong', 'Warn before a certificate expires', 'What to watch', 'Pause alerts', 'Earlier alerts', 'The last day in a picture' done for real, and is the result right in Linux?
-866. More about upkeep: 'Start with the server on or off', 'Make room', 'Updates waiting', 'Remove software', 'Clean up old packages', 'Repair broken packages' and 3 more done for real, and is the result right in Linux?
-867. Broken software: 'Repair broken packages' done for real, and is the result right in Linux?
+818. What a service depends on: 'What a service depends on' done for real, and is the result right in Linux?
+819. What a program does: 'Watch what a program does' done for real, and is the result right in Linux?
+820. A stress test: 'Stress test' done for real, and is the result right in Linux?
+821. Etc with a memory: 'History of /etc', 'Write down the changes in /etc', 'Bring back a file in /etc' done for real, and is the result right in Linux?
+822. Start options of the kernel: are they in the start menu file, and does undo take them out again?
+823. An older version: 'An older version of a package' done for real, and is the result right in Linux?
+824. Programs that crashed: 'Programs that crashed' done for real, and is the result right in Linux?
+825. My name in git: 'Your name and mail for Git' done for real, and is the result right in Linux?
+826. A script when a webhook comes: 'Run a script when a webhook comes', 'Remove a webhook', 'All webhooks', 'Address of a webhook' done for real, and is the result right in Linux?
+827. All jobs that only show something: does every one say what Linux says too?
+828. A report: 'Create a report' done for real, and is the result right in Linux?
+829. End a program: 'Close a program', 'Force close' done for real, and is the result right in Linux?
+830. The failed mark: 'Clear the failed mark', 'Failed services' done for real, and is the result right in Linux?
+831. Files a program has open: 'Files a program has open' done for real, and is the result right in Linux?
+832. Search the logs: 'Search logs', 'Service logs' done for real, and is the result right in Linux?
+833. A short name: 'A short name for a command' done for real, and is the result right in Linux?
+834. A downloaded package: 'Install a downloaded package' done for real, and is the result right in Linux?
+835. Find software: 'Find software', 'About a package', 'What an update changes' done for real, and is the result right in Linux?
+836. The next debian: 'Move to a new Debian version' done for real, and is the result right in Linux?
+837. More looks: 'Status of a service', 'Look up with one DNS server' done for real, and is the result right in Linux?
+838. Language of the server: 'Language of the server' done for real, and is the result right in Linux?
+839. Kernel settings: 'Change a setting of it', 'Take a kernel setting back', 'Settings of the kernel' done for real, and is the result right in Linux?
+840. Kernel modules: 'Unload a module', 'Never load a module', 'Load a module', 'Drivers and modules' done for real, and is the result right in Linux?
+841. Kernels: 'Kernels', 'Choose the kernel', 'Remove old kernels', 'Install another kernel' done for real, and is the result right in Linux?
+842. Keyboard: 'Keyboard layout', 'Graphics cards', 'Install a graphics driver' done for real, and is the result right in Linux?
+843. Logs are cut: 'Change how a log is cut', 'Cut a log that grows', 'No longer cut a log', 'Cut a log now', 'How logs are cut' done for real, and is the result right in Linux?
+844. Limit a service: 'Limit memory and processor' done for real, and is the result right in Linux?
+845. When a file changes: 'Run a job when a file changes', 'Remove one of those', 'Jobs that wait for a file' done for real, and is the result right in Linux?
+846. A runner for gitlab: 'Add a runner', 'Remove a runner', 'Runners for GitHub and GitLab' done for real, and is the result right in Linux?
+847. Firmware of the hardware: 'Fixes for the processor', 'Install new firmware', 'Firmware of the hardware' done for real, and is the result right in Linux?
+848. A desktop from another computer: 'A desktop from another computer', 'Remove the remote desktop', 'Who may use the remote desktop', 'The remote desktop', 'End the desktop of somebody' done for real, and is the result right in Linux?
+849. J looks after itself: 'Version of j++', 'What is new in j++', 'The manual of j++', 'Tell the makers about a problem' done for real, and is the result right in Linux?
+850. A newer version of j: 'Update j++' done for real, and is the result right in Linux?
+851. Settings for another server: 'Save the settings of j++', 'Use settings of j++ from a file' done for real, and is the result right in Linux?
+852. About this server: 'About this server', 'All devices' done for real, and is the result right in Linux?
+853. The power button and the lid: 'What the power button does', 'When a laptop is closed' done for real, and is the result right in Linux?
+854. Never sleep: 'Let the server sleep' done for real, and is the result right in Linux?
+855. Text or a desktop: 'Start with text or a desktop' done for real, and is the result right in Linux?
+856. The start menu: 'How long the start menu waits' done for real, and is the result right in Linux?
+857. The usual editor: 'Usual programs' done for real, and is the result right in Linux?
+858. Dates and numbers: 'Dates and numbers' done for real, and is the result right in Linux?
+859. The page with the alerts: 'Alerts now' done for real, and is the result right in Linux?
+860. Services: 'Make a service of a program', 'See or edit a service', 'Stop', 'Remove a service you made', 'Service logs' done for real, and is the result right in Linux?
+861. Close and slow programs: 'Give a program less priority' done for real, and is the result right in Linux?
+862. Updates and packages: 'Keep one version', 'About a package', 'Which package a file is from' done for real, and is the result right in Linux?
+863. Clock language message: 'Change the time zone', 'Message at login', 'Restart the server', 'Cancel a planned restart' done for real, and is the result right in Linux?
+864. Logs: 'Room used by logs', 'Recent errors', 'Logs around a time' done for real, and is the result right in Linux?
+865. Scheduled jobs: 'Add a job', 'Change when a job runs', 'Turn a job on or off', 'Run a job now', 'Remove a job', 'All jobs' and 1 more done for real, and is the result right in Linux?
+866. Alerts: 'Warn me when something is wrong', 'Warn before a certificate expires', 'What to watch', 'Pause alerts', 'Earlier alerts', 'The last day in a picture' done for real, and is the result right in Linux?
+867. More about upkeep: 'Start with the server on or off', 'Make room', 'Updates waiting', 'Remove software', 'Clean up old packages', 'Repair broken packages' and 3 more done for real, and is the result right in Linux?
+868. Broken software: 'Repair broken packages' done for real, and is the result right in Linux?
 
 ## Done for real: Local network
 
-868. Printers: 'Print a test page', 'Print a file', 'Pause it, or let it go on', 'Delete a print job', 'Paper and two sides', 'For the whole network, or not' and 5 more done for real, and is the result right in Linux?
-869. Share visits: 'Share visits between servers', 'Add a server that shares the work', 'Take a server out, or put it back', 'Remove a server from it', 'Stop sharing visits', 'Who does the work' done for real, and is the result right in Linux?
-870. Take over: 'Move the shared address', 'What must work', 'Stop taking over', 'Who has the shared address', 'Let a second server take over' done for real, and is the result right in Linux?
-871. Share the internet: 'Share the internet', 'Stop sharing the internet', 'What is shared and sent on' done for real, and is the result right in Linux?
-872. Send a port on: 'Send a port to another computer', 'Stop sending a port on', 'What is shared and sent on' done for real, and is the result right in Linux?
-873. Give out addresses: 'Give out addresses', 'Always the same address', 'Stop a fixed address', 'Stop giving out addresses', 'Who has which address', 'Look for DHCP servers' done for real, and is the result right in Linux?
-874. Answer names: 'Answer names for the network', 'Add a name', 'Block a website', 'Allow a blocked website', 'Remove a name', 'Give out addresses' and 4 more done for real, and is the result right in Linux?
-875. A web proxy: 'Block a site in the proxy', 'Allow a blocked site', 'Turn it on or off', 'Remove the web proxy', 'Status', 'Set up a web proxy' and 2 more done for real, and is the result right in Linux?
-876. Give the time: 'Give others the time', 'Stop giving the time', 'Who asks for the time' done for real, and is the result right in Linux?
+869. Printers: 'Print a test page', 'Print a file', 'Pause it, or let it go on', 'Delete a print job', 'Paper and two sides', 'For the whole network, or not' and 5 more done for real, and is the result right in Linux?
+870. Share visits: 'Share visits between servers', 'Add a server that shares the work', 'Take a server out, or put it back', 'Remove a server from it', 'Stop sharing visits', 'Who does the work' done for real, and is the result right in Linux?
+871. Take over: 'Move the shared address', 'What must work', 'Stop taking over', 'Who has the shared address', 'Let a second server take over' done for real, and is the result right in Linux?
+872. Share the internet: 'Share the internet', 'Stop sharing the internet', 'What is shared and sent on' done for real, and is the result right in Linux?
+873. Send a port on: 'Send a port to another computer', 'Stop sending a port on', 'What is shared and sent on' done for real, and is the result right in Linux?
+874. Give out addresses: 'Give out addresses', 'Always the same address', 'Stop a fixed address', 'Stop giving out addresses', 'Who has which address', 'Look for DHCP servers' done for real, and is the result right in Linux?
+875. Answer names: 'Answer names for the network', 'Add a name', 'Block a website', 'Allow a blocked website', 'Remove a name', 'Give out addresses' and 4 more done for real, and is the result right in Linux?
+876. A web proxy: 'Block a site in the proxy', 'Allow a blocked site', 'Turn it on or off', 'Remove the web proxy', 'Status', 'Set up a web proxy' and 2 more done for real, and is the result right in Linux?
+877. Give the time: 'Give others the time', 'Stop giving the time', 'Who asks for the time' done for real, and is the result right in Linux?
 
 ## Done for real: Machines
 
-877. A server like this one: 'Make a server like this one', 'Add a server' done for real, and is the result right in Linux?
-878. Many servers: 'Run a command on many', 'Copy', 'Install updates on many', 'Updates by themselves', 'Put servers in groups', 'Remove a server from the list' and 4 more done for real, and is the result right in Linux?
-879. A virtual machine: 'Make a virtual machine', 'Snapshot a machine', 'Stop one', 'Pause or go on', 'Restart one', 'Memory and processors' and 14 more done for real, and is the result right in Linux?
-880. Discs for virtual machines: 'Make a virtual machine', 'Put in or take out a disc', 'Delete one', 'Delete a disc', 'All discs' done for real, and is the result right in Linux?
-881. A small linux system: 'Make a Linux system', 'Most memory it may use', 'Start with the server on or off', 'Stop one', 'Copy one', 'Start one' and 4 more done for real, and is the result right in Linux?
-882. A playbook of ansible: 'Run a playbook of Ansible' done for real, and is the result right in Linux?
-883. A plan of terraform: 'Take down what Terraform made' done for real, and is the result right in Linux?
-884. A domain for windows computers: 'A domain controller', 'Add a person to the Windows domain', 'New password in the Windows domain', 'Turn a person of the domain off or on', 'Add somebody to a group of the domain', 'Delete a person of the domain' and 4 more done for real, and is the result right in Linux?
+878. A server like this one: 'Make a server like this one', 'Add a server' done for real, and is the result right in Linux?
+879. A file and a service over there: 'Copy a file to many', 'Restart a service on many', 'Add a server' done for real, and is the result right in Linux?
+880. A virtual machine: 'Make a virtual machine', 'Snapshot a machine', 'Stop one', 'Pause or go on', 'Restart one', 'Memory and processors' and 14 more done for real, and is the result right in Linux?
+881. Discs for virtual machines: 'Make a virtual machine', 'Put in or take out a disc', 'Delete one', 'Delete a disc', 'All discs' done for real, and is the result right in Linux?
+882. A small linux system: 'Make a Linux system', 'Most memory it may use', 'Start with the server on or off', 'Stop one', 'Copy one', 'Start one' and 4 more done for real, and is the result right in Linux?
+883. A playbook of ansible: 'Run a playbook of Ansible' done for real, and is the result right in Linux?
+884. A plan of terraform: 'Take down what Terraform made' done for real, and is the result right in Linux?
+885. A domain for windows computers: 'A domain controller', 'Add a person to the Windows domain', 'New password in the Windows domain', 'Turn a person of the domain off or on', 'Add somebody to a group of the domain', 'Delete a person of the domain' and 4 more done for real, and is the result right in Linux?
+886. Many servers: 'Run a command on many', 'Copy', 'Install updates on many', 'Updates by themselves', 'Put servers in groups', 'Remove a server from the list' and 4 more done for real, and is the result right in Linux?
 
 ## Done for real: Mail server
 
-885. A mail server: 'Set up a mail server', 'All mailboxes', 'Status', 'Sent and received', 'What happened to a mail', 'Refused and returned' and 2 more done for real, and is the result right in Linux?
-886. Mailboxes: 'Add a mailbox', 'New password for a mailbox', 'How big it may get', 'Lock or unlock a mailbox', 'Away message', 'All mailboxes' and 1 more done for real, and is the result right in Linux?
-887. More mail addresses: 'Another address or forward', 'Mail to unknown addresses', 'Remove an address', 'Add a mail domain', 'Remove a mail domain', 'Add a mailbox' and 2 more done for real, and is the result right in Linux?
-888. Spam in the mail: 'Block a sender', 'Always let a sender in', 'Take a sender off the lists', 'How strict it is', 'What the filter found' done for real, and is the result right in Linux?
-889. Webmail: 'Mail in the browser' done for real, and is the result right in Linux?
-890. Mail server settings: 'Send through a provider', 'Turn it on or off', 'Remove a mailbox', 'Remove the mail server', 'Certificate', 'Settings for phones' and 3 more done for real, and is the result right in Linux?
-891. Mail: 'Let this server send mail', 'Warn me when something is wrong', 'Mail that is waiting', 'Send a test mail' done for real, and is the result right in Linux?
+887. A mail server: 'Set up a mail server', 'All mailboxes', 'Status', 'Sent and received', 'What happened to a mail', 'Refused and returned' and 2 more done for real, and is the result right in Linux?
+888. Mailboxes: 'Add a mailbox', 'New password for a mailbox', 'How big it may get', 'Lock or unlock a mailbox', 'Away message', 'All mailboxes' and 1 more done for real, and is the result right in Linux?
+889. More mail addresses: 'Another address or forward', 'Mail to unknown addresses', 'Remove an address', 'Add a mail domain', 'Remove a mail domain', 'Add a mailbox' and 2 more done for real, and is the result right in Linux?
+890. Spam in the mail: 'Block a sender', 'Always let a sender in', 'Take a sender off the lists', 'How strict it is', 'What the filter found' done for real, and is the result right in Linux?
+891. Webmail: 'Mail in the browser' done for real, and is the result right in Linux?
+892. Mail server settings: 'Send through a provider', 'Turn it on or off', 'Remove a mailbox', 'Remove the mail server', 'Certificate', 'Settings for phones' and 3 more done for real, and is the result right in Linux?
+893. Mail: 'Let this server send mail', 'Warn me when something is wrong', 'Mail that is waiting', 'Send a test mail' done for real, and is the result right in Linux?
 
 ## Done for real: Monitoring
 
-892. How much downtime is left this month: does the number come from the real measurements?
-893. The battery: 'Set up the battery (UPS)', 'Stop using the battery', 'Temperature', 'Battery for power cuts', 'Ready for a power cut?' done for real, and is the result right in Linux?
-894. Graphs of a server: 'Set up monitoring', 'How long the numbers are kept', 'How busy a server was', 'All servers next to each other', 'Status of the monitoring' done for real, and is the result right in Linux?
-895. Watch websites: 'Watch a website', 'Stop watching something', 'Everything that is watched', 'How often they could be reached', 'How fast a website answered' done for real, and is the result right in Linux?
-896. Watch a switch: 'Watch a router or switch', 'Stop watching something', 'Traffic of a device', 'Everything that is watched' done for real, and is the result right in Linux?
-897. Watch another server: 'Watch other servers', 'Stop watching something', 'All servers next to each other', 'How busy a server was' done for real, and is the result right in Linux?
-898. Graphs in the browser: 'Graphs in the browser', 'Remove Grafana' done for real, and is the result right in Linux?
-899. Stop monitoring: 'Remove the monitoring', 'How busy a server was' done for real, and is the result right in Linux?
-900. Logs of other servers: 'Collect logs here', 'Take the logs of a device', 'How long they are kept', 'Send this server's logs elsewhere', 'Stop collecting logs', 'Take no logs from a server any more' and 4 more done for real, and is the result right in Linux?
-901. Own rules for alerts: 'Add an alert rule', 'Remove an alert rule', 'Set up monitoring', 'My own alert rules' done for real, and is the result right in Linux?
+894. How much downtime is left this month: does the number come from the real measurements?
+895. The battery: 'Set up the battery (UPS)', 'Stop using the battery', 'Temperature', 'Battery for power cuts', 'Ready for a power cut?' done for real, and is the result right in Linux?
+896. Graphs of a server: 'Set up monitoring', 'How long the numbers are kept', 'How busy a server was', 'All servers next to each other', 'Status of the monitoring' done for real, and is the result right in Linux?
+897. Watch websites: 'Watch a website', 'Stop watching something', 'Everything that is watched', 'How often they could be reached', 'How fast a website answered' done for real, and is the result right in Linux?
+898. Watch a switch: 'Watch a router or switch', 'Stop watching something', 'Traffic of a device', 'Everything that is watched' done for real, and is the result right in Linux?
+899. Watch another server: 'Watch other servers', 'Stop watching something', 'All servers next to each other', 'How busy a server was' done for real, and is the result right in Linux?
+900. Graphs in the browser: 'Graphs in the browser', 'Remove Grafana' done for real, and is the result right in Linux?
+901. Stop monitoring: 'Remove the monitoring', 'How busy a server was' done for real, and is the result right in Linux?
+902. Logs of other servers: 'Collect logs here', 'Take the logs of a device', 'How long they are kept', 'Send this server's logs elsewhere', 'Stop collecting logs', 'Take no logs from a server any more' and 4 more done for real, and is the result right in Linux?
+903. Own rules for alerts: 'Add an alert rule', 'Remove an alert rule', 'Set up monitoring', 'My own alert rules' done for real, and is the result right in Linux?
 
 ## Done for real: Network
 
-902. The size of packets: 'Size of the packets (MTU)' done for real, and is the result right in Linux?
-903. Ask the network: 'Ping', 'Look up a name', 'Speed and errors of a card', 'The way to a server', 'Test a port of this server', 'Check everything at once' and 1 more done for real, and is the result right in Linux?
-904. What a website answers: 'Free a port', 'What a website answers first' done for real, and is the result right in Linux?
-905. Restart the network: 'Restart the network' done for real, and is the result right in Linux?
-906. Networks set up by Debian itself (ifupdown): fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
-907. Networks set up by systemd-networkd: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
-908. Networks set up by Netplan: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
-909. Networks set up by NetworkManager: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
-910. Capture traffic: 'Capture traffic', 'What was captured', 'Delete captures' done for real, and is the result right in Linux?
-911. Who uses the network: 'Install software', 'Speed between two servers', 'Limit the speed of a card', 'Which program uses it' done for real, and is the result right in Linux?
-912. Dynamic dns: 'A name for a changing address', 'Send the address now', 'Stop following with a name', 'Names that follow this server' done for real, and is the result right in Linux?
-913. Wake a computer: 'Wake a computer', 'Forget one of them', 'Computers I can wake', 'Let others wake this server' done for real, and is the result right in Linux?
-914. Through a proxy: 'No longer use the proxy', 'Go out through a web proxy' done for real, and is the result right in Linux?
-915. Wi-Fi with Debian's own tools (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
-916. Wi-Fi with NetworkManager (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
-917. Vpn with wireguard: 'Set up a VPN', 'Add a laptop or phone', 'What VPN devices may reach', 'Remove a device', 'Turn the VPN on or off', 'Remove the VPN' and 2 more done for real, and is the result right in Linux?
-918. Vpn with openvpn: 'Set up a VPN', 'Add a laptop or phone', 'Remove a device', 'Remove the VPN', 'Who's connected' done for real, and is the result right in Linux?
-919. This server in another vpn: 'Connect this server to a VPN', 'Disconnect from a VPN', 'Who's connected' done for real, and is the result right in Linux?
-920. A wifi network of this server: 'A Wi-Fi network of this server', 'Turn the Wi-Fi network off', 'Who is in this Wi-Fi network' done for real, and is the result right in Linux?
-921. Ipv6 off and on: 'IPv6 on or off' done for real, and is the result right in Linux?
-922. Names and hosts: 'Add a name for an address', 'Remove a name', 'Change the server name' done for real, and is the result right in Linux?
-923. Ports in use: 'Free a port', 'Which app uses a port', 'Test a port elsewhere' done for real, and is the result right in Linux?
-924. The address: 'Fixed or automatic address', 'DNS servers in use' done for real, and is the result right in Linux?
-925. Names from another dns server: 'Change the DNS servers', 'Forget old answers', 'Turn a card on or off' done for real, and is the result right in Linux?
+904. The size of packets: 'Size of the packets (MTU)' done for real, and is the result right in Linux?
+905. Ask the network: 'Ping', 'Look up a name', 'Speed and errors of a card', 'The way to a server', 'Test a port of this server', 'Check everything at once' and 1 more done for real, and is the result right in Linux?
+906. What a website answers: 'Free a port', 'What a website answers first' done for real, and is the result right in Linux?
+907. Restart the network: 'Restart the network' done for real, and is the result right in Linux?
+908. Networks set up by Debian itself (ifupdown): fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+909. Networks set up by systemd-networkd: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+910. Networks set up by Netplan: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+911. Networks set up by NetworkManager: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+912. Capture traffic: 'Capture traffic', 'What was captured', 'Delete captures' done for real, and is the result right in Linux?
+913. Who uses the network: 'Install software', 'Speed between two servers', 'Limit the speed of a card', 'Which program uses it' done for real, and is the result right in Linux?
+914. Dynamic dns: 'A name for a changing address', 'Send the address now', 'Stop following with a name', 'Names that follow this server' done for real, and is the result right in Linux?
+915. Wake a computer: 'Wake a computer', 'Forget one of them', 'Computers I can wake', 'Let others wake this server' done for real, and is the result right in Linux?
+916. Through a proxy: 'No longer use the proxy', 'Go out through a web proxy' done for real, and is the result right in Linux?
+917. Wi-Fi with Debian's own tools (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
+918. Wi-Fi with NetworkManager (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
+919. Vpn with wireguard: 'Set up a VPN', 'Add a laptop or phone', 'What VPN devices may reach', 'Remove a device', 'Turn the VPN on or off', 'Remove the VPN' and 2 more done for real, and is the result right in Linux?
+920. Vpn with openvpn: 'Set up a VPN', 'Add a laptop or phone', 'Remove a device', 'Remove the VPN', 'Who's connected' done for real, and is the result right in Linux?
+921. This server in another vpn: 'Connect this server to a VPN', 'Disconnect from a VPN', 'Who's connected' done for real, and is the result right in Linux?
+922. A wifi network of this server: 'A Wi-Fi network of this server', 'Turn the Wi-Fi network off', 'Who is in this Wi-Fi network' done for real, and is the result right in Linux?
+923. Ipv6 off and on: 'IPv6 on or off' done for real, and is the result right in Linux?
+924. Names and hosts: 'Add a name for an address', 'Remove a name', 'Change the server name' done for real, and is the result right in Linux?
+925. Ports in use: 'Free a port', 'Which app uses a port', 'Test a port elsewhere' done for real, and is the result right in Linux?
+926. The address: 'Fixed or automatic address', 'DNS servers in use' done for real, and is the result right in Linux?
+927. Names from another dns server: 'Change the DNS servers', 'Forget old answers', 'Turn a card on or off' done for real, and is the result right in Linux?
 
 ## Done for real: People and access
 
-926. A message to everybody: 'Message to everybody logged in' done for real, and is the result right in Linux?
-927. Look at people: 'Who is in a group' done for real, and is the result right in Linux?
-928. A key of my own: 'Make my own key' done for real, and is the result right in Linux?
-929. My own password: 'New password at next login' done for real, and is the result right in Linux?
-930. Two steps: 'Two-step login', 'Turn two-step login off', 'Who has two-step login' done for real, and is the result right in Linux?
-931. Login hours: 'Login only at certain hours', 'All login hours' done for real, and is the result right in Linux?
-932. Person limits: 'Limit memory and processor', 'Who uses how much' done for real, and is the result right in Linux?
-933. Recordings: 'Record what somebody types', 'Recorded sessions', 'Stop recording somebody', 'Play a recorded session' done for real, and is the result right in Linux?
-934. Environment: 'Set an environment variable', 'Remove an environment variable', 'All environment variables' done for real, and is the result right in Linux?
-935. Own directory: 'Make your own user directory', 'Add a person to it', 'Its groups', 'New password in it', 'Remove a person from it', 'Remove your directory' and 2 more done for real, and is the result right in Linux?
-936. Joins a domain: 'Is it connected?' done for real, and is the result right in Linux?
-937. Without j the server goes on: 'Record what somebody types', 'Remove j++' done for real, and is the result right in Linux?
-938. People & access on the home screen: does somebody who logs in turn orange, and white again after logging out?
-939. Add a person: 'Add a person' done for real, and is the result right in Linux?
-940. Add an admin with own password: 'Add a person', 'Take admin rights away' done for real, and is the result right in Linux?
-941. Lock and unlock a person: 'Lock or unlock' done for real, and is the result right in Linux?
-942. Remove a person and keep the password: 'Remove a person' done for real, and is the result right in Linux?
-943. Rename and expire a person: 'Change a login name', 'Account that ends on a date' done for real, and is the result right in Linux?
-944. The last admin stays: 'Take admin rights away', 'Lock or unlock', 'Remove a person' done for real, and is the result right in Linux?
-945. Many people and groups: 'Add many people from a list', 'Create a group', 'Take a person out of a group', 'Add a person to a group', 'Remove a group' done for real, and is the result right in Linux?
-946. Allow somebody one admin command: does this command work for them, and no other one?
-947. Passwords: 'Reset a password', 'New password at next login', 'How long a password lasts' done for real, and is the result right in Linux?
-948. Lock after wrong passwords: 'Lock after wrong passwords', 'Lock or unlock' done for real, and is the result right in Linux?
-949. Login keys: 'Add a key', 'Remove a key', 'Whose keys are here' done for real, and is the result right in Linux?
-950. Roles: 'Give a role', 'Take a role away' done for real, and is the result right in Linux?
-951. Company login: 'Connect to an LDAP server', 'Who may log in', 'Give a role', 'Leave the domain', 'Test a person', 'Is it connected?' done for real, and is the result right in Linux?
-952. Join a company domain (Active Directory, played by Samba): can only the allowed people log in, and nobody after leaving it?
-953. More about people: 'Change name or shell', 'Make someone an admin', 'Log someone out', 'Who never logged in', 'Password rules' done for real, and is the result right in Linux?
+928. A message to everybody: 'Message to everybody logged in' done for real, and is the result right in Linux?
+929. Look at people: 'Who is in a group' done for real, and is the result right in Linux?
+930. A key of my own: 'Make my own key' done for real, and is the result right in Linux?
+931. My own password: 'New password at next login' done for real, and is the result right in Linux?
+932. Two steps: 'Two-step login', 'Turn two-step login off', 'Who has two-step login' done for real, and is the result right in Linux?
+933. Login hours: 'Login only at certain hours', 'All login hours' done for real, and is the result right in Linux?
+934. Person limits: 'Limit memory and processor', 'Who uses how much' done for real, and is the result right in Linux?
+935. Recordings: 'Record what somebody types', 'Recorded sessions', 'Stop recording somebody', 'Play a recorded session' done for real, and is the result right in Linux?
+936. Environment: 'Set an environment variable', 'Remove an environment variable', 'All environment variables' done for real, and is the result right in Linux?
+937. Own directory: 'Make your own user directory', 'Add a person to it', 'Its groups', 'New password in it', 'Remove a person from it', 'Remove your directory' and 2 more done for real, and is the result right in Linux?
+938. Joins a domain: 'Is it connected?' done for real, and is the result right in Linux?
+939. Without j the server goes on: 'Record what somebody types', 'Remove j++' done for real, and is the result right in Linux?
+940. People & access on the home screen: does somebody who logs in turn orange, and white again after logging out?
+941. Add a person: 'Add a person' done for real, and is the result right in Linux?
+942. Add an admin with own password: 'Add a person', 'Take admin rights away' done for real, and is the result right in Linux?
+943. Lock and unlock a person: 'Lock or unlock' done for real, and is the result right in Linux?
+944. Remove a person and keep the password: 'Remove a person' done for real, and is the result right in Linux?
+945. Rename and expire a person: 'Change a login name', 'Account that ends on a date' done for real, and is the result right in Linux?
+946. The last admin stays: 'Take admin rights away', 'Lock or unlock', 'Remove a person' done for real, and is the result right in Linux?
+947. Many people and groups: 'Add many people from a list', 'Create a group', 'Take a person out of a group', 'Add a person to a group', 'Remove a group' done for real, and is the result right in Linux?
+948. Allow somebody one admin command: does this command work for them, and no other one?
+949. Passwords: 'Reset a password', 'New password at next login', 'How long a password lasts' done for real, and is the result right in Linux?
+950. Lock after wrong passwords: 'Lock after wrong passwords', 'Lock or unlock' done for real, and is the result right in Linux?
+951. Login keys: 'Add a key', 'Remove a key', 'Whose keys are here' done for real, and is the result right in Linux?
+952. Roles: 'Give a role', 'Take a role away' done for real, and is the result right in Linux?
+953. Company login: 'Connect to an LDAP server', 'Who may log in', 'Give a role', 'Leave the domain', 'Test a person', 'Is it connected?' done for real, and is the result right in Linux?
+954. Join a company domain (Active Directory, played by Samba): can only the allowed people log in, and nobody after leaving it?
+955. More about people: 'Change name or shell', 'Make someone an admin', 'Log someone out', 'Who never logged in', 'Password rules' done for real, and is the result right in Linux?
 
 ## Done for real: Security
 
-954. Let an address in again: 'Unblock an address' done for real, and is the result right in Linux?
-955. Encrypt a part of the disk: 'Encrypt a disk', 'All encrypted disks', 'Lock it', 'Open a locked disk', 'Change its password', 'Save its start' and 2 more done for real, and is the result right in Linux?
-956. Encrypt a whole disk: 'Encrypt a disk', 'Lock it', 'Erase an encrypted disk' done for real, and is the result right in Linux?
-957. Look for viruses: 'Look for viruses', 'Lock a virus away', 'What is locked away', 'Look for them every night' done for real, and is the result right in Linux?
-958. Look for rootkits: 'Look for hidden programs' done for real, and is the result right in Linux?
-959. Alarm for files: 'Alarm when files change', 'Which files changed', 'The changes are right' done for real, and is the result right in Linux?
-960. Own certificates: 'Make an authority', 'Sign a certificate', 'All own certificates', 'Add a site', 'Use one for a site', 'Get it as a file' and 4 more done for real, and is the result right in Linux?
-961. A safe for passwords: 'Make a safe', 'Put one in', 'Throw one out', 'New password for the safe', 'Copy it to another place', 'What is in the safe' and 1 more done for real, and is the result right in Linux?
-962. What goes out: 'Block or allow something going out', 'Only let out what is needed', 'Remove a rule for going out', 'What may go out', 'What the firewall lets in' done for real, and is the result right in Linux?
-963. Block countries: 'Block whole countries', 'Let a country in again', 'Fresh lists of countries', 'Which countries are blocked' done for real, and is the result right in Linux?
-964. Locked in programs: 'Lock one in, or let it out', 'Programs that are locked in', 'What was refused' done for real, and is the result right in Linux?
-965. Usb devices: 'Which USB devices work', 'USB devices' done for real, and is the result right in Linux?
-966. Firewall: 'Turn the firewall on or off', 'Open a port', 'Close a port', 'Block an address', 'Delete a rule', 'What the firewall lets in' done for real, and is the result right in Linux?
-967. Remote login settings: 'Password login on or off', 'Login as root on or off', 'Who may log in', 'Change the port', 'Log out people who do nothing', 'Restart remote login' and 2 more done for real, and is the result right in Linux?
-968. Break in protection: 'Turn it on', 'Delete a rule', 'Never block an address', 'Status', 'How strict', 'Blocked addresses' done for real, and is the result right in Linux?
-969. Who did what: 'Lock or unlock', 'Undo an older change', 'How long changes stay unlocked', 'Who changed what', 'What I did in j++' done for real, and is the result right in Linux?
-970. Automatic updates: 'Install them automatically' done for real, and is the result right in Linux?
-971. Logs to a log server: 'Send logs to a log server' done for real, and is the result right in Linux?
-972. Always let in and free: 'Always allow an address', 'Delete a rule', 'Turn it on', 'Blocked addresses' done for real, and is the result right in Linux?
-973. All updates: 'Install security updates now', 'Install all updates' done for real, and is the result right in Linux?
-974. More about security: 'Save the log to a file', 'Changed program files', 'Look-only mode on or off', 'Send logs to a log server', 'Security check' done for real, and is the result right in Linux?
+956. Let an address in again: 'Unblock an address' done for real, and is the result right in Linux?
+957. Encrypt a part of the disk: 'Encrypt a disk', 'All encrypted disks', 'Lock it', 'Open a locked disk', 'Change its password', 'Save its start' and 2 more done for real, and is the result right in Linux?
+958. Encrypt a whole disk: 'Encrypt a disk', 'Lock it', 'Erase an encrypted disk' done for real, and is the result right in Linux?
+959. Look for viruses: 'Look for viruses', 'Lock a virus away', 'What is locked away', 'Look for them every night' done for real, and is the result right in Linux?
+960. Look for rootkits: 'Look for hidden programs' done for real, and is the result right in Linux?
+961. Alarm for files: 'Alarm when files change', 'Which files changed', 'The changes are right' done for real, and is the result right in Linux?
+962. Own certificates: 'Make an authority', 'Sign a certificate', 'All own certificates', 'Add a site', 'Use one for a site', 'Get it as a file' and 4 more done for real, and is the result right in Linux?
+963. A safe for passwords: 'Make a safe', 'Put one in', 'Throw one out', 'New password for the safe', 'Copy it to another place', 'What is in the safe' and 1 more done for real, and is the result right in Linux?
+964. What goes out: 'Block or allow something going out', 'Only let out what is needed', 'Remove a rule for going out', 'What may go out', 'What the firewall lets in' done for real, and is the result right in Linux?
+965. Block countries: 'Block whole countries', 'Let a country in again', 'Fresh lists of countries', 'Which countries are blocked' done for real, and is the result right in Linux?
+966. Locked in programs: 'Lock one in, or let it out', 'Programs that are locked in', 'What was refused' done for real, and is the result right in Linux?
+967. Usb devices: 'Which USB devices work', 'USB devices' done for real, and is the result right in Linux?
+968. Firewall: 'Turn the firewall on or off', 'Open a port', 'Close a port', 'Block an address', 'Delete a rule', 'What the firewall lets in' done for real, and is the result right in Linux?
+969. Remote login settings: 'Password login on or off', 'Login as root on or off', 'Who may log in', 'Change the port', 'Log out people who do nothing', 'Restart remote login' and 2 more done for real, and is the result right in Linux?
+970. Break in protection: 'Turn it on', 'Delete a rule', 'Never block an address', 'Status', 'How strict', 'Blocked addresses' done for real, and is the result right in Linux?
+971. Who did what: 'Lock or unlock', 'Undo an older change', 'How long changes stay unlocked', 'Who changed what', 'What I did in j++' done for real, and is the result right in Linux?
+972. Automatic updates: 'Install them automatically' done for real, and is the result right in Linux?
+973. Logs to a log server: 'Send logs to a log server' done for real, and is the result right in Linux?
+974. Always let in and free: 'Always allow an address', 'Delete a rule', 'Turn it on', 'Blocked addresses' done for real, and is the result right in Linux?
+975. All updates: 'Install security updates now', 'Install all updates' done for real, and is the result right in Linux?
+976. More about security: 'Save the log to a file', 'Changed program files', 'Look-only mode on or off', 'Send logs to a log server', 'Security check' done for real, and is the result right in Linux?
 
 ## Done for real: Settings
 
-975. Settings: does every card show what Linux says?
+977. Settings: does every card show what Linux says?
 
 ## Done for real: Websites
 
-976. How many visitors: 'How many visitors a site takes' done for real, and is the result right in Linux?
-977. Two versions: 'Two versions of a site' done for real, and is the result right in Linux?
-978. A status page: 'A status page' done for real, and is the result right in Linux?
-979. Look at the visits: 'Most visited pages', 'Busiest visitors', 'Errors by type', 'Check settings for mistakes', 'Error log' done for real, and is the result right in Linux?
-980. Pages kept: 'Send a site to an app', 'Keep copies of pages', 'Throw the copies away' done for real, and is the result right in Linux?
-981. Visits limited: 'Limit visits per second' done for real, and is the result right in Linux?
-982. Own error page: 'Own error page' done for real, and is the result right in Linux?
-983. Php values: 'Let a site use PHP', 'PHP settings', 'Install PHP' done for real, and is the result right in Linux?
-984. Site from git: 'Put a site online from Git', 'Get the newest version now', 'Show an older version', 'How often it follows Git', 'Take a site from Git offline', 'All sites from Git' and 1 more done for real, and is the result right in Linux?
-985. Sites on apache: 'Add a site', 'Turn a site on or off', 'Domains of a site', 'Ask for a password on a site', 'Let a site use PHP', 'Send a site to an app' and 6 more done for real, and is the result right in Linux?
-986. Wordpress: 'Install a ready-made site', 'New password for WordPress', 'Remove a ready-made site', 'All ready-made sites' done for real, and is the result right in Linux?
-987. Nextcloud: 'Install a ready-made site', 'Remove a ready-made site', 'All ready-made sites' done for real, and is the result right in Linux?
-988. Any web app: 'Install a ready-made site', 'Remove a ready-made site' done for real, and is the result right in Linux?
-989. Wild certificate: 'Add a site', 'Certificate for all names of a domain' done for real, and is the result right in Linux?
-990. Names at cloudflare: 'Set a name at Cloudflare', 'Remove a name at Cloudflare', 'Names at Cloudflare' done for real, and is the result right in Linux?
-991. A website: 'Add a site', 'Add a domain to a site', 'Remove a domain from a site', 'Ask for a password on a site', 'Show a "back soon" page', 'Copy a site' and 4 more done for real, and is the result right in Linux?
-992. Https for a website: 'Add a site', 'Make a test certificate', 'Always use HTTPS', 'Add your own certificate', 'Ask a company for a certificate', 'All certificates' done for real, and is the result right in Linux?
-993. Web server settings: 'Add a site' done for real, and is the result right in Linux?
-994. The web server itself: 'Add a site', 'Site settings', 'Edit settings', 'Stop or start', 'Reload settings', 'Restart' and 10 more done for real, and is the result right in Linux?
-995. Free certificates: 'Add a site', 'Get a free certificate', 'Renew now', 'Renew one certificate', 'Automatic renewal on or off', 'Revoke a certificate' and 2 more done for real, and is the result right in Linux?
+978. How many visitors: 'How many visitors a site takes' done for real, and is the result right in Linux?
+979. Two versions: 'Two versions of a site' done for real, and is the result right in Linux?
+980. A status page: 'A status page' done for real, and is the result right in Linux?
+981. Look at the visits: 'Most visited pages', 'Busiest visitors', 'Errors by type', 'Check settings for mistakes', 'Error log' done for real, and is the result right in Linux?
+982. Pages kept: 'Send a site to an app', 'Keep copies of pages', 'Throw the copies away' done for real, and is the result right in Linux?
+983. Visits limited: 'Limit visits per second' done for real, and is the result right in Linux?
+984. Own error page: 'Own error page' done for real, and is the result right in Linux?
+985. Php values: 'Let a site use PHP', 'PHP settings', 'Install PHP' done for real, and is the result right in Linux?
+986. Site from git: 'Put a site online from Git', 'Get the newest version now', 'Show an older version', 'How often it follows Git', 'Take a site from Git offline', 'All sites from Git' and 1 more done for real, and is the result right in Linux?
+987. Sites on apache: 'Add a site', 'Turn a site on or off', 'Domains of a site', 'Ask for a password on a site', 'Let a site use PHP', 'Send a site to an app' and 6 more done for real, and is the result right in Linux?
+988. Wordpress: 'Install a ready-made site', 'New password for WordPress', 'Remove a ready-made site', 'All ready-made sites' done for real, and is the result right in Linux?
+989. Nextcloud: 'Install a ready-made site', 'Remove a ready-made site', 'All ready-made sites' done for real, and is the result right in Linux?
+990. Any web app: 'Install a ready-made site', 'Remove a ready-made site' done for real, and is the result right in Linux?
+991. Wild certificate: 'Add a site', 'Certificate for all names of a domain' done for real, and is the result right in Linux?
+992. Names at cloudflare: 'Set a name at Cloudflare', 'Remove a name at Cloudflare', 'Names at Cloudflare' done for real, and is the result right in Linux?
+993. A website: 'Add a site', 'Add a domain to a site', 'Remove a domain from a site', 'Ask for a password on a site', 'Show a "back soon" page', 'Copy a site' and 4 more done for real, and is the result right in Linux?
+994. Https for a website: 'Add a site', 'Make a test certificate', 'Always use HTTPS', 'Add your own certificate', 'Ask a company for a certificate', 'All certificates' done for real, and is the result right in Linux?
+995. Web server settings: 'Add a site' done for real, and is the result right in Linux?
+996. The web server itself: 'Add a site', 'Site settings', 'Edit settings', 'Stop or start', 'Reload settings', 'Restart' and 10 more done for real, and is the result right in Linux?
+997. Free certificates: 'Add a site', 'Get a free certificate', 'Renew now', 'Renew one certificate', 'Automatic renewal on or off', 'Revoke a certificate' and 2 more done for real, and is the result right in Linux?
 
 ## Done for real: right-click menus
 
-996. Right click on websites: 'Turn it off', 'Turn it on', 'Does it point here?', 'Check settings for mistakes', 'Reload settings', 'Restart' and 11 more done for real, and is the result right in Linux?
-997. Right click on a database of MariaDB: does everything in its menu really do it?
-998. Right click on a database of PostgreSQL: does everything in its menu really do it?
-999. Right click on redis: 'Clients connected', 'Save to disk now', 'Status and memory use', 'Open Redis' done for real, and is the result right in Linux?
-1000. Right click on files: 'Rename', 'Put it back', 'Move to the Trash', 'Delete for good', 'Compress', 'Extract here' and 7 more done for real, and is the result right in Linux?
-1001. Right click on shares: 'Who's connected', 'Change who can use it', 'Stop sharing' done for real, and is the result right in Linux?
-1002. Right click on people: 'Lock', 'Unlock', 'Reset password', 'Add to a group', 'Make admin', 'Last admin actions' and 16 more done for real, and is the result right in Linux?
-1003. Right click on containers: 'CPU and memory', 'Logs', 'Restart', 'Stop', 'Why it stopped', 'Start' and 8 more done for real, and is the result right in Linux?
-1004. Right click on networking: 'Speed and errors', 'Traffic now', 'Stop python3', 'Its addresses', 'Who owns it', 'Which app uses it' and 1 more done for real, and is the result right in Linux?
-1005. Right click on firewall: 'Turn it off', 'Turn it on', 'Change it', 'Delete the rule', 'What it allows or blocks' done for real, and is the result right in Linux?
-1006. Right click on banned: 'Ban it for longer', 'Why it was banned', 'Unban it' done for real, and is the result right in Linux?
-1007. Right click on what changed: 'Undo it', 'Show the real command', 'Who did it' done for real, and is the result right in Linux?
-1008. Right click on services: 'Logs', 'Start at boot: turn off', 'Clear the failed mark', 'Check settings for mistakes', 'Reload settings', 'Stop' and 2 more done for real, and is the result right in Linux?
-1009. Right click on programs: 'Files it has open', 'Close it', 'Force close', 'Details' done for real, and is the result right in Linux?
-1010. Right click on packages: 'Hold it at this version', 'Let it update again', 'Turn it off', 'Turn it on', 'Remove it', 'What it is' and 3 more done for real, and is the result right in Linux?
-1011. Right click on a disk: 'Format it', 'Check for errors', 'Connect it', 'Biggest folders', 'Disconnect it' done for real, and is the result right in Linux?
-1012. Right click on swap: 'Turn it off' done for real, and is the result right in Linux?
-1013. Right click on one update: 'Hold it back', 'Install it now', 'What changes' done for real, and is the result right in Linux?
-1014. Right click on dns servers: 'Test it', 'Stop using it', 'Copy its address', 'Look up a name with it' done for real, and is the result right in Linux?
-1015. Right click on waiting mail: 'Clear waiting mail', 'Mail waiting', 'Retry waiting mail' done for real, and is the result right in Linux?
-1016. Right click on scheduled jobs: 'Run it now', 'Last run and result', 'Pause it', 'Resume it', 'Edit the time', 'Delete the job' done for real, and is the result right in Linux?
-1017. Right click on backups: 'Check it', 'Restore', 'Copy it elsewhere', 'Back up now', 'Delete it', 'Stop this backup' and 2 more done for real, and is the result right in Linux?
-1018. Right click on logs: 'Copy the line', 'Show the lines around it', 'Search for this error' done for real, and is the result right in Linux?
-1019. Right click on alerts: 'Snooze for 1 hour', 'Mark as seen' done for real, and is the result right in Linux?
-1020. Right click on the clock: 'Is the clock right?', 'Time servers used' done for real, and is the result right in Linux?
-1021. Right click on machines: 'Restart it', 'Make a snapshot', 'Make a new one of mweb', 'Go back to it', 'Stop it', 'Memory and processors' and 6 more done for real, and is the result right in Linux?
-1022. Right click on linux systems: 'Go inside', 'Limit its memory', 'Start with the server on or off', 'Stop it', 'Copy it', 'Start it' and 2 more done for real, and is the result right in Linux?
-1023. Right click on local network: 'Test the connection', 'Always give it this address', 'Stop its fixed address', 'Add a name for it', 'Block it in the firewall', 'Look it up' and 9 more done for real, and is the result right in Linux?
-1024. Right click on vpn devices: 'Add another device', 'Remove it', 'Show its settings' done for real, and is the result right in Linux?
-1025. Right click on mail server: 'New password', 'How big it may get', 'Away message', 'Another address for it', 'Lock it', 'Unlock it' and 10 more done for real, and is the result right in Linux?
-1026. Right click on monitoring: 'How often it could be reached', 'Stop watching it', 'Its traffic', 'Show its graphs', 'How fast it answered' done for real, and is the result right in Linux?
-1027. Right click on printers: 'Print a test page', 'Pause it', 'Delete it', 'Let it go on', 'Paper and two sides', 'For the whole network, or not' and 4 more done for real, and is the result right in Linux?
-1028. Right click on shared visits: 'Add another server', 'Take it out for now', 'Put it back', 'Remove it from the sharing' done for real, and is the result right in Linux?
-1029. Right click on shared address: 'Move the shared address', 'What must work', 'Stop taking over' done for real, and is the result right in Linux?
-1030. Right click on swarm: 'Its log', 'More or fewer copies', 'Restart it', 'New version', 'Remove it' done for real, and is the result right in Linux?
-1031. Right click on kubernetes: 'What's wrong in Kubernetes', 'Its log', 'More or fewer copies', 'Restart it', 'New version', 'Go back to the version before' and 3 more done for real, and is the result right in Linux?
-1032. Right click on git sites: 'Get the newest version now', 'Show an older version', 'How often it follows Git', 'Take it offline', 'Key for the repository' done for real, and is the result right in Linux?
-1033. Right click on ready made: 'Copy its address', 'New password', 'Keep copies of pages', 'Limit visits per second', 'Remove it' done for real, and is the result right in Linux?
-1034. Right click on apache sites: 'Turn it off', 'Turn it on', 'Domains', 'Ask for a password', 'Send it to an app', 'Logs' and 1 more done for real, and is the result right in Linux?
-1035. Right click on other dbs: 'Back it up', 'Bring a backup back', 'CPU and memory', 'Stop', 'Start', 'Remove it' and 1 more done for real, and is the result right in Linux?
-1036. Right click on synced and cloud: 'Make them the same now', 'Open the first folder', 'Stop keeping them the same', 'Copy something there', 'Bring something back', 'Disconnect it' and 1 more done for real, and is the result right in Linux?
-1037. Right click on about people: 'Limit memory and processor', 'Login hours', 'Change it', 'Remove it' done for real, and is the result right in Linux?
-1038. Right click on recorded people: 'Stop recording', 'Play it' done for real, and is the result right in Linux?
-1039. Right click on directory people: 'Put in a group', 'New password', 'Put somebody in', 'Remove this person' done for real, and is the result right in Linux?
-1040. Right click on registries and shop: 'Send an image to it', 'Who may use it', 'Start an app from it', 'Delete it from the registry', 'Log out', 'Start it' and 4 more done for real, and is the result right in Linux?
-1041. Right click on more networks: 'Remove it' done for real, and is the result right in Linux?
-1042. Right click on captures names and sleepers: 'Look at it', 'Delete it', 'Wake it', 'Forget it', 'Send the address now', 'Look it up' and 1 more done for real, and is the result right in Linux?
-1043. Right click on rules for outside: 'Remove the rule' done for real, and is the result right in Linux?
-1044. Right click on viruses and changes: 'Lock it away', 'Who changed what in j++', 'The changes are right' done for real, and is the result right in Linux?
-1045. Right click on own certs and the safe: 'Use it for a site', 'Make a new one with this name', 'Get it as a file', 'Delete it', 'Change it', 'Throw it out' and 1 more done for real, and is the result right in Linux?
-1046. Right click on upkeep things: 'Cut it now', 'Change it', 'No longer cut it', 'Remove it', 'Run it now', 'What is saved' and 5 more done for real, and is the result right in Linux?
-1047. Right click on on a whole machine: 'Unload it', 'Never load it', 'What was refused', 'Save its start', 'Lock it', 'Open it at every start' and 11 more done for real, and is the result right in Linux?
-1048. Right click on a pool: 'Take a snapshot', 'Bring files back', 'Look for broken data', 'Snapshots by themselves', 'Remove it' done for real, and is the result right in Linux?
+998. Right click on websites: 'Turn it off', 'Turn it on', 'Does it point here?', 'Check settings for mistakes', 'Reload settings', 'Restart' and 11 more done for real, and is the result right in Linux?
+999. Right click on a database of MariaDB: does everything in its menu really do it?
+1000. Right click on a database of PostgreSQL: does everything in its menu really do it?
+1001. Right click on redis: 'Clients connected', 'Save to disk now', 'Status and memory use', 'Open Redis' done for real, and is the result right in Linux?
+1002. Right click on files: 'Rename', 'Put it back', 'Move to the Trash', 'Delete for good', 'Compress', 'Extract here' and 7 more done for real, and is the result right in Linux?
+1003. Right click on shares: 'Who's connected', 'Change who can use it', 'Stop sharing' done for real, and is the result right in Linux?
+1004. Right click on people: 'Lock', 'Unlock', 'Reset password', 'Add to a group', 'Make admin', 'Last admin actions' and 16 more done for real, and is the result right in Linux?
+1005. Right click on containers: 'CPU and memory', 'Logs', 'Restart', 'Stop', 'Why it stopped', 'Start' and 8 more done for real, and is the result right in Linux?
+1006. Right click on networking: 'Speed and errors', 'Traffic now', 'Stop python3', 'Its addresses', 'Who owns it', 'Which app uses it' and 1 more done for real, and is the result right in Linux?
+1007. Right click on firewall: 'Turn it off', 'Turn it on', 'Change it', 'Delete the rule', 'What it allows or blocks' done for real, and is the result right in Linux?
+1008. Right click on banned: 'Ban it for longer', 'Why it was banned', 'Unban it' done for real, and is the result right in Linux?
+1009. Right click on what changed: 'Undo it', 'Show the real command', 'Who did it' done for real, and is the result right in Linux?
+1010. Right click on services: 'Logs', 'Start at boot: turn off', 'Clear the failed mark', 'Check settings for mistakes', 'Reload settings', 'Stop' and 2 more done for real, and is the result right in Linux?
+1011. Right click on programs: 'Files it has open', 'Close it', 'Force close', 'Details' done for real, and is the result right in Linux?
+1012. Right click on packages: 'Hold it at this version', 'Let it update again', 'Turn it off', 'Turn it on', 'Remove it', 'What it is' and 3 more done for real, and is the result right in Linux?
+1013. Right click on a disk: 'Format it', 'Check for errors', 'Connect it', 'Biggest folders', 'Disconnect it' done for real, and is the result right in Linux?
+1014. Right click on swap: 'Turn it off' done for real, and is the result right in Linux?
+1015. Right click on one update: 'Hold it back', 'Install it now', 'What changes' done for real, and is the result right in Linux?
+1016. Right click on dns servers: 'Test it', 'Stop using it', 'Copy its address', 'Look up a name with it' done for real, and is the result right in Linux?
+1017. Right click on waiting mail: 'Clear waiting mail', 'Mail waiting', 'Retry waiting mail' done for real, and is the result right in Linux?
+1018. Right click on scheduled jobs: 'Run it now', 'Last run and result', 'Pause it', 'Resume it', 'Edit the time', 'Delete the job' done for real, and is the result right in Linux?
+1019. Right click on backups: 'Check it', 'Restore', 'Copy it elsewhere', 'Back up now', 'Delete it', 'Stop this backup' and 2 more done for real, and is the result right in Linux?
+1020. Right click on logs: 'Copy the line', 'Show the lines around it', 'Search for this error' done for real, and is the result right in Linux?
+1021. Right click on alerts: 'Snooze for 1 hour', 'Mark as seen' done for real, and is the result right in Linux?
+1022. Right click on the clock: 'Is the clock right?', 'Time servers used' done for real, and is the result right in Linux?
+1023. Right click on machines: 'Restart it', 'Make a snapshot', 'Make a new one of mweb', 'Go back to it', 'Stop it', 'Memory and processors' and 6 more done for real, and is the result right in Linux?
+1024. Right click on linux systems: 'Go inside', 'Limit its memory', 'Start with the server on or off', 'Stop it', 'Copy it', 'Start it' and 2 more done for real, and is the result right in Linux?
+1025. Right click on local network: 'Test the connection', 'Always give it this address', 'Stop its fixed address', 'Add a name for it', 'Block it in the firewall', 'Look it up' and 9 more done for real, and is the result right in Linux?
+1026. Right click on vpn devices: 'Add another device', 'Remove it', 'Show its settings' done for real, and is the result right in Linux?
+1027. Right click on mail server: 'New password', 'How big it may get', 'Away message', 'Another address for it', 'Lock it', 'Unlock it' and 10 more done for real, and is the result right in Linux?
+1028. Right click on monitoring: 'How often it could be reached', 'Stop watching it', 'Its traffic', 'Show its graphs', 'How fast it answered' done for real, and is the result right in Linux?
+1029. Right click on printers: 'Print a test page', 'Pause it', 'Delete it', 'Let it go on', 'Paper and two sides', 'For the whole network, or not' and 4 more done for real, and is the result right in Linux?
+1030. Right click on shared visits: 'Add another server', 'Take it out for now', 'Put it back', 'Remove it from the sharing' done for real, and is the result right in Linux?
+1031. Right click on shared address: 'Move the shared address', 'What must work', 'Stop taking over' done for real, and is the result right in Linux?
+1032. Right click on swarm: 'Its log', 'More or fewer copies', 'Restart it', 'New version', 'Remove it' done for real, and is the result right in Linux?
+1033. Right click on kubernetes: 'What's wrong in Kubernetes', 'Its log', 'More or fewer copies', 'Restart it', 'New version', 'Go back to the version before' and 3 more done for real, and is the result right in Linux?
+1034. Right click on git sites: 'Get the newest version now', 'Show an older version', 'How often it follows Git', 'Take it offline', 'Key for the repository' done for real, and is the result right in Linux?
+1035. Right click on ready made: 'Copy its address', 'New password', 'Keep copies of pages', 'Limit visits per second', 'Remove it' done for real, and is the result right in Linux?
+1036. Right click on apache sites: 'Turn it off', 'Turn it on', 'Domains', 'Ask for a password', 'Send it to an app', 'Logs' and 1 more done for real, and is the result right in Linux?
+1037. Right click on other dbs: 'Back it up', 'Bring a backup back', 'CPU and memory', 'Stop', 'Start', 'Remove it' and 1 more done for real, and is the result right in Linux?
+1038. Right click on synced and cloud: 'Make them the same now', 'Open the first folder', 'Stop keeping them the same', 'Copy something there', 'Bring something back', 'Disconnect it' and 1 more done for real, and is the result right in Linux?
+1039. Right click on about people: 'Limit memory and processor', 'Login hours', 'Change it', 'Remove it' done for real, and is the result right in Linux?
+1040. Right click on recorded people: 'Stop recording', 'Play it' done for real, and is the result right in Linux?
+1041. Right click on directory people: 'Put in a group', 'New password', 'Put somebody in', 'Remove this person' done for real, and is the result right in Linux?
+1042. Right click on registries and shop: 'Send an image to it', 'Who may use it', 'Start an app from it', 'Delete it from the registry', 'Log out', 'Start it' and 4 more done for real, and is the result right in Linux?
+1043. Right click on more networks: 'Remove it' done for real, and is the result right in Linux?
+1044. Right click on captures names and sleepers: 'Look at it', 'Delete it', 'Wake it', 'Forget it', 'Send the address now', 'Look it up' and 1 more done for real, and is the result right in Linux?
+1045. Right click on rules for outside: 'Remove the rule' done for real, and is the result right in Linux?
+1046. Right click on viruses and changes: 'Lock it away', 'Who changed what in j++', 'The changes are right' done for real, and is the result right in Linux?
+1047. Right click on own certs and the safe: 'Use it for a site', 'Make a new one with this name', 'Get it as a file', 'Delete it', 'Change it', 'Throw it out' and 1 more done for real, and is the result right in Linux?
+1048. Right click on upkeep things: 'Cut it now', 'Change it', 'No longer cut it', 'Remove it', 'Run it now', 'What is saved' and 5 more done for real, and is the result right in Linux?
+1049. Right click on on a whole machine: 'Unload it', 'Never load it', 'What was refused', 'Save its start', 'Lock it', 'Open it at every start' and 11 more done for real, and is the result right in Linux?
+1050. Right click on a pool: 'Take a snapshot', 'Bring files back', 'Look for broken data', 'Snapshots by themselves', 'Remove it' done for real, and is the result right in Linux?

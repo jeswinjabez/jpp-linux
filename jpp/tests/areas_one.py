@@ -240,7 +240,7 @@ def an_image_for_two_processors():
         print("   (the builder can't be downloaded here)")
         return
     do("build a multi-arch image", F, "Usual servers and ARM", "one:1.0")
-    kinds = sh(f"cd {F}/.. && tar -xOf one-1.0.tar index.json; for b in $(tar -tf one-1.0.tar | grep blobs/sha256/.); do tar -xOf one-1.0.tar $b | head -c 3000 | tr -d '\\0' | grep -a architecture; done")
+    kinds = sh(f"cd {F}/.. && tar -xOf one-1.0.tar index.json; for b in $(tar -tf one-1.0.tar | grep blobs/sha256/.); do tar -xOf one-1.0.tar $b | head -c 3000 | tr -d '\\0' | grep -a architecture; done; true")
     has(kinds, "amd64", "arm64")
 
 
