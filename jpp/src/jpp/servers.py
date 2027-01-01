@@ -164,9 +164,9 @@ def add(ui, w, target=None, **said):
     rows = load()
     host = w.ask("Address", "Name or address of the server:", given=said.get("host") or target,
                  check=lambda t: is_host(t) or ("That one is in the list already." if any(s["host"] == t for s in rows) else None))
-    name = w.ask("Name", "What do you call it?", host.split(".")[0] if not host.replace(".", "").isdigit() else host,
+    name = w.ask("Name", "What do you call it?", said.get("name") or (host.split(".")[0] if not host.replace(".", "").isdigit() else host),
                  check=lambda t: is_name(t) or ("That name is taken." if any(s["name"] == t for s in rows) else None))
-    user = w.ask("Login name", "Your login name there:", system.me(), check=is_person)
+    user = w.ask("Login name", "Your login name there:", said.get("user") or system.me(), check=is_person)
     port = w.ask("Port", "Port for remote login:", "22", check=is_port)
     group = w.ask("Group", "Group, like web or test:", optional=True, check=is_name)
     new = dict(HERE, name=name, host=host, user=user, port=int(port), groups=[group] if group else [])
@@ -174,11 +174,39 @@ def add(ui, w, target=None, **said):
         return
     code, out = on(new, "true", False, 15)
     if code == 0:
-        ui.say(f"{name} is in the list, and logging in works.")
+        ui.say(f"{name} is in the list, and logging in works. A click on its name on the home screen shows it in all boxes.")
     elif "Permission denied" in out:
         key(ui, name)
     else:
         ui.say(f"{name} is in the list, but {reason(new, code, out) or 'logging in does not work yet'}.", bad=True)
+
+
+def own_key(ui):
+    """Your login key, the part that may go to other servers. It is made when there is none yet."""
+    path = os.path.expanduser("~/.ssh/id_ed25519")
+    if not os.path.exists(path):
+        code, out = ui.capture(["sh", "-c", f"mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f {q(path)}"])
+        if code != 0:
+            ui.fail("Couldn't make your login key", out)
+            return None
+    with open(path + ".pub") as f:
+        return f.read().strip()
+
+
+LOGIN = "Login name: "          # in the description of a virtual machine that j++ made
+
+
+def connect_vm(ui, name):
+    """A click on a virtual machine on the home screen that isn't in the list of servers yet: put it there, so all boxes can show it."""
+    from . import machines
+    found = [a for a in machines.addresses(ui, name) if "." in a]
+    if not found:
+        ui.say(f"{name} has no address yet. Right after its start it takes a minute or two. If it stays like this, look at its screen: open vm {name}", bad=True)
+        return
+    said = machines.virsh(ui, "desc", name) or ""
+    user = said.partition(LOGIN)[2].split()[:1]
+    ui.run_action("servers.add", said={"host": found[0], "name": name, **({"user": user[0]} if user else {})})
+    ui.live.refresh()
 
 
 @action("servers.key")
@@ -191,11 +219,8 @@ def key(ui, w, target=None, **said):
     else:
         s = pick(ui, w, given, "Which server", one=True)
     path = os.path.expanduser("~/.ssh/id_ed25519")
-    if not os.path.exists(path):
-        code, out = ui.capture(["sh", "-c", f"mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f {q(path)}"])
-        if code != 0:
-            ui.fail("Couldn't make your login key", out)
-            return
+    if not own_key(ui):
+        return
     cmd = f"ssh-copy-id -i {q(path + '.pub')} -o StrictHostKeyChecking=accept-new -p {s['port']} {q(s['user'] + '@' + s['host'])}"
     if not ui.confirm(f"Log in to {s['name']} without a password?", ["Your login key is put on that server. It asks for your password there one last time.", "", f"This runs: {cmd}"], 1):
         return

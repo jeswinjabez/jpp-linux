@@ -1240,7 +1240,7 @@ def nothing_found(ui, service, checked, line, root=True):
 def show_finding(ui, finding, service, line, depth):
     """One problem: the cause in the status box, the fixes as numbered boxes."""
     from . import report
-    items = [Item(n + 1, f.label + (" \u2020" if not f.do else ""), f.desc, "call",
+    items = [Item(n + 1, f.label, f.desc, "call",
                   lambda f=f: apply(ui, finding, f, service, depth)) for n, f in enumerate(finding.fixes[:6])]
     if finding.seen:
         items.append(Item(len(items) + 1, "What I saw", "The message behind this", "call",
@@ -1249,7 +1249,7 @@ def show_finding(ui, finding, service, line, depth):
                       lambda: report.create(ui, service, line or finding.cause)))
     screen = Screen(["j++", "What's wrong?", finding.title],
                     "Pick a fix. Nothing changes before you say yes." if finding.fixes else
-                    "I can explain this one, but not fix it by myself.", items, legend=bool(finding.fixes),
+                    "I can explain this one, but not fix it by myself.", items,
                     status=[(finding.title, "bad"), (finding.cause, "plain")])
     screen.show = finding.show
     ui.show(screen)

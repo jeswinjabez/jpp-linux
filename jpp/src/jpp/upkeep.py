@@ -13,7 +13,7 @@ import time
 import urllib.request
 import uuid
 
-from . import configs, doctor, files, system
+from . import configs, daytime, doctor, files, system
 from . import people as folk
 from .actions import _pick_service, edit_settings
 from .steps import (ACTIONS, Put, Run, absolute, action, carry_out, guided, is_name, is_number, is_url, lines_of, look, matches, menu, need, new_folder, q,
@@ -1382,7 +1382,11 @@ def log_size(ui, target=None):
 def now_(ui, target=None):
     p = dict(ln.split("=", 1) for ln in system.run(["timedatectl", "show"])[1].splitlines() if "=" in ln)
     sync = p.get("NTPSynchronized") == "yes"
-    ui.say(f"It is {time.strftime('%A %d %B %Y, %H:%M:%S')}, time zone {p.get('Timezone') or time.tzname[0]}. " + ("The clock is set by itself." if sync else "The clock isn't checked against the internet. Type: sync the clock"))
+    daytime.follow()
+    ui.say(f"It is {time.strftime('%A %d %B %Y, %H:%M:%S', time.localtime(daytime.now()))}, time zone {p.get('Timezone') or time.tzname[0]}. " + ("The clock is set by itself." if sync else "The clock isn't checked against the internet. Type: sync the clock"))
+
+
+WSL_CONF = "/etc/wsl.conf"
 
 
 @action("sys.zone")
@@ -1396,17 +1400,27 @@ def zone(ui, w, target=None, **said):
     if "UTC" not in zones:
         zones.append("UTC")
     given = (said.get("zone") or target or "").strip().lower().replace(" ", "_")
-    old = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
+    old = daytime.chosen() or "UTC"
     hits = [z for z in zones if z.lower() == given] or [z for z in zones if given and given in z.lower().split("/")[-1]] or [z for z in zones if given and given in z.lower()]
     words = {"india": "Asia/Kolkata", "ist": "Asia/Kolkata", "germany": "Europe/Berlin", "uk": "Europe/London", "england": "Europe/London", "gmt": "UTC", "france": "Europe/Paris", "dubai": "Asia/Dubai", "uae": "Asia/Dubai", "netherlands": "Europe/Amsterdam"}
     pick = words.get(given) or (hits[0] if len(hits) == 1 else None)
     name = w.pick("Place", hits if hits and not pick else zones, given=pick, hint=f"Type a city, like Kolkata. Now: {old}")
-    if name == old:
+    plan, lines = [], ["Programs that run already may show the old time until they restart."]
+    if name != old:
+        by_hand = "ln -sfn /usr/share/zoneinfo/{0} /etc/localtime && echo {0} > /etc/timezone"      # without systemd, or when the old one is a name that Debian doesn't know
+        known = code == 0 and old in zones
+        plan = [Run(f"timedatectl set-timezone {name}", undo=f"timedatectl set-timezone {old}") if known else Run(by_hand.format(name), undo=by_hand.format(old))]
+    conf = read(ui, WSL_CONF) or ""
+    if daytime.in_windows() and not re.search(r"(?mi)^\s*useWindowsTimezone\s*=\s*false", conf):
+        rest = re.sub(r"(?mi)^\s*useWindowsTimezone\s*=.*\n?", "", conf)
+        line = "useWindowsTimezone = false\n"
+        plan.append(Put(WSL_CONF, re.sub(r"(?mi)^(\[time\]\s*?\n)", lambda m: m.group(1) + line, rest, count=1) if re.search(r"(?mi)^\[time\]\s*$", rest) else f"{rest.rstrip()}\n\n[time]\n{line}".lstrip(), "644"))
+        lines.append("Windows sets its own time zone again every time this Linux starts. That is turned off, so yours stays.")
+    if not plan:
         ui.say(f"The time zone is {name} already.")
         return
-    if carry_out(ui, f"Use the time of {name}?", [Run(f"timedatectl set-timezone {name}", undo=f"timedatectl set-timezone {old}")], f"The server uses the time of {name} now.", ["Programs that run already may show the old time until they restart."]):
-        os.environ.pop("TZ", None)
-        time.tzset()
+    if carry_out(ui, f"Use the time of {name}?", plan, f"The server uses the time of {name} now.", lines):
+        daytime.set_again()
 
 
 @action("sys.sync")
@@ -1425,6 +1439,16 @@ def sync(ui, target=None):
 
 @action("sys.syncnow")
 def sync_now(ui, target=None):
+    if daytime.in_windows():                                # its clock stands still while the computer sleeps, and Windows has the right one
+        found = daytime.ask_windows()
+        if found and abs(found[0]) < 2:
+            daytime.behind = 0.0
+            ui.say(f"The clock is right: {daytime.text()}, the same as in Windows.")
+            return
+        if found and carry_out(ui, "Set the clock to the one of Windows", [Run(f'date -s "@$(($(date +%s) + {round(found[0])}))"')], "The clock is the same as in Windows now.", undoable=False, ask=False):
+            daytime.behind = 0.0
+        if found:
+            return
     unit = next((u for u in ("systemd-timesyncd", "chrony", "chronyd", "ntpsec", "ntp") if system.is_active(u) == "active"), None)
     if not unit:
         ui.say("Nothing keeps the clock right here. Type: sync the clock", bad=True)

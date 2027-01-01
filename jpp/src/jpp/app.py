@@ -1,7 +1,5 @@
 """j++: the home screen, the areas, plain-English input and Linux passthrough."""
-import copy
 import curses
-import json
 import inspect
 import os
 import re
@@ -14,10 +12,11 @@ import threading
 import time
 import traceback
 
-from . import __version__, backup, browser, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, settings, spec, system, theme, watch
+from . import __version__, backup, browser, daytime, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, settings, spec, system, theme, watch
 from . import (actions, apache, appmore, appshop, balance, ca, chores, cicd, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, desktop, directory, filetools, firmware, fwmore, iscsi, jobs, kernel, kube, kubemore, ldapserver, limits, liveview, locks, loghost,
                machines, mailserver, monitor, netmore, netserver, nettools, otherdb, own, people, power, printers, quotas, registry, router, safe, security, shares, sitemore, sitetools, standby, storage, swarm, sync, systems, textjobs,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi, windomain)  # noqa: F401 (their jobs)
+from .mine import load as load_settings, save as save_settings
 from .steps import ACTIONS, Back, Stop
 from .report import redact
 from .theme import S, asc
@@ -27,47 +26,8 @@ from .ui import LETTERS, SETTINGS as SETTINGS_PLACE, Here, Item, Place, Screen, 
 
 apache.join()
 
-SETTINGS = os.path.expanduser("~/.config/jpp/settings.json")
-
 FULLSCREEN = {"top", "htop", "btop", "nano", "vi", "vim", "nvim", "less", "more", "man", "ssh",
               "tmux", "screen", "mc", "watch", "emacs", "bash", "sh", "zsh", "python3"}
-
-
-_last = {}
-
-
-def _settings_file():
-    try:
-        with open(SETTINGS) as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def load_settings():
-    data = _settings_file()
-    _last.clear()
-    _last.update(copy.deepcopy(data))
-    return data
-
-
-def save_settings(data):
-    """Only what changed here is written. j++ can be open twice, and the other one may have saved something else."""
-    now = _settings_file()
-    now.update({k: v for k, v in data.items() if v != _last.get(k)})
-    for k in _last.keys() - data.keys():
-        now.pop(k, None)
-    os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
-    with open(SETTINGS + ".new", "w") as f:
-        json.dump(now, f, indent=2)
-    os.replace(SETTINGS + ".new", SETTINGS)
-    _last.clear()
-    _last.update(copy.deepcopy(data))
-
-
-def mark_for(level):
-    return {1: " " + S["dag"], 2: " " + S["ddag"]}.get(level, "")
 
 
 def option_items(options, more=()):
@@ -75,7 +35,7 @@ def option_items(options, more=()):
     more = list(more)
     if len(options) + (1 if more else 0) > 9:
         options, more = options[:8], list(options[8:]) + more
-    items = [Item(i + 1, o["label"], o["desc"], "option", o, mark_for(o["level"])) for i, o in enumerate(options)]
+    items = [Item(i + 1, o["label"], o["desc"], "option", o) for i, o in enumerate(options)]
     if more:
         items.append(Item(9, "More", " \u00b7 ".join(m["label"] for m in more), "more", more))
     return items
@@ -176,6 +136,7 @@ class App(Ui):
         os.environ["JPP_RUNNING"] = "1"
         self.setup_curses()
         self.live.start()
+        daytime.start()
 
     # ---------- status ----------
     def health(self, force=False):
@@ -298,38 +259,13 @@ class App(Ui):
         look = self.settings.get("look", {}).get(kind, {})
         nested = os.environ.get("TERM", "").startswith(("tmux", "screen"))      # tmux hides what is around it
         usual = "square" if kind in ("putty", "windows", "linux") or nested else "round"
-        theme.characters("plain" if not self.terminal.utf8 else look.get("corners", usual), look.get("fine", kind == "other"))
+        theme.characters("plain" if not self.terminal.utf8 else look.get("corners", usual), look.get("fine", self.terminal.dots))
         self.simple = look.get("simple", False)
-
-    FONT = {"putty": "Click with the right mouse button on the line at the very top of the window, then: Change Settings, Appearance (under Window), Change, Cascadia Mono, OK, Apply. (Not in the list? Tick \"Allow selection of variable-pitch fonts\" there.) "
-                     "To keep it: Session, Default Settings, Save, before you press Apply.",
-            "windows": "Click with the right mouse button on the line at the very top of the window, then: Properties (or Settings), Font, Cascadia Mono, OK."}
 
     def begin_again(self, text):
         """Leave, and open the j++ that is installed now (after an update)."""
         self.reborn = text
         raise SystemExit(0)
-
-    def first_look(self):
-        """Once on a new kind of terminal: does its font have the small dots? Only the person at the screen can see that."""
-        while True:
-            picture = homeboxes.sample(self)
-            rows = [[("Do you see two round dials made of small dots?", self.at("text", bold=True))], []] + picture
-            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=[("1", "yes"), ("2", "no")],
-                       buttons=[("1", "Yes", "orange"), ("2", "No, I see empty boxes or question marks", "orange")])
-            k, _, _ = self._mouse_key(self.getkey())
-            if k in ("1", "y", "2", "n", "esc", "enter", "^c", "place"):
-                break
-        yes = k in ("1", "y")
-        self.pending = None
-        self.settings.setdefault("look", {}).setdefault(self.terminal.kind, {}).update(fine=yes, corners="round" if yes else "square")
-        save_settings(self.settings)
-        self.dress()
-        self.start_colours()
-        if not yes:
-            self.page("Small dots", "The font of this window has no small dots, so j++ draws with big ones. Everything works the same.\n\n"
-                      "For the full picture, give the window a font that has them. You do this once:\n\n" + self.FONT[self.terminal.kind] +
-                      "\n\nCascadia Mono comes with Windows Terminal. DejaVu Sans Mono has the dots too.\n\nThen type theme in j++, and press 6 and 1.")
 
     def pick_look(self):
         """Three boxes and two kinds of dots to compare. Only the person at the screen can see which one is drawn well."""
@@ -393,7 +329,7 @@ class App(Ui):
         if sub["name"] == "Logs":
             return self.logs_screen(a, sub)
         return Screen(["j++"] + [n for n in (a["inside"], a["name"], sub["name"]) if n], "", option_items(sub["options"], sub["more"]),
-                      status=a["name"], legend=True)
+                      status=a["name"])
 
     def logs_screen(self, a, sub):
         """The folders where logs are saved, and what j++ can do with logs, all as small boxes like in a folder."""
@@ -411,7 +347,13 @@ class App(Ui):
         return scr
 
     def more_screen(self, scr, more):
-        return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status, legend=True)
+        return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status)
+
+    def go_place(self, place):
+        """Open a place from where somebody is. Back then leads to exactly the screen they came from, like the home screen."""
+        to = self.way_to(place)[-1]
+        known = next((n for n, scr in enumerate(self.stack) if scr.crumbs == to.crumbs), None)
+        self.stack = self.stack[:known + 1] if known is not None else [*self.stack, to]
 
     def way_to(self, place):
         """All screens from the home screen to a place, like "go:Websites/Sites"."""
@@ -647,7 +589,7 @@ class App(Ui):
         elif it.kind == "favorites":
             self.stack.append(favorites.screen(self))
         elif it.kind == "pin" and it.data in match.SCREENS:     # Esc comes back to Favorites
-            self.stack.append(self.way_to(it.data)[-1])
+            self.go_place(it.data)
         elif it.kind == "pin":
             self.run_action(it.data)
         elif it.kind == "more":
@@ -683,7 +625,7 @@ class App(Ui):
             entries = [menus.Entry("Refresh", lambda ui: setattr(ui, "changed", True)), *entries]
         if not self.running and thing and thing.kind == "card" and thing.item.kind == "area":
             area, screen = thing.item.data["name"], ""
-        i = self.popup(*self.pointer, name, [(e.label, mark_for(e.mark)) for e in entries] + [(f"More jobs{S['dots']}", "")])
+        i = self.popup(*self.pointer, name, [(e.label, "") for e in entries] + [(f"More jobs{S['dots']}", "")])
         if i is None:
             return
         self.meanwhile(lambda: entries[i].start(self, thing) if i < len(entries) else self.all_actions(area, screen), title, at)
@@ -722,7 +664,7 @@ class App(Ui):
         if action_id in match.SCREENS and (match.SCREENS[action_id][1] or {}).get("direct"):
             self.run_action(match.SCREENS[action_id][1]["options"][0]["action"])
         elif action_id in match.SCREENS:
-            self.stack = self.way_to(action_id)
+            self.go_place(action_id)
         else:
             before, self.running, told, self.told = self.running, action_id, self.told, said or {}
             self.safely(lambda: ACTIONS[action_id](self, target, **understood(ACTIONS[action_id], said or {})))
@@ -775,9 +717,18 @@ class App(Ui):
 
     # ---------- what can be clicked in the boxes of the home screen ----------
     def spot(self, does, what):
-        """A click on a server, on a favorite, or on a number or a picture. True when the click was for that.
+        """A click on a server, on a favorite, on a number, or on a picture, which does nothing. True when the click was for that.
         does: ("open", a place or a job), and with more: ("open", a job, what it is about) or ("open", a place, a job there, what it is about)."""
         kind, name, *more = does
+        if kind == "picture":
+            return True
+        if kind == "vm":                                    # a virtual machine that isn't in the list yet
+            if what == "right":
+                self.safely(lambda: self.context(Thing("vm", name, on=True, state="running")))
+            elif what == "click":
+                self.one_click()
+                self.safely(lambda: servers.connect_vm(self, name))
+            return True
         if kind == "server":
             pulse = self.live.pulse
             if what == "right":
@@ -807,7 +758,6 @@ class App(Ui):
         else:
             self.msg, self.details, self.aimed = "", None, None
             if len(more) == 2:
-                self.stack = self.way_to(name)
                 name, more = more[0], more[1:]
             self.run_action(name, *more)
         return True
@@ -1453,7 +1403,7 @@ class App(Ui):
                     self.msg, self.details, self.aimed = "", None, None
                     self.go_to(what[1])
                     continue
-                if isinstance(what, tuple) and what[0] in ("server", "pin", "open"):
+                if isinstance(what, tuple) and what[0] in ("server", "pin", "open", "vm", "picture"):
                     self.spot(what, self.did)
                     continue
                 if isinstance(what, tuple):
@@ -1598,8 +1548,8 @@ Texts: a text file or a log opens as a clean page. Write in it, and Ctrl+S saves
   arrows go from one to the next. F1 shows all keys there.
 Browser: in Apps and websites. Or type a web address, like debian.org.
 
-Undo: what j++ changes can be undone with "undo", or later in Security \u203a History. When something
-  can't be undone, j++ says so first and you type its name to go ahead.
+Undo: what j++ changes can be undone with "undo", or later in Security \u203a History. Before it deletes
+  something for good, you type its name, or click twice.
 
 Look-only mode: everybody can look, but changes ask for the admin password. Type "read only mode"
   to turn it on, "unlock" to allow changes for a while and "lock" to lock again. How long that is,
@@ -1618,8 +1568,6 @@ Theme: type "theme" to choose round or square corners, small or big dots, or sim
 Copying text: hold Shift while you select it, because the mouse works in j++. Shift and the right
   button is the menu or the paste of your own terminal. "mouse off" gives the whole mouse back to the
   terminal, and "mouse on" takes it again.
-
-Marks:  \u2020 asks first.  \u2021 can't be undone: you type the name to go ahead.
 """)
 
 
@@ -1711,9 +1659,7 @@ def main(argv=None):
         try:
             app = App(scr, terminal)
             app.window_size = window
-            if terminal.kind in app.FONT and terminal.utf8 and "fine" not in app.settings.get("look", {}).get(terminal.kind, {}):
-                app.first_look()
-            elif not window.fits and window.on and not app.settings.get("small"):
+            if not window.fits and window.on and not app.settings.get("small"):
                 app.settings["small"] = True                    # said once
                 save_settings(app.settings)
                 app.say("j++ is made for a window of 124 x 42 letters. Pull at the corner of this one to see everything big.")

@@ -27,10 +27,10 @@ UTF8 = "UTF8" in (locale.nl_langinfo(locale.CODESET) or "").upper().replace("-",
 
 SQUARE = dict(tl="\u250c", tr="\u2510", bl="\u2514", br="\u2518")
 ROUND = dict(tl="\u256d", tr="\u256e", bl="\u2570", br="\u256f")
-UNICODE = dict(SQUARE, h="\u2500", v="\u2502", dot="\u00b7", ok="\u25cf", bad="\u25cf", dag="\u2020", ddag="\u2021",
+UNICODE = dict(SQUARE, h="\u2500", v="\u2502", dot="\u00b7", ok="\u25cf", bad="\u25cf",
                sep="\u203a", sel="\u25ba", on="\u25cf", full="\u2588", rest="\u2591", dots="\u2026", high="\u02d9", full_dot="\u2022", empty="\u00b7",
                find="\u25cb\u2500", back="\u25c4", play="\u25ba", text="\u2261", up="\u2191", down="\u2193", above="\u25b2", below="\u25bc", star="\u2022", bullet="\u2022", gear="\u263c")
-ASCII = dict(tl="+", tr="+", bl="+", br="+", h="-", v="|", dot="-", ok="OK", bad="X", dag="*", ddag="**", sep=">",
+ASCII = dict(tl="+", tr="+", bl="+", br="+", h="-", v="|", dot="-", ok="OK", bad="X", sep=">",
              sel=">", on="*", full="#", rest=".", dots="...", high="'", full_dot="#", empty=".", find="o-", back="<", play=">", text="=", up="^", down="v", above="^", below="v", star="*", bullet="*", gear="%")
 S = dict(UNICODE if UTF8 else ASCII)
 
@@ -69,10 +69,12 @@ def characters(corners, fine=False):
 # ---------- which terminal is this? ----------
 
 class Terminal:
-    """kind: "putty", "windows" (the command prompt and Windows Terminal), "linux" (the server's own screen) or "other"."""
+    """kind: "putty", "windows" (the command prompt and Windows Terminal), "linux" (the server's own screen) or "other".
+    dots: surely has the small dots, because it borrows them from another font when its own doesn't have them."""
 
-    def __init__(self, kind="other", utf8=True, typed=""):
+    def __init__(self, kind="other", utf8=True, typed="", dots=None):
         self.kind, self.utf8, self.typed = kind, utf8, typed
+        self.dots = kind == "other" if dots is None else dots
 
 
 _DA2 = re.compile(r"\x1b\[>([\d;]*)c")
@@ -88,7 +90,10 @@ def read_answers(text):
     # The test letter takes two columns when the terminal doesn't read UTF-8.
     utf8 = where.group(2) != "3" if where else True
     rest = _CURSOR.sub("", _DA1.sub("", _DA2.sub("", text)))
-    return Terminal(kind, utf8, "".join(ch for ch in rest if ch.isprintable()))
+    # The old command prompt says "?1;0c". Windows Terminal has a longer answer, or leaves its name in the environment.
+    first = _DA1.search(text)
+    dots = kind == "other" or kind == "windows" and bool(os.environ.get("WT_SESSION") or first and first.group(0) != "\x1b[?1;0c")
+    return Terminal(kind, utf8, "".join(ch for ch in rest if ch.isprintable()), dots)
 
 
 def ask_terminal(patience=1.0, first=b""):
@@ -149,10 +154,11 @@ class Colours:
     """Colour attributes by name: at("green"), at("text", "lift"), at("dark", "orange", bold=True)."""
 
     def __init__(self):
-        self.depth, self.pairs = 0, {}
+        self.depth, self.pairs, self.pictures = 0, {}, set()
 
     def start(self, simple=False):
         self.pairs.clear()
+        self.pictures.clear()
         self.depth = 0
         try:
             curses.start_color()
@@ -170,6 +176,23 @@ class Colours:
                 return 0
             self.pairs[fg, bg] = number
         return curses.color_pair(self.pairs[fg, bg])
+
+    def free(self, fg, bg):
+        """Two of the 256 colours that the look of j++ doesn't have, for pictures. Terminals know 255 pairs, so the oldest picture makes room."""
+        if (fg, bg) not in self.pairs and len(self.pairs) >= 250:
+            old = next((k for k in self.pairs if k in self.pictures), None)
+            if old is None:
+                return 0
+            number = self.pairs.pop(old)
+            self.pictures.discard(old)
+            try:
+                curses.init_pair(number, fg, bg)
+            except (curses.error, ValueError):
+                return 0
+            self.pairs[fg, bg] = number
+        found = self._pair(fg, bg)
+        self.pictures.add((fg, bg))
+        return found
 
     def at(self, fg="text", bg="base", bold=False):
         extra = curses.A_BOLD if bold else 0

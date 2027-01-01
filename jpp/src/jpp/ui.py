@@ -16,7 +16,7 @@ import termios
 import textwrap
 import time
 
-from . import __version__, dots, loglines, system, theme
+from . import __version__, daytime, dots, loglines, system, theme
 from .form import Back
 from .theme import S, asc
 from .things import Thing, about
@@ -109,9 +109,9 @@ def home_place(W, H):
 
 
 class Item:
-    def __init__(self, num, title, body="", kind="", data=None, mark="", accent=None):
+    def __init__(self, num, title, body="", kind="", data=None, accent=None):
         self.num, self.title, self.body, self.kind, self.data = num, title, body, kind, data
-        self.mark, self.accent = mark, accent
+        self.accent = accent
         self.look, self.group = "job", ""       # on a screen with small boxes: its picture, and the heading above it
 
     @property
@@ -136,10 +136,10 @@ class Rows(list):
 class Screen:
     """What to show: numbered cards. Item 0 is always the status panel."""
 
-    def __init__(self, crumbs, lead, items, status="health", note="", legend=False, accent=None):
+    def __init__(self, crumbs, lead, items, status="health", note="", accent=None):
         self.crumbs, self.lead = crumbs, lead
         self.items = [Item(None, "status", kind="status")] + items
-        self.status, self.note, self.legend = status, note, legend
+        self.status, self.note = status, note
         self.accent = accent or "orange"
         self.tiles, self.box = False, None         # small boxes like in a folder, instead of cards
         self.show = []            # lines to show as they are, like a piece of a settings file
@@ -320,6 +320,8 @@ class Ui:
         return k
 
     def _key(self):
+        if self.tick == 1000:
+            self.scr.timeout(1010 - int(daytime.now() % 1 * 1000))       # with every second of the clock at the top
         try:
             k = self.scr.get_wch()
         except curses.error:
@@ -533,7 +535,7 @@ class Ui:
 
     def corner(self, home=False):
         """The right side of the line at the top, the longest first: who is logged in where, the version, alerts, the time."""
-        clock = [(time.strftime("%H:%M"), self.at("faint"))]
+        clock = [(daytime.text(), self.at("faint"))]
         many = self.alerts()
         gear = [(S["gear"], self.at("orange", bold=True)), ("  ", 0)]
         named = [(S["gear"] + " Settings", self.at("orange", bold=True)), ("   ", 0)]
@@ -838,7 +840,7 @@ class Ui:
         self.did = what
         self.on_back = False
         does = self.under(y, x) if what in ("click", "double", "right") else None
-        if does and (what != "right" or does[0] in ("server", "pin")) and (does[0] != "place" or what == "click"):       # the second click of a double click goes nowhere else
+        if does and (what != "right" or does[0] in ("server", "pin", "vm")) and (does[0] != "place" or what == "click"):       # the second click of a double click goes nowhere else
             self.on_back = does == ("key", "esc") and y < self.scr.getmaxyx()[0] - 1
             return y, x, does
         return y, x, what
@@ -941,17 +943,12 @@ class Ui:
         cw = (w - gap * (cols - 1)) // cols
         widths = [cw + (n < (w - gap * (cols - 1)) % cols) for n in range(cols)]
         scr.cols = cols
-        under = []                   # nothing that changes with the chosen card stands under them, only what the marks mean
-        if scr.legend and any(it.mark for _, it in items):
-            under = [[(asc(f"{S['dag']} asks first   {S['ddag']} can't be undone: type the name to go ahead"), self.at("faint"))]]
         # As much text on the cards as fits on the screen, but at least one line.
         ways = [(99, False)] if whole else [(3, True), (3, False), (2, True), (2, False), (1, False)]
         pictures = len(scr.crumbs) == 2 and any(it.title in dots.PICTURE for _, it in items) and min(widths) - 4 >= dots.size()[0] + 14      # only on the first screen of a box
         for most, airy, art in [(*way, True) for way in ways if pictures] + [(*way, False) for way in ways]:
             rows, regions = self.lay_out(items, scr, widths, gap, most, len(top), airy, art=art)
-            air = [[]] if under and most > 1 else []
-            if len(top) + len(rows) + len(air + under) <= room:
-                under = air + under
+            if len(top) + len(rows) <= room:
                 break
         else:                        # a line or two too long: the last cards show only their name
             for few in range(1, 1 if whole else (len(items) + cols - 1) // cols):
@@ -959,8 +956,7 @@ class Ui:
                 if len(top) + len(small) <= room:
                     rows, regions = small, places
                     break
-        spare = room - len(top) - len(rows)
-        return top + rows + (under[:spare] if spare > 0 else []), regions
+        return top + rows, regions
 
     def lay_out(self, items, scr, widths, gap, most, start, airy=False, few=0, art=False):
         """few: so many rows at the end have cards with only a name. art: with a picture made of dots on each card."""
@@ -972,10 +968,10 @@ class Ui:
             words = 0 if few and k // cols >= (len(items) - 1) // cols + 1 - few else most
             drawn = [self.card(it, cw, scr.sel == i, it.accent or scr.accent, words, art)
                      for cw, (i, it) in zip(widths, group)]
-            tallest = max(len(lines) for _, lines, _, _ in drawn)
+            tallest = max(len(lines) for _, lines, _ in drawn)
             boxes, x0 = [], 0
-            for cw, (i, it), (left, lines, border, right) in zip(widths, group, drawn):
-                boxes.append(self.box(cw, left, lines + [""] * (tallest - len(lines)), border, right))
+            for cw, (i, it), (left, lines, border) in zip(widths, group, drawn):
+                boxes.append(self.box(cw, left, lines + [""] * (tallest - len(lines)), border))
                 regions[i] = (start + len(rows), start + len(rows) + tallest + 1, x0, x0 + cw)
                 x0 += cw + gap
             for line in range(tallest + 2):
@@ -986,19 +982,19 @@ class Ui:
         return rows, regions
 
     def card(self, it, cw, on, accent, most, art=False):
-        """The pieces of one card: (left of the edge, lines, border colour, right of the edge)."""
+        """The pieces of one card: (left of the edge, lines, border colour)."""
         if art:
             fill, (wide, high) = "panel", dots.size()
             picture = dots.picture(it.title, lambda tone: self.at(tone or "text", fill)) or [[] for _ in range(high)]
             called = len(self.wrap(it.title, cw - wide - 5))
-            left, words, border, right = self.card(it, cw - wide - 2, on, accent, max(most, high - 1) if most > 2 else max(0, high - called))
+            left, words, border = self.card(it, cw - wide - 2, on, accent, max(most, high - 1) if most > 2 else max(0, high - called))
             words = [[]] * max(0, (high - len(words)) // 2) + words              # the words stand in the middle next to it
             lines = []
             for n in range(max(high, len(words))):
                 row = list(picture[n]) if n < high else []
                 row.append((" " * (wide + 2 - sum(len(t) for t, _ in row)), self.at("text", fill)))
                 lines.append(row + (words[n] if n < len(words) else []))
-            return left, lines, border, right
+            return left, lines, border
         fill = "panel"
         border = self.at(accent if on else "line", bold=on)
         left = [(f" {it.key} ", self.at(accent if on else "faint", bold=on))] if it.num is not None else []
@@ -1026,9 +1022,7 @@ class Ui:
             if len(body) > most:
                 body = body[:most - 1] + [shorten(" ".join(body[most - 1:]), room)]
             lines += [[(ln, self.at("soft", fill))] for ln in body]
-        mark = it.mark.strip()
-        right = [(f" {mark} ", self.at("red" if mark == S["ddag"] else "yellow", bold=True))] if mark else []
-        return left, lines, border, right
+        return left, lines, border
 
     def draw(self, prompt=None, buf=None, color=None, keys=None, hint=""):
         if self.hushed:
@@ -1296,7 +1290,6 @@ class Ui:
     def copy_out(self, text):
         """Let somebody take a text along to another program. The terminal is asked to put it on the clipboard. Not
         every terminal does so, or tells, so the text also stands alone on the screen, to drag over with the mouse."""
-        import base64
         self.set_mouse(False)
         try:
             self.scr.erase()
@@ -1308,11 +1301,7 @@ class Ui:
                 self.put(3 + n, 0, clean(ln))
             self.put(min(H - 1, 4 + len(lines)), 0, shorten("Any key goes back.", W - 1), self.at("faint"))
             self.scr.refresh()
-            if not os.environ.get("TERM", "").startswith("linux") and len(text) < 50000:
-                try:
-                    os.write(sys.__stdout__.fileno(), b"\x1b]52;c;" + base64.b64encode(text.encode()) + b"\x07")
-                except (OSError, ValueError):
-                    pass
+            self.hand_out(text)
             while True:
                 k = self.getkey()
                 if k and k not in ("resize", "mouse"):
@@ -1320,13 +1309,21 @@ class Ui:
         finally:
             self.set_mouse(self.mouse)
 
-    def popup(self, y, x, title, lines):
+    def hand_out(self, text):
+        """Give a text to the clipboard of the person's own computer. Not every terminal takes it."""
+        if not os.environ.get("TERM", "").startswith("linux") and len(text) < 50000:
+            try:
+                os.write(sys.__stdout__.fileno(), b"\x1b]52;c;" + base64.b64encode(text.encode("utf-8", "replace")) + b"\x07")
+            except (OSError, ValueError):
+                pass
+
+    def popup(self, y, x, title, lines, start=0):
         """A small menu at the mouse, over what is on the screen. lines: [(text, mark)]. Returns a number or None."""
         H, W = self.scr.getmaxyx()
         wide = min(W - 4, max([len(clean(t)) + 2 * bool(m) for t, m in lines] + [len(clean(title)) + 2]) + 4)
         view = min(len(lines), H - 3)
         top, left = max(0, min(y, H - view - 3)), max(1, min(x + 1, W - wide - 2))
-        sel, first = 0, 0
+        sel, first = start, 0
         border = self.at("orange", "panel", True)
         while True:
             first = max(min(first, sel), sel - view + 1)
@@ -1339,7 +1336,7 @@ class Ui:
                 text = shorten(text, wide - 4 - 2 * bool(mark))
                 rows.append([(S["v"], border), ((S["sel"] if on else " ")[:1], self.at("orange", fill, True)),
                              (text, self.at("soft" if n == len(lines) - 1 and not on else "text", fill, on)),
-                             (f" {mark}" if mark else "", self.at("red" if mark == S["ddag"] else "yellow", fill, True)),
+                             (f" {mark}" if mark else "", self.at("yellow", fill, True)),
                              (" " * (wide - 3 - len(text) - 2 * bool(mark)), self.at("text", fill)), (S["v"], border)])
             rows.append([(S["bl"] + S["h"] * (wide - 2) + S["br"], border)])
             for n, row in enumerate(rows):
@@ -1813,7 +1810,7 @@ class Ui:
         buf, scroll = "", 0
         red = level >= 2
         tone = "red" if red else "yellow"
-        mark = "" if not red else f"{S['ddag']} Can't be undone: " if not any("Undo puts all of it back" in ln for ln in lines) else f"{S['ddag']} Careful: "
+        sure = False                                        # with the mouse: two clicks instead of the name
         since, wide = time.monotonic(), max([len(clean(n)) for n, _ in told] + [0])
         returns = bool(told) and self.form is not None
         while True:
@@ -1830,12 +1827,13 @@ class Ui:
                     kind = "green" if ln.startswith("+") else "red" if ln.startswith("-") else \
                         "soft" if ln.startswith(("    ", "This runs: ")) else "text"
                     body.append([(ln, self.at(kind, "panel"))])
-            head = shorten(clean(mark + title), w - 8)
+            head = shorten(clean(title), w - 8)
             rows = self.box(w, [(f" {head} ", self.at(tone, bold=True))], body or [""], self.at(tone, bold=True))
             scroll, _, view = self.frame(
                 self._crumbs("Are you sure?"), rows, buf=buf, scroll=scroll, color=tone, accent=tone,
                 prompt=f"Type {name} and Enter to go ahead" if red else "",
                 buttons=None if red else [("Y", yes, "green"), ("N", no, "red")],
+                tools=[("Click again to go ahead" if sure else yes, "do-it", sure), (no, "stop", False)] if red else None,
                 keys=[("Enter", yes[0].lower() + yes[1:]), ("\u2191\u2193", "scroll"), ("Esc", "change it" if returns else no[0].lower() + no[1:])])
             k, _, what = self._mouse_key(self.getkey())
             if k == "enter" and time.monotonic() - since < 0.6:
@@ -1849,13 +1847,17 @@ class Ui:
                 scroll += 1 if k == "down" else view
             elif k in ("up", "pgup"):
                 scroll = max(0, scroll - (1 if k == "up" else view))
-            elif k in ("esc", "^c", "place") or (not red and k in ("n", "N")):
-                self.went_back = k not in ("^c", "place", "n", "N")
+            elif k in ("esc", "^c", "place", "stop") or (not red and k in ("n", "N")):
+                self.went_back = k not in ("^c", "place", "stop", "n", "N")
                 self.say("Stopped. Nothing was changed.")
                 return False
             elif not red:
                 if k in ("y", "Y", "enter"):
                     break
+            elif k == "do-it":
+                if sure and time.monotonic() - since > 0.4:       # a double click is only one of the two
+                    break
+                sure, since = True, time.monotonic()
             elif k == "enter":
                 if buf.strip() == name:
                     break

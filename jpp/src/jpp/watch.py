@@ -13,7 +13,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import history, system
+from . import daytime, history, system
 from .steps import ACTIONS, SELF, Put, Run, Stop, action, carry_out, guided, is_email, is_number, is_url, lines_of, look, menu, table
 from .theme import S
 from .things import Thing
@@ -580,6 +580,8 @@ def health():
         if (kind, name) not in known and old.get("count", 0) >= old.get("times", 1) and not (kind == "service" and system.is_active(name) == "active"):
             problems = [p for p in problems if kind != "backup" or p["name"] != f"jpp-backup-{name}"]
             problems.append({"kind": kind, "name": name, "text": str(old.get("text", key)).rstrip("."), "since": old.get("since")})
+    if abs(daytime.behind) > 120:                           # a Linux in Windows, after the computer slept
+        problems = [*problems, {"kind": "clock", "name": "clock", "text": f"The clock of this Linux is {minutes(abs(daytime.behind))} {'behind' if daytime.behind > 0 else 'ahead of'} the one of Windows"}]
     return not problems, problems, disk, mem
 
 

@@ -12,7 +12,7 @@ import socket
 import threading
 import time
 
-from . import kernel, live, system
+from . import daytime, kernel, live, system
 from .theme import asc
 from .steps import Put, Run, action, carry_out, guided, is_number, need, q, read, table
 
@@ -142,8 +142,8 @@ def language(name="LANG"):
 
 
 def zone():
-    where = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
-    return where if not where.startswith("/") else "UTC"
+    name = daytime.chosen()
+    return daytime.today(name) or name or "UTC"
 
 
 def clock():
@@ -350,7 +350,7 @@ VALUES = {
     "net.ip": lambda: live.network().short, "net.fixed": fixed, "net.setdns": dns, "wifi.connect": lambda: None if wifi_cards() else "No Wi-Fi here", "proxy.use": lambda: without_password(proxy()) or ("Off", "faint"),
     "net.ipv6": lambda: on_off(six()), "vpn.join": lambda: (", ".join(tunnels()), "green") if tunnels() else "None", "hosts.list": lambda: count(names_known(), "name"),
     "users.list": lambda: live.people().short, "admin.list": admins, "pass.rules": shortest, "pass.tries": tries, "ssh.password": password_login,
-    "sys.time": lambda: time.strftime("%H:%M, %d %b %Y"), "sys.zone": zone, "sys.sync": clock, "sys.timeservers": time_server, "sys.language": language, "sys.formats": lambda: language("LC_TIME") or "Like the language", "sys.keyboard": keyboard,
+    "sys.time": lambda: time.strftime("%H:%M, %d %b %Y", time.localtime(daytime.now())), "sys.zone": zone, "sys.sync": clock, "sys.timeservers": time_server, "sys.language": language, "sys.formats": lambda: language("LC_TIME") or "Like the language", "sys.keyboard": keyboard,
     "sys.reboot": lambda: ("An update needs it", "yellow") if os.path.exists("/run/reboot-required") else "Not needed", "sys.cancel": planned, "power.button": lambda: PRESSED.get(logind().get("HandlePowerKey", "poweroff"), None),
     "power.lid": lambda: PRESSED.get(logind().get("HandleLidSwitch", "suspend")) if has_lid() else "It has no lid", "power.sleep": lambda: "Allowed" if may_sleep() else ("Never", "green"), "services.boot": by_themselves,
     "boot.target": starts_with, "boot.wait": lambda: None if menu_wait() is None else system.many(menu_wait(), "second") if menu_wait() >= 0 else "Until somebody picks", "ups.show": lambda: None if system.have("upsc") else "None",

@@ -23,7 +23,9 @@ TITLE = "Live view"
 FAR = 10 ** 6
 EVERY = 1.0                     # seconds between two looks
 KEEP = 240                      # looks that the pictures remember
-SORTS = {"cpu": "CPU", "memory": "memory", "disk": "disk"}
+SORTS = {"cpu": "CPU", "memory": "memory", "disk": "disk"}                 # the ones with a button
+MORE_SORTS = {"name": "name", "who": "owner", "old": "running time", "unit": "service"}      # the title of every column sorts
+WORDS_FOR = {"processor": "cpu", "ram": "memory", "program": "name", "owner": "who", "user": "who", "person": "who", "time": "old", "running": "old", "running time": "old", "service": "unit"}
 CARDS = re.compile(r"(lo|docker|br-|veth|virbr|vnet|lxc|cni|flannel|cali|podman|wg|tun|tap)")        # network cards that aren't real ones
 
 
@@ -256,13 +258,13 @@ def columns(w):
     return [("name", "PROGRAM", 0), ("cpu", "CPU", 5), ("mem", "MEMORY", 7), ("who", "OWNER", 8), ("old", "RUNNING", 7)]
 
 
-SORT_OF = {"cpubar": "cpu", "cpu": "cpu", "membar": "memory", "mem": "memory", "disk": "disk"}
+SORT_OF = {"cpubar": "cpu", "membar": "memory", "mem": "memory"}            # the other ones have the name of their column
 RIGHT = {"cpu", "mem", "disk", "old"}           # numbers stand at the right of their column
 
 
 class Window:
     def __init__(self, ui):
-        self.ui, self.meter, self.sort, self.held, self.buf = ui, Meter(), "cpu", False, ""
+        self.ui, self.meter, self.sort, self.turned, self.held, self.buf = ui, Meter(), "cpu", False, False, ""        # turned: the other way round
         self.sel, self.top, self.wish = None, 0, []             # the chosen program (pid, start), the first line that is shown
         self.shown, self.view, self.first, self.heads = [], 1, 0, []
 
@@ -271,8 +273,14 @@ class Window:
         """Sorted, and only what fits the typed text."""
         words, m = self.buf.lower().strip(), self.meter
         found = [p for p in m.programs.values() if not words or any(words in t.lower() for t in (p.name, p.who, p.unit)) or words == str(p.pid)]
-        by = {"cpu": lambda p: (-round(p.cpu, 1), -p.mem), "memory": lambda p: (-p.mem, p.pid), "disk": lambda p: (-(p.disk or 0), p.disk is None, -p.cpu, -p.mem)}
-        return sorted(found, key=by[self.sort])
+        turn = -1 if self.turned else 1
+        numbers = {"cpu": lambda p: (-turn * round(p.cpu, 1), -turn * p.mem), "memory": lambda p: -turn * p.mem, "disk": lambda p: (p.disk is None, -turn * (p.disk or 0), -p.cpu, -p.mem), "old": lambda p: -turn * p.old}
+        if self.sort in numbers:
+            return sorted(found, key=lambda p: (numbers[self.sort](p), p.pid))
+        # Words from A to Z. What has none, like a program without a service, stands at the end both ways.
+        found.sort(key=lambda p: (p.name.lower(), p.pid))
+        found.sort(key=lambda p: getattr(p, self.sort).lower(), reverse=self.turned)
+        return sorted(found, key=lambda p: not getattr(p, self.sort))
 
     def where(self):
         return next((n for n, p in enumerate(self.shown) if (p.pid, p.start) == self.sel), None)
@@ -291,7 +299,7 @@ class Window:
                 row += bar(ui, wide, share, "white", bg)
             else:
                 text = {"name": p.name, "cpu": percent(p.cpu), "mem": system.gigabytes(p.mem), "disk": amount(p.disk), "who": p.who, "old": short_time(p.old), "unit": p.unit or "-"}[key]
-                tone = "red" if key in ("cpu", "mem") and hot(share) else "white" if key == "name" or key == self.sort[:3] or key == "disk" and p.disk else "faint" if text in ("-", "0", "0%") else "soft"
+                tone = "red" if key in ("cpu", "mem") and hot(share) else "white" if key == "name" or SORT_OF.get(key, key) == self.sort or key == "disk" and p.disk else "faint" if text in ("-", "0", "0%") else "soft"
                 wide = wide or w
                 text = shorten(text, wide)
                 row.append((text.rjust(wide) if key in RIGHT else text.ljust(wide), at(tone, bg, key == "name")))
@@ -314,12 +322,12 @@ class Window:
         for n, (key, title, wide) in enumerate(cols):
             gap = 0 if not n else 1 if key in ("cpu", "mem") and cols[n - 1][0].endswith("bar") else 2
             wide = wide or name
-            sort = SORT_OF.get(key)
+            sort = SORT_OF.get(key, key)
             on = sort == self.sort and title
-            text = title + (" " + S["below"] if on and len(title) + 2 <= wide else "")
+            arrow = S["above"] if self.turned else S["below"]
+            text = title if not on else f"{title} {arrow}" if len(title) + 2 <= wide else title[:wide - 1] + arrow
             head += [(" " * gap, 0), (text.rjust(wide) if key in RIGHT else text.ljust(wide), ui.at("orange" if on else "faint", bold=bool(on)))]
-            if sort:
-                self.heads.append((x + gap, x + gap + wide, sort))
+            self.heads.append((x if n else 0, x + gap + wide, sort))       # with the gap before it, so there is no place between two columns
             x += gap + wide
         side = [(S["v"] + " ", line)]
         rows.append(side + head + [(" " + S["v"], line)])
@@ -393,6 +401,8 @@ class Window:
         self.meter.look()
 
     def order(self, sort):
+        """The same one again turns it round."""
+        self.turned = sort == self.sort and not self.turned
         self.sort, self.top = sort, 0
 
     def move(self, by):
@@ -425,8 +435,9 @@ class Window:
         elif k in ("up", "down", "pgup", "pgdn", "home", "end"):
             self.move({"up": -1, "down": 1, "pgup": -self.view, "pgdn": self.view, "home": -FAR, "end": FAR}[k])
         elif k in ("left", "right") and not self.buf:
-            names = list(SORTS)
-            self.order(names[(names.index(self.sort) + (1 if k == "right" else -1)) % 3])
+            names = list(dict.fromkeys(sort for _, _, sort in self.heads)) or list(SORTS)
+            at = names.index(self.sort) if self.sort in names else 0
+            self.order(names[(at + (1 if k == "right" else -1)) % len(names)])
         elif k == "enter" and self.buf.strip():
             return self.typed(self.buf.strip())
         elif k == "enter":
@@ -439,14 +450,14 @@ class Window:
     def typed(self, text):
         """Enter after something was typed: a word to sort by, a part of a name, or a sentence."""
         words = text.lower()
-        sort = re.fullmatch(r"(?:sort |order )?(?:by )?(cpu|processor|memory|ram|disk)", words)
+        sort = re.fullmatch(rf"(?:sort |order )?(?:by )?({'|'.join([*SORTS, 'name', *WORDS_FOR])})", words)
         if words in ("back", "menu", "home", "exit", "quit"):
             self.buf = ""
             self.ui.pending = None if words == "back" else text
             return True
-        if sort and not self.shown:
+        if sort and (not self.shown or " " in words):
             self.buf = ""
-            self.order({"processor": "cpu", "ram": "memory"}.get(sort[1], sort[1]))
+            self.order(WORDS_FOR.get(sort[1], sort[1]))
         elif self.shown and words not in WORDS:
             self.sel, self.top = (self.shown[0].pid, self.shown[0].start), 0
         else:
@@ -483,7 +494,7 @@ class Window:
         thing = Thing("running", str(p.pid), title=f"{p.name} (number {p.pid})", program=p, unit=p.unit, wish=self.wish) if p else Thing("live", TITLE, wish=self.wish, held=self.held)
         self.do(self.ui.context, thing)
         for w in self.wish:
-            self.order(w) if w in SORTS else self.press(w) if w == "hold" else None
+            self.order(w) if w in SORTS or w in MORE_SORTS else self.press(w) if w == "hold" else None
 
 
 # ---------- what can be done with a program ----------
@@ -497,7 +508,7 @@ def task(ui, t):
 
 @menu("live", "Keep it running", TITLE)
 def live(ui, t):
-    return [Entry("Refresh", lambda ui: None), *(Entry(f"Sort by {name}", lambda ui, key=key: t.wish.append(key)) for key, name in SORTS.items()), Entry("Go on" if t.held else "Hold", lambda ui: t.wish.append("hold"))]
+    return [Entry("Refresh", lambda ui: None), *(Entry(f"Sort by {name}", lambda ui, key=key: t.wish.append(key)) for key, name in {**SORTS, **MORE_SORTS}.items()), Entry("Go on" if t.held else "Hold", lambda ui: t.wish.append("hold"))]
 
 
 def parents():

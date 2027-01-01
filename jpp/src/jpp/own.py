@@ -8,12 +8,11 @@ import time
 import urllib.error
 import urllib.request
 
-from . import __version__, history, manual, report, servers, system
+from . import __version__, history, manual, mine as person, report, servers, system
 from .steps import Put, Run, action, carry_out, guided, q, read, table
 
 HOME_PAGE, NEWEST = "https://github.com/jeswinjabez/jpp-linux", "https://api.github.com/repos/jeswinjabez/jpp-linux/releases/latest"
 LISTS = {"servers": "/etc/jpp/servers.json", "questions": "/etc/jpp/database-questions.json"}
-MINE = os.path.expanduser("~/.config/jpp/settings.json")
 ERRORS = os.path.join(history.DIR, "errors.log")
 # Downloads the package as admin, into a folder where nobody else can write, and compares its checksum.
 FETCH = """import hashlib, os, sys, urllib.request
@@ -101,11 +100,7 @@ def update(ui, target=None):
 
 def collect(ui):
     """Everything that makes sense on another server too. No passwords, no keys."""
-    try:
-        with open(MINE) as f:
-            mine = json.load(f)
-    except (OSError, ValueError):
-        mine = {}
+    mine = person.read()
     out = {"jpp": __version__, "mine": {k: v for k, v in mine.items() if k not in ("window", "small")}}
     for name, path in LISTS.items():
         try:
@@ -160,14 +155,12 @@ def load(ui, w, target=None, **said):
     if not right(data):
         ui.say("This file has no settings of j++.", bad=True)
         return
-    try:
-        with open(MINE) as f:
-            mine = json.load(f)
-    except (OSError, ValueError):
-        mine = {}
+    mine = person.read()
     new = {**mine, **{k: v for k, v in data.get("mine", {}).items() if k in KEYS}}
     new["favorites"] = joined_pins(mine.get("favorites") or [], (data.get("mine") or {}).get("favorites") or [])
-    plan = [Put(MINE, json.dumps(new, indent=2), "600", root=False)]
+    plan = [Put(person.PATH, json.dumps(new, indent=2), "600", root=False)]
+    if person.UID != os.geteuid():                      # opened with sudo: the file stays theirs
+        plan.append(Run(["chown", "-h", f"{person.UID}:{person.GID}", person.PATH]))
     for name, file in LISTS.items():
         if isinstance(data.get(name), list):
             try:
@@ -219,17 +212,10 @@ def background(argv):
             p = subprocess.run((["sudo", "-n"] if root and os.geteuid() else []) + list(cmd), input=input_text, capture_output=True, text=True, timeout=timeout)
             return p.returncode, p.stdout + p.stderr
     ui = Quiet()
-    try:
-        with open(MINE) as f:
-            mine = json.load(f)
-    except (OSError, ValueError):
-        mine = {}
+    mine = person.read()
     mine.update({k: v for k, v in data["mine"].items() if k in KEYS})
     mine["favorites"] = joined_pins(mine.get("favorites") or [], data["mine"].get("favorites") or [])
-    os.makedirs(os.path.dirname(MINE), exist_ok=True)
-    with open(MINE + ".new", "w") as f:
-        json.dump(mine, f, indent=2)
-    os.replace(MINE + ".new", MINE)
+    person.put(person.PATH, mine)
     print("Your settings are there.")
     for name, path in LISTS.items():
         if not isinstance(data.get(name), list):

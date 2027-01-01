@@ -65,7 +65,7 @@ ls /sys/class/net 2>/dev/null | grep -Eq '^(wg|tun|vpn)' && echo "vpn on" || ech
 way=$(ip route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "via") {print $(i + 1); exit}}')
 [ -n "$way" ] && command -v ping >/dev/null && echo "ping $(ping -n -c 1 -W 1 "$way" 2>/dev/null | sed -n 's/.*time=\([0-9.]*\).*/\1/p')"
 if grep -qi '^enabled=yes' /etc/ufw/ufw.conf 2>/dev/null; then echo "firewall on"; else case "$units" in *wall*) echo "firewall on";; *) echo "firewall off";; esac; fi
-echo "vms $(ls /run/libvirt/qemu/*.pid 2>/dev/null | grep -vc /driver.pid)"; echo "small $(ls -d /sys/fs/cgroup/lxc.payload.* 2>/dev/null | wc -l)"
+ls /run/libvirt/qemu/*.pid 2>/dev/null | sed -n 's|.*/||; /^driver.pid$/d; s/\.pid$//p' | awk '{print "vm", $0; n++} END {print "vms", n + 0}'; echo "small $(ls -d /sys/fs/cgroup/lxc.payload.* 2>/dev/null | wc -l)"
 [ -d /sys/fs/cgroup/kubepods.slice ] && echo "pods $(find /sys/fs/cgroup/kubepods.slice -maxdepth 3 -name 'kubepods*-pod*.slice' 2>/dev/null | wc -l)"
 echo "backup $(stat -c %Y /var/backups/jpp /var/backups/jpp/* /var/backups/jpp/*/* 2>/dev/null | sort -n | tail -n 1) $(date +%s)"
 echo "shares $( (grep -h '^[[:space:]]*\[' /etc/samba/smb.conf 2>/dev/null | grep -vi -e '\[global' -e '\[homes' -e '\[print' ; grep -hs '^[[:space:]]*/' /etc/exports /etc/exports.d/*.exports) | wc -l)"
@@ -96,6 +96,7 @@ class Machine:
         self.moved = collections.deque(maxlen=PAST * 60)                # (when, bytes per second, in and out together)
         self.clock, self.lately = None, None                            # the minute that it is there, (visits, bytes) in the last 60 seconds
         self.facts, self.disks, self.apps, self.boxes, self.visits, self.certs, self.failed = {}, [], {}, {}, {}, [], []
+        self.vms = []                                                   # the names of the virtual machines that run on it
         self._cpu = self._net = None
 
     # ---------- reading what the script says ----------
@@ -135,7 +136,7 @@ class Machine:
         self._net = net[0], net[1], now
 
     def slow(self, lines):
-        facts, disks, apps, boxes, certs, self.lately = dict(self.facts), [], {}, {}, [], None
+        facts, disks, apps, boxes, certs, vms, self.lately = dict(self.facts), [], {}, {}, [], [], None
         for key in ("locked", "ping", "tries", "pods"):                 # it can go away again
             facts.pop(key, None) if key != "tries" else None
         for ln in lines:
@@ -160,9 +161,11 @@ class Machine:
                 self.failed = word
             elif key == "name" and word:
                 facts["name"] = word[0]
+            elif key == "vm" and word:
+                vms.append(rest)
             elif word:
                 facts[key] = rest
-        self.facts, self.apps, self.boxes = facts, apps, boxes
+        self.facts, self.apps, self.boxes, self.vms = facts, apps, boxes, vms
         self.visits = {at: seen for at, seen in self.visits.items() if self.clock and self.clock - PAST <= at <= self.clock}
         self.disks = sorted(disks, key=lambda d: (d[0] != "/", d[0] == "/boot/efi", -d[1]))
         self.certs = certs or self.certs
@@ -273,6 +276,12 @@ class Pulse:
     @property
     def all(self):
         return [self.here, *self.others]
+
+    @property
+    def strangers(self):
+        """The virtual machines that run here and aren't in the list of servers: what happens in them isn't known yet."""
+        known = {str(n).lower() for m in self.others for n in (m.name, m.facts.get("name"))}
+        return [n for n in self.here.vms if n.lower() not in known]
 
     def find(self, name):
         return next((m for m in self.others if m.name == name), None)
