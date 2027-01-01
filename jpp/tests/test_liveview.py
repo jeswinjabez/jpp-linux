@@ -291,6 +291,16 @@ class Grow(unittest.TestCase):
         w.back()
         self.assertEqual(w.sent, [b"\x1b[8;24;80t"])
 
+    def test_the_old_size_comes_back_over_a_slow_line_too(self):
+        """The terminal answered after j++ had stopped waiting for it."""
+        w, now = self.window((80, 24), after=(80, 24))
+        w.wish()
+        w.asked(0.05)
+        now[0] = (124, 42)
+        w.back()
+        self.assertEqual(w.sent, [b"\x1b[8;24;80t"])
+        self.assertIsNone(w.old)
+
     def test_a_window_that_did_not_follow_or_was_pulled_is_left_alone(self):
         w, now = self.window((80, 24))
         w.wish()

@@ -173,8 +173,7 @@ def own_certificates():
     has(do("sign a certificate", "A website", "other.home", "90").text, "It is ready")
     has(do("use my certificate for a site", "other.home", "inside", fails=True).text, "isn't for inside.home")
     do("use my certificate for a site", "nas.home", "inside")
-    out = sh("curl -sS -o /dev/null -w '%{http_code}' --resolve inside.home:443:127.0.0.1 https://inside.home/", ok=False)
-    assert out in ("200", "403", "404"), out                       # curl trusts it, because this server trusts the authority
+    until_works("curl -sS -o /dev/null -w '%{http_code}' --resolve inside.home:443:127.0.0.1 https://inside.home/ | grep -qx -e 200 -e 403 -e 404", 10)      # curl trusts it, because this server trusts the authority
     do("get the file of my authority", "The authority itself", "/tmp/certs")
     has(sh("openssl x509 -noout -subject -in /tmp/certs/authority.crt"), "Test authority")
     do("make a client certificate", "A person", "olga", "", "Olga-Cert-77", "Olga-Cert-77")

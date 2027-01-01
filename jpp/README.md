@@ -70,11 +70,11 @@ A job that changes something important asks at the moment you start it, and not 
 - **Folders to click:** files, the Trash, the logs, backups and everything else that you open or pick are small boxes with their real names, their size and the date. A double click opens, the box Up goes one folder up. Ctrl and a click, or the button "Select several", takes more than one, and Delete takes them all to the Trash. The right mouse button next to the boxes has: new text file, new folder, the biggest or the newest first, and the classic list.
 - **A page for texts:** a text file or a log opens on a calm page with room around it. The mouse wheel, the arrows and PgUp and PgDn move it. Type, mark with the mouse, cut, copy, paste, undo, find, replace and save, with the right mouse button and the keys that Notepad has. What you type is saved exactly like that. In a log the time, the program and what is bad stand out, long lines go on under their text, and errors have a red mark. Ctrl+F finds a word: type it between the quotes, and `"fail"` finds only fail, not failed. The whole text stays there and the page goes to the word. When it is there more than once, two small arrows go from one to the next. The file itself stays as it is.
 - **Logs in one place:** Keep it running › Logs shows the folders with logs and your older reports, and the log that comes in right now.
-- **Browser:** type a web address like `debian.org`, or open Browser in Apps and websites. It shows the text of a website right there.
+- **Browser:** type a web address like `debian.org`, or open Browser in Apps and websites. Every website works, also the ones with programs in them, like google.com. Links, buttons and fields work with the mouse. Back and Close are at the top, and Close takes you back to where you opened it. It runs Debian's Chromium without a window, which j++ offers to install the first time.
 - **Mouse:** one click chooses, a double click opens, and the right button shows a short menu with only the jobs that fit what is under it: a service that is stopped has Start, not Stop. Next to things, it shows the jobs of that screen. The last line, "More jobs", is the whole list. The wheel scrolls everywhere. Everything works with the keyboard alone too.
 - **One form per job:** a job shows all its questions together, suggests an answer where it can, and keeps what you typed when you go back with Esc. Passwords are always hidden. Then you see all your answers once more, what will run, and which files change, before you say yes.
 - **All or nothing:** when a step fails, j++ puts back what the earlier steps did.
-- **Favorites:** open box 8, type a word and click on what you want to have there. Or type "pin mailboxes" anywhere. A click on it takes you there. Remove it with the right mouse button, with `A`, or by typing "remove mailboxes from favorites".
+- **Favorites:** open box 8, type a word and click on what you want to have there. Or type "pin mailboxes" anywhere. A click on it takes you there. Remove it with the right mouse button, with `A`, or by typing "remove mailboxes from favorites". They belong to your account and stay after an update, and after removing and installing j++ again.
 - **Alerts:** only when something is wrong, it stands in red at the top. One click on it opens a page with every alert in plain words, and the right mouse button on one shows what can be done: what's wrong, restart, the logs, snooze.
 - **Settings:** the small wheel at the top opens what other computers have as settings, in groups, each with what is set now: system, devices, network, people and login, time and language, power, storage, programs, updates, alerts, protection and more. Type `settings` to get there.
 - **Back:** every screen has an orange Back at the top. Esc does the same.
@@ -146,7 +146,7 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `src/jpp/folders.py`: the window with small boxes. `places.py`: what it shows: folders, the Trash, logs, packed files, backups
 - `src/jpp/files.py`: copy, cut, paste, rename, the Trash
 - `src/jpp/notepad.py`: the page for texts. `loglines.py`: what stands where in a line of a log
-- `src/jpp/browser.py`: the Browser
+- `src/jpp/browser.py`: the Browser. `chrome.py`: its engine, Debian's Chromium. `nss.py`: tells it which authorities this server trusts
 - `src/jpp/homeboxes.py`: the boxes of the home screen. `dots.py`: pictures made of dots
 - `src/jpp/settings.py`: the Settings page
 - `src/jpp/liveview.py`: the Live view. `window.py`: the window that grows
