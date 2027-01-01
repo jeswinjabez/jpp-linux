@@ -1,4 +1,5 @@
 """Files and storage: several disks as one. RAID (mdadm), volume groups (LVM), ZFS and Btrfs."""
+import glob
 import json
 import os
 import re
@@ -431,8 +432,24 @@ def pool_new(ui, w, target=None, **said):
 
 
 def zfs_here(ui):
+    """Is ZFS in the kernel? Debian builds it on the server itself, for every kernel whose headers are there. So it needs those of
+    the kernel that runs, and the package that brings them for each new one: without it the pool would be gone after the next
+    update of the kernel."""
     if system.have("zpool") and os.path.isdir("/sys/module/zfs"):
         return True
+    release = look(ui, "uname", "-r")[1].strip()
+    newer = [k for k in zfs_kernels() if numbers(k) > numbers(release) and os.path.exists(f"/boot/vmlinuz-{k}")]
+    if system.have("zpool") and release not in zfs_kernels() and newer:
+        ui.say(f"ZFS is ready for the Linux kernel {newer[-1]}, but {release} is still running. Restart the server, then try again.", bad=True)
+        return False
+
+    def known(package):
+        return bool(re.search(r"Candidate: \d", look(ui, "apt-cache", "policy", package)[1]))
+    headers, kind = f"linux-headers-{release}", re.sub(r"^[\d.]+(\+\w+)?(-\d+)?-", "", release)
+    always = [f"linux-headers-{kind}"] if re.fullmatch(r"((cloud|rt)-)?(amd64|arm64)|686(-pae)?", kind) else []
+    if always and known(always[0]) and not known(headers) and not system.installed(headers):
+        ui.say(f"Debian has no building files any more for the Linux kernel that runs here ({release}). Install all updates, restart the server, and then try again.", bad=True)
+        return False
     sources = "".join(read(ui, f) or "" for f in ["/etc/apt/sources.list"] + [os.path.join(a, f) for a, _, fs in os.walk("/etc/apt/sources.list.d") for f in fs])
     first, why = "", "ZFS isn't part of Linux, because of its licence. Debian builds it here for your kernel. That takes 10 minutes or more."
     if not re.search(r"\bcontrib\b", sources):
@@ -441,13 +458,23 @@ def zfs_here(ui):
         lines = ["# Written by j++, for ZFS.", "Types: deb", f"URIs: {kernel.mirror(ui)}", f"Suites: {code} {code}-updates", "Components: contrib", "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg"]
         first = f"printf '%s\\n' {' '.join(q(x) for x in lines)} > /etc/apt/sources.list.d/jpp-contrib.sources"
         why += " It is in a part of Debian that is off here (contrib). This turns it on."
-    release = look(ui, "uname", "-r")[1].strip()
-    if not need(ui, f"linux-headers-{release} zfs-dkms zfsutils-linux", why, "zpool", before=first):
+    if not need(ui, " ".join(["zfsutils-linux", "zfs-dkms", headers, *always]), why, "zpool", before=first):
         return False
     ok, out = look(ui, "modprobe", "zfs", root=True)
-    if not ok:
+    if not ok and re.search("[Kk]ey was rejected|[Rr]equired key", out):
+        ui.say("Secure Boot is on here, and it lets nothing into the kernel that was built on the server itself. Turn it off in the settings of the computer (UEFI), then try again.", bad=True)
+    elif not ok:
         ui.say("ZFS couldn't be added to the kernel: " + " ".join(out.split())[-120:], bad=True)
     return ok
+
+
+def zfs_kernels():
+    """The kernels that ZFS was built for, the newest last."""
+    return sorted({f.split("/")[3] for f in glob.glob("/lib/modules/*/updates/dkms/zfs.ko*")}, key=numbers)
+
+
+def numbers(kernel):
+    return [int(n) for n in re.findall(r"\d+", kernel)]
 
 
 def pick_pool(ui, w, given=None):

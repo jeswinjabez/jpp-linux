@@ -125,6 +125,10 @@ New in this scan:
 - **Two admins at once**, changing the same file: the second one is told, and nothing is lost.
 - **Removing j++:** nobody is locked out, and keys, sites and databases stay.
 
+**The list of questions.** After that, more than 1000 questions were written down, like "Does a click on Back lead Home when the last screen was Home?", "Can I read what I type into the search field of google.com?" or "Is the number under RUNNING what the server itself says?". The whole list is in `tests/qa/QUESTIONS.md`. About 720 of them are answered by a program that sits at a real terminal, types, clicks and reads the screen: the home screen and its clock, every one of the 1164 jobs started with the mouse alone and left with a click on Back, Favorites over updates and new installations, the Live view, switching between three servers, the Browser on 25 real websites, readable colours, seven window sizes and how long everything takes. The others are the real jobs: they change a server, and Linux commands look whether the result is right. First the whole list only collected what went wrong, then the repairs came together, and then the whole list ran again. It found about 40 mistakes in j++, for example a clock that was wrong in another time zone, favorites that got lost when two windows were open, and a screen that stood still when another server broke down.
+
+**Virtual machines** were made, started, stopped, restarted, paused, copied, renamed, enlarged, put back to a snapshot and deleted for real on a whole machine, once by typing and once with the mouse alone.
+
 800 daily tasks (200 each of site reliability engineers, database administrators, DevOps engineers and Linux admins) were typed as plain sentences once more. For 766 the right job is on top of the list. One is not possible yet, and j++ says so. The others stand further down in the list, are Linux commands that j++ sends to the Linux shell, or are nothing for a program like this.
 
 | Where | What |
@@ -144,8 +148,8 @@ New in this scan:
 | A clean Debian 13 with the finished package | For 1.0.0: the update from 0.14.0, where the settings stayed the same, and removing it (only what people set for themselves stays in their home folders). The first start and one job of each new area. The jobs behind the right-click menus of the older areas and all 27 repairs of "What's wrong?": for 0.4.0 |
 | Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1. For 0.8.0: every job was opened, and 15 groups of new jobs were done for real (Debian's own network setup, VLAN and routes, which program uses the network, encrypted disks, kernels and their modules, own certificates, the safe, what goes out, the alarm for changed files, encrypted backups, log files, limits, a job when a file changes, keyboard). The copy of the whole server doesn't work on ARM, because Debian has no program for it there; j++ says so. What came with 0.5.0, 0.6.0 and 0.7.0: not on ARM. For 1.0.0, 14 groups were done for real: a remote desktop with a real login, Ansible, Terraform, names at Cloudflare (a stand-in), own alert rules with Prometheus, firmware, an own directory, own certificates, folders that stay the same, and what j++ does with itself |
 | PuTTY for Linux | For 1.0.0: j++ opens straight on the home screen, and the window grows from 80 x 24 to 124 x 42. The Browser: a search at DuckDuckGo, its results, google.com, and Close with the mouse. A sentence that opens a new job, its form, and What is new in j++. For 0.14.0: home at 124 x 42 and 100 x 30, clicks on its numbers and on the name of the server, Settings, the alerts and their menu, a new job from a sentence, folders and a log. For 0.13.0: the window that grows and shrinks, the first question, home and Keep it running at 124 x 42. For 0.12.0: home, folders, menus, texts and logs at 80 x 24 and 100 x 30. Before that, the older screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
-| Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
-| Company login | OpenLDAP: for 0.4.0. Active Directory with a Samba domain controller: only for 0.3.0 |
+| Network address | For 1.0.0 with all four ways of setting up a network: Debian's own `/etc/network/interfaces`, systemd-networkd, Netplan and NetworkManager |
+| Company login | For 1.0.0: OpenLDAP, and Active Directory with a Samba domain controller |
 | Certificates | With Let's Encrypt's own test server: for 0.4.0 |
 | Screens | From 50 x 18 to large ones |
 
@@ -155,7 +159,6 @@ Not tested, so please look at these first:
 - PuTTY on Windows
 - A real Windows computer in the domain, and Remote Desktop from Windows. Both were done from Linux
 - Signing in a runner at the real GitHub or GitLab, and changing a name at the real Cloudflare. They need accounts
-- An image for two kinds of processors, because the builder for it couldn't be downloaded on the test machines
 - New firmware for real hardware. Virtual machines have none
 - A real Wi-Fi card, a real battery (UPS), temperature sensors, a graphics card, and USB sticks on a real computer. The test machines have none
 - The lists of blocked countries, of viruses and of security holes from their real websites, because the test machines couldn't reach them. The same jobs were done with small lists of our own

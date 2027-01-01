@@ -17,7 +17,7 @@
 - **Own alert rules** for the monitoring, a Wi-Fi network made by this server, new firmware, and volumes that can get smaller
 - **Safer:** two admins at the same time don't undo each other's work, and removing j++ never locks anybody out or takes keys away
 - **Quick on very big servers:** with 3000 people, 1500 services and 120 apps, every job opens within a few seconds. Some needed up to a minute before. j++ itself starts three times as fast
-- **Repaired:** PostgreSQL's port is changed in the real line, not in an example in a comment. j++ waits until Debian's own daily updates are really done. A program that belongs to another one that is there already (like postfix beside dovecot) is installed too. The search for security holes never shows an older result. A recorded session stays with the person it belongs to, even when a new account gets the number of a deleted one. A change of the network waits until the undo of the one before is through
+- **Repaired:** PostgreSQL's port is changed in the real line, not in an example in a comment. j++ waits until Debian's own daily updates are really done. A program that belongs to another one that is there already (like postfix beside dovecot) is installed too. The search for security holes never shows an older result. A recorded session stays with the person it belongs to, even when a new account gets the number of a deleted one. A change of the network waits until the undo of the one before is through. A ZFS pool stays after the next update of the Linux kernel
 - **Debian 12:** one file out of a backup, the pool of connections for PostgreSQL, encrypted backups, the settings of Docker and the break-in protection work there as well
 
 ## 0.14.0

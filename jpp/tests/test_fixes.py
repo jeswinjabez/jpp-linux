@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from jpp import databases, doctor, match, security, spec, steps, system, websites
+from jpp import databases, doctor, match, security, spec, steps, storage, system, websites
 
 SLOW = """/usr/sbin/mariadbd, Version: 11.8.6-MariaDB. started with:
 Time\t\t    Id Command\tArgument
@@ -190,6 +190,51 @@ class Fixes(unittest.TestCase):
                     elif t.type == tokenize.FSTRING_END:
                         around.pop()
         self.assertEqual(wrong, [])
+
+
+class Zfs(unittest.TestCase):
+    """Debian builds ZFS on the server itself, for every kernel whose headers are there."""
+    OLD, NEW = "6.12.122+deb13-amd64", "6.12.124+deb13-amd64"
+
+    def try_it(self, release, built=(), have=False, known=None, added=(True, "")):
+        said, asked = [], []
+        ui = mock.Mock()
+        ui.say = lambda text, bad=False: said.append(text)
+
+        def look(ui, *cmd, root=False, **_):
+            if cmd[0] == "uname":
+                return True, release + "\n"
+            if cmd[0] == "modprobe":
+                return added
+            return True, "  Candidate: " + ("6.12.124-1" if known is None or cmd[2] in known else "(none)") + "\n"
+        with mock.patch.multiple(storage, look=look, need=lambda ui, package, *a, **b: asked.append(package.split()) or True, read=lambda *a: "main contrib"), \
+                mock.patch.multiple(system, have=lambda p: have, installed=lambda p: False), mock.patch.object(storage.glob, "glob", return_value=[f"/lib/modules/{k}/updates/dkms/zfs.ko.xz" for k in built]), \
+                mock.patch.object(storage.os.path, "exists", return_value=True), mock.patch.object(storage.os.path, "isdir", return_value=False):
+            return storage.zfs_here(ui), asked, " ".join(said)
+
+    def test_it_stays_after_the_next_kernel(self):
+        for release, kind in ((self.OLD, "amd64"), ("6.1.0-38-amd64", "amd64"), ("6.12.122+deb13-cloud-arm64", "cloud-arm64"), ("6.12.122+deb13-rt-amd64", "rt-amd64"), ("6.16.3+deb13-amd64", "amd64")):
+            ok, asked, _ = self.try_it(release)
+            self.assertTrue(ok)
+            self.assertEqual(asked[0][2:], [f"linux-headers-{release}", f"linux-headers-{kind}"])
+        self.assertEqual(self.try_it("6.18.44-own-build")[1][0][2:], ["linux-headers-6.18.44-own-build"])      # not a kernel of Debian
+
+    def test_the_newer_kernel_has_it_already(self):
+        ok, asked, said = self.try_it(self.OLD, built=[self.NEW], have=True)
+        self.assertFalse(ok or asked)
+        self.assertIn("Restart the server", said)
+        self.assertEqual(len(self.try_it(self.NEW, built=[self.OLD], have=True)[1]), 1)                         # only the older one has it: build it for this one
+
+    def test_no_files_for_a_very_old_kernel(self):
+        ok, asked, said = self.try_it("6.12.43+deb13-amd64", known=["linux-headers-amd64"])
+        self.assertFalse(ok or asked)
+        self.assertIn("Install all updates", said)
+        self.assertTrue(self.try_it(self.OLD, known=[])[0])                                                     # apt has no lists yet: they come with the installation
+
+    def test_secure_boot(self):
+        ok, _, said = self.try_it(self.NEW, added=(False, "modprobe: ERROR: could not insert 'zfs': Key was rejected by service"))
+        self.assertFalse(ok)
+        self.assertIn("Secure Boot", said)
 
 
 class Calls(unittest.TestCase):
