@@ -247,7 +247,8 @@ class ClosedWindow(unittest.TestCase):
                 def get_wch(self):
                     raise curses.error("no input")
             app = ui.Ui.__new__(ui.Ui)
-            app.scr = Dead()
+            app.scr, app.tick = Dead(), 1000
+            Dead.timeout = lambda self, ms: None
             with self.assertRaises(SystemExit):
                 app._key()
         finally:

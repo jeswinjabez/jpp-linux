@@ -143,10 +143,14 @@ class Menu(unittest.TestCase):
         w = view()
         w.meter.look = lambda: None
         w.draw()
-        with mock.patch.object(w.ui, "popup", return_value=2):
+        rows = []
+        with mock.patch.object(w.ui, "popup", side_effect=lambda y, x, t, lines, **k: rows.extend(r[0] for r in lines)):
+            w.menu(None)
+        at = {r: n for n, r in enumerate(rows)}
+        with mock.patch.object(w.ui, "popup", return_value=next(n for r, n in at.items() if "memory" in r.lower())):
             w.menu(None)
         self.assertEqual(w.sort, "memory")
-        with mock.patch.object(w.ui, "popup", return_value=4):
+        with mock.patch.object(w.ui, "popup", return_value=next(n for r, n in at.items() if "hold" in r.lower())):
             w.menu(None)
         self.assertTrue(w.held)
 
@@ -301,20 +305,17 @@ class Grow(unittest.TestCase):
         w.back()
         self.assertEqual(w.sent, [])
 
-    def test_the_first_question(self):
-        for kind, key, fine, page in (("putty", "1", True, None), ("putty", "2", False, "Appearance"), ("windows", "2", False, "Properties")):
-            a = app(42, 124)
-            a.terminal = theme.Terminal(kind)
-            a.scr.keys = [key, "\x1b"]
-            shown = []
-            a.page = lambda title, text, **k: shown.append(text)
-            with mock.patch("jpp.app.save_settings") as saved, mock.patch.object(a, "start_colours"):
-                a.first_look()
-            self.assertIs(saved.call_args[0][0]["look"][kind]["fine"], fine)
-            self.assertEqual(bool(shown), page is not None)
-            if page:
-                self.assertIn(page, shown[0])
-                self.assertIn("Cascadia Mono", shown[0])
+    def test_no_question_at_the_start(self):
+        """The dots are small where the font surely has them. Everywhere else the letters are big, and nobody is asked."""
+        self.assertFalse(hasattr(app(42, 124), "first_look"))
+        for kind, small in (("putty", False), ("windows", False), ("other", True)):
+            self.assertIs(theme.Terminal(kind).dots, small, kind)
+        old, new = "\x1b[>0;10;1c\x1b[?1;0c", "\x1b[>0;10;1c\x1b[?61;4;6;7;14;21;22;23;24;28;32;42c"
+        with mock.patch.dict("os.environ"):
+            os.environ.pop("WT_SESSION", None)
+            self.assertEqual([theme.read_answers(t).dots for t in (old, new)], [False, True])
+            os.environ["WT_SESSION"] = "1"
+            self.assertTrue(theme.read_answers(old).dots)
 
     def test_who_the_terminal_is(self):
         for answer, kind in (("\x1b[>0;136;0c", "putty"), ("\x1b[>0;10;1c", "windows"), ("\x1b[>41;390;0c", "other"), ("", "other")):

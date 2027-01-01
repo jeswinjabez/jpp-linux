@@ -1,7 +1,6 @@
 """The home screen: live numbers in dots, everything inside its box, several servers, and what works from everywhere."""
 import os
 import re
-import shlex
 import tempfile
 import time
 import unittest
@@ -34,6 +33,10 @@ def lively(a, cpu=37, mem=41, disk=71, names=("web1", "a-server-with-a-long-name
                 q.append(v)
         m.down_now, m.up_now = 123456789012, 98765432
     return p
+
+
+def find_all(a, text):
+    return [(y, m.start()) for y, ln in enumerate(a.scr.lines()) if y > 4 for m in re.finditer(re.escape(text), ln)]
 
 
 def inside(a, name):
@@ -111,7 +114,7 @@ class Home(unittest.TestCase):
         for y, words in ((16, "DISK UP LOGS USERS GROUPS LOCKED RUNNING STOPPED SITES FREE BACKUP SHARES"), (32, "PORTS VPN PING UPDATES CERTS SSH ONLINE VMS PODS")):
             self.assertEqual([n for n in words.split() if n not in lines[y]], [])
         self.assertEqual([lines[23 + 2 * n][68:76].strip() for n in range(4)], ["db-01", "app-02", "cache-01", "k8s-03"])     # not the one that is open
-        self.assertIn("4/4", lines[33])
+        self.assertIn("5/5", lines[33])
         self.assertTrue(lines[38].startswith(" \u2502 >"))
         self.assertEqual(lines[41].split(), "A actions L linux / search 1-8 open box F favorites ? help Q quit".split())
 
@@ -163,7 +166,7 @@ class Home(unittest.TestCase):
         a.draw()
         y, x = find(a, "web1")
         right = a.scr.lines()[y].rindex("\u2502")
-        for row, name in ((y, "web1"), (y - 2, "web1"), (y, p.here.name)):     # the one that is open isn't in the list, so then the own one is there
+        for row, name in ((y, "web1"), (y - 1, p.here.name)):      # this server stands first
             keys = code("left", row, x)
             a.scr.keys, a.scr.ends = list(keys), True
             with self.assertRaises(SystemExit):
@@ -179,7 +182,27 @@ class Home(unittest.TestCase):
     GOES = {"DISK": "Disks and swap", "LOGS": "Logs", "USERS": "People", "GROUPS": "Groups", "LOCKED": "People", "SITES": "Sites", "FREE": "Disks and swap", "BACKUP": "Backups and snapshots",
             "SHARES": "Network shares", "PORTS": "Ports", "VPN": "VPN", "PING": "Test a connection", "IN ": "Traffic", "OUT ": "Traffic", "UPDATES": "Updates and sources", "CERTS": "HTTPS certificates",
             "SSH": "Remote login", "FIREWALL": "Firewall", "FAILED LOGINS": "Who logged in", "ONLINE": "Many servers", "VMS": "Virtual machines", "PODS": "Kubernetes", "VOLUME": "Traffic", "CONN": "Ports", "AVG": "Traffic"}
-    STARTS = {"UP": ("proc.top", "cpu"), "CPU": ("proc.top", "cpu"), "MEM": ("proc.top", "memory"), "RUNNING": ("apps.state", "running"), "STOPPED": ("apps.state", "stopped")}
+    STARTS = {"UP": ("proc.top", "cpu"), "RUNNING": ("apps.state", "running"), "STOPPED": ("apps.state", "stopped")}
+
+    def test_a_picture_does_nothing(self):
+        """Somebody who clicks on the dots wants to go nowhere. The numbers and lines under them are for that."""
+        def boxes(a):
+            return [(y, x) for y, ln in enumerate(a.scr.lines()) for x, ch in enumerate(ln) if y > 4 and "\u2800" < ch < "\u2900"]
+        for fine in (True, False):
+            a = app(42, 124)
+            theme.characters("round", fine)
+            lively(a, firewall="on", fails="3")
+            a.draw()
+            dots_ = boxes(a) if fine else []
+            dots_ += [p for w in ("CPU", "MEM") for p in find_all(a, w)]
+            self.assertTrue(len(dots_) > 100 or not fine)
+            for button in ("left", "double"):
+                for y, x in dots_[::17]:
+                    with self.subTest(fine=fine, place=(y, x), button=button):
+                        if any(row == y and x0 <= x < x1 and does[0] == "server" for row, x0, x1, does in a.hot):
+                            continue                        # the small bar next to a server belongs to its line
+                        crumbs, started = self.clicked(a, *[(y, x)] * (2 if button == "double" else 1))
+                        self.assertEqual((len(crumbs), started), (1, []))
 
     def clicked(self, a, *presses):
         """What a click there does: the place where j++ is then, and the job that it started."""
@@ -377,17 +400,6 @@ class Everywhere(unittest.TestCase):
             self.assertTrue(browser.is_address(text), text)
         for text in ("notes.txt", "nginx.service", "show my sites", "docker", "a.b", "10.0.0.9"):
             self.assertFalse(browser.is_address(text), text)
-        self.assertIsNone(browser.wrong("debian.org"))
-        self.assertTrue(browser.wrong("no address"))
-
-    def test_the_browser_never_gives_the_shell_something_to_run(self):
-        for typed in ("a.b/$(id)", "http://a.b/`id`&x=1|y"):
-            a, ran = app(), []
-            a.interactive = lambda cmd, **k: ran.append(shlex.split(cmd)) or 0
-            with mock.patch.object(browser, "need", return_value=True), mock.patch("jpp.app.save_settings"), mock.patch.object(a, "fill_in", return_value=True):
-                a.run_action("browser.open", typed)
-            self.assertEqual([(c[0], c[-1]) for c in ran], [("w3m", browser.whole(typed))])
-            self.assertNotIn("--", ran[0])                  # w3m doesn't know that one
 
     def test_an_own_site_opens_its_menu_and_not_the_browser(self):
         a = app()

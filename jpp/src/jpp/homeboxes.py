@@ -398,15 +398,16 @@ def security(b):
 # ---------- 7 ----------
 
 def machines(b):
-    """All servers, this one first. The orange one is the one that all the boxes are about. Under them the virtual machines that
-    run here and aren't in the list yet: a click adds them."""
+    """All servers, this one first. The orange one is the one that all the boxes are about. When there are more than fit, that one
+    makes room, because its name stands in the first line of the screen. Under them the virtual machines that run here and aren't
+    in the list yet: a click adds them."""
     p = b.ui.live.pulse
     everyone = [*p.all, *p.strangers]
+    if len(everyone) > (4 if b.room >= 8 else b.room):
+        everyone.remove(p.viewed)
     airy = b.room >= 8 and len(everyone) <= 4
     room = 4 if airy else b.room
     rows = everyone if len(everyone) <= room else everyone[:max(0, room - 1)]
-    if rows and p.viewed not in rows:
-        rows = [*rows[:-1], p.viewed]
     left, bar = 3 if b.pad == 2 else 1, 6 if b.pad == 2 else 4
     first = 3 if airy or len(rows) < room and b.room >= 6 else 2
     at = 16 if b.w >= WIDE else b.w - b.pad - 1 - bar

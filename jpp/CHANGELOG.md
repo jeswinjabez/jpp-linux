@@ -2,6 +2,11 @@
 
 ## 1.0.0
 
+- **A real browser:** every website opens, also the ones with programs in them, like google.com. Links, buttons and fields work with the mouse, what you type stands dark on light, and Back and Close are always there. It starts with the search of DuckDuckGo
+- **Home screen:** only the numbers and the lines can be clicked, and not the pictures. The clock runs every second and follows the time zone. No question at the start. Back goes to the screen you came from
+- **Favorites** stay after an update and after a new installation
+- **Live view** sorts by every column, and a second click turns it round
+- **Machines:** virtual machines show up by themselves. After a click on a machine, every box is about that one
 - **j++ looks after itself:** update j++, what is new in j++, copy my j++ settings to another server, read the manual (also `man j++`), remove j++
 - **Kubernetes:** namespaces, settings and secrets, jobs at fixed times, storage, copies that follow the work, ready-made apps with Helm, and a copy of the whole cluster
 - **For DevOps:** playbooks of Ansible, Terraform, runners for GitHub and GitLab, images for several kinds of processors, names at Cloudflare

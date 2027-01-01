@@ -1025,7 +1025,7 @@ BASICS["more"] += [DB.RESTARTS, DB.REPORT, *DB.SHELL_JOBS]
 
 BASICS["more"].insert(0, job("sys.uptime", "Uptime", "How long the server has been running", 0, "uptime", "how long has the server been running", "how long is the server on", "since when is the server running", "show the uptime", "when was the server started"))
 BROWSER = sub("Browser", "Open a website, in this window", [
-    job("browser.open", "Browser", "Open a website, in this window", 0, "browser", "open the browser", "open a browser", "start the browser", "open a website in the browser", "browse the internet", "surf the web", "open {url}", "browse {url}", "visit {url}",
+    job("browser.open", "Browser", "Open a website, in this window", 0, "browser", "open the browser", "open a browser", "start the browser", "open a website in the browser", "browse the internet", "surf the web", "open {url}", "browse {url}", "browse to {url}", "browser {url}", "visit {url}",
         "open website {url}", "go to website {url}", "show {url} in the browser")])
 BROWSER["direct"] = True        # the card starts its job, there is no screen in between
 

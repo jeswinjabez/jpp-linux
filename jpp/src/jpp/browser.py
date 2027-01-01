@@ -171,14 +171,34 @@ def paint(sheet, photo, boxes, finer):
                 sheet.cells[r, c] = (chr(0x2800 + bits) if finer else " "), pairs[number]
 
 
+def rows_for(look):
+    """{height in the page: row on the screen}. A word, a field and a button next to each other are rarely on exactly the same height, and
+    still belong in one row. So what stands a little lower goes up to its neighbour, but only when its place there is free."""
+    spans = {}
+    for x, y, w in [i[:3] for i in look["words"] + look["labels"]] + [(f["x"], f["y"] + f["h"] / 2, f["w"]) for f in look["fields"] if f["h"] < 3 * LINE and f["type"] != "free"]:
+        spans.setdefault(round(y), []).append((round(x / CELL) - 1, round((x + w) / CELL) + 1))
+    found, full = {}, {}
+    for y in sorted(spans):
+        row = y // LINE
+        beside = any(found.get(n) == row - 1 for n in range(y - 7, y))
+        if beside and not any(a < d and c < b for a, b in spans[y] for c, d in full.get(row - 1, ())):
+            row -= 1
+        found[y] = row
+        full.setdefault(row, []).extend(spans[y])
+    return found
+
+
 def draw(ui, look, photo, cols, rows):
     """The whole page as a Sheet."""
     sheet, at = Sheet(ui, cols, rows), ui.at
     tones = {"t": at("text"), "l": at("orange"), "h": at("white", bold=True), "s": at("white", bold=True), "m": at("dark", "yellow"), "b": at("text", "chip", True),
              "L": at("dark", "orange", True), "B": at("dark", "orange", True)}
 
+    heights = rows_for(look)
+
     def row_of(y):
-        return min(rows - 1, max(0, int(y // LINE)))
+        row = next((heights[n] for n in (round(y), round(y) - 1, round(y) + 1) if n in heights), int(y // LINE))
+        return min(rows - 1, max(0, row))
     for x, y, w in look["rules"]:
         for c in range(max(0, round(x / CELL)), min(cols, round((x + w) / CELL))):
             sheet.cells[row_of(y), c] = S["h"], at("line")
@@ -200,8 +220,12 @@ def draw(ui, look, photo, cols, rows):
         if sign:
             sheet.put(row_of(y), c, text if theme.UTF8 else "*", at("orange"), over=False)
             continue
-        room, most = max(1, round(w / CELL)), 20            # a button with only a picture: what it is for, in words
-        sheet.put(row_of(y), c, text if len(text) <= most else shorten(text, most), tones[kind], (x, y), over=False, most=max(room, most))
+        r, most = row_of(y), max(20, round(w / CELL))        # a button with only a picture: what it is for, in words
+        while c < cols and (r, c) in sheet.cells and c < round((x + w) / CELL):
+            c += 1
+        room = next((n for n in range(min(most + 1, cols - c)) if (r, c + n) in sheet.cells), min(most + 1, cols - c)) - 1
+        if room >= min(3, len(text)):
+            sheet.put(r, c, shorten(text, room), tones[kind], (x, y), over=False)
     for box in look["pictures"]:
         if box[4] and (not photo or ui.colours.depth != 256):
             sheet.put(row_of(box[1] + box[3] / 2), round(box[0] / CELL), f"[{box[4]}]", at("faint"), (box[0], box[1] + box[3] / 2), over=False, most=max(4, round(box[2] / CELL)))
@@ -337,6 +361,7 @@ class Window:
                     if p.hear(e):
                         break
                 if name == "Page.frameNavigated" and e.get("sessionId") == self.page.session and not more["frame"].get("parentId"):
+                    self.job = None                         # it asked the page before, and that one never answers
                     bad = more["frame"].get("unreachableUrl")
                     if bad and self.opening is None:        # a link that leads nowhere: ask again, to hear why
                         self.go(bad)

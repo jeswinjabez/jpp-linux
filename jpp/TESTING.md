@@ -50,11 +50,14 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 - Click with the right mouse button next to the boxes: New text file, New folder, Find files, Folder size, Biggest first, Newest first, and Classic view for the old list with one line for each file.
 - Make a new text file, type something, press Ctrl+S and Esc. Open it again with a double click. Mark a word with a double click or by dragging, and try the right mouse button: Undo, Cut, Copy, Paste, Delete, Select all. Ctrl+F finds, Ctrl+H replaces. Leave without saving: j++ asks first.
 - To copy a text out of PuTTY to your own computer, hold Shift while you mark it.
-- Keep it running, Live view: the list moves by itself. Click on MEMORY or DISK in its first line, or on the buttons, to sort. In a second window run `sleep 1000`, type `sleep` here, click on it with the right mouse button, and choose End task: j++ wants a part of its name first. Restart the service shows up only for a program that belongs to one. "Hold" stops the numbers.
+- Keep it running, Live view: the list moves by itself. In a second window run `sleep 1000`, type `sleep` here, click on it with the right mouse button, and choose End task: j++ wants a part of its name first. Restart the service shows up only for a program that belongs to one. "Hold" stops the numbers.
 - Any text file: Ctrl+F puts two quotes there with the pointer between them. Type a word that is there several times: the page goes to the first one and two small arrows show up. Click them, or press Up and Down. Enter does nothing. Close the line with Esc and press Ctrl+F again: the word is still there. Take the quotes away with Backspace to find parts of words too.
 - Keep it running, Logs: open `/var/log` or your older reports, and Live log. A log opens at its end. The time and the name of the program stand apart, and errors and warnings have a mark.
 - Files and storage, Trash: what you deleted, with its size, when, and where it was. Right mouse button on one: Put it back.
-- `debian.org` on the home screen opens the Browser. j++ asks before it installs w3m. `Q` comes back.
+- `debian.org` on the home screen opens the Browser. The first time, j++ asks before it installs Chromium from Debian (about 130 MB). Click on links, fields and buttons, and type into them. Back is the page before, Close or Esc goes back to where you came from.
+- `open the browser` starts with the search of DuckDuckGo: type some words and press Enter. What you type always stands dark on light.
+- Keep it running, Live view: a click on any head sorts, also SERVICE, PROGRAM, DISK and the owner. The same one again turns it round.
+- The clock at the top runs every second. Change the time zone (`change the time zone`), and it is right at once.
 - With a second server: `add a server`, then look at the box Machines. One click on its name: all boxes show that server, and Esc goes back to this one. Its firewall is only its own.
 
 ## Things to try, area by area

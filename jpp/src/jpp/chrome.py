@@ -6,6 +6,8 @@ over two pipes, so no port is opened. Chromium never runs as root, and its sandb
 """
 import base64
 import collections
+import fcntl
+import glob
 import json
 import os
 import pwd
@@ -119,6 +121,11 @@ LOOK = r"""(() => {
     const r = e.getBoundingClientRect(), type = e.tagName === 'INPUT' ? e.type : e.tagName.toLowerCase();
     if (type === 'hidden' || r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W || r.width < 4 || r.height < 4) return;
     const box = type === 'checkbox' || type === 'radio';
+    if (box && !shown(e)) {                                          // a website that draws its own: a switch for a menu, or a box with words next to it
+      const says = (e.getAttribute('aria-label') || '').trim();
+      if (says && /button|switch/.test(e.getAttribute('role') || '')) { labels.push([r.left, r.top + r.height / 2, r.width, says, e === active ? 'B' : 'b', 0]); return; }
+      if (![...(e.labels || [])].some(l => shown(l) && l.innerText.trim() && l.getBoundingClientRect().width > 12)) return;
+    }
     if (!box && !shown(e) || e.closest('[aria-hidden=true]') && !box) return;
     if (!onTop(e, Math.min(W - 1, Math.max(0, r.left + Math.min(r.width / 2, 20))), Math.min(H - 1, Math.max(0, r.top + r.height / 2))) && !(box && shown(e))) return;
     const s = style(e); let at = null;
@@ -203,15 +210,31 @@ class Talk(Exception):
 class Chrome:
     """One Chromium, with all its pages."""
 
+    closing = None                      # the last one, while it still writes down what it knows
+
     def __init__(self, path, language=""):
+        if Chrome.closing:
+            Chrome.closing.join(5)
         home, uid, gid = whose()
-        self.folder = None
+        self.folder = self.lock = None
         if home:
             profile = os.path.join(home, ".local/share/jpp/browser")
             self._own("mkdir", "-p", "-m", "700", profile, uid=uid, gid=gid)
-        else:
+            try:
+                self.lock = os.open(profile, os.O_RDONLY | os.O_DIRECTORY)
+                fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:                                 # open in another window already. Two can't write in the same folder
+                profile = None
+        if not home or not profile:
+            for old in glob.glob("/var/tmp/jpp-browser-*"):  # left over when the computer was switched off while it was open
+                try:
+                    if os.lstat(old).st_uid in (uid, os.geteuid()) and time.time() - os.lstat(old).st_mtime > 86400:
+                        shutil.rmtree(old, ignore_errors=True)
+                except OSError:
+                    pass
             profile = self.folder = tempfile.mkdtemp(prefix="jpp-browser-", dir="/var/tmp")
-            os.chown(profile, uid, gid)
+            if os.geteuid() == 0:
+                os.chown(profile, uid, gid)
         self.uid, self.gid, self.home = uid, gid, home or profile
         to_child, self._write = os.pipe()
         self._read, from_child = os.pipe()
@@ -327,6 +350,11 @@ class Chrome:
             return ""
 
     def close(self):
+        """Nobody has to wait for it: it writes down its cookies while j++ goes on."""
+        Chrome.closing = threading.Thread(target=self._close)
+        Chrome.closing.start()
+
+    def _close(self):
         try:
             self.send("Browser.close")
             self.child.wait(3)
@@ -345,6 +373,8 @@ class Chrome:
             self.child.wait(3)
         except subprocess.TimeoutExpired:
             pass
+        if self.lock is not None:
+            os.close(self.lock)
         if self.folder:
             shutil.rmtree(self.folder, ignore_errors=True)
 

@@ -600,6 +600,6 @@ def logs(ui, p):
 @action("proc.top")
 def top(ui, target=None, **said):
     window = Window(ui)
-    if target in SORTS:
+    if target in SORTS and target != window.sort:
         window.order(target)
     window.run()

@@ -1478,7 +1478,7 @@ Say it: type what you need in plain English and press Enter, like "add a user ca
   eight close ones. Enter takes the best one, or pick another. "undo", "help", numbers, places and
   Linux commands work at once, without a list. If you write "not" or "don't", j++ runs nothing.
 Home: each box shows how the server is doing now. The bars and the graph move by themselves. Stopped
-  things, and all that is over 80%, are red. A click on a number or a picture opens what it is about.
+  things, and all that is over 80%, are red. A click on a number or a line opens what it is about.
   The five people: orange is logged in now, white has an account, grey is a free place.
 Settings: the sun at the top of every screen, or S and Enter. How the server is set now stands on each
   card: its name, clock, network, people, power, updates and more. "About this server" tells the rest.
@@ -1515,7 +1515,8 @@ Alerts: the line at the top says in red what is wrong. When nothing is wrong, it
   problem, repair it, or be quiet about it. The disk, the memory and the processor turn red above 80%.
 Servers: the box Machines shows your servers. One click on a server, and all boxes on the home screen
   are about that one. A double click works on it. So does a click on the name of the server at the top.
-  Esc on the home screen is back to this server.
+  Virtual machines that run here stand there too: a click connects to one, and from then on it has a
+  place in the box like every server. Esc on the home screen is back to this server.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
   Only Backspace deletes.
 Mouse: one click chooses, a double click opens. The wheel scrolls everywhere. The right button shows
@@ -1523,7 +1524,8 @@ Mouse: one click chooses, a double click opens. The wheel scrolls everywhere. Th
   the jobs of that screen. The last line, "More jobs", is the whole list of A. Esc closes the menu.
   The line at the top, like Home > Security > Security updates, says where you are. One click on a
   name in it goes there. Or with the arrows: up, over the box at the top, then left or right, and Enter.
-Back: the orange Back at the top left goes up one level, like Esc. The arrows never leave the screen.
+Back: the orange Back at the top left goes to the screen you came from, like Esc. From the home screen
+  straight to the logs, and Back is the home screen again. The arrows never leave the screen.
 Letters: type one and press Enter. L Linux shell, S settings, U undo, Q exit. / searches, like "/logs".
   ? explains the screen you are on.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
@@ -1546,7 +1548,12 @@ Texts: a text file or a log opens as a clean page. Write in it, and Ctrl+S saves
   Undo, Cut, Copy, Paste, Delete and Select all. In a log, errors are red and warnings yellow.
   Ctrl+F finds a word: type it between the quotes. When it is there more than once, the two small
   arrows go from one to the next. F1 shows all keys there.
-Browser: in Apps and websites. Or type a web address, like debian.org.
+Browser: in Apps and websites. Or type a web address, like debian.org. It is a real browser: programs
+  in a page work, and pictures are made of dots. Click on links, buttons and fields, and type into
+  them. The box at the bottom takes another address, or words to search for. Ctrl+F finds a word.
+  Back is the page before, and Close or Esc leaves the browser. Downloads go to the folder Downloads.
+Live view: what uses the server right now. A click on the head of any column sorts by it, and a second
+  click turns it round. The right button on a program: end it, or restart its service.
 
 Undo: what j++ changes can be undone with "undo", or later in Security \u203a History. Before it deletes
   something for good, you type its name, or click twice.

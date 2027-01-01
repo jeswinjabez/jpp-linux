@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from helpers import QuietApp
-from jpp import actions, app, cicd, desktop, history, jobs, kubemore, limits, manual, missing, monitor, own, steps, storage, system, upkeep, windomain
+from jpp import actions, app, cicd, daytime, desktop, history, jobs, kubemore, limits, manual, mine, missing, monitor, own, steps, storage, system, upkeep, windomain
 from jpp.steps import Put, Run
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,13 +96,13 @@ class TwoAdmins(InAFolder):
 
     def test_settings_of_two_windows(self):
         file = self.at + "/settings.json"
-        with mock.patch.object(app, "SETTINGS", file):
+        with mock.patch.object(mine, "PATH", file), mock.patch.object(mine, "SECOND", self.at + "/pins.json"), mock.patch.object(mine, "admins_favorites", return_value=None):
             app.save_settings({"mouse": True})
-            mine = app.load_settings()
+            here = app.load_settings()
             with open(file, "w") as f:                          # the other window
                 json.dump({"mouse": True, "favorites": ["a"]}, f)
-            mine["always_ask"] = True
-            app.save_settings(mine)
+            here["always_ask"] = True
+            app.save_settings(here)
             self.assertEqual(app.load_settings(), {"mouse": True, "favorites": ["a"], "always_ask": True})
 
     def test_looking_around_in_the_background_doesnt_count(self):
@@ -111,6 +111,101 @@ class TwoAdmins(InAFolder):
         t.start()
         t.join()
         self.assertEqual(system.SEEN, {})
+
+
+class Favorites(unittest.TestCase):
+    """What somebody pinned stays: after an update, after a new installation, and when the file breaks."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.at = folder.name
+        for name, value in (("HOME", self.at), ("PATH", self.at + "/.config/jpp/settings.json"), ("SECOND", self.at + "/.local/share/jpp/favorites.json"), ("admins_favorites", lambda: None)):
+            p = mock.patch.object(mine, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_the_second_copy_steps_in(self):
+        mine.load()
+        mine.save({"favorites": ["Logs", "Databases"]})
+        for what in ("", "{broken", None):
+            if what is None:
+                os.remove(mine.PATH)
+            else:
+                with open(mine.PATH, "w") as f:
+                    f.write(what)
+            self.assertEqual(mine.load()["favorites"], ["Logs", "Databases"])
+
+    def test_an_emptied_box_stays_empty(self):
+        mine.load()
+        mine.save({"favorites": ["Logs"]})
+        now = mine.load()
+        now["favorites"] = []
+        mine.save(now)
+        self.assertEqual(mine.load()["favorites"], [])
+
+    def test_nobody_gets_pins_that_arent_pins(self):
+        os.makedirs(os.path.dirname(mine.SECOND))
+        with open(mine.SECOND, "w") as f:
+            f.write('{"a": 1}')
+        self.assertNotIn("favorites", mine.load())
+        with open(mine.SECOND, "w") as f:
+            f.write('["Logs", 3, null]')
+        self.assertEqual(mine.load()["favorites"], ["Logs"])
+
+
+class Clock(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(daytime.set_again)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.zone = folder.name + "/localtime"
+        for name, value in (("LOCAL", self.zone), ("_own", None), ("_seen", None), ("windows", None), ("behind", 0.0)):
+            p = mock.patch.object(daytime, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def hour(self, name):
+        if os.path.lexists(self.zone):
+            os.remove(self.zone)
+        os.symlink("/usr/share/zoneinfo/" + name, self.zone)
+        with mock.patch.object(daytime.time, "time", return_value=1798790400.0):        # 2027-01-01, 08:00:00 in London
+            return daytime.text()
+
+    def test_old_names_of_windows(self):
+        """Debian doesn't have Asia/Calcutta any more. Without a right name everything would be shown in London time."""
+        with tempfile.TemporaryDirectory() as zones, mock.patch.object(daytime, "ZONES", zones):
+            for name in ("Asia/Kolkata", "Europe/Berlin", "Asia/Tokyo"):
+                os.makedirs(os.path.dirname(f"{zones}/{name}"), exist_ok=True)
+                open(f"{zones}/{name}", "w").close()
+            with open(zones + "/tzdata.zi", "w") as f:
+                f.write("L Asia/Tokyo Japan\n")
+            self.assertEqual([daytime.today(n) for n in ("Europe/Berlin", "Asia/Calcutta", "Japan", "Mars/Base", "")], ["Europe/Berlin", "Asia/Kolkata", "Asia/Tokyo", "", ""])
+            sets = []
+            with mock.patch.object(daytime, "_set", side_effect=sets.append):
+                for name, windows in (("Europe/Berlin", None), ("Asia/Calcutta", None), ("UTC", None), ("UTC", 19800), ("Europe/Berlin", 19800), ("Europe/Berlin", 19800)):
+                    if os.path.lexists(self.zone):
+                        os.remove(self.zone)
+                    os.symlink(f"{zones}/zoneinfo/../{name}" if name == "Europe/Berlin" else f"{zones}/zoneinfo/{name}", self.zone)
+                    os.makedirs(zones + "/zoneinfo", exist_ok=True)
+                    daytime.windows = windows
+                    with mock.patch.object(daytime, "chosen", return_value=name):
+                        daytime.follow()
+                        daytime.follow()                    # nothing changed: nothing is set again
+        self.assertEqual(sets[:4], ["", "Asia/Kolkata", "", "<+0530>-5:30"])
+        self.assertEqual(set(sets[4:]), {""})               # what somebody chose here counts more than Windows
+
+    def test_the_clock_of_windows(self):
+        import datetime
+        late = (datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30))) + datetime.timedelta(hours=3)).isoformat(timespec="milliseconds")
+        for says, behind in ((late, 10800), (datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"), 0), ("no such command", None)):
+            with mock.patch.object(daytime.shutil, "which", return_value="powershell.exe"), mock.patch.object(daytime.os.path, "exists", return_value=False), \
+                    mock.patch.object(daytime.subprocess, "run", return_value=mock.Mock(stdout=says + "\r\n")):
+                found = daytime.ask_windows()
+            if behind is None:
+                self.assertIsNone(found)
+            else:
+                self.assertAlmostEqual(found[0], behind, delta=5)
+                self.assertEqual(found[1], 19800 if behind else 0)
 
 
 class Own(unittest.TestCase):
