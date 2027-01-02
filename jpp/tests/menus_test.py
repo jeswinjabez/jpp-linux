@@ -987,6 +987,7 @@ def mail_server():
     pick(thing("spam.status", "mailsender", "mean@far.test"), "Take it off the list")
     pick(box, "Remove it", "?elete")
     assert "mben@firma.test" not in do("show mailboxes").text
+    sh("cat /tmp/resolv.old > /etc/resolv.conf; kill $(cat /tmp/dns.pid)", ok=False)           # the tests after this one need the real names again
 
 
 @test("prometheus")

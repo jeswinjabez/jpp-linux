@@ -10,7 +10,9 @@ import inspect
 import os
 import re
 import shlex
+import signal
 import sys
+import threading
 import time
 
 from . import doctor, history, system
@@ -213,6 +215,50 @@ def preview(ui, plan):
     return out + (["This runs:"] + runs if runs else [])
 
 
+def _steps(ui, title, plan, quiet):
+    """Run a plan, one step after the other. When one fails, or Ctrl+C stops it, the ones before it are taken back.
+    Returns (what takes it back, what has to run again after that, did it fail)."""
+    back, again = [], []
+
+    def put_back():
+        was = signal.signal(signal.SIGINT, signal.SIG_IGN) if threading.current_thread() is threading.main_thread() else None
+        try:
+            for c, root in back[::-1] + (again if back else []):
+                ui.capture(shell(c), root=root)
+        finally:
+            if was is not None:
+                signal.signal(signal.SIGINT, was)
+    for n, step in enumerate(plan):
+        if not quiet:
+            ui.say(f"Working{S['dots']}" + (f" step {n + 1} of {len(plan)}" if len(plan) > 1 else ""))
+        try:
+            if isinstance(step, Put):
+                code, out, undo = doctor.write_file(ui, step.path, step.text, step.root, step.mode)
+            else:
+                undo = step.undo
+                if undo == [step.shell] or step.again:
+                    again, undo = [a for a in again if a[0] != undo[0]] + [(undo[0], step.root)], []
+                code, out = ui.capture(step.argv, root=step.root, input_text=step.data, timeout=step.timeout)
+        except KeyboardInterrupt:
+            if back:
+                ui.say(f"Stopped. Putting things back{S['dots']}")
+                put_back()
+            ui.say("Stopped." + (" Things are back as they were." if back else ""))
+            return back, again, True
+        ui.last_output = out
+        if code != 0 and not step.fine:
+            put_back()
+            why = step.explain(out) if isinstance(step, Run) and step.explain else None
+            if not why and re.search(r"dpkg frontend lock|Could not get lock /var/lib/(dpkg|apt)", out):
+                why = "Debian is installing something else right now, like its own updates. Wait a few minutes and try again."
+            ui.fail(f"{title.rstrip('?')}: that didn't work" + (", so I put things back" if back else ""),
+                    (f"{why}\n\n" if why else "") + out or "Linux gave no reason.", step.show, why=why)
+            return back, again, True
+        if code == 0:
+            back += [(c, step.root) for c in reversed(undo)]
+    return back, again, False
+
+
 def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=None, ask=True, log=None, quiet=False, undoable=True):
     """Show a plan, ask, and run it. True when all of it worked. undoable=False: the undo of the steps
     only counts when a later step fails, like for a program that stops while it is copied.
@@ -240,29 +286,11 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
         ui.say(f"{other} was changed meanwhile, maybe by another admin. Nothing was done, so their change is still there. Please start again.", bad=True)
         return False
     ui.acted()
-    back, again, begun = [], [], time.time()
-    for n, step in enumerate(plan):
-        if not quiet:
-            ui.say(f"Working{S['dots']}" + (f" step {n + 1} of {len(plan)}" if len(plan) > 1 else ""))
-        if isinstance(step, Put):
-            code, out, undo = doctor.write_file(ui, step.path, step.text, step.root, step.mode)
-        else:
-            undo = step.undo
-            if undo == [step.shell] or step.again:
-                again, undo = [a for a in again if a[0] != undo[0]] + [(undo[0], step.root)], []
-            code, out = ui.capture(step.argv, root=step.root, input_text=step.data, timeout=step.timeout)
-        ui.last_output = out
-        if code != 0 and not step.fine:
-            for c, root in back[::-1] + (again if back else []):
-                ui.capture(shell(c), root=root)
-            why = step.explain(out) if isinstance(step, Run) and step.explain else None
-            if not why and re.search(r"dpkg frontend lock|Could not get lock /var/lib/(dpkg|apt)", out):
-                why = "Debian is installing something else right now, like its own updates. Wait a few minutes and try again."
-            ui.fail(f"{title.rstrip('?')}: that didn't work" + (", so I put things back" if back else ""),
-                    (f"{why}\n\n" if why else "") + out or "Linux gave no reason.", step.show, why=why)
-            return False
-        if code == 0:
-            back += [(c, step.root) for c in reversed(undo)]
+    begun = time.time()
+    with system.to_the_end():
+        back, again, failed = _steps(ui, title, plan, quiet)
+    if failed:
+        return False
     undo = [c for c, _ in back[::-1] + (again if back else [])] if undoable else []
     wrote = {path: system.mark(read(ui, path)) for path in before}
     system.SEEN.clear()

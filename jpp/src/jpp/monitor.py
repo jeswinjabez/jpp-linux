@@ -85,6 +85,7 @@ def ready(ui):
     return False
 
 
+@system.aside
 def answer(path, **params):
     """What Prometheus says, or None when it doesn't answer."""
     try:
@@ -445,6 +446,7 @@ if command -v ufw >/dev/null; then ufw allow from {me} to any port 9100 proto tc
 echo it is measured now"""
 
 
+@system.aside
 def metrics(host):
     """Does the exporter of a server answer?"""
     try:
@@ -481,7 +483,7 @@ def add_server(ui, w, target=None, **said):
             return
     closed, until = [s["name"] for s in good if not metrics(s["host"])], time.monotonic() + 15
     while closed and time.monotonic() < until:                     # a slow server needs a moment to start it
-        time.sleep(1)
+        system.rest(1)
         closed = [s["name"] for s in good if s["name"] in closed and not metrics(s["host"])]
     if closed:
         ui.say(f"{' and '.join(closed)}: port 9100 is closed for this server. Something between them blocks it, maybe the firewall of the hoster.", bad=True)
@@ -554,6 +556,7 @@ TIMER = "[Unit]\nDescription=Ask routers and switches how busy they are (set up 
 SERVICE = f"[Unit]\nDescription=Ask routers and switches how busy they are (set up by j++)\n\n[Service]\nType=oneshot\nExecStart={SELF} --snmp\nTimeoutStartSec=50\n"
 
 
+@system.aside
 def snmp(d, *oids, walk=False):
     """{oid: value}. The password goes into a file that only this program can read, so it is never on a command line."""
     with tempfile.TemporaryDirectory(prefix="jpp-snmp") as tmp:
@@ -724,6 +727,7 @@ def own_rules(ui=None):
         return []
 
 
+@system.aside
 def firing():
     """[(name of the rule and what it is about, words)] of everything Prometheus warns about now, also by rules of somebody else."""
     try:
@@ -757,6 +761,7 @@ def keep_rules(ui, rows, title, done, lines=()):
     return carry_out(ui, title, plan, done, lines)
 
 
+@system.aside
 def wrong_formula(text):
     """None when Prometheus understands it, else its words."""
     try:

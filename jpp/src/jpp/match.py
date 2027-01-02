@@ -211,6 +211,9 @@ KERNEL = re.compile(r"(?i)(?:please\s+)?(?:set|change)\s+(?:the\s+)?(?:vm|net|fs
 NO_DATABASE = re.compile(r"(?i)\bdatabase\s+(?:users?|admins?|administrators?|roles?|accounts?)\b")            # "add a database user" isn't about a database called user
 
 
+RIGHT_NOW = re.compile(r"(?i)[\s,]+(?:right now|just now|now|currently|at the moment|at this moment)[\s.!?]*$")
+
+
 def understand(text):
     """Sentences that fit exactly: [(score, action, {name: value})], best first."""
     if KERNEL.match(text.strip()):
@@ -237,6 +240,9 @@ def understand(text):
                 found[s.action] = (score, s.action, said)
         if found:
             break
+    shorter = RIGHT_NOW.sub("", text)
+    if not found and shorter != text and shorter.strip():
+        return understand(shorter)
     return sorted(found.values(), key=lambda r: -r[0])
 
 

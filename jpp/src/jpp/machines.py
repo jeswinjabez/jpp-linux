@@ -8,7 +8,7 @@ import platform
 import re
 import shutil
 
-from . import folders, history, places, system
+from . import folders, history, places, servers, system
 from .steps import Run, action, carry_out, guided, is_name, is_number, is_person, is_url, lines_of, look, need, q, table
 from .things import Thing
 
@@ -159,12 +159,12 @@ def new_name(ui):
     return lambda t: is_name(t) or (f"There's a virtual machine {t} already." if t in names else f"{ROOM}/{t}.qcow2 is there already. Choose another name." if os.path.exists(f"{ROOM}/{t}.qcow2") else None)
 
 
-def first_start(person, word, name):
+def first_start(person, word, name, key=""):
     """What the Debian image reads when it starts for the first time (cloud-init)."""
     import subprocess
     code = subprocess.run(["openssl", "passwd", "-6", "-stdin"], input=word, capture_output=True, text=True).stdout.strip()
     return (f"#cloud-config\nhostname: {name}\nssh_pwauth: true\nusers:\n  - name: {person}\n    groups: [sudo]\n    shell: /bin/bash\n"
-            f"    lock_passwd: false\n    passwd: \"{code}\"\n    sudo: \"ALL=(ALL) ALL\"\n")
+            f"    lock_passwd: false\n    passwd: \"{code}\"\n    sudo: \"ALL=(ALL) ALL\"\n" + (f"    ssh_authorized_keys:\n      - \"{key}\"\n" if key else ""))
 
 
 LINUX = r"debian|ubuntu|mint|fedora|rocky|alma|centos|rhel|alpine|arch|suse|kali|proxmox|nixos|cirros"
@@ -232,9 +232,11 @@ def new(ui, w, target=None, **said):
         if not image:
             return
         start = f"/run/jpp-{name}.yaml"
+        key = servers.own_key(ui)
+        notes.append("Your login key is put in it, so you can log in from here without a password, and the home screen can show how it is doing.")
         plan += [Run(f"cp --reflink=auto {q(image)} {q(disk)} && qemu-img resize -q {q(disk)} {size}G", undo=f"rm -f {q(disk)}"),
-                 Run(f"umask 077; cat > {q(start)}", data=first_start(person, word, name), show=f"write {start}   (with the password in it, only until the machine is made)", undo=f"rm -f {q(start)}"),
-                 Run(install_line(name, memory, cpus, net, "--import", "--disk", f"path={disk}", "--cloud-init", f"user-data={start},disable=on", runs=image) + f"; code=$?; rm -f {q(start)}; exit $code", undo=remove_line(name), explain=error_line)]
+                 Run(f"umask 077; cat > {q(start)}", data=first_start(person, word, name, key), show=f"write {start}   (with the password in it, only until the machine is made)", undo=f"rm -f {q(start)}"),
+                 Run(install_line(name, memory, cpus, net, "--import", "--disk", f"path={disk}", "--metadata", f"description=Made with j++. {servers.LOGIN}{person}", "--cloud-init", f"user-data={start},disable=on", runs=image) + f"; code=$?; rm -f {q(start)}; exit $code", undo=remove_line(name), explain=error_line)]
         text = f"{name} is on. The first start takes a minute or two. Then log in as {person}. Type: open vm {name}"
     elif how == "disc":
         plan += [Run(install_line(name, memory, cpus, net, "--cdrom", source, "--disk", f"path={disk},size={size},format=qcow2", runs=source) + " --wait 0", undo=[f"rm -f {q(disk)}", remove_line(name)], explain=error_line)]
@@ -708,6 +710,7 @@ def iso_get(ui, w, target=None, **said):
     ui.say(f"{name} is here. Type: new virtual machine")
 
 
+@system.aside
 def debian_disc(ui, kind):
     import urllib.request
     where = DEBIAN_ISO.format(kind)

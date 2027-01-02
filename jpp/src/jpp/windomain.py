@@ -151,7 +151,7 @@ def status(ui, target=None):
     level = (re.findall(r"Domain function level: \(Windows\) (.*)", out) + ["?"])[0]
     asks = network.dns_servers(ui)
     try:
-        socket.getaddrinfo(f"_x.{realm}", None)
+        system.aside(socket.getaddrinfo)(f"_x.{realm}", None)
     except OSError:
         pass
     found = look(ui, "sh", "-c", f"getent hosts {q(socket.gethostname().split('.')[0] + '.' + realm)}")[0]

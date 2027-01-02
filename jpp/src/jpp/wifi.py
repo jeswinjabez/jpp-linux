@@ -2,9 +2,9 @@
 import glob
 import os
 import re
-import time
 import zlib
 
+from . import system
 from .network import manager
 from .steps import Put, Run, Stop, action, carry_out, guided, lines_of, look, need, q, read, table
 from .things import Thing
@@ -49,7 +49,7 @@ def around(ui, card):
     found = {}
     if manager(ui) == "NetworkManager":
         for wait in (0, 4):                              # right after a start, the first look finds nothing
-            time.sleep(wait)
+            system.rest(wait)
             ok, out = look(ui, "nmcli", "-t", "-e", "no", "-f", "SIGNAL,SECURITY,SSID", "device", "wifi", "list", "ifname", card, "--rescan", "yes", root=True, timeout=40)
             if out.strip():
                 break

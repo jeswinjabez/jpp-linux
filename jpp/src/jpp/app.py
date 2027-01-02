@@ -1,7 +1,7 @@
 """j++: the home screen, the areas, plain-English input and Linux passthrough."""
-import copy
+import contextlib
 import curses
-import json
+import errno
 import inspect
 import os
 import re
@@ -14,10 +14,11 @@ import threading
 import time
 import traceback
 
-from . import __version__, backup, browser, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, settings, spec, system, theme, watch
+from . import __version__, backup, browser, daytime, dbopen, doctor, favorites, files, folders, guard, history, homeboxes, inside, live, lookonly, lookup, match, menus, missing, network, places, query, rights, roles, servers, settings, spec, system, tables, theme, watch
 from . import (actions, apache, appmore, appshop, balance, ca, chores, cicd, containers, crypt, databases, dbcluster, dbcopy, dbguard, dblook, dbmove, dbsafe, dbserver, dbsettings, desktop, directory, filetools, firmware, fwmore, iscsi, jobs, kernel, kube, kubemore, ldapserver, limits, liveview, locks, loghost,
                machines, mailserver, monitor, netmore, netserver, nettools, otherdb, own, people, power, printers, quotas, registry, router, safe, security, shares, sitemore, sitetools, standby, storage, swarm, sync, systems, textjobs,
                upkeep, upmore, vault, virus, vpn, webapps, websites, whole, wifi, windomain)  # noqa: F401 (their jobs)
+from .mine import load as load_settings, save as save_settings
 from .steps import ACTIONS, Back, Stop
 from .report import redact
 from .theme import S, asc
@@ -27,47 +28,8 @@ from .ui import LETTERS, SETTINGS as SETTINGS_PLACE, Here, Item, Place, Screen, 
 
 apache.join()
 
-SETTINGS = os.path.expanduser("~/.config/jpp/settings.json")
-
 FULLSCREEN = {"top", "htop", "btop", "nano", "vi", "vim", "nvim", "less", "more", "man", "ssh",
               "tmux", "screen", "mc", "watch", "emacs", "bash", "sh", "zsh", "python3"}
-
-
-_last = {}
-
-
-def _settings_file():
-    try:
-        with open(SETTINGS) as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def load_settings():
-    data = _settings_file()
-    _last.clear()
-    _last.update(copy.deepcopy(data))
-    return data
-
-
-def save_settings(data):
-    """Only what changed here is written. j++ can be open twice, and the other one may have saved something else."""
-    now = _settings_file()
-    now.update({k: v for k, v in data.items() if v != _last.get(k)})
-    for k in _last.keys() - data.keys():
-        now.pop(k, None)
-    os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
-    with open(SETTINGS + ".new", "w") as f:
-        json.dump(now, f, indent=2)
-    os.replace(SETTINGS + ".new", SETTINGS)
-    _last.clear()
-    _last.update(copy.deepcopy(data))
-
-
-def mark_for(level):
-    return {1: " " + S["dag"], 2: " " + S["ddag"]}.get(level, "")
 
 
 def option_items(options, more=()):
@@ -75,7 +37,7 @@ def option_items(options, more=()):
     more = list(more)
     if len(options) + (1 if more else 0) > 9:
         options, more = options[:8], list(options[8:]) + more
-    items = [Item(i + 1, o["label"], o["desc"], "option", o, mark_for(o["level"])) for i, o in enumerate(options)]
+    items = [Item(i + 1, o["label"], o["desc"], "option", o) for i, o in enumerate(options)]
     if more:
         items.append(Item(9, "More", " \u00b7 ".join(m["label"] for m in more), "more", more))
     return items
@@ -176,6 +138,7 @@ class App(Ui):
         os.environ["JPP_RUNNING"] = "1"
         self.setup_curses()
         self.live.start()
+        daytime.start()
 
     # ---------- status ----------
     def health(self, force=False):
@@ -298,38 +261,13 @@ class App(Ui):
         look = self.settings.get("look", {}).get(kind, {})
         nested = os.environ.get("TERM", "").startswith(("tmux", "screen"))      # tmux hides what is around it
         usual = "square" if kind in ("putty", "windows", "linux") or nested else "round"
-        theme.characters("plain" if not self.terminal.utf8 else look.get("corners", usual), look.get("fine", kind == "other"))
+        theme.characters("plain" if not self.terminal.utf8 else look.get("corners", usual), look.get("fine", self.terminal.dots))
         self.simple = look.get("simple", False)
-
-    FONT = {"putty": "Click with the right mouse button on the line at the very top of the window, then: Change Settings, Appearance (under Window), Change, Cascadia Mono, OK, Apply. (Not in the list? Tick \"Allow selection of variable-pitch fonts\" there.) "
-                     "To keep it: Session, Default Settings, Save, before you press Apply.",
-            "windows": "Click with the right mouse button on the line at the very top of the window, then: Properties (or Settings), Font, Cascadia Mono, OK."}
 
     def begin_again(self, text):
         """Leave, and open the j++ that is installed now (after an update)."""
         self.reborn = text
         raise SystemExit(0)
-
-    def first_look(self):
-        """Once on a new kind of terminal: does its font have the small dots? Only the person at the screen can see that."""
-        while True:
-            picture = homeboxes.sample(self)
-            rows = [[("Do you see two round dials made of small dots?", self.at("text", bold=True))], []] + picture
-            self.frame(["j++", "Theme"], rows, "", [("Set how j++ looks in this window", "plain")], keys=[("1", "yes"), ("2", "no")],
-                       buttons=[("1", "Yes", "orange"), ("2", "No, I see empty boxes or question marks", "orange")])
-            k, _, _ = self._mouse_key(self.getkey())
-            if k in ("1", "y", "2", "n", "esc", "enter", "^c", "place"):
-                break
-        yes = k in ("1", "y")
-        self.pending = None
-        self.settings.setdefault("look", {}).setdefault(self.terminal.kind, {}).update(fine=yes, corners="round" if yes else "square")
-        save_settings(self.settings)
-        self.dress()
-        self.start_colours()
-        if not yes:
-            self.page("Small dots", "The font of this window has no small dots, so j++ draws with big ones. Everything works the same.\n\n"
-                      "For the full picture, give the window a font that has them. You do this once:\n\n" + self.FONT[self.terminal.kind] +
-                      "\n\nCascadia Mono comes with Windows Terminal. DejaVu Sans Mono has the dots too.\n\nThen type theme in j++, and press 6 and 1.")
 
     def pick_look(self):
         """Three boxes and two kinds of dots to compare. Only the person at the screen can see which one is drawn well."""
@@ -393,7 +331,7 @@ class App(Ui):
         if sub["name"] == "Logs":
             return self.logs_screen(a, sub)
         return Screen(["j++"] + [n for n in (a["inside"], a["name"], sub["name"]) if n], "", option_items(sub["options"], sub["more"]),
-                      status=a["name"], legend=True)
+                      status=a["name"])
 
     def logs_screen(self, a, sub):
         """The folders where logs are saved, and what j++ can do with logs, all as small boxes like in a folder."""
@@ -411,7 +349,13 @@ class App(Ui):
         return scr
 
     def more_screen(self, scr, more):
-        return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status, legend=True)
+        return Screen(scr.crumbs + ["More"], "", option_items(more), status=scr.status)
+
+    def go_place(self, place):
+        """Open a place from where somebody is. Back then leads to exactly the screen they came from, like the home screen."""
+        to = self.way_to(place)[-1]
+        known = next((n for n, scr in enumerate(self.stack) if scr.crumbs == to.crumbs), None)
+        self.stack = self.stack[:known + 1] if known is not None else [*self.stack, to]
 
     def way_to(self, place):
         """All screens from the home screen to a place, like "go:Websites/Sites"."""
@@ -495,7 +439,8 @@ class App(Ui):
             self.say(f"This needs admin rights, and {system.me()} isn't an admin here.", bad=True)
             return False
         limited = self.role() == "operator" and system.me() not in system.admins()
-        if subprocess.run(["sudo", "-n", "-v"], capture_output=True, stdin=subprocess.DEVNULL).returncode != 0:
+        # An account that never needs a password is asked for one by "sudo -v" all the same, when its group has another rule.
+        if all(subprocess.run(["sudo", "-n", how], capture_output=True, stdin=subprocess.DEVNULL).returncode for how in ("-v", "true")):
             self.leave()
             print("\nj++ needs your password for admin rights" + (f" ({why})" if why else "") + ".")
             ok = subprocess.run(["sudo", "-v"]).returncode == 0
@@ -574,7 +519,8 @@ class App(Ui):
                 cmd = ["sudo", "-n"] + cmd
         if not look and not self.wait_for_apt(cmd, lambda text: (self.say(text), self.draw())):
             return 130, "Stopped."
-        code, out = system.run(cmd, timeout=timeout, input_text=input_text)
+        with contextlib.nullcontext() if look else system.to_the_end():
+            code, out = system.run(cmd, timeout=timeout, input_text=input_text)
         if not look:
             system.SEEN.clear()             # what it changed isn't somebody else's change
         if code != 0 and not look:
@@ -647,7 +593,7 @@ class App(Ui):
         elif it.kind == "favorites":
             self.stack.append(favorites.screen(self))
         elif it.kind == "pin" and it.data in match.SCREENS:     # Esc comes back to Favorites
-            self.stack.append(self.way_to(it.data)[-1])
+            self.go_place(it.data)
         elif it.kind == "pin":
             self.run_action(it.data)
         elif it.kind == "more":
@@ -683,7 +629,7 @@ class App(Ui):
             entries = [menus.Entry("Refresh", lambda ui: setattr(ui, "changed", True)), *entries]
         if not self.running and thing and thing.kind == "card" and thing.item.kind == "area":
             area, screen = thing.item.data["name"], ""
-        i = self.popup(*self.pointer, name, [(e.label, mark_for(e.mark)) for e in entries] + [(f"More jobs{S['dots']}", "")])
+        i = self.popup(*self.pointer, name, [(e.label, "") for e in entries] + [(f"More jobs{S['dots']}", "")])
         if i is None:
             return
         self.meanwhile(lambda: entries[i].start(self, thing) if i < len(entries) else self.all_actions(area, screen), title, at)
@@ -722,7 +668,7 @@ class App(Ui):
         if action_id in match.SCREENS and (match.SCREENS[action_id][1] or {}).get("direct"):
             self.run_action(match.SCREENS[action_id][1]["options"][0]["action"])
         elif action_id in match.SCREENS:
-            self.stack = self.way_to(action_id)
+            self.go_place(action_id)
         else:
             before, self.running, told, self.told = self.running, action_id, self.told, said or {}
             self.safely(lambda: ACTIONS[action_id](self, target, **understood(ACTIONS[action_id], said or {})))
@@ -735,6 +681,7 @@ class App(Ui):
         self.warned = None
         system.SEEN.clear()
         self.changed = self.renewed = False
+        self.jobs += 1
         self.purpose = ""
         self.no_admin = False           # the password wasn't given in this job: don't ask again just to look
         try:
@@ -744,14 +691,27 @@ class App(Ui):
                     break
                 except Again:
                     self.form = self.walk = None
+        except system.Left:                 # Esc while it was looking for something: simply back
+            self.form = self.walk = None
+            if self.msg.endswith(("...", "\u2026")):
+                self.msg, self.details = "", None
         except KeyboardInterrupt:
             self.say("Stopped.")
         except (Stop, Back):
             self.form = self.walk = None
             self.say("Stopped. Nothing was changed.")
+        except OSError as e:
+            if e.errno not in (errno.ENOSPC, errno.EDQUOT, errno.EROFS):
+                own.remember_error(f"typed: {redact(str(getattr(self, 'whole', '')))[:200]}\n{traceback.format_exc()}")
+                self.say(f"Something went wrong in j++: {e.__class__.__name__}: {e}", bad=True)
+            else:
+                self.say("This disk can only be read right now, so nothing was saved. To see why, type: what's wrong" if e.errno == errno.EROFS else
+                         "The disk is full, so nothing was saved. To make room, type: what uses the most space", bad=True)
         except Exception as e:
             own.remember_error(f"typed: {redact(str(getattr(self, 'whole', '')))[:200]}\n{traceback.format_exc()}")
             self.say(f"Something went wrong in j++: {e.__class__.__name__}: {e}", bad=True)
+        finally:
+            self.jobs -= 1
         if self.after and self.renewed:     # the list is empty now, or it wasn't made again
             _, _, self.msg, self.msg_bad, self.details = self.after
             self.after = None
@@ -775,9 +735,18 @@ class App(Ui):
 
     # ---------- what can be clicked in the boxes of the home screen ----------
     def spot(self, does, what):
-        """A click on a server, on a favorite, or on a number or a picture. True when the click was for that.
+        """A click on a server, on a favorite, on a number, or on a picture, which does nothing. True when the click was for that.
         does: ("open", a place or a job), and with more: ("open", a job, what it is about) or ("open", a place, a job there, what it is about)."""
         kind, name, *more = does
+        if kind == "picture":
+            return True
+        if kind == "vm":                                    # a virtual machine that isn't in the list yet
+            if what == "right":
+                self.safely(lambda: self.context(Thing("vm", name, on=True, state="running")))
+            elif what == "click":
+                self.one_click()
+                self.safely(lambda: servers.connect_vm(self, name))
+            return True
         if kind == "server":
             pulse = self.live.pulse
             if what == "right":
@@ -807,7 +776,6 @@ class App(Ui):
         else:
             self.msg, self.details, self.aimed = "", None, None
             if len(more) == 2:
-                self.stack = self.way_to(name)
                 name, more = more[0], more[1:]
             self.run_action(name, *more)
         return True
@@ -1389,14 +1357,19 @@ class App(Ui):
 
     def real_sql(self, line):
         """Is this SQL for a database, and not a question to the server itself (select * from people)?"""
-        if not dbopen.on_the_server(line) or not self.has_databases():
+        if not dbopen.on_the_server(line):
             return False
-        if not query.is_query(line):
+        here = self.has_databases()
+        if here and not query.is_query(line):
             return True
         named = [w.lower() for w in re.findall(r"(?i)\b(?:from|into|update|table|join|describe|desc)\s+[`\"]?([\w.$-]+)", dbopen.bare_names(line))]
-        if any(query.table_of(w) for w in named):
+        if any(w in tables.SAID for w in named):
             return False
-        return bool(inside.about(self, line).table) or not re.match(r"(?i)\s*(select|with)\b", line)
+        if here and inside.about(self, line).table or re.match(r"(?i)\s*(insert\s+into|(create|alter|drop|truncate)\s+table)\s", line):
+            return True
+        if any(query.table_of(w) for w in named):           # a name with a mistake in it
+            return False
+        return not re.match(r"(?i)\s*(select|with)\b", line) if here else bool(re.match(r"(?i)\s*(update\s+\S+\s+set|delete\s+from)\s", line))
 
     def has_databases(self):
         return bool(databases.engines()) or bool(databases.here())
@@ -1453,7 +1426,7 @@ class App(Ui):
                     self.msg, self.details, self.aimed = "", None, None
                     self.go_to(what[1])
                     continue
-                if isinstance(what, tuple) and what[0] in ("server", "pin", "open"):
+                if isinstance(what, tuple) and what[0] in ("server", "pin", "open", "vm", "picture"):
                     self.spot(what, self.did)
                     continue
                 if isinstance(what, tuple):
@@ -1528,7 +1501,7 @@ Say it: type what you need in plain English and press Enter, like "add a user ca
   eight close ones. Enter takes the best one, or pick another. "undo", "help", numbers, places and
   Linux commands work at once, without a list. If you write "not" or "don't", j++ runs nothing.
 Home: each box shows how the server is doing now. The bars and the graph move by themselves. Stopped
-  things, and all that is over 80%, are red. A click on a number or a picture opens what it is about.
+  things, and all that is over 80%, are red. A click on a number or a line opens what it is about.
   The five people: orange is logged in now, white has an account, grey is a free place.
 Settings: the sun at the top of every screen, or S and Enter. How the server is set now stands on each
   card: its name, clock, network, people, power, updates and more. "About this server" tells the rest.
@@ -1537,8 +1510,8 @@ Search: on the home screen, what you type is searched in everything. Inside an a
   there: in Databases, "backup" shows the jobs for its backups. Esc goes back, to search more. A click
   on the search picture at the left is the same as Enter. Five looks work from everywhere: "ip
   address", "disk space", "who's logged in", "uptime" and "open ports".
-Places: the name of an area or a section works everywhere and takes you there at once, without Esc.
-  Like "databases", "open vpn", "logs" or "go to firewall".
+Places: "open vpn" or "go to firewall" takes you there at once from every screen, without Esc. Inside
+  an area the name alone is enough, like "databases". On the home screen a name can also show a list.
 Forms: a job shows all its questions together in one short form. Enter goes to the next one, Esc one
   back. Then you see all your answers and exactly what will happen. Esc there goes back to the form.
   Nothing changes before you say yes.
@@ -1565,7 +1538,8 @@ Alerts: the line at the top says in red what is wrong. When nothing is wrong, it
   problem, repair it, or be quiet about it. The disk, the memory and the processor turn red above 80%.
 Servers: the box Machines shows your servers. One click on a server, and all boxes on the home screen
   are about that one. A double click works on it. So does a click on the name of the server at the top.
-  Esc on the home screen is back to this server.
+  Virtual machines that run here stand there too: a click connects to one, and from then on it has a
+  place in the box like every server. Esc on the home screen is back to this server.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
   Only Backspace deletes.
 Mouse: one click chooses, a double click opens. The wheel scrolls everywhere. The right button shows
@@ -1573,11 +1547,12 @@ Mouse: one click chooses, a double click opens. The wheel scrolls everywhere. Th
   the jobs of that screen. The last line, "More jobs", is the whole list of A. Esc closes the menu.
   The line at the top, like Home > Security > Security updates, says where you are. One click on a
   name in it goes there. Or with the arrows: up, over the box at the top, then left or right, and Enter.
-Back: the orange Back at the top left goes up one level, like Esc. The arrows never leave the screen.
+Back: the orange Back at the top left goes to the screen you came from, like Esc. From the home screen
+  straight to the logs, and Back is the home screen again. The arrows never leave the screen.
 Letters: type one and press Enter. L Linux shell, S settings, U undo, Q exit. / searches, like "/logs".
   ? explains the screen you are on.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
-  Commands that delete data (rm -r, find -delete, mkfs...) ask you to type yes.
+  Commands that delete data (rm -r, find -delete, mkfs...) ask first, and then once more.
 Linux shell: type L and press Enter. It shows the Linux commands that j++ ran, and starts in the folder
   you opened last. Type exit, j++ or Ctrl+D to come back.
 Names: the name of a job, exactly as it is in the lists, starts that job.
@@ -1588,7 +1563,7 @@ Something is broken? Say it: "nginx won't start", "no internet", "what's wrong",
   If it can't tell, "create a report" puts the logs an expert needs into one file.
 
 Files: type a folder, like /var/log, to open it. Everything in it is a small box with its name and its
-  size. A double click opens it, and the box Back goes one folder up. Ctrl and a click chooses several,
+  size. A double click opens it, and the box Up goes one folder up. Ctrl and a click chooses several,
   Delete takes all of them. The right button next to the boxes has a new text file, sorting by size,
   and the classic view with one line for each file. Logs, the Trash, backups and what a search found
   look the same.
@@ -1596,10 +1571,15 @@ Texts: a text file or a log opens as a clean page. Write in it, and Ctrl+S saves
   Undo, Cut, Copy, Paste, Delete and Select all. In a log, errors are red and warnings yellow.
   Ctrl+F finds a word: type it between the quotes. When it is there more than once, the two small
   arrows go from one to the next. F1 shows all keys there.
-Browser: in Apps and websites. Or type a web address, like debian.org.
+Browser: in Apps and websites. Or type a web address, like debian.org. It is a real browser: programs
+  in a page work, and pictures are made of dots. Click on links, buttons and fields, and type into
+  them. The box at the bottom takes another address, or words to search for. Ctrl+F finds a word.
+  Back is the page before, and Close or Esc leaves the browser. Downloads go to the folder Downloads.
+Live view: what uses the server right now. A click on the head of any column sorts by it, and a second
+  click turns it round. The right button on a program: end it, or restart its service.
 
-Undo: what j++ changes can be undone with "undo", or later in Security \u203a History. When something
-  can't be undone, j++ says so first and you type its name to go ahead.
+Undo: what j++ changes can be undone with "undo", or later in Security \u203a History. Before it deletes
+  something for good it asks: press Y, or click, and then once more.
 
 Look-only mode: everybody can look, but changes ask for the admin password. Type "read only mode"
   to turn it on, "unlock" to allow changes for a while and "lock" to lock again. How long that is,
@@ -1618,8 +1598,6 @@ Theme: type "theme" to choose round or square corners, small or big dots, or sim
 Copying text: hold Shift while you select it, because the mouse works in j++. Shift and the right
   button is the menu or the paste of your own terminal. "mouse off" gives the whole mouse back to the
   terminal, and "mouse on" takes it again.
-
-Marks:  \u2020 asks first.  \u2021 can't be undone: you type the name to go ahead.
 """)
 
 
@@ -1710,10 +1688,9 @@ def main(argv=None):
         app = None
         try:
             app = App(scr, terminal)
+            system.MEANWHILE = app.breathe
             app.window_size = window
-            if terminal.kind in app.FONT and terminal.utf8 and "fine" not in app.settings.get("look", {}).get(terminal.kind, {}):
-                app.first_look()
-            elif not window.fits and window.on and not app.settings.get("small"):
+            if not window.fits and window.on and not app.settings.get("small"):
                 app.settings["small"] = True                    # said once
                 save_settings(app.settings)
                 app.say("j++ is made for a window of 124 x 42 letters. Pull at the corner of this one to see everything big.")
@@ -1729,6 +1706,7 @@ def main(argv=None):
     try:
         curses.wrapper(run)
     finally:
+        system.MEANWHILE = None
         window.back()
     if reborn:
         os.environ["JPP_SAYS"] = reborn[0]

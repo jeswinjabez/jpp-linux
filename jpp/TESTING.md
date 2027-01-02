@@ -11,7 +11,7 @@
        sudo apt install ./jpp_1.0.0_all.deb
        j++
 
-3. The window grows to 124 x 42 letters by itself, also in the Windows command prompt (Windows Terminal may not follow: pull at its corner). j++ first asks whether you see two round dials made of small dots. If not, it says how to choose the font Cascadia Mono, and draws with big dots until then. Type `theme` to change it later.
+3. The window grows to 124 x 42 letters by itself, also in the Windows command prompt (Windows Terminal may not follow: pull at its corner). j++ opens straight on the home screen and asks nothing. If the two rings in box 1 aren't drawn well, type `theme` and choose big dots, or choose the font Cascadia Mono in your window.
 
 Make a snapshot of the virtual machine first. Then you can try everything and go back.
 
@@ -19,7 +19,7 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 - The window: `exit` and `L` give it its old size back. After `exit` in the Linux shell it is big again.
 - The home screen is live. Type `L` and Enter, then `timeout 20 sh -c 'while :; do :; done' &` and `exit`: the ring for the processor fills up. Stop a service (`sudo systemctl stop nginx`): the number for STOPPED in box 3 turns orange, and the alerts at the top right count it. In a bigger window the pictures are bigger.
-- Everything on the home screen that is a number or a picture is a door: click on UPDATES in box 1, on the ports in box 5, on STOPPED in box 3, on a disk in box 4. Click on the name of the server at the top: with more than one server in your list, you choose the one that all boxes show.
+- Every number on the home screen is a door: click on UPDATES in box 1, on the ports in box 5, on STOPPED in box 3, on a disk in box 4. Click on the name of the server at the top: with more than one server in your list, you choose the one that all boxes show. The pictures themselves, like the rings, the graphs and the figures, don't open anything.
 - A click on the alerts at the top opens a page with all of them in plain words. The right mouse button on one: what's wrong, restart, the logs, snooze for 1 hour.
 - The small wheel at the top right opens the Settings, in groups. Each line shows how it is set now.
 - Every screen has an orange `Back` at the top. Click on it, or press Esc.
@@ -46,15 +46,18 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 ## Folders, texts and logs
 
-- Type `/etc`: every file is a small box with its real name, its size and the date. One click chooses, a double click opens. The box Back, or the button Back, goes one folder up. Hold Ctrl and click on some, or press "Select several" and click, then press Delete.
+- Type `/etc`: every file is a small box with its real name, its size and the date. One click chooses, a double click opens. The box Up goes one folder up, and the button Back, like Esc, goes to where you were before. Hold Ctrl and click on some, or press "Select several" and click, then press Delete.
 - Click with the right mouse button next to the boxes: New text file, New folder, Find files, Folder size, Biggest first, Newest first, and Classic view for the old list with one line for each file.
 - Make a new text file, type something, press Ctrl+S and Esc. Open it again with a double click. Mark a word with a double click or by dragging, and try the right mouse button: Undo, Cut, Copy, Paste, Delete, Select all. Ctrl+F finds, Ctrl+H replaces. Leave without saving: j++ asks first.
 - To copy a text out of PuTTY to your own computer, hold Shift while you mark it.
-- Keep it running, Live view: the list moves by itself. Click on MEMORY or DISK in its first line, or on the buttons, to sort. In a second window run `sleep 1000`, type `sleep` here, click on it with the right mouse button, and choose End task: j++ wants a part of its name first. Restart the service shows up only for a program that belongs to one. "Hold" stops the numbers.
+- Keep it running, Live view: the list moves by itself. In a second window run `sleep 1000`, type `sleep` here, click on it with the right mouse button, and choose End task: j++ wants a part of its name first. Restart the service shows up only for a program that belongs to one. "Hold" stops the numbers.
 - Any text file: Ctrl+F puts two quotes there with the pointer between them. Type a word that is there several times: the page goes to the first one and two small arrows show up. Click them, or press Up and Down. Enter does nothing. Close the line with Esc and press Ctrl+F again: the word is still there. Take the quotes away with Backspace to find parts of words too.
 - Keep it running, Logs: open `/var/log` or your older reports, and Live log. A log opens at its end. The time and the name of the program stand apart, and errors and warnings have a mark.
 - Files and storage, Trash: what you deleted, with its size, when, and where it was. Right mouse button on one: Put it back.
-- `debian.org` on the home screen opens the Browser. j++ asks before it installs w3m. `Q` comes back.
+- `debian.org` on the home screen opens the Browser. The first time, j++ asks before it installs Chromium from Debian (about 130 MB). Click on links, fields and buttons, and type into them. Back is the page before, Close or Esc goes back to where you came from.
+- `open the browser` starts with the search of DuckDuckGo: type some words and press Enter. What you type always stands dark on light.
+- Keep it running, Live view: a click on any head sorts, also SERVICE, PROGRAM, DISK and the owner. The same one again turns it round.
+- The clock at the top runs every second. Change the time zone (`change the time zone`), and it is right at once.
 - With a second server: `add a server`, then look at the box Machines. One click on its name: all boxes show that server, and Esc goes back to this one. Its firewall is only its own.
 
 ## Things to try, area by area
@@ -84,7 +87,7 @@ Also try to ask for something that j++ can't do, like `telephone system` or `ins
 
 - `sudo ufw deny 22` (it would lock you out): refused
 - `sudo deluser YOURNAME sudo`, when you're the only admin: refused
-- `rm -r /tmp/test`: asks you to type yes
+- `rm -r /tmp/test`: a red question. It takes two steps: Y, or a click, and then once more
 - `don't restart ssh`: runs nothing
 - `read only mode`, then `touch x`: asks for the admin password. `unlock for 15 minutes` changes how long it stays open.
 
@@ -122,6 +125,10 @@ New in this scan:
 - **Two admins at once**, changing the same file: the second one is told, and nothing is lost.
 - **Removing j++:** nobody is locked out, and keys, sites and databases stay.
 
+**The list of questions.** After that, more than 1000 questions were written down, like "Does a click on Back lead Home when the last screen was Home?", "Can I read what I type into the search field of google.com?" or "Is the number under RUNNING what the server itself says?". The whole list is in `tests/qa/QUESTIONS.md`. About 720 of them are answered by a program that sits at a real terminal, types, clicks and reads the screen: the home screen and its clock, every one of the 1164 jobs started with the mouse alone and left with a click on Back, Favorites over updates and new installations, the Live view, switching between three servers, the Browser on 25 real websites, readable colours, seven window sizes and how long everything takes. The others are the real jobs: they change a server, and Linux commands look whether the result is right. First the whole list only collected what went wrong, then the repairs came together, and then the whole list ran again. It found about 40 mistakes in j++, for example a clock that was wrong in another time zone, favorites that got lost when two windows were open, and a screen that stood still when another server broke down. The second time found one more (a service that was restarted many times in a few seconds couldn't be restarted on other servers), the third time one sentence that should have been gone. In the end all 1050 questions were answered with yes. The long jobs on whole virtual machines, like disks, kernels and virtual machines, ran twice, and all others three times.
+
+**Virtual machines** were made, started, stopped, restarted, paused, copied, renamed, enlarged, put back to a snapshot and deleted for real on a whole machine, once by typing and once with the mouse alone.
+
 800 daily tasks (200 each of site reliability engineers, database administrators, DevOps engineers and Linux admins) were typed as plain sentences once more. For 766 the right job is on top of the list. One is not possible yet, and j++ says so. The others stand further down in the list, are Linux commands that j++ sends to the Linux shell, or are nothing for a program like this.
 
 | Where | What |
@@ -137,12 +144,12 @@ New in this scan:
 | Debian 12 | The move from Debian 12 to 13, done by j++ on a small system, three times. All 910 jobs were also opened on Debian 12, without a crash. For 0.14.0 all 1091 jobs were opened there once more, without a crash; they were not done for real. 0.6.0 and 0.7.0 don't start on Debian 12; 0.8.0 does again |
 | Debian 12, for 1.0.0 | 138 groups of jobs done for real, among them backups, databases, containers, break-in protection, a remote desktop, Ansible and monitoring. All 1164 jobs opened and left with Esc |
 | Containers (amd64), two of them as two servers | The new jobs of 1.0.0. **Domain controller:** set up, people and groups, and a second Linux computer that joins the domain and logs in with a name from it. **Remote desktop:** a real login with the program FreeRDP from the server itself, and somebody who may not get in. Ansible on a second server, Terraform, names at Cloudflare (a stand-in), the settings of j++ on another server, own alert rules in Prometheus, and removing j++ |
-| A whole virtual machine (amd64) | The new jobs of 1.0.0 that need one. **Kubernetes:** namespaces, settings and secrets, jobs at fixed times, storage, copies that follow the work, a chart of Helm, and the whole cluster saved and brought back. **Wi-Fi hotspot** with two pretend Wi-Fi cards. A volume made smaller, with its files compared before and after. Again: the copy of the whole server, kernels, encrypted disks and printers |
+| A whole virtual machine (amd64) | The new jobs of 1.0.0 that need one. **Kubernetes:** namespaces, settings and secrets, jobs at fixed times, storage, copies that follow the work, a chart of Helm, and the whole cluster saved and brought back. **Wi-Fi hotspot** with two pretend Wi-Fi cards. A volume made smaller, with its files compared before and after. Again: the copy of the whole server, kernels, encrypted disks and printers. **ZFS after an update of the kernel:** the pool was made with one kernel and the server started with the next one, and all 527 files in it were the same |
 | A clean Debian 13 with the finished package | For 1.0.0: the update from 0.14.0, where the settings stayed the same, and removing it (only what people set for themselves stays in their home folders). The first start and one job of each new area. The jobs behind the right-click menus of the older areas and all 27 repairs of "What's wrong?": for 0.4.0 |
 | Debian 13 on ARM (arm64), virtual machine | What needs a whole machine: disks, swap, clock, network address, firewall, services, scheduled jobs, backups, shared folders: for 0.4.0. All areas were done here for 0.3.1. For 0.8.0: every job was opened, and 15 groups of new jobs were done for real (Debian's own network setup, VLAN and routes, which program uses the network, encrypted disks, kernels and their modules, own certificates, the safe, what goes out, the alarm for changed files, encrypted backups, log files, limits, a job when a file changes, keyboard). The copy of the whole server doesn't work on ARM, because Debian has no program for it there; j++ says so. What came with 0.5.0, 0.6.0 and 0.7.0: not on ARM. For 1.0.0, 14 groups were done for real: a remote desktop with a real login, Ansible, Terraform, names at Cloudflare (a stand-in), own alert rules with Prometheus, firmware, an own directory, own certificates, folders that stay the same, and what j++ does with itself |
-| PuTTY for Linux | For 1.0.0: the first question, home at 124 x 42, a sentence that opens a new job, its form, and What is new in j++. For 0.14.0: home at 124 x 42 and 100 x 30, clicks on its numbers and on the name of the server, Settings, the alerts and their menu, a new job from a sentence, folders and a log. For 0.13.0: the window that grows and shrinks, the first question, home and Keep it running at 124 x 42. For 0.12.0: home, folders, menus, texts and logs at 80 x 24 and 100 x 30. Before that, the older screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
-| Network address | Debian's `/etc/network/interfaces`. NetworkManager and Netplan: only for 0.3.1 |
-| Company login | OpenLDAP: for 0.4.0. Active Directory with a Samba domain controller: only for 0.3.0 |
+| PuTTY for Linux | For 1.0.0: j++ opens straight on the home screen, and the window grows from 80 x 24 to 124 x 42. The Browser: a search at DuckDuckGo, its results, google.com, and Close with the mouse. A sentence that opens a new job, its form, and What is new in j++. For 0.14.0: home at 124 x 42 and 100 x 30, clicks on its numbers and on the name of the server, Settings, the alerts and their menu, a new job from a sentence, folders and a log. For 0.13.0: the window that grows and shrinks, the first question, home and Keep it running at 124 x 42. For 0.12.0: home, folders, menus, texts and logs at 80 x 24 and 100 x 30. Before that, the older screens at 80 x 24. The arrows, Esc and typing: for 0.4.1. One click, double click, the menus of a box, a line, a file and an empty place, and Shift with the right button: for 0.4.0 |
+| Network address | For 1.0.0 with all four ways of setting up a network: Debian's own `/etc/network/interfaces`, systemd-networkd, Netplan and NetworkManager |
+| Company login | For 1.0.0: OpenLDAP, and Active Directory with a Samba domain controller |
 | Certificates | With Let's Encrypt's own test server: for 0.4.0 |
 | Screens | From 50 x 18 to large ones |
 
@@ -152,7 +159,6 @@ Not tested, so please look at these first:
 - PuTTY on Windows
 - A real Windows computer in the domain, and Remote Desktop from Windows. Both were done from Linux
 - Signing in a runner at the real GitHub or GitLab, and changing a name at the real Cloudflare. They need accounts
-- An image for two kinds of processors, because the builder for it couldn't be downloaded on the test machines
 - New firmware for real hardware. Virtual machines have none
 - A real Wi-Fi card, a real battery (UPS), temperature sensors, a graphics card, and USB sticks on a real computer. The test machines have none
 - The lists of blocked countries, of viruses and of security holes from their real websites, because the test machines couldn't reach them. The same jobs were done with small lists of our own

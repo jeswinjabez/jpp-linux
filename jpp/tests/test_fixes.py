@@ -5,13 +5,15 @@ import http.client
 import os
 import re
 import socket
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from jpp import databases, doctor, match, security, spec, steps, system, websites
+from jpp import databases, doctor, match, printers, security, servers, spec, steps, storage, system, websites
 
 SLOW = """/usr/sbin/mariadbd, Version: 11.8.6-MariaDB. started with:
 Time\t\t    Id Command\tArgument
@@ -192,6 +194,107 @@ class Fixes(unittest.TestCase):
         self.assertEqual(wrong, [])
 
 
+class Zfs(unittest.TestCase):
+    """Debian builds ZFS on the server itself, for every kernel whose headers are there."""
+    OLD, NEW = "6.12.122+deb13-amd64", "6.12.124+deb13-amd64"
+
+    def try_it(self, release, built=(), have=False, known=None, added=(True, "")):
+        said, asked = [], []
+        ui = mock.Mock()
+        ui.say = lambda text, bad=False: said.append(text)
+
+        def look(ui, *cmd, root=False, **_):
+            if cmd[0] == "uname":
+                return True, release + "\n"
+            if cmd[0] == "modprobe":
+                return added
+            return True, "  Candidate: " + ("6.12.124-1" if known is None or cmd[2] in known else "(none)") + "\n"
+        with mock.patch.multiple(storage, look=look, need=lambda ui, package, *a, **b: asked.append(package.split()) or True, read=lambda *a: "main contrib"), \
+                mock.patch.multiple(system, have=lambda p: have, installed=lambda p: False), mock.patch.object(storage.glob, "glob", return_value=[f"/lib/modules/{k}/updates/dkms/zfs.ko.xz" for k in built]), \
+                mock.patch.object(storage.os.path, "exists", return_value=True), mock.patch.object(storage.os.path, "isdir", return_value=False):
+            return storage.zfs_here(ui), asked, " ".join(said)
+
+    def test_it_stays_after_the_next_kernel(self):
+        for release, kind in ((self.OLD, "amd64"), ("6.1.0-38-amd64", "amd64"), ("6.12.122+deb13-cloud-arm64", "cloud-arm64"), ("6.12.122+deb13-rt-amd64", "rt-amd64"), ("6.16.3+deb13-amd64", "amd64")):
+            ok, asked, _ = self.try_it(release)
+            self.assertTrue(ok)
+            self.assertEqual(asked[0][2:], [f"linux-headers-{release}", f"linux-headers-{kind}"])
+        self.assertEqual(self.try_it("6.18.44-own-build")[1][0][2:], ["linux-headers-6.18.44-own-build"])      # not a kernel of Debian
+
+    def test_the_newer_kernel_has_it_already(self):
+        ok, asked, said = self.try_it(self.OLD, built=[self.NEW], have=True)
+        self.assertFalse(ok or asked)
+        self.assertIn("Restart the server", said)
+        self.assertEqual(len(self.try_it(self.NEW, built=[self.OLD], have=True)[1]), 1)                         # only the older one has it: build it for this one
+
+    def test_no_files_for_a_very_old_kernel(self):
+        ok, asked, said = self.try_it("6.12.43+deb13-amd64", known=["linux-headers-amd64"])
+        self.assertFalse(ok or asked)
+        self.assertIn("Install all updates", said)
+        self.assertTrue(self.try_it(self.OLD, known=[])[0])                                                     # apt has no lists yet: they come with the installation
+
+    def test_secure_boot(self):
+        ok, _, said = self.try_it(self.NEW, added=(False, "modprobe: ERROR: could not insert 'zfs': Key was rejected by service"))
+        self.assertFalse(ok)
+        self.assertIn("Secure Boot", said)
+
+
+class PrintService(unittest.TestCase):
+    """CUPS answers nobody while it waits for others itself, right after a new printer."""
+    def ask(self, answers, state="active"):
+        said, waits, clock = [], [], [0]
+        ui = mock.Mock()
+        ui.say = lambda text, bad=False: said.append((text, bad))
+
+        def look(ui, *cmd, timeout=None, **_):
+            if cmd[0] == "systemctl":
+                return state == "active", state + "\n"
+            waits.append(timeout)
+            clock[0] += timeout - 1
+            return answers.pop(0)
+        with mock.patch.object(printers, "look", look), mock.patch.object(system, "have", lambda p: True), \
+                mock.patch.object(system, "rest", lambda s: clock.__setitem__(0, clock[0] + s)), mock.patch.object(printers.time, "monotonic", lambda: clock[0]):
+            try:
+                rows = printers.printers(ui)
+            except printers.Stop:
+                rows = None
+        return rows, said, waits
+
+    def test_it_waits(self):
+        fine = (True, "printer Office is idle.  enabled since now\nsystem default destination: Office\ndevice for Office: ipp://x/\n")
+        for state in ("active", "activating"):                      # activating: it starts again after a crash
+            rows, said, waits = self.ask([(False, ""), (False, "lpstat: Connection refused"), fine], state)
+            self.assertEqual([r["name"] for r in rows], ["Office"])
+            self.assertIn("j++ waits for it", said[0][0])
+            self.assertEqual((said[-1], len(waits)), (("", False), 3))
+        self.assertEqual(self.ask([fine])[1:], ([], [20]))
+
+    def test_it_says_so_when_it_stays_silent(self):
+        for state in ("active", "failed"):
+            rows, said, waits = self.ask([(False, "")] * 9, state)
+            self.assertIsNone(rows)
+            self.assertTrue(said[-1][1] and "doesn't answer" in said[-1][0])
+            self.assertEqual(len(waits) > 1, state == "active")
+            self.assertLess(sum(waits), 160)
+
+
+class ColourHelper(unittest.TestCase):
+    """CUPS hangs 25 seconds at a time when the system bus doesn't know the account colord yet."""
+    LINE = "W [01/Jan/2027:17:49:02 +0000] CreateProfile failed: org.freedesktop.DBus.Error.NoReply:Did not receive a reply."
+
+    def test_found(self):
+        look = doctor.Look("cups")
+        for line in (self.LINE, "dbus-daemon[518]: [system] Failed to activate service 'org.freedesktop.ColorManager': timed out (service_start_timeout=25000ms)"):
+            [f] = doctor.from_text(look, [line])
+            self.assertEqual((f.key, f.fixes[0].cmds[0]), ("colours", "systemctl reload dbus"))
+        self.assertEqual(doctor.from_text(look, ["W [01/Jan/2027:17:49:02 +0000] CreateProfile failed: org.freedesktop.ColorManager.AlreadyExists:profile id"]), [])
+
+    def test_old_lines_dont_count(self):
+        then = time.mktime((2027, 1, 1, 17, 49, 2, 0, 0, -1))
+        self.assertTrue(doctor._recent(self.LINE, then - 5))
+        self.assertFalse(doctor._recent(self.LINE, then + 5))
+
+
 class Calls(unittest.TestCase):
     def test_every_call_fits_the_function(self):
         """many(3, "copy", "copies") for a function with two arguments only fails on the day that somebody opens that page."""
@@ -247,7 +350,8 @@ class ClosedWindow(unittest.TestCase):
                 def get_wch(self):
                     raise curses.error("no input")
             app = ui.Ui.__new__(ui.Ui)
-            app.scr = Dead()
+            app.scr, app.tick = Dead(), 1000
+            Dead.timeout = lambda self, ms: None
             with self.assertRaises(SystemExit):
                 app._key()
         finally:
@@ -255,6 +359,39 @@ class ClosedWindow(unittest.TestCase):
             os.close(keep)
             os.close(slave)
 
+
+class RestartOnMany(unittest.TestCase):
+    """systemd refuses a service that was started 5 times in 10 seconds: then the limit is cleared, and it is restarted once more."""
+
+    def run_with(self, result):
+        """The script with a pretend systemctl, that refuses until the limit is cleared."""
+        with tempfile.TemporaryDirectory() as d:
+            with open(d + "/systemctl", "w") as f:
+                f.write(f"""#!/bin/sh
+echo "$*" >> {d}/log
+case "$1" in restart) test -e {d}/free ;; reset-failed) : > {d}/free ;; show) echo {result} ;; is-active) echo active ;; esac
+""")
+            os.chmod(d + "/systemctl", 0o755)
+            p = subprocess.run(["sh", "-c", f"{{ {servers.again('cron')}; }} && systemctl is-active cron"], capture_output=True, text=True, env={"PATH": d + ":" + os.environ["PATH"]})
+            return p.returncode, p.stdout.strip(), open(d + "/log").read().splitlines()
+
+    def test_limit_is_cleared(self):
+        code, out, did = self.run_with("start-limit-hit")
+        self.assertEqual((code, out), (0, "active"))
+        self.assertEqual(did.count("restart cron"), 2)
+
+    def test_another_fault_stays_a_fault(self):
+        code, out, did = self.run_with("exit-code")
+        self.assertNotEqual(code, 0)
+        self.assertEqual((out, did.count("restart cron"), "reset-failed cron" in did), ("", 1, False))
+
+    def test_the_line_that_says_most(self):
+        said = ["Job for cron.service failed.", "See \"systemctl status cron.service\" and \"journalctl -xeu cron.service\" for details.",
+                "To force a start use \"systemctl reset-failed cron.service\"", "followed by \"systemctl start cron.service\" again."]
+        self.assertEqual(servers.telling(said, 1), "Job for cron.service failed.")
+        self.assertEqual(servers.telling(["Reading package lists...", "E: Unable to locate package soup"], 100), "E: Unable to locate package soup")
+        self.assertEqual(servers.telling(["0 errors", "cron is active"], 0), "cron is active")
+        self.assertEqual(servers.telling(["one", "two"], 3), "two")
 
 if __name__ == "__main__":
     unittest.main()

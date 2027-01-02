@@ -262,7 +262,7 @@ def networks(kind):
         again(kind)
         assert ping("192.168.30.2")
         do("remove a vlan", "play0.30")
-        assert not works("ip link show play0.30")
+        until_works("! ip link show play0.30", 20)
         undo()
         assert ping("192.168.30.2")
         do("remove a vlan", "play0.30")
@@ -278,7 +278,8 @@ def networks(kind):
     again_ok = kind == "ifupdown" or not again(kind) and ping("192.168.80.2")
     assert again_ok
     do("remove a network bridge", "br0")
-    assert not works("ip link show br0") and ping("192.168.80.2"), sh("ip addr")
+    until_works("! ip link show br0", 20)
+    assert ping("192.168.80.2"), sh("ip addr")
     # two cards as one: pull one cable out
     if works("modprobe bonding max_bonds=0; ip link add jt type bond && ip link del jt"):
         do("join two network cards", "play0 play1", "One works", "", "A fixed address", "", "")
@@ -293,7 +294,8 @@ def networks(kind):
         assert ping("192.168.80.2") and not works("ip link show bond0"), sh("ip addr")
         do("join two network cards", "play0 play1", "One works", "", "A fixed address", "", "")
         do("net.dropextra", "bond0")
-        assert ping("192.168.80.2") and not works("ip link show bond0"), sh("ip addr")
+        until_works("! ip link show bond0", 20)
+        assert ping("192.168.80.2"), sh("ip addr")
     sh("nmcli connection delete play0", ok=False)
     ends()
 
@@ -527,7 +529,7 @@ def on_the_air(kind):
         assert there()
         has(sh(f"iw dev {card} link"), "Secret Net")
         has(do("forget a wifi network", "?Secret Net").text, "Secret Net is forgotten")
-        assert not works(f"ping -c 1 -W 1 -I {card} 192.168.84.1")
+        until_works(f"! ping -c 1 -W 1 -I {card} 192.168.84.1", 10)
     finally:
         sh(f"rfkill unblock wifi; ifdown --force {card}; nmcli connection delete $(nmcli -g NAME,UUID connection show | sed -n 's/^jpp-wifi.*://p'); pkill hostapd; pkill -f [/]tmp/air/dhcp; ip netns del air; rm -rf /etc/wpa_supplicant/jpp-* /etc/network/interfaces.d/jpp-wifi; systemctl stop NetworkManager; sleep 1; modprobe -r mac80211_hwsim", ok=False)
 

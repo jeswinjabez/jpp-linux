@@ -1,14 +1,16 @@
 """What moves on the home screen: how busy a server is right now, and the numbers on its boxes.
 
 This server and every server in the list (servers.py) are measured with the same small script, so the boxes mean the same
-everywhere. It only reads, and asks for no admin rights: what this person may not see is left out. For another server it runs
-over one SSH connection that stays open. j++ doesn't have to be installed there.
+everywhere. It only reads. What this person may not see is left out; nobody is asked for a password. For another server it
+runs over one SSH connection that stays open. j++ doesn't have to be installed there.
 """
 import atexit
 import calendar
 import collections
 import os
 import re
+import select
+import shlex
 import signal
 import socket
 import subprocess
@@ -65,7 +67,7 @@ ls /sys/class/net 2>/dev/null | grep -Eq '^(wg|tun|vpn)' && echo "vpn on" || ech
 way=$(ip route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "via") {print $(i + 1); exit}}')
 [ -n "$way" ] && command -v ping >/dev/null && echo "ping $(ping -n -c 1 -W 1 "$way" 2>/dev/null | sed -n 's/.*time=\([0-9.]*\).*/\1/p')"
 if grep -qi '^enabled=yes' /etc/ufw/ufw.conf 2>/dev/null; then echo "firewall on"; else case "$units" in *wall*) echo "firewall on";; *) echo "firewall off";; esac; fi
-echo "vms $(ls /run/libvirt/qemu/*.pid 2>/dev/null | grep -vc /driver.pid)"; echo "small $(ls -d /sys/fs/cgroup/lxc.payload.* 2>/dev/null | wc -l)"
+ls /run/libvirt/qemu/*.pid 2>/dev/null | sed -n 's|.*/||; /^driver.pid$/d; s/\.pid$//p' | awk '{print "vm", $0; n++} END {print "vms", n + 0}'; echo "small $(ls -d /sys/fs/cgroup/lxc.payload.* 2>/dev/null | wc -l)"
 [ -d /sys/fs/cgroup/kubepods.slice ] && echo "pods $(find /sys/fs/cgroup/kubepods.slice -maxdepth 3 -name 'kubepods*-pod*.slice' 2>/dev/null | wc -l)"
 echo "backup $(stat -c %Y /var/backups/jpp /var/backups/jpp/* /var/backups/jpp/*/* 2>/dev/null | sort -n | tail -n 1) $(date +%s)"
 echo "shares $( (grep -h '^[[:space:]]*\[' /etc/samba/smb.conf 2>/dev/null | grep -vi -e '\[global' -e '\[homes' -e '\[print' ; grep -hs '^[[:space:]]*/' /etc/exports /etc/exports.d/*.exports) | wc -l)"
@@ -77,7 +79,14 @@ echo @end"""
 
 # For another server: both parts, for ever. It stops by itself when the connection is gone, because nobody reads any more.
 # Its own login there isn't somebody at work.
-LOOP = "export LC_ALL=C; own=$XDG_SESSION_ID; turn=0; n=0\nwhile :; do\n" + QUICK + "\nif [ $((n % 10)) = 0 ]; then\n" + SLOW + "\nturn=$((turn + 1)); fi\nn=$((n + 1)); sleep " + str(FAR) + "\ndone\n"
+# How busy the processor is needs two looks: the first two come right after each other, before the slow part, so the number is there with the others.
+LOOP = "export LC_ALL=C; own=$1; turn=0; n=0\n" + QUICK + "\nsleep 0.5\nwhile :; do\n" + QUICK + "\nif [ $((n % 10)) = 0 ]; then\n" + SLOW + "\nturn=$((turn + 1)); fi\nn=$((n + 1)); sleep " + str(FAR) + "\ndone\n"
+
+# Some numbers are only for admins (locked accounts, failed logins, certificates). A login that may use sudo without a
+# password gets them too, so the boxes show the same as j++ on that server itself.
+START = 'if [ "$(id -u)" != 0 ] && sudo -n sh -c : 2>/dev/null; then exec sudo -n sh -s "$XDG_SESSION_ID"; else exec sh -s "$XDG_SESSION_ID"; fi'
+NOTICE = servers.NOTICE
+ADMIN = ["sudo", "-n", "-k"]    # the same here: only where sudo never asks. -k: a password that was typed a moment ago doesn't count
 
 
 STILL = ("exited", "dead", "stopped", "restarting")         # containers that should run and don't
@@ -96,6 +105,7 @@ class Machine:
         self.moved = collections.deque(maxlen=PAST * 60)                # (when, bytes per second, in and out together)
         self.clock, self.lately = None, None                            # the minute that it is there, (visits, bytes) in the last 60 seconds
         self.facts, self.disks, self.apps, self.boxes, self.visits, self.certs, self.failed = {}, [], {}, {}, {}, [], []
+        self.vms = []                                                   # the names of the virtual machines that run on it
         self._cpu = self._net = None
 
     # ---------- reading what the script says ----------
@@ -135,7 +145,7 @@ class Machine:
         self._net = net[0], net[1], now
 
     def slow(self, lines):
-        facts, disks, apps, boxes, certs, self.lately = dict(self.facts), [], {}, {}, [], None
+        facts, disks, apps, boxes, certs, vms, self.lately = dict(self.facts), [], {}, {}, [], [], None
         for key in ("locked", "ping", "tries", "pods"):                 # it can go away again
             facts.pop(key, None) if key != "tries" else None
         for ln in lines:
@@ -160,9 +170,11 @@ class Machine:
                 self.failed = word
             elif key == "name" and word:
                 facts["name"] = word[0]
+            elif key == "vm" and word:
+                vms.append(rest)
             elif word:
                 facts[key] = rest
-        self.facts, self.apps, self.boxes = facts, apps, boxes
+        self.facts, self.apps, self.boxes, self.vms = facts, apps, boxes, vms
         self.visits = {at: seen for at, seen in self.visits.items() if self.clock and self.clock - PAST <= at <= self.clock}
         self.disks = sorted(disks, key=lambda d: (d[0] != "/", d[0] == "/boot/efi", -d[1]))
         self.certs = certs or self.certs
@@ -179,13 +191,18 @@ class Machine:
         down = len(off) + sum(n for s, n in self.boxes.items() if s in STILL)
         return up, down, self.number("sites")
 
+    @property
+    def known(self):
+        """Did it say everything once? Before that, nothing may look like a number."""
+        return bool(self.facts)
+
     def saved_at(self):
         """When the last backup was: 02:00 in the last day, or 3d. None: there is none."""
         at = self.facts.get("backup", "").split()
         if len(at) < 2:
             return None
         ago = int(at[1]) - int(at[0])
-        return time.strftime("%H:%M", time.localtime(time.time() - ago)) if ago < 86400 else short_time(ago).replace(" ", "")
+        return time.strftime("%H:%M", time.localtime(int(at[0]))) if ago < 86400 else short_time(ago).replace(" ", "")
 
     def requests(self, many):
         """How many visits all websites had, and how many bytes they sent: ([visits per minute], their average, bytes in the last minute).
@@ -265,6 +282,7 @@ class Pulse:
         self.here = Machine(servers.HERE)
         self.others, self.view = [], None                   # view: the name of the server that the boxes show, None for this one
         self._far, self._list, self._wake, self.running = {}, None, threading.Event(), False
+        self._admin = self._shell = None                    # may this person read what only admins see, and the shell for it
 
     @property
     def viewed(self):
@@ -273,6 +291,12 @@ class Pulse:
     @property
     def all(self):
         return [self.here, *self.others]
+
+    @property
+    def strangers(self):
+        """The virtual machines that run here and aren't in the list of servers: what happens in them isn't known yet."""
+        known = {str(n).lower() for m in self.others for n in (m.name, m.facts.get("name"))}
+        return [n for n in self.here.vms if n.lower() not in known]
 
     def find(self, name):
         return next((m for m in self.others if m.name == name), None)
@@ -291,6 +315,7 @@ class Pulse:
         self.running = False
         for p in list(self._far.values()):
             self._end(p)
+        self._close()
 
     # ---------- this server ----------
     def look_here(self):
@@ -312,14 +337,51 @@ class Pulse:
         while self.running:
             try:
                 self.know_servers()
-                out = subprocess.run(["sh", "-c", f"export LC_ALL=C; me=yes; turn={turn}\n{SLOW}"], capture_output=True, text=True, errors="replace", timeout=120,
-                                     stdin=subprocess.DEVNULL, start_new_session=True).stdout
-                self.here.slow([ln for ln in out.splitlines() if not ln.startswith("@")])
+                self.here.slow([ln for ln in self._ask(f"export LC_ALL=C; me=yes; turn={turn}\n{SLOW}").splitlines() if not ln.startswith("@")])
             except Exception:                               # a number on a box is never worth an error on the screen
                 pass
             turn += 1
             self._wake.wait(20)
             self._wake.clear()
+
+    def _ask(self, script):
+        """What the script says, read with the rights of an admin where sudo never asks this person for a password."""
+        if self._admin is None:
+            self._admin = os.geteuid() != 0 and system.have("sudo") and system.me() in system.admins() and not subprocess.run(
+                [*ADMIN, "sh", "-c", ":"], capture_output=True, stdin=subprocess.DEVNULL, timeout=20).returncode
+        if self._admin:
+            out = self._ask_admin(script)
+            if out is not None:
+                return out
+            self._admin = False
+        return subprocess.run(["sh", "-c", script], capture_output=True, text=True, errors="replace", timeout=120, stdin=subprocess.DEVNULL, start_new_session=True).stdout
+
+    def _ask_admin(self, script, patience=120):
+        """One shell for as long as j++ is open: sudo writes one line into the log, and not one every 20 seconds."""
+        try:
+            if self._shell is None:
+                self._shell = subprocess.Popen([*ADMIN, "sh", "-s"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0, start_new_session=True)
+            p, out, end = self._shell, b"", time.monotonic() + patience
+            p.stdin.write(f"(\n{script}\n) < /dev/null\n".encode())
+            while not out.endswith(b"@end\n"):
+                new = os.read(p.stdout.fileno(), 65536) if select.select([p.stdout], [], [], max(0, end - time.monotonic()))[0] else b""
+                if not new:                                 # it ended, or something in it hangs
+                    self._close()
+                    return None
+                out += new
+            return out.decode(errors="replace")
+        except (OSError, ValueError):
+            self._close()
+            return None
+
+    def _close(self):
+        """The shell ends by itself when nobody can write to it any more."""
+        p, self._shell = self._shell, None
+        for end in (p.stdin, p.stdout) if p else ():
+            try:
+                end.close()
+            except OSError:
+                pass
 
     # ---------- the others ----------
     def know_servers(self):
@@ -347,7 +409,7 @@ class Pulse:
         while self.running and m in self.others:
             said = []
             try:
-                p = subprocess.Popen([*servers.ssh(m.server), "sh"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                p = subprocess.Popen(["ssh", *NOTICE, *servers.ssh(m.server)[1:], f"sh -c {shlex.quote(START)}"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                                      start_new_session=True)
                 self._far[m.name] = p
                 p.stdin.write(LOOP)

@@ -2,6 +2,7 @@
 CirrOS, in /root/cirros.img, else these tests are left out."""
 import os
 import re
+import time
 
 from really import do, eq, has, read_text, sh, test, undo, until_works, works
 
@@ -15,7 +16,16 @@ def state(name):
 
 def awake(name):
     """Wait until its login shows on the text screen, so that it listens."""
-    until_works(f"[ -n \"$({V} domifaddr {name} | grep ipv4)\" ]", 240)
+    until_works(f"[ -n \"$({V} domifaddr {name} | grep ipv4)\" ]", 240 * int(os.environ.get("SLOWER", 1)))      # a machine in a machine
+    if "SLOWER" in os.environ:                                    # it has an address long before it listens to the power button
+        was, calm = -99, 0
+        for _ in range(120):
+            now = int(re.search(r"cpu.time=(\d+)", sh(f"{V} domstats {name} --cpu-total"))[1]) / 1e9
+            calm = calm + 1 if now - was < 2 else 0
+            if calm == 3:
+                break
+            was = now
+            time.sleep(10)
 
 
 def no_machines(*names):

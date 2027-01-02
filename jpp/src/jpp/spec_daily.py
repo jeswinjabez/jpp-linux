@@ -69,6 +69,11 @@ ON = {
 
 # More ways to say it.
 SAYINGS = {
+    "users.who": ["who is here right now", "who is working on the server"],
+    "logs.errors": ["show the last errors", "last errors", "the last errors", "latest errors", "newest errors", "show the latest errors"],
+    "apps.new": ["start a container with {image}", "run a container with {image}", "start a container from {image}", "run a container from {image}", "make a container with {image}", "start a new container with {image}"],
+    "proc.close": ["stop a program that hangs", "close a program that hangs", "end a program that hangs", "kill a program that hangs", "stop a program that is frozen", "close a frozen program", "stop a hanging program", "end a hanging program", "a program hangs"],
+    "disks.biggest": ["what uses the most space", "what uses the most room", "what takes the most space", "what takes up the most space"],
     "alerts.current": ["what is wrong with the server", "is anything wrong with the server", "is something wrong here", "any problems on the server"],
     "proc.top": ["show the load average", "load average", "show live cpu and memory", "live cpu and memory", "are there zombie processes", "zombie processes", "show all processes", "all processes"],
     "proc.cpu": ["what is using the cpu", "which program uses the cpu", "who uses the cpu"],

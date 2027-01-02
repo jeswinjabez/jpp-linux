@@ -4,6 +4,7 @@ A change of the address could cut you off, so it goes back by itself: the server
 minutes for a "keep it" from somebody who really got in with the new address.
 """
 import collections
+import fcntl
 import functools
 import glob
 import ipaddress
@@ -25,7 +26,42 @@ DONE = f"{STATE}/done"
 WAIT = 180
 
 
+def from_linux(args):
+    """What "ip -j" says about cards, addresses and the way out, read from Linux itself. For a small Debian that doesn't have that program."""
+    if args[-1] == "default" and "-6" not in args:
+        try:
+            with open("/proc/net/route") as f:
+                ways = [ln.split() for ln in f.readlines()[1:]]
+        except OSError:
+            return []
+        return [{"dst": "default", "gateway": socket.inet_ntoa(struct.pack("<I", int(w[2], 16))), "dev": w[0]} for w in ways if int(w[1], 16) == 0 == int(w[7], 16)]
+    if "addr" not in args:
+        return []
+    found = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        for index, name in socket.if_nameindex():
+            on = int(in_sys(name, "flags") or "0", 16)
+            card = {"ifindex": index, "ifname": name, "flags": ["UP"] * (on & 1) + ["NO-CARRIER"] * (in_sys(name, "carrier") == "0"), "operstate": in_sys(name, "operstate").upper(), "address": in_sys(name, "address"), "addr_info": []}
+            try:
+                v4, mask = (fcntl.ioctl(s.fileno(), what, struct.pack("256s", name.encode()[:15]))[20:24] for what in (0x8915, 0x891b))
+                card["addr_info"].append({"family": "inet", "local": socket.inet_ntoa(v4), "prefixlen": bin(int.from_bytes(mask, "big")).count("1"), "scope": "host" if v4[0] == 127 else "global"})
+            except OSError:
+                pass                                        # it has none
+            found.append(card)
+    try:
+        with open("/proc/net/if_inet6") as f:
+            for raw, _, size, scope, _, name in (ln.split() for ln in f):
+                for card in found:
+                    if card["ifname"] == name:
+                        card["addr_info"].append({"family": "inet6", "local": str(ipaddress.ip_address(bytes.fromhex(raw))), "prefixlen": int(size, 16), "scope": {"00": "global", "10": "host"}.get(scope, "link")})
+    except (OSError, ValueError):
+        pass
+    return found
+
+
 def ip_json(ui, *args):
+    if not system.have("ip"):
+        return from_linux(args)
     ok, out = look(ui, "ip", "-j", *args)
     try:
         return json.loads(out) if ok and out.strip() else []
@@ -180,8 +216,22 @@ def card(ui, w, target=None, **said):
               ["After a restart of the server it is on again." if on else ""])
 
 
+def settled(ui):
+    """The way back of an earlier change runs by itself, so that no lost connection can stop it. On a slow server it
+    needs half a minute, and its last steps would take away a part of the next change. So that one waits for it."""
+    if not os.path.isdir(STATE):
+        return
+    for n in range(90):
+        if not look(ui, "systemctl", "list-units", "--no-legend", "--plain", "--state=active,activating,deactivating", "jpp-net-go.service", "jpp-net-back*.service", "jpp-net-undo-*.service")[1].strip():
+            return
+        if n == 0:
+            ui.say("The last change of the network isn't finished yet. One moment...")
+        system.rest(1)
+
+
 def manager(ui):
     """What looks after the network here: NetworkManager, netplan, networkd or ifupdown."""
+    settled(ui)
     if system.is_active("NetworkManager") == "active":
         return "NetworkManager"
     if system.have("netplan") and glob.glob("/etc/netplan/*.yaml"):
@@ -375,11 +425,12 @@ def change_address(ui, card, files, use, before, lines, what, over, back=None):
         ui.fail("Couldn't change the address, so the old one stays", out)
         return
     ui.say("The address changes now." + (" If this window stops, connect again and open j++." if over else " Please wait a moment..."))
-    for n in range(WAIT - 30):               # until it is really done; a slow server needs a while
-        time.sleep(1)
-        ui.draw()
-        if os.path.exists(DONE) and n > 3:
-            break
+    with system.to_the_end():
+        for n in range(WAIT - 30):           # until it is really done; a slow server needs a while
+            system.rest(1)
+            ui.draw()
+            if os.path.exists(DONE) and n > 3:
+                break
     pending(ui)
 
 
@@ -402,7 +453,8 @@ def pending(ui):
         card, gate = main_card(ui)
         if failed or gate:
             break
-        time.sleep(1)
+        with system.to_the_end():
+            system.rest(1)
     reach = system.run(["ping", "-c", "1", "-W", "2", gate])[0] == 0 if gate else False
     good = ui.confirm("Keep the new address?", [f"{note['what']}.", "Careful: Linux says that something went wrong." if failed else "The gateway answers." if reach else "Careful: the gateway doesn't answer.", "",
                                                 f"Without a yes, the old address comes back in {left // 60 + 1} minutes."], 1, yes="Keep it", no="Go back")
@@ -422,7 +474,7 @@ def pending(ui):
 @action("net.hostname")
 def hostname(ui, target=None):
     name = socket.gethostname()
-    full = socket.getfqdn()
+    full = system.aside(socket.getfqdn)()
     ui.say(f"This server is called {name}" + (f", in full {full}." if full != name and "." in full and "localhost" not in full else "."))
 
 
@@ -492,17 +544,18 @@ def dns(ui, target=None):
 @guided("Look up a name", "Name")
 def lookup(ui, w, target=None, **said):
     name = w.ask("Name", "Which name or address?", given=said.get("host") or target, check=is_host)
+    ui.ready()
     try:
         ipaddress.ip_address(name)
         try:
-            ui.say(f"{name} is {socket.gethostbyaddr(name)[0]}.")
+            ui.say(f"{name} is {system.aside(socket.gethostbyaddr)(name)[0]}.")
         except OSError:
             ui.say(f"{name} has no name.")
         return
     except ValueError:
         pass
     try:
-        found = sorted({a[4][0] for a in socket.getaddrinfo(name, None)}, key=lambda a: ":" in a)
+        found = sorted({a[4][0] for a in system.aside(socket.getaddrinfo)(name, None)}, key=lambda a: ":" in a)
         ui.say(f"{name} is {', '.join(found)}.")
     except OSError as e:
         if e.errno == socket.EAI_AGAIN:
@@ -542,6 +595,7 @@ def answer_addresses(packet):
         return []
 
 
+@system.aside
 def ask_one(server, name, timeout=2.5):
     """Ask one DNS server directly: (milliseconds or None when it is silent, [addresses])."""
     packet = struct.pack(">HHHHHH", 4242, 0x0100, 1, 0, 0, 0) + b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0" + struct.pack(">HH", 1, 1)
@@ -562,6 +616,7 @@ def ask_one(server, name, timeout=2.5):
 def lookup_at(ui, w, target=None, **said):
     name = w.ask("Name", "Which name?", "debian.org", given=said.get("host"), check=is_host)
     server = w.ask("DNS server", "Ask which DNS server? Like 1.1.1.1:", given=said.get("ip") or target, check=one_address)
+    ui.ready()
     ms, found = ask_one(server, name)
     if ms is None:
         ui.say(f"{server} gives no answer.", bad=True)
@@ -715,6 +770,7 @@ def port(ui, w, target=None, **said):
 def port_here(ui, w, target=None, **said):
     n = int(w.ask("Port", "Which port?", given=said.get("port") or target, check=is_port))
     found = [r for r in listening(ui) if r[0] == n]
+    ui.ready()
     if found and all(r[1] == "udp" for r in found):
         ui.say(f"{found[0][2]} listens on port {n}. It uses UDP, which can't be tested by connecting.")
         return
@@ -723,7 +779,7 @@ def port_here(ui, w, target=None, **said):
     host = next((p for p in places if p not in ("*", "0.0.0.0", "::", "")), "127.0.0.1") if places and not {"*", "0.0.0.0", "::"} & set(places) else "127.0.0.1"
     start = time.monotonic()
     try:
-        socket.create_connection((host, n), timeout=5).close()
+        system.aside(socket.create_connection)((host, n), timeout=5).close()
     except OSError:
         ui.say(f"Port {n} doesn't answer on this server." + ("" if found else " Nothing listens on it."), bad=True)
         return
@@ -735,12 +791,20 @@ def port_here(ui, w, target=None, **said):
 PRIVATE = "It is in a private network, so only whoever looks after that network knows whose it is."
 
 
+@system.aside
+def registry(ip):
+    """What the registry of all addresses of the internet knows about one."""
+    with urllib.request.urlopen(urllib.request.Request(f"https://rdap.org/ip/{ip}", headers={"Accept": "application/rdap+json", "User-Agent": "Mozilla/5.0"}), timeout=10) as r:
+        return r.read(400000)
+
+
 @action("net.owner")
 @guided("Who owns an address", "Address")
 def address_owner(ui, w, target=None, **said):
     ip = w.ask("Address", "Which address?", given=said.get("ip") or target, check=one_address)
+    ui.ready()
     try:
-        name = socket.gethostbyaddr(ip)[0]
+        name = system.aside(socket.gethostbyaddr)(ip)[0]
     except OSError:
         name = ""
     a = ipaddress.ip_address(ip)
@@ -750,8 +814,7 @@ def address_owner(ui, w, target=None, **said):
         return
     ui.say("Asking the internet registry...")
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"https://rdap.org/ip/{ip}", headers={"Accept": "application/rdap+json", "User-Agent": "Mozilla/5.0"}), timeout=10) as r:
-            d = json.loads(r.read(400000))
+        d = json.loads(registry(ip))
     except (OSError, ValueError) as e:
         ui.say(f"{ip} is {name}. " * bool(name) + f"The registry of all addresses gave no answer: {system.no_answer(e) if isinstance(e, OSError) else 'it said something I do not understand'}.", bad=True)
         return
@@ -776,7 +839,7 @@ def test_port(ui, w, target=None, **said):
     ui.say(f"Trying port {n} on {host}...")
     start = time.monotonic()
     try:
-        socket.create_connection((host, int(n)), timeout=5).close()
+        system.aside(socket.create_connection)((host, int(n)), timeout=5).close()
         ui.say(f"Port {n} on {host} is open. It answered in {round(1000 * (time.monotonic() - start))} ms.")
     except socket.gaierror as e:
         ui.say(f"I can't look up {host}: {system.no_answer(e)}", bad=True)
@@ -840,21 +903,27 @@ def trace(ui, w, target=None, **said):
                    note="Each line is one station on the way. Lines with * give no answer, which is normal for some. If it stops for good, the trouble is there.")
 
 
+@system.aside
+def some_seconds(url):
+    """Load a file for 6 seconds: (bytes, seconds, seconds until the first answer)."""
+    start, size = time.monotonic(), 0
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=6) as r:
+        first = time.monotonic() - start
+        start = time.monotonic()
+        while time.monotonic() - start < 6:
+            data = r.read(1 << 18)
+            if not data:
+                break
+            size += len(data)
+    return size, max(0.05, time.monotonic() - start), first
+
+
 @action("net.speed")
 def speed(ui, target=None):
     ui.say("Downloading for a few seconds...")
     for url in ("https://speed.cloudflare.com/__down?bytes=200000000", "http://deb.debian.org/debian/dists/stable/main/Contents-amd64.gz"):
         try:
-            start, size = time.monotonic(), 0
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=6) as r:
-                first = time.monotonic() - start
-                start = time.monotonic()
-                while time.monotonic() - start < 6:
-                    data = r.read(1 << 18)
-                    if not data:
-                        break
-                    size += len(data)
-            took = max(0.05, time.monotonic() - start)
+            size, took, first = some_seconds(url)
             mbit = size * 8 / took / 1e6
             ui.say(f"Download: about {mbit:.0f} Mbit per second. A file of 1 GB takes about {doctor_time(8000 / max(mbit, 0.1))}. The first answer took {round(first * 1000)} ms.")
             return
@@ -883,7 +952,7 @@ def use(ui, target=None, **said):
     ui.say("Measuring for 2 seconds...")
     a = traffic()
     target = target if target in a else None                # "how much traffic has the server": not a card called "has"
-    time.sleep(2)
+    system.rest(2)
     b = traffic()
     rows = [(n, system.gigabytes(b[n][0]), system.gigabytes(b[n][1]), f"{(b[n][0] - a.get(n, b[n])[0]) * 4 / 1e6:.1f} Mbit/s", f"{(b[n][1] - a.get(n, b[n])[1]) * 4 / 1e6:.1f} Mbit/s")
             for n in b if (n == target if target else n != "lo" and not n.startswith("veth"))]

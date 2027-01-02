@@ -219,11 +219,11 @@ def updates_check(ui, target=None):
     else:
         ui.say("Checking for new updates...")
         code, out = ui.capture(["apt-get", "update", "-q"], root=True, timeout=300)
-        ui.say("")
         if code != 0:
             ui.fail("Couldn't check for new updates", out, "sudo apt update")
             return
     code, up = system.run(["apt", "list", "--upgradable"], plain=True, timeout=60)
+    ui.say("")                          # not before: on a slow server the list needs some seconds, too
     rows = re.findall(r"(?m)^([^/\s]+)/(\S+) (\S+) .*from: ([^\]]+)\]", up)
     text = "Everything is up to date."
     if rows:
@@ -593,7 +593,7 @@ def history_undo(ui, target=None):
         ui.say("There's nothing to undo yet.")
         return
     later = [x for x in history.load()[i + 1:] if not x["what"].startswith("Undid: ") and not x.get("undone")]
-    undo_entry(ui, i, r, [f"The last thing you did can't be undone: {later[-1]['what'].rstrip('.')}. This is what was done before that.", ""] if later else ())
+    undo_entry(ui, i, r, [f"The last thing you did has no Undo: {later[-1]['what'].rstrip('.')}. This is the one before it.", ""] if later else ())
 
 
 def undo_entry(ui, i, r, lines=()):

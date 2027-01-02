@@ -74,7 +74,7 @@ class Source:
         return []
 
     def up(self):
-        """Where the box Back goes, or None when there is nothing above."""
+        """Where the box Up goes, or None when there is nothing above."""
         return None
 
     def open(self, ui, tile):
@@ -397,7 +397,7 @@ def clean(text):
 
 HELP = """This screen shows a folder, or things that can be opened, as small boxes.
 
-One click chooses a box, a double click or Enter opens it. The box Back is one folder up. Esc goes back to where you were.
+One click chooses a box, a double click or Enter opens it. The box Up is the folder above. Back and Esc go to where you were before.
 The arrows move from box to box, the mouse wheel and PgUp and PgDn go through many of them.
 Several at once: hold Ctrl and click, or press the button Select several and click. Space does the same with the keys, and
 Ctrl+A chooses everything here. Delete then takes all of them.
@@ -592,7 +592,7 @@ class Window:
     def tools(self, tiles, chosen):
         """The buttons above the boxes."""
         src = self.src
-        found = [(f"{S['back']} Back", "esc" if not src.up() else "^b", True)]
+        found = [(f"{S['back']} Back", "esc", True)]                 # to where somebody came from, like everywhere. One folder up is a box
         found += [(text, f"tool{n}", False) for n, (text, _) in enumerate(src.tool)] if self.all else []
         if self.all and "several" in src.can:
             found.append((f"Select several{': on' if self.several else ''}", "^e", self.several))

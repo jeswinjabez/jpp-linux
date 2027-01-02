@@ -1159,7 +1159,7 @@ def no_change(ui, line, tokens, what, token):
             ui.say(str(e), bad=True)
             return
     i = ui.choose(TITLE, [spec.JOBS[j]["label"] + (f": {target}" if target else "") for j in jobs],
-                  status=[(f"Nothing was {said}: this search only reads. With {'these jobs' if len(jobs) > 1 else 'this job'} you can do it, and it asks first.", "warn")])
+                  status=[(f"Nothing was {said}: this search only reads. With {'these jobs' if len(jobs) > 1 else 'this job'} you can do it.", "warn")])
     if i is not None:
         ui.run_action(jobs[i], target)
 

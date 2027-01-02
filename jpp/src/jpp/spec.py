@@ -1,7 +1,7 @@
 """The j++ map: the areas, their screens, and every job j++ can do.
 
 A job is job(action, name, short line, level, sentences...).
-Level: 0 runs straight away, 1 asks first, 2 can't be undone, so you type the name.
+Level: 0 runs straight away, 1 asks before it starts, 2 deletes something for good, so it takes two steps. None of this stands on a screen.
 The sentences are the plain-English ways to ask for it. A word in {} is a name to fill in,
 like {person}; a word in () may be left out.
 """
@@ -55,7 +55,7 @@ WEBSITES = {
         sub("Web server", "Restart \u00b7 Status \u00b7 Check settings \u00b7 Error log", [
             job("web.status", "Status", "Running or not", 0, "web server status", "is nginx running", "nginx status"),
             job("web.restart", "Restart", "", 0, "restart the web server", "restart nginx"),
-            job("web.stopstart", "Stop or start", "Stopping asks first", 1, "stop the web server", "start the web server",
+            job("web.stopstart", "Stop or start", "Turn the web server off or on", 1, "stop the web server", "start the web server",
                 "turn off the web server", "turn on the web server"),
             job("web.reload", "Reload settings", "No downtime", 0, "reload web server", "reload nginx"),
             job("web.check", "Check settings for mistakes", "Changes nothing", 0, "check web server settings",
@@ -788,7 +788,7 @@ UPKEEP = {
             job("services.all", "All services", "Pick one for its actions", 0, "show services", "list services", "all services",
                 "show service {service}"),
             job("services.restart", "Restart", "", 0, "restart a service", "restart {service}", "restart service {service}"),
-            job("services.stop", "Stop", "Asks first", 1, "stop a service", "stop {service}", "stop service {service}", "turn off {service}"),
+            job("services.stop", "Stop", "Until you start it again", 1, "stop a service", "stop {service}", "stop service {service}", "turn off {service}"),
             job("services.start", "Start", "", 0, "start a service", "start {service}", "start service {service}", "turn on {service}"),
             job("services.boot", "Start with the server on or off", "", 1, "start at boot", "start {service} at boot",
                 "start service at boot", "do not start {service} at boot"),
@@ -816,7 +816,7 @@ UPKEEP = {
             job("proc.mem", "Top by memory", "", 0, "what is using the most memory", "show memory", "top memory", "memory status",
                 "memory", "why is the memory full"),
             job("proc.find", "Find a program", "", 0, "find a process", "find process {name}"),
-            job("proc.close", "Close a program", "Asks first", 1, "close a process", "end task {name}", "end a task", "close program {name}", "stop process {name}",
+            job("proc.close", "Close a program", "One that hangs, or isn't needed", 1, "close a process", "end task {name}", "end a task", "close program {name}", "stop process {name}",
                 "kill process {name}"),
             job("proc.kill", "Force close", "Unsaved work is lost", 1, "force close process", "force kill", "force close {name}"),
             job("proc.person", "Programs of one person", "", 0, "programs of {person}", "what is {person} running"),
@@ -1025,7 +1025,7 @@ BASICS["more"] += [DB.RESTARTS, DB.REPORT, *DB.SHELL_JOBS]
 
 BASICS["more"].insert(0, job("sys.uptime", "Uptime", "How long the server has been running", 0, "uptime", "how long has the server been running", "how long is the server on", "since when is the server running", "show the uptime", "when was the server started"))
 BROWSER = sub("Browser", "Open a website, in this window", [
-    job("browser.open", "Browser", "Open a website, in this window", 0, "browser", "open the browser", "open a browser", "start the browser", "open a website in the browser", "browse the internet", "surf the web", "open {url}", "browse {url}", "visit {url}",
+    job("browser.open", "Browser", "Open a website, in this window", 0, "browser", "open the browser", "open a browser", "start the browser", "open a website in the browser", "browse the internet", "surf the web", "open {url}", "browse {url}", "browse to {url}", "browser {url}", "visit {url}",
         "open website {url}", "go to website {url}", "show {url} in the browser")])
 BROWSER["direct"] = True        # the card starts its job, there is no screen in between
 

@@ -134,6 +134,8 @@ def watch_a_switch():
 def peer():
     """The second server is in the list, as "peer1"."""
     if "peer1" not in (read_text("/etc/jpp/servers.json") or ""):
+        for other in re.findall(rf'"name": "([^"]+)",\s*"host": "{re.escape(PEER)}"', read_text("/etc/jpp/servers.json") or ""):            # another test may have added it, with its own name
+            do("servers.remove", "?" + other)
         do("servers.add", PEER, "peer1", "root", "22", "", "?No")
 
 

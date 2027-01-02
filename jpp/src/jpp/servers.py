@@ -33,6 +33,9 @@ def store(ui, rows, title, done, lines=(), ask=True):
     return carry_out(ui, title, [Put(FILE, text, "644")], done, lines, ask=ask)
 
 
+NOTICE = ("-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4")          # a dead connection ends after about 20 seconds
+
+
 def ssh(server, *extra):
     return ["ssh", "-p", str(server["port"]), "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new",
             "-o", "ServerAliveInterval=15", *extra, f"{server['user']}@{server['host']}"]
@@ -131,12 +134,18 @@ def everywhere(ui, title, chosen, script, admin=False, timeout=900, line=None, l
     return results
 
 
+def telling(text, code):
+    """The one line of an answer that says most: the last one, but after a failure the first that names it."""
+    named = [ln for ln in text if re.search(r"(?i)\b(error|failed|cannot|can't|couldn't|unable|denied|not found|no such|refused|invalid|unknown)\b|^E: ", ln)] if code else []
+    return (named[0] if named else text[-1]).strip()
+
+
 def outcome(ui, title, results):
     rows = []
     for s, code, out in results:
         why = None if code == 0 else reason(s, code, out)
         text = [ln for ln in out.splitlines() if ln.strip()]
-        rows.append((s["name"], "good" if code == 0 else "problem", why or (text[-1].strip()[:140] if text else "done" if code == 0 else f"code {code}")))
+        rows.append((s["name"], "good" if code == 0 else "problem", why or (telling(text, code)[:140] if text else "done" if code == 0 else f"code {code}")))
     texts, on_ = lines_of(rows), [Thing("server", s["name"], host=s["host"]) if s["host"] else None for s, _, _ in results]
     bad = sum(1 for r in rows if r[1] == "problem")
     while True:
@@ -164,9 +173,9 @@ def add(ui, w, target=None, **said):
     rows = load()
     host = w.ask("Address", "Name or address of the server:", given=said.get("host") or target,
                  check=lambda t: is_host(t) or ("That one is in the list already." if any(s["host"] == t for s in rows) else None))
-    name = w.ask("Name", "What do you call it?", host.split(".")[0] if not host.replace(".", "").isdigit() else host,
+    name = w.ask("Name", "What do you call it?", said.get("name") or (host.split(".")[0] if not host.replace(".", "").isdigit() else host),
                  check=lambda t: is_name(t) or ("That name is taken." if any(s["name"] == t for s in rows) else None))
-    user = w.ask("Login name", "Your login name there:", system.me(), check=is_person)
+    user = w.ask("Login name", "Your login name there:", said.get("user") or system.me(), check=is_person)
     port = w.ask("Port", "Port for remote login:", "22", check=is_port)
     group = w.ask("Group", "Group, like web or test:", optional=True, check=is_name)
     new = dict(HERE, name=name, host=host, user=user, port=int(port), groups=[group] if group else [])
@@ -174,11 +183,39 @@ def add(ui, w, target=None, **said):
         return
     code, out = on(new, "true", False, 15)
     if code == 0:
-        ui.say(f"{name} is in the list, and logging in works.")
+        ui.say(f"{name} is in the list, and logging in works. A click on its name on the home screen shows it in all boxes.")
     elif "Permission denied" in out:
         key(ui, name)
     else:
         ui.say(f"{name} is in the list, but {reason(new, code, out) or 'logging in does not work yet'}.", bad=True)
+
+
+def own_key(ui):
+    """Your login key, the part that may go to other servers. It is made when there is none yet."""
+    path = os.path.expanduser("~/.ssh/id_ed25519")
+    if not os.path.exists(path):
+        code, out = ui.capture(["sh", "-c", f"mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f {q(path)}"])
+        if code != 0:
+            ui.fail("Couldn't make your login key", out)
+            return None
+    with open(path + ".pub") as f:
+        return f.read().strip()
+
+
+LOGIN = "Login name: "          # in the description of a virtual machine that j++ made
+
+
+def connect_vm(ui, name):
+    """A click on a virtual machine on the home screen that isn't in the list of servers yet: put it there, so all boxes can show it."""
+    from . import machines
+    found = [a for a in machines.addresses(ui, name) if "." in a]
+    if not found:
+        ui.say(f"{name} has no address yet. Right after its start it takes a minute or two. If it stays like this, look at its screen: open vm {name}", bad=True)
+        return
+    said = machines.virsh(ui, "desc", name) or ""
+    user = said.partition(LOGIN)[2].split()[:1]
+    ui.run_action("servers.add", said={"host": found[0], "name": name, **({"user": user[0]} if user else {})})
+    ui.live.refresh()
 
 
 @action("servers.key")
@@ -191,11 +228,8 @@ def key(ui, w, target=None, **said):
     else:
         s = pick(ui, w, given, "Which server", one=True)
     path = os.path.expanduser("~/.ssh/id_ed25519")
-    if not os.path.exists(path):
-        code, out = ui.capture(["sh", "-c", f"mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f {q(path)}"])
-        if code != 0:
-            ui.fail("Couldn't make your login key", out)
-            return
+    if not own_key(ui):
+        return
     cmd = f"ssh-copy-id -i {q(path + '.pub')} -o StrictHostKeyChecking=accept-new -p {s['port']} {q(s['user'] + '@' + s['host'])}"
     if not ui.confirm(f"Log in to {s['name']} without a password?", ["Your login key is put on that server. It asks for your password there one last time.", "", f"This runs: {cmd}"], 1):
         return
@@ -236,7 +270,7 @@ def login(ui, w, target=None, **said):
         ui.interactive(f"ssh {q(given)}", note="Type exit to come back to j++.", wait=False)
         return
     s = pick(ui, w, given, "Which server", one=True)
-    if ui.interactive(f"ssh -p {s['port']} {q(s['user'] + '@' + s['host'])}", note="Type exit to come back to j++.", wait=False) == 255:
+    if ui.interactive(f"ssh {' '.join(NOTICE)} -p {s['port']} {q(s['user'] + '@' + s['host'])}", note="Type exit to come back to j++.", wait=False) == 255:
         ui.say(f"The connection to {s['name']} ended with an error.", bad=True)
 
 
@@ -247,9 +281,14 @@ def work_there(ui, m, box=""):
         ui.say(f"{m.name}: {m.why or 'still connecting'}", bad=m.state == "away")
         return
     there = m.facts.get("jpp") == "yes"
-    login = f"ssh -t -p {m.server['port']} {q(m.server['user'] + '@' + m.server['host'])}"
-    rows = [(f"Open j++ on {m.name}", lambda: ui.interactive(f"{login} j++", wait=False))] if there else []
-    rows += [(f"Open Linux on {m.name}", lambda: ui.interactive(login, note="Type exit to come back to j++.", wait=False)), ("Go back to this server", lambda: setattr(ui.live.pulse, "view", None))]
+    login = f"ssh {' '.join(NOTICE)} -t -p {m.server['port']} {q(m.server['user'] + '@' + m.server['host'])}"
+
+    def go(cmd, **more):
+        if ui.interactive(cmd, wait=False, **more) == 255:
+            ui.say(f"The connection to {m.name} is gone.", bad=True)
+
+    rows = [(f"Open j++ on {m.name}", lambda: go(f"{login} j++"))] if there else []
+    rows += [(f"Open Linux on {m.name}", lambda: go(login, note="Type exit to come back to j++.")), ("Go back to this server", lambda: setattr(ui.live.pulse, "view", None))]
     i = ui.choose(f"{box} on {m.name}" if box else m.name, [r[0] for r in rows],
                   "" if there else f"j++ isn't on {m.name} yet, so its boxes only show how it is doing. Install j++ there to change something.")
     if i is not None:
@@ -441,13 +480,19 @@ def copy(ui, w, target=None, **said):
     outcome(ui, f"Copy {name}", [(s, c, o or f"it is in {folder}/{name}") for s, c, o in results])
 
 
+def again(name):
+    """systemd refuses a service that was started 5 times in 10 seconds. Then the limit is cleared, and it is restarted once more."""
+    return (f"systemctl restart {name} || {{ test \"$(systemctl show -p Result --value {name})\" = start-limit-hit && "
+            f"systemctl reset-failed {name} && systemctl restart {name}; }}")
+
+
 @action("servers.service")
 @guided("Restart a service on many", "Which service", "Which servers")
 def service(ui, w, target=None, **said):
     known(ui)
     name = w.ask("Which service", "Restart which service?", given=said.get("service"), check=is_name)
     chosen = pick(ui, w, said.get("server"))
-    everywhere(ui, f"Restart {name}", chosen, f"systemctl restart {name} && sleep 1 && echo {name} is $(systemctl is-active {name})", True, 120, f"systemctl restart {name}")
+    everywhere(ui, f"Restart {name}", chosen, f"{{ {again(name)}; }} && sleep 1 && echo {name} is $(systemctl is-active {name})", True, 120, f"systemctl restart {name}")
 
 
 @action("servers.past")

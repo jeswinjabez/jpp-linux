@@ -143,10 +143,14 @@ class Menu(unittest.TestCase):
         w = view()
         w.meter.look = lambda: None
         w.draw()
-        with mock.patch.object(w.ui, "popup", return_value=2):
+        rows = []
+        with mock.patch.object(w.ui, "popup", side_effect=lambda y, x, t, lines, **k: rows.extend(r[0] for r in lines)):
+            w.menu(None)
+        at = {r: n for n, r in enumerate(rows)}
+        with mock.patch.object(w.ui, "popup", return_value=next(n for r, n in at.items() if "memory" in r.lower())):
             w.menu(None)
         self.assertEqual(w.sort, "memory")
-        with mock.patch.object(w.ui, "popup", return_value=4):
+        with mock.patch.object(w.ui, "popup", return_value=next(n for r, n in at.items() if "hold" in r.lower())):
             w.menu(None)
         self.assertTrue(w.held)
 
@@ -195,9 +199,9 @@ class End(unittest.TestCase):
         name, _, start, _ = liveview.read_stat(text)
         return child, liveview.Program(child.pid, start, "me", os.geteuid(), name, " ".join(cmd), "")
 
-    def end(self, p, typed, **more):
+    def end(self, p, sure=True, **more):
         a = app()
-        a.ask = mock.Mock(return_value=typed)
+        a.confirm = mock.Mock(return_value=sure)
         a.capture = lambda cmd, **k: (subprocess.run(["sh", "-c", '"$@"', "sh", *cmd]).returncode, "")      # sh has its own kill
         for k, v in more.items():
             setattr(a, k, v)
@@ -205,16 +209,16 @@ class End(unittest.TestCase):
             liveview.end(a, p)
         return a, note
 
-    def test_a_wrong_name_ends_nothing(self):
+    def test_it_asks_first_and_nothing_has_to_be_typed(self):
         child, p = self.program("sleep", "50")
-        for typed in ("nginx", None, ""):
-            a, note = self.end(p, typed)
-            self.assertIsNone(child.poll())
-            note.assert_not_called()
+        a, note = self.end(p, False)
+        self.assertIsNone(child.poll())
+        note.assert_not_called()
+        self.assertEqual(a.confirm.call_args.args[2], 2)           # a red question: two steps
 
-    def test_part_of_the_name_ends_it(self):
+    def test_a_yes_ends_it(self):
         child, p = self.program("sleep", "50")
-        a, note = self.end(p, "SLE")
+        a, note = self.end(p)
         self.assertEqual(child.wait(2), -signal.SIGTERM)
         self.assertIn("sleep was ended.", a.msg)
         note.assert_called_once()
@@ -222,36 +226,36 @@ class End(unittest.TestCase):
     def test_what_does_not_listen_is_forced(self):
         child, p = self.program(sys.executable, "-c", "import signal, time; signal.signal(15, signal.SIG_IGN); print('x', flush=True); time.sleep(50)")
         with mock.patch.object(liveview, "gone", side_effect=lambda p, patience, real=liveview.gone: real(p, min(patience, 0.4))):
-            a, note = self.end(p, p.name)
+            a, note = self.end(p)
         self.assertEqual(child.wait(2), -signal.SIGKILL)
         self.assertIn("by force", a.msg)
 
     def test_never_j_itself_nor_the_first_program(self):
         for pid in (1, os.getpid(), os.getppid()):
             p = liveview.Program(pid, 0, "root", 0, "x", "x", "")
-            a, note = self.end(p, "x")
-            a.ask.assert_not_called()
+            a, note = self.end(p)
+            a.confirm.assert_not_called()
             self.assertTrue(a.msg_bad)
 
     def test_another_program_with_the_same_number_is_left_alone(self):
         child, p = self.program("sleep", "50")
         p.start += 1
-        self.end(p, "sleep")
+        self.end(p)
         self.assertIsNone(child.poll())
 
     def test_a_service_that_starts_again_is_named(self):
         child, p = self.program("sleep", "50")
         p.unit = "shop"
         with mock.patch.object(system, "is_active", return_value="active"):
-            a, _ = self.end(p, "sleep", blocked=lambda *k: False)
+            a, _ = self.end(p, blocked=lambda *k: False)
         self.assertIn("stop shop", a.msg)
 
     def test_remote_login_is_guarded(self):
         p = liveview.Program(5, 0, "root", 0, "sshd", "sshd", "ssh")
         asked = []
-        a, _ = self.end(p, "sshd", blocked=lambda cmd, *k: asked.append(cmd) or True)
+        a, _ = self.end(p, blocked=lambda cmd, *k: asked.append(cmd) or True)
         self.assertEqual(asked, [["systemctl", "stop", "ssh"]])
-        a.ask.assert_not_called()
+        a.confirm.assert_not_called()
 
 
 class Grow(unittest.TestCase):
@@ -287,6 +291,16 @@ class Grow(unittest.TestCase):
         w.back()
         self.assertEqual(w.sent, [b"\x1b[8;24;80t"])
 
+    def test_the_old_size_comes_back_over_a_slow_line_too(self):
+        """The terminal answered after j++ had stopped waiting for it."""
+        w, now = self.window((80, 24), after=(80, 24))
+        w.wish()
+        w.asked(0.05)
+        now[0] = (124, 42)
+        w.back()
+        self.assertEqual(w.sent, [b"\x1b[8;24;80t"])
+        self.assertIsNone(w.old)
+
     def test_a_window_that_did_not_follow_or_was_pulled_is_left_alone(self):
         w, now = self.window((80, 24))
         w.wish()
@@ -301,20 +315,17 @@ class Grow(unittest.TestCase):
         w.back()
         self.assertEqual(w.sent, [])
 
-    def test_the_first_question(self):
-        for kind, key, fine, page in (("putty", "1", True, None), ("putty", "2", False, "Appearance"), ("windows", "2", False, "Properties")):
-            a = app(42, 124)
-            a.terminal = theme.Terminal(kind)
-            a.scr.keys = [key, "\x1b"]
-            shown = []
-            a.page = lambda title, text, **k: shown.append(text)
-            with mock.patch("jpp.app.save_settings") as saved, mock.patch.object(a, "start_colours"):
-                a.first_look()
-            self.assertIs(saved.call_args[0][0]["look"][kind]["fine"], fine)
-            self.assertEqual(bool(shown), page is not None)
-            if page:
-                self.assertIn(page, shown[0])
-                self.assertIn("Cascadia Mono", shown[0])
+    def test_no_question_at_the_start(self):
+        """The dots are small where the font surely has them. Everywhere else the letters are big, and nobody is asked."""
+        self.assertFalse(hasattr(app(42, 124), "first_look"))
+        for kind, small in (("putty", False), ("windows", False), ("other", True)):
+            self.assertIs(theme.Terminal(kind).dots, small, kind)
+        old, new = "\x1b[>0;10;1c\x1b[?1;0c", "\x1b[>0;10;1c\x1b[?61;4;6;7;14;21;22;23;24;28;32;42c"
+        with mock.patch.dict("os.environ"):
+            os.environ.pop("WT_SESSION", None)
+            self.assertEqual([theme.read_answers(t).dots for t in (old, new)], [False, True])
+            os.environ["WT_SESSION"] = "1"
+            self.assertTrue(theme.read_answers(old).dots)
 
     def test_who_the_terminal_is(self):
         for answer, kind in (("\x1b[>0;136;0c", "putty"), ("\x1b[>0;10;1c", "windows"), ("\x1b[>41;390;0c", "other"), ("", "other")):

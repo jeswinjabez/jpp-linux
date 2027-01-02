@@ -296,7 +296,7 @@ def other_databases():
     if works("docker image inspect couchdb:3"):
         do("install couchdb", "couchdb", "5984", "Others too", "10.9.0.0/16", "Soup-1234-x", "Soup-1234-x")
         until_works("curl -sf http://admin:Soup-1234-x@127.0.0.1:5984/_all_dbs", 30)
-        has(sh("iptables -S DOCKER-USER"), "! -s 10.9.0.0/16", "DROP")
+        has(sh("iptables -S DOCKER-USER"), "-s 10.9.0.0/16 -p tcp", "5984 -j RETURN", "5984 -j DROP")
         sh("curl -sf -X PUT http://admin:Soup-1234-x@127.0.0.1:5984/soups")
         do("otherdb.backup", "?couchdb")
         until_works("curl -sf http://admin:Soup-1234-x@127.0.0.1:5984/_all_dbs", 30)
@@ -894,7 +894,7 @@ def wild_certificate():
         time.sleep(1)
         has(sh("curl -sk -o /dev/null -w '%{http_code}' --resolve shop.wild.test:443:127.0.0.1 https://shop.wild.test/"), "200")
         eq(sh("stat -c %a /etc/jpp/dns/*.ini"), "600")
-        has(sh("certbot renew --dry-run 2>&1 | tail -5"), "succeeded")
+        has(sh("certbot renew --cert-name wild.test --dry-run 2>&1 | tail -5"), "succeeded")
     finally:
         dns.terminate()
         acme.terminate()

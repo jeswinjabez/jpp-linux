@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta charset=utf-8><title>Pages in a page</title><style>.over{position:fixed;left:80px;top:120px;width:520px;height:160px;background:#ffe;border:2px solid #333}</style></head><body><h1>Outer page</h1>
+<p>Hidden under the window: cannot be read</p><iframe id=i width=600 height=200 style="margin-top:220px"></iframe><script>document.getElementById('i').src=location.origin.replace('127.0.0.1','localhost')+'/inner.html'</script>
+<div class=over id=o><p>We use cookies.</p><button onclick="document.getElementById('o').remove()">Accept</button></div>
+<div id=s></div><script>const r=document.getElementById('s').attachShadow({mode:'open'});r.innerHTML='<p style="font:30px serif">Text in a shadow</p><button>Shadow button</button>'</script>
+<p style="text-transform:uppercase">shouted</p><p style="display:none">Never seen</p><p style="opacity:0">Never seen either</p></body></html>

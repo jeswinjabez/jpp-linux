@@ -1789,7 +1789,7 @@ def to_another_server():
     ip = sh("hostname -I").split()[0]
     gone("remo")
     person("remo")
-    sh("echo remo:Remo-Word-12 | chpasswd; mkdir -p /root/.ssh; rm -f /root/.ssh/id_ed25519*; ssh-keygen -R " + ip, ok=False)
+    sh("echo remo:Remo-Word-12 | chpasswd; mkdir -p /root/.ssh; rm -rf /root/.ssh/before; mkdir /root/.ssh/before; mv /root/.ssh/id_ed25519* /root/.ssh/before/; ssh-keygen -R " + ip, ok=False)
     keep = read_text("/etc/ssh/sshd_config.d/00-test.conf")
     sh("echo 'PasswordAuthentication yes' > /etc/ssh/sshd_config.d/00-test.conf; systemctl reset-failed ssh; systemctl restart ssh; sleep 0.5")
     d = fresh("/srv/t")
@@ -1808,6 +1808,7 @@ def to_another_server():
         for k in ("SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", "DISPLAY"):
             os.environ.pop(k, None)
         sh("rm -f /etc/ssh/sshd_config.d/00-test.conf /root/.ssh/id_ed25519*; systemctl reset-failed ssh; systemctl restart ssh")
+        sh("mv /root/.ssh/before/* /root/.ssh/; rmdir /root/.ssh/before", ok=False)              # the tests with a second server still need it
         if keep:
             write_text("/etc/ssh/sshd_config.d/00-test.conf", keep)
         gone("remo")
@@ -2157,6 +2158,7 @@ def main():
     if os.environ.get("PART"):                       # "2/4": the second of four parts, for more machines at once
         n, of = map(int, os.environ["PART"].split("/"))
         todo = todo[n - 1::of]
+    todo.sort(key=lambda t: t[0].__name__.startswith("away_with"))          # what takes a program away comes last, or the tests after it have nothing to work with
     if SERVICE == "sleeper":
         sh("printf '[Service]\\nExecStart=/usr/bin/tail -f /dev/null\\n[Install]\\nWantedBy=multi-user.target\\n' > /etc/systemd/system/sleeper.service; systemctl daemon-reload; systemctl enable sleeper; systemctl restart sleeper")
     bad = 0

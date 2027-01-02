@@ -24,7 +24,7 @@ def scanner(ui):
         for _ in range(90):
             if known():
                 break
-            time.sleep(2)
+            system.rest(2)
         else:
             look(ui, "sh", "-c", "systemctl stop clamav-freshclam; freshclam; systemctl start clamav-freshclam", root=True, timeout=900)
     if not known():

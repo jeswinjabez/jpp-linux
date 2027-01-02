@@ -123,6 +123,7 @@ def country(text):
     return text if text in NAMES else {"uk": "gb", "usa": "us", "america": "us", "england": "gb", "holland": "nl", "korea": "kr", "czech republic": "cz"}.get(text) or next((k for k, n in NAMES.items() if n.lower() == text), None)
 
 
+@system.aside
 def ranges(code, old):
     """The address ranges of a country: (IPv4, IPv6). Keeps the old ones when the list can't be fetched."""
     out = []

@@ -707,7 +707,7 @@ def logline(ui, t):
 
 # Where a kind of alert belongs.
 ALERT_AT = {"service": "Keep it running/Services", "disk": "Files and storage/Disks and swap", "memory": "Keep it running/Processes", "cpu": "Keep it running/Processes", "backup": "Files and storage/Backups and snapshots",
-            "certificate": "Websites/HTTPS certificates", "website": "Websites/Sites", "logins": "Security/Who logged in", "restart": "Keep it running/Server basics", "watched": "Monitoring/Servers and websites",
+            "certificate": "Websites/HTTPS certificates", "website": "Websites/Sites", "logins": "Security/Who logged in", "restart": "Keep it running/Server basics", "clock": "Keep it running/Server basics", "watched": "Monitoring/Servers and websites",
             "farfull": "Monitoring/Servers and websites", "rule": "Monitoring/Graphs", "heat": "Monitoring/Heat and power", "power": "Monitoring/Heat and power", "battery": "Monitoring/Heat and power", "raid": "Files and storage/RAID and volumes",
             **{f"db{k}": "Databases/Speed" for k in ("connections", "query", "answer", "limit")}, "dbcopy": "Databases/Copy on a second server"}
 
@@ -730,6 +730,7 @@ def alert(ui, t):
         "website": lambda: [Entry("Test it", "sites.test", name)],
         "logins": lambda: [Entry("Who tries to break in", "sec.attackers"), Entry("Failed logins", "sec.failed"), Entry("Protect against break-ins", "ban.install")],
         "restart": lambda: [Entry("Restart the server", "sys.reboot")],
+        "clock": lambda: [Entry("Set the clock", "sys.syncnow")],
     }.get(t.what, lambda: [Entry("What's wrong?", "services.wrong")])()
     place = ALERT_AT.get(t.what, "Keep it running/Alerts")
     return [*fixes, Entry("Go to the problem", lambda ui: ui.run_action(f"go:{place}")),

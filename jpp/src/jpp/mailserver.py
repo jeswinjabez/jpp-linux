@@ -541,6 +541,7 @@ def status(ui, target=None):
     ui.page("Mail server", out, things=[Thing("service", u, state="active" if on else "inactive") for u, on in states(ui)])
 
 
+@system.aside
 def port25():
     """Can this server reach others at port 25? Many hosters block it."""
     try:

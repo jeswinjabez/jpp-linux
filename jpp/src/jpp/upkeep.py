@@ -13,7 +13,7 @@ import time
 import urllib.request
 import uuid
 
-from . import configs, doctor, files, system
+from . import configs, daytime, doctor, files, system
 from . import people as folk
 from .actions import _pick_service, edit_settings
 from .steps import (ACTIONS, Put, Run, absolute, action, carry_out, guided, is_name, is_number, is_url, lines_of, look, matches, menu, need, new_folder, q,
@@ -199,7 +199,7 @@ def make(ui, w, target=None, **said):
     unit = f"/etc/systemd/system/{name}.service"
     if carry_out(ui, f"Make the service {name}?", [Put(unit, text, "644"), RELOAD, Run(f"systemctl enable --now {name}", undo=f"systemctl disable --now {name}")],
                  f"{name} is running.", ["It starts now, again after a crash, and with the server."]):
-        time.sleep(2)
+        system.rest(2)
         if system.is_active(name) not in ("active", "activating") or system.show_unit(name, "NRestarts").get("NRestarts", "0") != "0":
             ui.say(f"{name} doesn't keep running. For the reason, type: what's wrong with {name}", bad=True)
 
@@ -312,7 +312,7 @@ def measure(seconds=1.0):
                 pass
         return found
     a, start = ticks(), time.monotonic()
-    time.sleep(seconds)
+    system.rest(seconds)
     b, took = ticks(), time.monotonic() - start
     hz, page, rows = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"), []
     import pwd
@@ -947,7 +947,7 @@ def busy(ui, target=None):
                 found[m.group(1)] += int(m.group(2))
         return found
     a, pa, start = disk_numbers(), programs_(), time.monotonic()
-    time.sleep(3)
+    system.rest(3)
     b, pb, took = disk_numbers(), programs_(), time.monotonic() - start
     ui.msg = ""
     rows = [(d, f"{(b[d][0] - a[d][0]) / took / 1e6:.1f} MB/s", f"{(b[d][1] - a[d][1]) / took / 1e6:.1f} MB/s", f"{min(100, (b[d][2] - a[d][2]) / took / 10):.0f}%") for d in b if d in a]
@@ -1122,6 +1122,7 @@ def package_service(ui, w, target=None, **said):
             ACTIONS["services.status"](ui, names[i])
 
 
+@system.aside
 def fetch(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
         return r.read(1 << 20)
@@ -1382,7 +1383,15 @@ def log_size(ui, target=None):
 def now_(ui, target=None):
     p = dict(ln.split("=", 1) for ln in system.run(["timedatectl", "show"])[1].splitlines() if "=" in ln)
     sync = p.get("NTPSynchronized") == "yes"
-    ui.say(f"It is {time.strftime('%A %d %B %Y, %H:%M:%S')}, time zone {p.get('Timezone') or time.tzname[0]}. " + ("The clock is set by itself." if sync else "The clock isn't checked against the internet. Type: sync the clock"))
+    daytime.follow()
+    ui.say(f"It is {time.strftime('%A %d %B %Y, %H:%M:%S', time.localtime(daytime.now()))}, time zone {p.get('Timezone') or time.tzname[0]}. " + ("The clock is set by itself." if sync else "The clock isn't checked against the internet. Type: sync the clock"))
+
+
+WSL_CONF = "/etc/wsl.conf"
+# Linux moves its clock by the whole distance of the zone when a program sets one for the first time after the start. systemd prevents
+# that, but not in a container, and not everywhere in a Linux inside Windows. So: did the clock jump meanwhile? Then it goes back.
+STEADY = ('a=$(date +%s); u=$(cut -d. -f1 /proc/uptime); {}; r=$?; b=$(( $(date +%s) - a - $(cut -d. -f1 /proc/uptime) + u )); '
+          'if [ $b -gt 60 ] || [ $b -lt -60 ]; then date -s "@$(( $(date +%s) - b ))" > /dev/null; fi; exit $r')
 
 
 @action("sys.zone")
@@ -1396,17 +1405,27 @@ def zone(ui, w, target=None, **said):
     if "UTC" not in zones:
         zones.append("UTC")
     given = (said.get("zone") or target or "").strip().lower().replace(" ", "_")
-    old = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
+    old = daytime.chosen() or "UTC"
     hits = [z for z in zones if z.lower() == given] or [z for z in zones if given and given in z.lower().split("/")[-1]] or [z for z in zones if given and given in z.lower()]
     words = {"india": "Asia/Kolkata", "ist": "Asia/Kolkata", "germany": "Europe/Berlin", "uk": "Europe/London", "england": "Europe/London", "gmt": "UTC", "france": "Europe/Paris", "dubai": "Asia/Dubai", "uae": "Asia/Dubai", "netherlands": "Europe/Amsterdam"}
     pick = words.get(given) or (hits[0] if len(hits) == 1 else None)
     name = w.pick("Place", hits if hits and not pick else zones, given=pick, hint=f"Type a city, like Kolkata. Now: {old}")
-    if name == old:
+    plan, lines = [], ["Programs that run already may show the old time until they restart."]
+    if name != old:
+        by_hand = "ln -sfn /usr/share/zoneinfo/{0} /etc/localtime && echo {0} > /etc/timezone"      # without systemd, or when the old one is a name that Debian doesn't know
+        known = code == 0 and old in zones
+        plan = [Run(STEADY.format(f"timedatectl set-timezone {name}"), undo=STEADY.format(f"timedatectl set-timezone {old}"), show=f"timedatectl set-timezone {name}") if known else Run(by_hand.format(name), undo=by_hand.format(old))]
+    conf = read(ui, WSL_CONF) or ""
+    if daytime.in_windows() and not re.search(r"(?mi)^\s*useWindowsTimezone\s*=\s*false", conf):
+        rest = re.sub(r"(?mi)^\s*useWindowsTimezone\s*=.*\n?", "", conf)
+        line = "useWindowsTimezone = false\n"
+        plan.append(Put(WSL_CONF, re.sub(r"(?mi)^(\[time\]\s*?\n)", lambda m: m.group(1) + line, rest, count=1) if re.search(r"(?mi)^\[time\]\s*$", rest) else f"{rest.rstrip()}\n\n[time]\n{line}".lstrip(), "644"))
+        lines.append("Windows sets its own time zone again every time this Linux starts. That is turned off, so yours stays.")
+    if not plan:
         ui.say(f"The time zone is {name} already.")
         return
-    if carry_out(ui, f"Use the time of {name}?", [Run(f"timedatectl set-timezone {name}", undo=f"timedatectl set-timezone {old}")], f"The server uses the time of {name} now.", ["Programs that run already may show the old time until they restart."]):
-        os.environ.pop("TZ", None)
-        time.tzset()
+    if carry_out(ui, f"Use the time of {name}?", plan, f"The server uses the time of {name} now.", lines):
+        daytime.set_again()
 
 
 @action("sys.sync")
@@ -1425,6 +1444,16 @@ def sync(ui, target=None):
 
 @action("sys.syncnow")
 def sync_now(ui, target=None):
+    if daytime.in_windows():                                # its clock stands still while the computer sleeps, and Windows has the right one
+        found = daytime.ask_windows()
+        if found and abs(found[0]) < 2:
+            daytime.behind = 0.0
+            ui.say(f"The clock is right: {daytime.text()}, the same as in Windows.")
+            return
+        if found and carry_out(ui, "Set the clock to the one of Windows", [Run(f'date -s "@$(($(date +%s) + {round(found[0])}))"')], "The clock is the same as in Windows now.", undoable=False, ask=False):
+            daytime.behind = 0.0
+        if found:
+            return
     unit = next((u for u in ("systemd-timesyncd", "chrony", "chronyd", "ntpsec", "ntp") if system.is_active(u) == "active"), None)
     if not unit:
         ui.say("Nothing keeps the clock right here. Type: sync the clock", bad=True)
@@ -1435,7 +1464,7 @@ def sync_now(ui, target=None):
         return
     for _ in range(16):
         ui.say("Asking the time servers...")
-        time.sleep(0.5)
+        system.rest(0.5)
         if unit != "systemd-timesyncd" or "NTPSynchronized=yes" in system.run(["timedatectl", "show"])[1]:
             moved = time.time() - time.monotonic() - before
             ui.say(f"The clock is right: {time.strftime('%H:%M:%S')}." + (f" It was {abs(moved):.1f} seconds {'behind' if moved > 0 else 'ahead'}." if abs(moved) > 0.5 else " It was right already."))

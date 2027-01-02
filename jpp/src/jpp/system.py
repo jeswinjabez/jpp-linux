@@ -1,11 +1,13 @@
 """Reading the state of the machine: health, services, people, web server."""
 import contextlib
+import functools
 import glob
 import hashlib
 import os
 import pwd
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -29,6 +31,114 @@ def saw(path, text):
     return text
 
 
+class Left(KeyboardInterrupt):
+    """Somebody pressed Esc, or clicked on Back, while j++ waited for something."""
+
+
+MEANWHILE = None                # what the screen does while j++ waits: the clock goes on, and Esc gets out (App.breathe)
+CARRYING = False                # something is being changed right now. That isn't left halfway
+
+
+def _on_screen():
+    return MEANWHILE if threading.current_thread() is threading.main_thread() else None
+
+
+def rest(seconds):
+    """Wait, and let the screen live on."""
+    look, end = _on_screen(), time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0:
+        time.sleep(min(left, 0.1) if look else left)
+        if look:
+            look()
+
+
+ASKED = None                    # while a form looks for its questions: what the network said already, so nobody waits for the same answer twice
+
+
+def aside(fn):
+    """For a function that waits for the network without a command: the screen lives on meanwhile, and Esc gets out."""
+    @functools.wraps(fn)
+    def waiting(*a, **k):
+        look, key = _on_screen(), (getattr(fn, "__qualname__", fn), *(repr(x) if isinstance(x, (str, int, float, list, tuple, dict, bytes)) else type(x) for x in (*a, *k.items())))
+        known = ASKED if threading.current_thread() is threading.main_thread() else None
+        if known is not None and key in known:
+            got, wrong = known[key]
+        elif not look and known is None:
+            return fn(*a, **k)
+        else:
+            said = []
+
+            def ask():
+                try:
+                    said.append((fn(*a, **k), None))
+                except BaseException as e:                  # it is raised again where somebody waits for it
+                    said.append((None, e))
+            t = threading.Thread(target=ask, daemon=True)
+            t.start()
+            while t.is_alive():
+                t.join(0.1)
+                if look and t.is_alive():
+                    look()
+            got, wrong = said[0]
+            if known is not None:
+                known[key] = got, wrong
+        if wrong:
+            raise wrong
+        return got
+    return waiting
+
+
+@contextlib.contextmanager
+def to_the_end():
+    """What is begun here is finished, also when the connection breaks meanwhile, and Esc doesn't leave it halfway."""
+    global CARRYING
+    main = threading.current_thread() is threading.main_thread()
+    was, old, CARRYING = CARRYING, signal.signal(signal.SIGHUP, signal.SIG_IGN) if main else None, CARRYING or main
+    try:
+        yield
+    finally:
+        CARRYING = was
+        if main:
+            signal.signal(signal.SIGHUP, old if old is not None else signal.SIG_DFL)
+
+
+def _wait(p, given, timeout):
+    """Like communicate() of subprocess, but the screen lives on, and may end it."""
+    look, end = _on_screen(), time.monotonic() + (timeout or 10 ** 9)
+    while True:
+        left = end - time.monotonic()
+        try:
+            return p.communicate(given, timeout=max(0, min(left, 0.1 if look else 60)))
+        except subprocess.TimeoutExpired:
+            if left <= 0:
+                raise
+            given = None                    # it has all of it already
+            if look:
+                look()
+
+
+def _tell(p, how):
+    """Send a signal to a program. With sudo it belongs to root, so sudo has to do that, too."""
+    try:
+        p.send_signal(how)
+    except PermissionError:
+        subprocess.Popen(["sudo", "-n", "kill", f"-{int(signal.SIGTERM if how == signal.SIGKILL else how)}", str(p.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _end(p):
+    """End a program and don't wait for it. One that changes something gets a few seconds to end properly."""
+    if CARRYING:
+        _tell(p, signal.SIGINT)
+        with contextlib.suppress(subprocess.TimeoutExpired, KeyboardInterrupt):
+            p.wait(5)
+    if p.poll() is None:
+        _tell(p, signal.SIGKILL)
+    for pipe in (p.stdin, p.stdout, p.stderr):
+        if pipe:
+            with contextlib.suppress(OSError):
+                pipe.close()
+
+
 def run(cmd, timeout=15, input_text=None, plain=False):
     """Run a command without root and return (code, output).
 
@@ -36,17 +146,22 @@ def run(cmd, timeout=15, input_text=None, plain=False):
     env = dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="") if plain else None
     # Without input the command gets an empty one, so it can't take keys typed in j++.
     # Letters that aren't UTF-8 go in just as they were read ("surrogateescape"), so a file isn't changed by saving it.
-    source = {"input": input_text.encode("utf-8", "surrogateescape")} if input_text is not None else {"stdin": subprocess.DEVNULL}
+    given = None if input_text is None else input_text.encode("utf-8", "surrogateescape")
     try:
-        p = subprocess.run(cmd, capture_output=True, timeout=timeout, env=env, **source)
-        out = ((p.stdout or b"") + (p.stderr or b"")).decode("utf-8", "replace")
-        return p.returncode, out.replace("\r\n", "\n").replace("\r", "\n")
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL if given is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     except FileNotFoundError:
         return 127, f"{cmd[0]}: not installed"
     except OSError as e:
         return 126, f"{cmd[0]}: {e.strerror}"
+    try:
+        out, more = _wait(p, given, timeout)
     except subprocess.TimeoutExpired:
+        _end(p)
         return 124, "It took too long, so I stopped waiting."
+    except BaseException:
+        _end(p)
+        raise
+    return p.returncode, (out + more).decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def many(n, word, words=""):

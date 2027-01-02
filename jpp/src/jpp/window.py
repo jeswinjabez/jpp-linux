@@ -14,7 +14,7 @@ SIZE = FULL + 1, 42
 class Window:
     def __init__(self, on=True):
         self.on = on and not (os.environ.get("TMUX") or os.environ.get("TERM", "").startswith(("screen", "tmux", "linux", "dumb")))
-        self.old = self.mine = None             # the size before, and the one that j++ asked for
+        self.old = self.mine = self.wanted = None   # the size before, the one that came, and the one that j++ asked for
 
     @staticmethod
     def size():
@@ -32,7 +32,7 @@ class Window:
         if not self.on or self.fits:
             return b""
         self.old = self.size()
-        cols, rows = (max(a, b) for a, b in zip(self.old, SIZE))
+        cols, rows = self.wanted = tuple(max(a, b) for a, b in zip(self.old, SIZE))
         return b"\x1b[8;%d;%dt" % (rows, cols)
 
     def settle(self, before, patience):
@@ -45,11 +45,8 @@ class Window:
         return True
 
     def asked(self, patience=0.4):
-        """After wish() was sent: what came of it."""
-        if self.old and self.settle(self.old, patience):
-            self.mine = self.size()
-        else:
-            self.old = None
+        """After wish() was sent: what came of it. Over a slow line the window may follow later: then it has the wanted size at the end."""
+        self.mine = self.size() if self.old and self.settle(self.old, patience) else None
 
     def _send(self, code):
         try:
@@ -68,8 +65,8 @@ class Window:
 
     def back(self):
         """The old size again, unless somebody made the window bigger or smaller in the meantime."""
-        if self.old and self.size() == self.mine:
+        if self.old and self.size() == (self.mine or self.wanted) != self.old:
             now, (cols, rows) = self.size(), self.old
             self._send(b"\x1b[8;%d;%dt" % (rows, cols))
             self.settle(now, 0.4)
-        self.old = self.mine = None
+        self.old = self.mine = self.wanted = None

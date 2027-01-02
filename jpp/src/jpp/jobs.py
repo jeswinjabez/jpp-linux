@@ -316,7 +316,7 @@ def run_job(ui, j):
     if not carry_out(ui, f"Run {j.name}", [Run(f"systemctl start --no-block {q(j.unit)}")], f"{j.name} runs now.", ask=False):
         return
     for _ in range(60):
-        time.sleep(0.5)
+        system.rest(0.5)
         p = system.show_unit(j.unit, "ActiveState", "Result", "ExecMainStatus")
         if p.get("ActiveState") not in ("activating", "active", "reloading"):
             j.good = p.get("Result") == "success"

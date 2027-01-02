@@ -325,6 +325,7 @@ CLOUD, CLOUD_API = "/etc/jpp/cloudflare.json", "https://api.cloudflare.com/clien
 TYPES = [("A", "A server: its address, like 203.0.113.5"), ("AAAA", "A server: its long address (IPv6)"), ("CNAME", "Another name, like www for example.com"), ("MX", "Who takes the mail"), ("TXT", "A text, like SPF or a proof that the domain is yours")]
 
 
+@system.aside
 def cloud(data, method, path, body=None):
     """Ask Cloudflare. Returns (did it work, the answer or why not)."""
     request = urllib.request.Request(data.get("url", CLOUD_API) + path, json.dumps(body).encode() if body is not None else None, {"Authorization": f"Bearer {data['token']}", "Content-Type": "application/json", "User-Agent": "jpp"}, method=method)

@@ -90,7 +90,7 @@ def per_second(ui, target=None):
     db = engine(ui, service=target)
     a, t = counters(ui, db), time.time()
     ui.say("Counting for five seconds...")
-    time.sleep(5)
+    system.rest(5)
     b, took = counters(ui, db), time.time() - t
     each = {k: max(0, (b[k] - a[k]) / took) for k in a}
     old = [r for r in measured(db.service) if r.get("time", 0) > time.time() - 86400]
@@ -163,7 +163,7 @@ def memory(ui, target=None):
                     pass
             return total
         a = ticks()
-        time.sleep(1)
+        system.rest(1)
         cpu = (ticks() - a) / os.sysconf("SC_CLK_TCK") * 100
         ok, out = look(ui, "sh", "-c", "cat " + " ".join(f"/proc/{p}/smaps_rollup" for p in procs) + " 2>/dev/null | awk '/^Pss:/{s+=$2} END{print s+0}'", root=True)
         kb = int(out.split()[0]) if ok and out.split() else 0
@@ -333,7 +333,7 @@ def waits_for_disk():
     def times():
         return [int(x) for x in open("/proc/stat").readline().split()[1:9]]
     a = times()
-    time.sleep(1)
+    system.rest(1)
     d = [y - x for x, y in zip(a, times())]
     return round(100 * d[4] / max(1, sum(d)))
 
@@ -884,7 +884,7 @@ def disk_programs(ui, target=None):
         return out
     a = once()
     ui.say("Watching the disk for five seconds...")
-    time.sleep(5)
+    system.rest(5)
     b, now, ever = once(), {}, {}
     for pid, (r, w_, name) in b.items():
         r0, w0, _ = a.get(pid, (0, 0, ""))

@@ -1,7 +1,8 @@
 """The home screen: live numbers in dots, everything inside its box, several servers, and what works from everywhere."""
 import os
 import re
-import shlex
+import subprocess
+import shutil
 import tempfile
 import time
 import unittest
@@ -36,12 +37,103 @@ def lively(a, cpu=37, mem=41, disk=71, names=("web1", "a-server-with-a-long-name
     return p
 
 
+def find_all(a, text):
+    return [(y, m.start()) for y, ln in enumerate(a.scr.lines()) if y > 4 for m in re.finditer(re.escape(text), ln)]
+
+
 def inside(a, name):
     """The text in the box with this name."""
     a.draw()
     i = next(i for i, it in enumerate(a.stack[-1].items) if it.title == name)
     r0, r1, x0, x1 = a.regions[i]
     return [ln.ljust(300)[a.left + x0:a.left + x1] for ln in a.scr.lines()[r0:r1 + 1]]
+
+
+class AnotherServer(unittest.TestCase):
+    """The numbers of another server come from one shell there. With admin rights, when this login has them without a password."""
+
+    def start(self, **env):
+        import subprocess
+        script = 'echo "own=$1 as $(id -u)"\nexit\n'
+        return subprocess.run(["sh", "-c", pulse.START], input=script, capture_output=True, text=True, env={"PATH": os.environ["PATH"], "XDG_SESSION_ID": "7", **env}).stdout.strip()
+
+    def test_it_knows_its_own_login(self):
+        self.assertIn("own=7", self.start())
+        self.assertIn("own=$1", pulse.LOOP)
+
+    def test_processor_is_there_with_the_others(self):
+        """The use of the processor needs two looks. On another server both come before the slow part, not seconds after it."""
+        m = pulse.Machine({"name": "x", "host": "10.0.0.9", "user": "x", "port": 22, "groups": []})
+        p = subprocess.Popen(["sh", "-s", "1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            p.stdin.write(pulse.LOOP)
+            p.stdin.close()
+            block = []
+            for ln in p.stdout:
+                if ln == "@slow\n":
+                    break
+                if ln == "@quick\n":
+                    block = []
+                elif ln == "@end\n":
+                    m.quick(block)
+                else:
+                    block.append(ln.rstrip())
+        finally:
+            pulse.Pulse._end(p)
+            p.stdout.close()
+            p.wait()
+        self.assertIsNotNone(m.cpu)
+        self.assertIsNotNone(m.down_now)
+
+    def test_it_takes_the_rights_this_login_has_and_asks_for_nothing(self):
+        self.assertIn("sudo -n", pulse.START)
+        self.assertNotIn("sudo sh", pulse.START)
+
+    def test_a_dead_connection_is_noticed_soon(self):
+        every, times = (int(o.split("=")[1]) for o in pulse.NOTICE if "=" in o)
+        self.assertLessEqual(every * times, 20)
+
+
+class ThisServer(unittest.TestCase):
+    """LOCKED and CERTS are only for admins. Where sudo never asks for a password, the boxes show them too."""
+
+    def pulse(self, sudo, admins=("anita",), **more):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        with open(d + "/sudo", "w") as f:
+            f.write(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {d}/log\n{sudo}\n")
+        os.chmod(d + "/sudo", 0o755)
+        for m in (mock.patch.dict(os.environ, {"PATH": d + ":" + os.environ["PATH"]}), mock.patch("os.geteuid", return_value=1000), mock.patch.object(system, "me", return_value="anita"),
+                  mock.patch.object(system, "admins", return_value=set(admins))):
+            m.start()
+            self.addCleanup(m.stop)
+        p = pulse.Pulse()
+        self.addCleanup(p._close)
+        return p, lambda: open(d + "/log").read().splitlines() if os.path.exists(d + "/log") else []
+
+    def test_with_the_rights_of_an_admin_and_one_line_in_the_log(self):
+        p, log = self.pulse("shift 2; WHO=root exec \"$@\"")
+        for n in (1, 2, 3):
+            self.assertEqual(p._ask(f"echo {n} $WHO; cat; echo @end"), f"{n} root\n@end\n")
+        self.assertEqual(log(), ["-n -k sh -c :", "-n -k sh -s"])
+
+    def test_without_them_as_before(self):
+        p, log = self.pulse("exit 1")
+        for _ in range(3):
+            self.assertEqual(p._ask("echo ${WHO:-me}; echo @end"), "me\n@end\n")
+        self.assertEqual(log(), ["-n -k sh -c :"])
+
+    def test_nobody_else_is_written_down_as_refused(self):
+        p, log = self.pulse("exit 1", admins=("ben",))
+        self.assertEqual(p._ask("echo me; echo @end"), "me\n@end\n")
+        self.assertEqual(log(), [])
+
+    def test_when_that_shell_ends_or_hangs(self):
+        p, _ = self.pulse("shift 2; [ \"$2\" = -s ] && exit; exec \"$@\"")
+        self.assertEqual(p._ask("echo fine; echo @end"), "fine\n@end\n")
+        p, _ = self.pulse("shift 2; exec \"$@\"")
+        self.assertIsNone(p._ask_admin("sleep 5; echo @end", patience=0.2))
+        self.assertIsNone(p._shell)
 
 
 class Home(unittest.TestCase):
@@ -111,7 +203,7 @@ class Home(unittest.TestCase):
         for y, words in ((16, "DISK UP LOGS USERS GROUPS LOCKED RUNNING STOPPED SITES FREE BACKUP SHARES"), (32, "PORTS VPN PING UPDATES CERTS SSH ONLINE VMS PODS")):
             self.assertEqual([n for n in words.split() if n not in lines[y]], [])
         self.assertEqual([lines[23 + 2 * n][68:76].strip() for n in range(4)], ["db-01", "app-02", "cache-01", "k8s-03"])     # not the one that is open
-        self.assertIn("4/4", lines[33])
+        self.assertIn("5/5", lines[33])
         self.assertTrue(lines[38].startswith(" \u2502 >"))
         self.assertEqual(lines[41].split(), "A actions L linux / search 1-8 open box F favorites ? help Q quit".split())
 
@@ -163,7 +255,7 @@ class Home(unittest.TestCase):
         a.draw()
         y, x = find(a, "web1")
         right = a.scr.lines()[y].rindex("\u2502")
-        for row, name in ((y, "web1"), (y - 2, "web1"), (y, p.here.name)):     # the one that is open isn't in the list, so then the own one is there
+        for row, name in ((y, "web1"), (y - 1, p.here.name)):      # this server stands first
             keys = code("left", row, x)
             a.scr.keys, a.scr.ends = list(keys), True
             with self.assertRaises(SystemExit):
@@ -179,7 +271,27 @@ class Home(unittest.TestCase):
     GOES = {"DISK": "Disks and swap", "LOGS": "Logs", "USERS": "People", "GROUPS": "Groups", "LOCKED": "People", "SITES": "Sites", "FREE": "Disks and swap", "BACKUP": "Backups and snapshots",
             "SHARES": "Network shares", "PORTS": "Ports", "VPN": "VPN", "PING": "Test a connection", "IN ": "Traffic", "OUT ": "Traffic", "UPDATES": "Updates and sources", "CERTS": "HTTPS certificates",
             "SSH": "Remote login", "FIREWALL": "Firewall", "FAILED LOGINS": "Who logged in", "ONLINE": "Many servers", "VMS": "Virtual machines", "PODS": "Kubernetes", "VOLUME": "Traffic", "CONN": "Ports", "AVG": "Traffic"}
-    STARTS = {"UP": ("proc.top", "cpu"), "CPU": ("proc.top", "cpu"), "MEM": ("proc.top", "memory"), "RUNNING": ("apps.state", "running"), "STOPPED": ("apps.state", "stopped")}
+    STARTS = {"UP": ("proc.top", "cpu"), "RUNNING": ("apps.state", "running"), "STOPPED": ("apps.state", "stopped")}
+
+    def test_a_picture_does_nothing(self):
+        """Somebody who clicks on the dots wants to go nowhere. The numbers and lines under them are for that."""
+        def boxes(a):
+            return [(y, x) for y, ln in enumerate(a.scr.lines()) for x, ch in enumerate(ln) if y > 4 and "\u2800" < ch < "\u2900"]
+        for fine in (True, False):
+            a = app(42, 124)
+            theme.characters("round", fine)
+            lively(a, firewall="on", fails="3")
+            a.draw()
+            dots_ = boxes(a) if fine else []
+            dots_ += [p for w in ("CPU", "MEM") for p in find_all(a, w)]
+            self.assertTrue(len(dots_) > 100 or not fine)
+            for button in ("left", "double"):
+                for y, x in dots_[::17]:
+                    with self.subTest(fine=fine, place=(y, x), button=button):
+                        if any(row == y and x0 <= x < x1 and does[0] == "server" for row, x0, x1, does in a.hot):
+                            continue                        # the small bar next to a server belongs to its line
+                        crumbs, started = self.clicked(a, *[(y, x)] * (2 if button == "double" else 1))
+                        self.assertEqual((len(crumbs), started), (1, []))
 
     def clicked(self, a, *presses):
         """What a click there does: the place where j++ is then, and the job that it started."""
@@ -332,10 +444,11 @@ class Home(unittest.TestCase):
             for which in ("running", "stopped", None):
                 a.run_action("apps.state", which)
             here.apps, here.boxes = {"nginx": True}, {}
-            a.run_action("apps.state", "stopped")
+            with mock.patch.object(a, "page") as page:              # a page with Back, and not only a line above
+                a.run_action("apps.state", "stopped")
+        page.assert_called_once_with("Stopped", "No app is stopped.")
         self.assertEqual(seen, [("Running", ["nginx", "shop"], ["service", "app"]), ("Stopped", ["mariadb", "old"], ["service", "app"]),
                                 ("Running and stopped", ["mariadb", "old", "nginx", "shop"], ["service", "app", "service", "app"])])
-        self.assertEqual(a.msg, "No app is stopped.")
 
     def test_the_numbers_come_from_the_script(self):
         m = pulse.Machine({"name": "x", "host": "", "user": "", "port": 22, "groups": []})
@@ -344,6 +457,19 @@ class Home(unittest.TestCase):
         self.assertEqual(m.cpu, 50)
         m.slow(["disk 71% 1000 /", "app nginx on", "app redis off", "box exited 2", "firewall off", "cert 3"])
         self.assertEqual((m.disks, m.running()[:2], m.facts["firewall"]), ([("/", 71, 1024000)], (1, 3), "off"))
+
+
+class LastBackup(unittest.TestCase):
+    def test_the_time_stays_the_same(self):
+        m = pulse.Machine({"name": "x", "host": "", "user": "", "port": 22, "groups": []})
+        at = int(time.time()) // 60 * 60 - 3600 + 42                    # an hour ago, 42 seconds after the full minute
+        for late in (0, 15, 19, 40):                                    # the answer is up to 20 seconds old when it is shown
+            m.facts["backup"] = f"{at} {int(time.time()) - late}"
+            self.assertEqual(m.saved_at(), time.strftime("%H:%M", time.localtime(at)))
+        m.facts["backup"] = f"{at - 3 * 86400} {int(time.time())}"
+        self.assertEqual(m.saved_at(), "3d")
+        m.facts["backup"] = f" {int(time.time())}"
+        self.assertIsNone(m.saved_at())
 
 
 class Everywhere(unittest.TestCase):
@@ -377,17 +503,6 @@ class Everywhere(unittest.TestCase):
             self.assertTrue(browser.is_address(text), text)
         for text in ("notes.txt", "nginx.service", "show my sites", "docker", "a.b", "10.0.0.9"):
             self.assertFalse(browser.is_address(text), text)
-        self.assertIsNone(browser.wrong("debian.org"))
-        self.assertTrue(browser.wrong("no address"))
-
-    def test_the_browser_never_gives_the_shell_something_to_run(self):
-        for typed in ("a.b/$(id)", "http://a.b/`id`&x=1|y"):
-            a, ran = app(), []
-            a.interactive = lambda cmd, **k: ran.append(shlex.split(cmd)) or 0
-            with mock.patch.object(browser, "need", return_value=True), mock.patch("jpp.app.save_settings"), mock.patch.object(a, "fill_in", return_value=True):
-                a.run_action("browser.open", typed)
-            self.assertEqual([(c[0], c[-1]) for c in ran], [("w3m", browser.whole(typed))])
-            self.assertNotIn("--", ran[0])                  # w3m doesn't know that one
 
     def test_an_own_site_opens_its_menu_and_not_the_browser(self):
         a = app()

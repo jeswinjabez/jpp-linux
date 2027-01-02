@@ -245,6 +245,7 @@ def mirror(ui):
     return (m.group().rstrip("/") if m else "http://deb.debian.org/debian")
 
 
+@system.aside
 def stable(base):
     """(number, codename) of the version that Debian calls stable now."""
     with urllib.request.urlopen(f"{base}/dists/stable/Release", timeout=20) as f:

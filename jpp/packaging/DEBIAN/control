@@ -4,7 +4,7 @@ Section: admin
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.11)
-Recommends: sudo
+Recommends: sudo, iproute2
 Suggests: nginx, htop
 Provides: j++
 Maintainer: j++ project <jpp@localhost>

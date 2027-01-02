@@ -36,7 +36,7 @@ Ctrl+Z: undo, one step at a time.  Ctrl+Y: do it again.
 Ctrl+X, Ctrl+C, Ctrl+V: cut, copy, paste.  Ctrl+A: marks all of the text.
 Ctrl+F: find.  Ctrl+H or Ctrl+R: replace.
 Ctrl+W: long lines go on in the next row, or not.
-Esc: close. When something isn't saved yet, j++ asks first.
+Esc: close. What isn't saved yet can be saved then.
 
 Finding: type the word between the quotes. "fail" finds only the word fail, not failed. Without the quotes it also finds failed.
 All of the text stays there, and the page goes to the word. When it is there more than once, two small arrows show up: click them,
