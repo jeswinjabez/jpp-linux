@@ -6,7 +6,7 @@ Found a security problem? Please don't open an issue for it. [SECURITY.md](SECUR
 
 ## Report a bug
 
-Open an [issue](https://github.com/jeswinjabez/jpp-linux/issues/new) and tell us:
+Open an [issue](https://github.com/jeswinjabez/jplusplus/issues/new) and tell us:
 
 1. What did you type or click?
 2. What happened?
@@ -33,8 +33,8 @@ What fits into j++:
 
 j++ is written in Python, with nothing but Python's own library. It must run with Python 3.11, the one of Debian 12.
 
-    git clone https://github.com/jeswinjabez/jpp-linux
-    cd jpp-linux/jpp
+    git clone https://github.com/jeswinjabez/jplusplus
+    cd jplusplus/jpp
     python3 src/run.py           starts j++ from the source
     sh build.sh                  makes dist/jpp_<version>_all.deb
 

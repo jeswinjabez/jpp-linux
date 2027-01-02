@@ -32,7 +32,7 @@ PARTS = [
     ]),
     ("REMOVE IT", ["sudo apt remove jpp   takes j++ away. What it set up goes on: backups and other jobs that need j++ itself rest until it is back.",
                    "sudo apt purge jpp    also takes away its lists and settings, and the jobs that only work with it. Keys and passwords that other programs use stay in /etc/jpp."]),
-    ("HELP", ["https://github.com/jeswinjabez/jpp-linux"]),
+    ("HELP", ["https://github.com/jeswinjabez/jplusplus"]),
 ]
 
 

@@ -4,6 +4,10 @@
 
 The first full version of j++. You look after a Debian server in plain English or with the mouse, without knowing the Linux commands. It can do 1164 jobs, on Debian 12 and 13.
 
+**A new address**
+
+- j++ is at https://github.com/jeswinjabez/jplusplus now. The command stays `j++`, and the package stays `jpp`. An install line with the old address still works
+
 **New**
 
 - **A real browser:** every website opens, also the ones with programs in them, like google.com. Links, buttons and fields work with the mouse, and what you type is easy to read. Back and Close are always there. It starts with the search of DuckDuckGo
@@ -53,9 +57,9 @@ These should work, but they were not tried on the real thing before this release
 - **Real accounts:** runners that sign in at GitHub or GitLab, and names at Cloudflare
 - **Real hardware:** a real Wi-Fi card, and new firmware. Wi-Fi was tried with cards that Linux only pretends to have, and firmware not at all, because virtual machines have none
 
-The whole list: https://github.com/jeswinjabez/jpp-linux/blob/main/jpp/TESTING.md
+The whole list: https://github.com/jeswinjabez/jplusplus/blob/main/jpp/TESTING.md
 
-Something doesn't work? Tell us: https://github.com/jeswinjabez/jpp-linux/issues/new
+Something doesn't work? Tell us: https://github.com/jeswinjabez/jplusplus/issues/new
 
 ## 0.14.0
 

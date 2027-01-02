@@ -15,10 +15,10 @@ To update, type `update j++` in j++. In versions before 1.0.0, use the install l
 
 **Please don't write about it in an issue or a pull request.** Everybody can read those.
 
-1. Open the [Security page](https://github.com/jeswinjabez/jpp-linux/security) of this repository.
+1. Open the [Security page](https://github.com/jeswinjabez/jplusplus/security) of this repository.
 2. Choose **Report a vulnerability**. Only you and the makers of j++ can read what you write there.
 
-Is that button missing? Then open an [issue](https://github.com/jeswinjabez/jpp-linux/issues/new) that only says: "I found a security problem. How can I reach you privately?" Write nothing about the problem itself there.
+Is that button missing? Then open an [issue](https://github.com/jeswinjabez/jplusplus/issues/new) that only says: "I found a security problem. How can I reach you privately?" Write nothing about the problem itself there.
 
 This helps:
 

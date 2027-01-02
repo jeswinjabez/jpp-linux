@@ -1,11 +1,11 @@
 #!/bin/sh
 # Installs the newest j++ from its releases, or brings an older one up to date:
 #
-#   wget -nv -O- https://raw.githubusercontent.com/jeswinjabez/jpp-linux/main/install.sh | sh
+#   wget -nv -O- https://raw.githubusercontent.com/jeswinjabez/jplusplus/main/install.sh | sh
 #
 # It downloads one package from GitHub and gives it to apt. Nothing else is changed. Remove it with: sudo apt remove jpp
 set -eu
-REPO=https://github.com/jeswinjabez/jpp-linux
+REPO=https://github.com/jeswinjabez/jplusplus
 
 say() { printf '%s\n' "$*"; }
 stop() { printf '\n%s\n' "$*" >&2; exit 1; }

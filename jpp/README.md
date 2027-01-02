@@ -16,7 +16,7 @@ j++ stands between you and the Linux commands. IT teams look after their Debian 
 On Debian 12 or 13, copy this line into the terminal:
 
 ```
-sudo apt update && sudo apt install -y wget && wget -nv -O- https://raw.githubusercontent.com/jeswinjabez/jpp-linux/main/install.sh | sh
+sudo apt update && sudo apt install -y wget && wget -nv -O- https://raw.githubusercontent.com/jeswinjabez/jplusplus/main/install.sh | sh
 ```
 
 Then type `j++`. It is free, and it gets the newest release. Later, `update j++` inside j++ brings the newest one, or the same line again.
@@ -25,7 +25,7 @@ Then type `j++`. It is free, and it gets the newest release. Later, `update j++`
 - **Mac:** use a virtual machine with Debian 13, for example with the free app UTM. Paste the line there.
 - **Ubuntu:** 24.04 or newer can install it with the same line. j++ is made for Debian and only tested there, so some jobs may not work.
 - **"sudo: command not found":** type `su -` and the password of root. Then paste the line without the two words `sudo`.
-- **By hand:** download the `.deb` file from the [newest release](https://github.com/jeswinjabez/jpp-linux/releases/latest), then `sudo apt install ./` and the name of the file.
+- **By hand:** download the `.deb` file from the [newest release](https://github.com/jeswinjabez/jplusplus/releases/latest), then `sudo apt install ./` and the name of the file.
 
 j++ looks after the Linux that it is installed in. In WSL or a virtual machine that is not Windows or macOS itself. [install.sh](../install.sh) shows what the line does.
 
