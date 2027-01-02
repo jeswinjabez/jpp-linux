@@ -43,6 +43,7 @@ main() {
     fi
 
     page=$(where_it_goes_on "$REPO/releases/latest")
+    case $page in */releases/latest) page=$(where_it_goes_on "$page") ;; esac          # the repository has got a new name
     version=${page##*/tag/v}
     case $version in
         "" | *[!0-9.]*) stop "I couldn't find the newest version at $REPO/releases. Is this computer on the internet?" ;;
