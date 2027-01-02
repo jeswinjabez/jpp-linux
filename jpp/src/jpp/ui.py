@@ -1253,7 +1253,7 @@ class Ui:
     def help_here(self, kind):
         self.page("Help for this screen", self.KEY_HELP[kind] + "\n\nFor the whole guide, type help and press Enter.")
 
-    def on_screen(self, page=True):
+    def on_screen(self, page=True, title=""):
         """Something that was asked for is on the screen now. page=False: a list to choose from."""
 
     def keep_out(self, secret):
@@ -1270,7 +1270,7 @@ class Ui:
 
         things: what the lines are about, for the right mouse button (things.about). Those lines can be
         chosen with a click. One Thing: the whole page is about that."""
-        self.on_screen()
+        self.on_screen(title=title)
         top, buf, sel, wants, aimed = self.returning(title, 0), self.prefill, None, "", None
         self.prefill = ""
         self.heard = [*self.heard[-7:], str(text)[:4000]]

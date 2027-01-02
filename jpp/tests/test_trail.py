@@ -97,6 +97,28 @@ class Lines(unittest.TestCase):
             for line, want in (("find / '(' -path /proc -o -path /sys ')' -prune", True), ("sudo -l -U jo", True), ("true; nosuch", False), ("true 'a", False), ("sudo nosuch", False)):
                 self.assertEqual(trail.runs(line), want, line)
 
+    def test_something_opened_in_a_list_is_there_too(self):
+        def look(ui, target=None):
+            ui.on_screen(page=False)
+            for _ in range(90):
+                ui.trail.ran(["cat", "/proc/stat"], look=True)           # it refreshes
+            ui.on_screen(page=False)
+            ui.trail.ran(["ps", "-o", "comm=", "-p", "1"], look=True)
+            ui.trail.ran(["ps", "-o", "ppid=,user=", "-p", "1"], look=True)
+            ui.on_screen(title="The program systemd")
+        with mock.patch.dict(ACTIONS, {"proc.top": look}), mock.patch.object(trail, "program", return_value=True):
+            self.a.run_action("proc.top")
+        self.assertEqual([(r["what"], r["line"]) for r in self.t.rows], [("Live view", "top"), ("The program systemd", "ps -fp 1")])
+
+    def test_what_j_plus_plus_looks_at_after_a_change_is_no_action(self):
+        def change(ui, target=None):
+            self.t.heard({"what": "Restarted it", "command": "true restart", "root": False})
+            ui.trail.ran(["true", "status"], look=True)
+            ui.on_screen(title="Status")
+        with mock.patch.dict(ACTIONS, {"services.restart": change}):
+            self.a.run_action("services.restart")
+        self.assertEqual(self.t.lines(), ["true restart"])
+
     def test_sql_stays_out_and_undo_is_marked(self):
         self.t.heard({"what": "SQL in shop: delete from x", "command": "mariadb: delete from x", "root": True})
         self.assertEqual(self.t.lines(), [])

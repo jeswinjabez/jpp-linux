@@ -181,6 +181,21 @@ def _():
     out(t)
 
 
+@check(C, "The details of a program, opened in the Live view: does the command that shows them stand there after the one of the Live view?")
+def _():
+    t = j()
+    go(t, "live view")
+    t.read(1.5, 3)
+    t.key("down", quiet=0.4)
+    t.key("enter", quiet=0.8)
+    assert t.crumbs()[-1].startswith("The program"), t.text()
+    shell(t)
+    got = remembered(t)
+    at = [n for n, ln in enumerate(got) if re.fullmatch(r"ps -fp \d+", ln)]
+    assert len(at) == 1 and got.index("top") < at[0], got
+    out(t)
+
+
 @check(C, "The log that comes in right now, open for 8 seconds: is it there once?")
 def _():
     t = j()

@@ -947,8 +947,8 @@ class App(Ui):
         self.come_back()
         self.say(f"Ran: {line}" if code == 0 else f"{line}: {meaning(code)}", bad=code not in (0, 130))
 
-    def on_screen(self, page=True):
-        self.trail.shown(page)
+    def on_screen(self, page=True, title=""):
+        self.trail.shown(page, title)
 
     def keep_out(self, secret):
         self.trail.secret(secret)

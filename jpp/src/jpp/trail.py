@@ -71,7 +71,7 @@ SHOWS = {
 PROBE = re.compile(r"^(sudo )?(systemctl (is-active|is-enabled|list-unit-files|show -p LoadState)|systemd-detect-virt|dpkg-query|dpkg -s|ps -o comm=|file -b|ssh-keygen -l -f /dev/stdin|sudo -n|mktemp|test |cat /etc/jpp/|loginctl list-sessions|getent shadow|env -C )")
 # How a person would type what j++ asks
 PLAIN = [(re.compile(p), new) for p, new in (
-    (r"^systemctl show (\S+?)(\.service)? .*", r"systemctl status \1"), (r"^lsblk -.*", "lsblk -f"), (r"^ip -j (-d )?", "ip "), (r"^ss -H", "ss -"), (r"^(docker .*?) --format .*", r"\1"), (r"^df -PTB1$", "df -h"), (r"^df -PiT$", "df -i"),
+    (r"^systemctl show (\S+?)(\.service)? .*", r"systemctl status \1"), (r"^lsblk -.*", "lsblk -f"), (r"^ip -j (-d )?", "ip "), (r"^ss -H", "ss -"), (r"^ps -o \S+ -p (\d+)$", r"ps -fp \1"), (r"^(docker .*?) --format .*", r"\1"), (r"^df -PTB1$", "df -h"), (r"^df -PiT$", "df -i"),
     (r"^du -axB1 --max-depth=1 (.*)", r"du -axh --max-depth=1 \1 | sort -h"), (r"^(journalctl .*)", lambda m: re.sub(r" (-q|--no-pager|-o (cat|json|short-unix|short-iso))(?= |$)", "", m.group(1))))]
 
 ASKS = {"mariadb": ("sudo mariadb", "-e"), "mysql": ("sudo mysql", "-e"), "psql": ("sudo -u postgres psql", "-c")}         # a question to a database
@@ -173,7 +173,7 @@ class Job:
     """What one action has asked and done so far."""
     def __init__(self, name=None, target=None):
         self.name, self.target, self.looked, self.did, self.told = name, target, [], [], False
-        self.sql, self.answer = [], ""
+        self.sql, self.answer, self.changed, self.seen = [], "", False, 0         # seen: how much of looked is in the list already
 
 
 class Trail:
@@ -210,7 +210,7 @@ class Trail:
         """History got a new entry."""
         what, line = entry["what"], entry["command"]
         if self.job:
-            self.job.told = True
+            self.job.told = self.job.changed = True
         if what.startswith("SQL in "):                          # a database is no Linux: it stays in History
             return
         if what.startswith("Undid: "):
@@ -235,7 +235,7 @@ class Trail:
 
     def ran(self, cmd, root=False, look=False, data=None):
         """j++ runs this for the action that goes on right now."""
-        if self.job is None or threading.get_ident() != self.main or len(self.job.did) + len(self.job.looked) > 60:
+        if self.job is None or threading.get_ident() != self.main or len(self.job.did) + len(self.job.looked) - self.job.seen > 60:
             return
         cmd = [str(c) for c in cmd] if not isinstance(cmd, str) else ["sh", "-c", cmd]
         asks = next((c for c in cmd if c in ASKS), None) if look and isinstance(data, str) else None
@@ -255,14 +255,21 @@ class Trail:
         before, self.job = self.job, Job(name, target)
         return before
 
-    def shown(self, page=True):
+    def shown(self, page=True, title=""):
         """Something is on the screen now. page=False: a list, which can also be a question of the job."""
         job = self.job
-        if job is None or job.told or job.did and job.name not in SHOWS:
+        if job is None or job.did and job.name not in SHOWS:
             return
+        if job.told:
+            if page and not job.changed:                        # one thing of a list was opened, like a program in the Live view
+                for line in self.asked(job.looked[job.seen:]):
+                    self.add(title or self.label(job.name), line)
+            job.seen = len(job.looked)
+            return
+        job.seen = len(job.looked)
         lines = self.shows(job)
         if not lines and page:
-            lines = self.asked(job)
+            lines = self.asked(job.looked) or list(dict.fromkeys(job.sql))[-2:]
         for line in lines:
             self.add(self.label(job.name), line)
         job.told = bool(lines) or page
@@ -318,10 +325,10 @@ class Trail:
         return values[nth] if nth < len(values) else ""
 
     @staticmethod
-    def asked(job):
+    def asked(looked):
         """The commands that j++ really asked, as a person would type them, without what it only asks on the way."""
         lines = []
-        for line in job.looked:
+        for line in looked:
             root = line.startswith("sudo ")
             if PROBE.match(line) or len(line) > 140 or "\n" in line or "sh -c" in line:
                 continue
@@ -331,7 +338,7 @@ class Trail:
             line = ("sudo " if root else "") + line
             if line not in lines:
                 lines.append(line)
-        return lines[:3] or list(dict.fromkeys(job.sql))[-2:]
+        return lines[:3]
 
     # ---------- for the shell ----------
     def above(self, most=10):

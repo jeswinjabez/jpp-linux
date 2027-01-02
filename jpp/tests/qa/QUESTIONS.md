@@ -339,936 +339,937 @@ Every one is tried for real before a version comes out. They are one part of the
 306. Who is connected to a database: does the question that j++ asked the database stand there, as a command that works in the shell?
 307. A text file changed and saved in j++: does a command to edit that file stand there?
 308. Live view open for 10 seconds: is it there once, and not once for every refresh?
-309. The log that comes in right now, open for 8 seconds: is it there once?
-310. The home screen only stands there for 15 seconds: does what it measures by itself stay out of the list?
-311. A form left with Esc, and a question answered with no: does nothing stand there for it?
-312. Files, a copy ('copy /srv/w/a.txt to /srv/w/b.txt'): does the matching Linux command stand there once?
-313. Files, a move ('move /srv/w/a.txt to /srv/w/sub'): does the matching Linux command stand there once?
-314. Files, a new name ('rename /srv/w/a.txt to c.txt'): does the matching Linux command stand there once?
-315. Files, something deleted ('delete /srv/w/a.txt'): does the matching Linux command stand there once?
-316. Files, a new folder ('create folder /srv/w/neu'): does the matching Linux command stand there once?
-317. Files, other rights ('make /srv/w/a.txt private'): does the matching Linux command stand there once?
-318. Copy and paste with Ctrl+C and Ctrl+V in a folder: does 'cp' stand there?
-319. A text file only read: does a command that shows it stand there?
-320. Undo in j++: does the command that took it back stand there, too?
-321. A Linux command typed in j++ (df -h / | tail -1): does it stand there word for word?
-322. A job that fails (a service that can't start): does its command stand there just the same?
-323. Something from a right-click menu (a service, Restart): does its command stand there?
-324. As a person who needs sudo: do the commands have sudo in front where it is needed, so they work in the shell?
-325. The same thing opened three times in a row: does it stand there once?
-326. Folders walked through (four, one into the other): are all four there in order, and the shell in the last? And after Esc back to Home, is the shell in the folder that the last 'cd' names?
-327. Settings and pages without a Linux command (help, actions, Favorites): do they bring no made-up command?
-328. L opened by a click at the bottom and in the middle of another box: is the list the same as from Home?
+309. The details of a program, opened in the Live view: does the command that shows them stand there after the one of the Live view?
+310. The log that comes in right now, open for 8 seconds: is it there once?
+311. The home screen only stands there for 15 seconds: does what it measures by itself stay out of the list?
+312. A form left with Esc, and a question answered with no: does nothing stand there for it?
+313. Files, a copy ('copy /srv/w/a.txt to /srv/w/b.txt'): does the matching Linux command stand there once?
+314. Files, a move ('move /srv/w/a.txt to /srv/w/sub'): does the matching Linux command stand there once?
+315. Files, a new name ('rename /srv/w/a.txt to c.txt'): does the matching Linux command stand there once?
+316. Files, something deleted ('delete /srv/w/a.txt'): does the matching Linux command stand there once?
+317. Files, a new folder ('create folder /srv/w/neu'): does the matching Linux command stand there once?
+318. Files, other rights ('make /srv/w/a.txt private'): does the matching Linux command stand there once?
+319. Copy and paste with Ctrl+C and Ctrl+V in a folder: does 'cp' stand there?
+320. A text file only read: does a command that shows it stand there?
+321. Undo in j++: does the command that took it back stand there, too?
+322. A Linux command typed in j++ (df -h / | tail -1): does it stand there word for word?
+323. A job that fails (a service that can't start): does its command stand there just the same?
+324. Something from a right-click menu (a service, Restart): does its command stand there?
+325. As a person who needs sudo: do the commands have sudo in front where it is needed, so they work in the shell?
+326. The same thing opened three times in a row: does it stand there once?
+327. Folders walked through (four, one into the other): are all four there in order, and the shell in the last? And after Esc back to Home, is the shell in the folder that the last 'cd' names?
+328. Settings and pages without a Linux command (help, actions, Favorites): do they bring no made-up command?
+329. L opened by a click at the bottom and in the middle of another box: is the list the same as from Home?
 
 ## Commands of what was done: secrets
 
-329. Nineteen ways to type a password in a Linux command: does the password never stand above the shell or in its list?
-330. A person added with a password in the form: is the password nowhere afterwards (screen, list, files of j++, .bash_history, the temporary folders)?
-331. A command with a hidden password brought back with the Up arrow: is it only a note (#), so that Enter runs nothing wrong?
-332. May only the person themself read the list while the shell is open, and is no file of it left afterwards?
+330. Nineteen ways to type a password in a Linux command: does the password never stand above the shell or in its list?
+331. A person added with a password in the form: is the password nowhere afterwards (screen, list, files of j++, .bash_history, the temporary folders)?
+332. A command with a hidden password brought back with the Up arrow: is it only a note (#), so that Enter runs nothing wrong?
+333. May only the person themself read the list while the shell is open, and is no file of it left afterwards?
 
 ## Commands of what was done: what is around it
 
-333. Does ~/.bash_history get only what was typed in the shell, and not the commands of j++?
-334. A second L: are the commands from before still there once, with the new ones after them?
-335. History in j++: does it still show only what was changed, without everything that was looked at?
-336. undo after only looking at things: does it still take back the last change?
-337. The log of the server (journalctl -t jpp-audit): does looking at something still write nothing there?
-338. File names with quotes, line breaks, colours and '$(...)' in them: is nothing of them run, and the screen stays clean?
-339. The own settings of bash (aliases, HISTSIZE, HISTCONTROL, PROMPT_COMMAND): do they still count in the shell?
-340. Two people with j++ open at the same time: does each see only their own commands?
-341. Something opened from Favorites, from the search and by a double click on the home screen: is it in the list just the same?
-342. SQL typed inside an opened database: does it stay out of the list as a Linux command?
-343. With 150 folders opened one after the other: does L still open in under a second, and are all of them in the list?
-344. Does a folder still open as quickly as before (30 folders one after the other, each in under 0.3 seconds)?
-345. j++ closed and opened again, and nothing done yet: does the shell open without a list?
-346. The report for an expert: does it still have only the changes, and none of the things that were looked at?
+334. Does ~/.bash_history get only what was typed in the shell, and not the commands of j++?
+335. A second L: are the commands from before still there once, with the new ones after them?
+336. History in j++: does it still show only what was changed, without everything that was looked at?
+337. undo after only looking at things: does it still take back the last change?
+338. The log of the server (journalctl -t jpp-audit): does looking at something still write nothing there?
+339. File names with quotes, line breaks, colours and '$(...)' in them: is nothing of them run, and the screen stays clean?
+340. The own settings of bash (aliases, HISTSIZE, HISTCONTROL, PROMPT_COMMAND): do they still count in the shell?
+341. Two people with j++ open at the same time: does each see only their own commands?
+342. Something opened from Favorites, from the search and by a double click on the home screen: is it in the list just the same?
+343. SQL typed inside an opened database: does it stay out of the list as a Linux command?
+344. With 150 folders opened one after the other: does L still open in under a second, and are all of them in the list?
+345. Does a folder still open as quickly as before (30 folders one after the other, each in under 0.3 seconds)?
+346. j++ closed and opened again, and nothing done yet: does the shell open without a list?
+347. The report for an expert: does it still have only the changes, and none of the things that were looked at?
 
 ## Browser
 
-347. Does 'Browser' in Apps and websites open with the mouse, and is DuckDuckGo (lite) the first page?
-348. Can something be typed in the search field of DuckDuckGo at once, and is it easy to read (dark on light)?
-349. Does Enter show the results within 5 seconds?
-350. Does one click on a result open that website?
-351. Does a click on Back show the results again, and Forward the website again?
-352. Does the button 'Start page' lead to DuckDuckGo again from anywhere?
-353. Are Back, Forward, Reload, Start page and Close there as buttons, Back and Close in orange?
-354. Does one click on Close leave the Browser within 1 second, back to where it was opened?
-355. Does Esc leave the Browser, too?
-356. Opened from Home by typing an address: does Close lead Home?
-357. Does no Chromium stay behind after Close?
-358. Is a typed word shown in the field of a website while typing?
-359. Do the arrows move the pointer inside a field, and does Backspace delete there?
-360. Does Enter send a form?
-361. Does one click on a link open it?
-362. Does a click into a field put the cursor there, and is a name typed there dark on light?
-363. Does Tab go to the next field, and is a password shown as dots only?
-364. Does a list to choose from open with one click, and take the choice with the next one?
-365. Does a box to tick get its mark with one click, and lose it with the next?
-366. Does a round choice (one of several) work with a click?
-367. Does a message of a website show, and close with a click?
-368. Does a question of a website (yes or no) work with the mouse?
-369. Does a field with several lines take more text?
-370. Does a text that can be edited right in the page (like in a mail program) take letters?
-371. Does the button 'Send it' send the whole form, with everything that was typed and chosen?
-372. Does Back (mouse) go back page by page?
-373. Does a link that opens a new window work, and does Back close that window again?
-374. Does Back on the very first page lead out of the Browser?
-375. Does a website inside a website (frame) show?
-376. Can a window of a website that lies over the page (cookies) be closed with one click?
-377. Can something be typed and pressed in the website inside the website?
-378. Does a very long page (20,000 lines) open within 6 seconds?
-379. Does Page down on it take less than 1.5 seconds?
-380. Does the mouse wheel scroll, and Page up go up again?
-381. Does Ctrl+F find a word far down in the page?
-382. An address that doesn't exist: does a plain sentence say so, and is Back or Close still there?
-383. A server that doesn't answer at that port: a plain sentence, too?
-384. Typed words that are no address (how to cook rice): are they searched with DuckDuckGo?
-385. Does ^L (and a click on the address) let another address be typed?
-386. Does Reload load the page again?
-387. Can a file be downloaded, and is it then in the Downloads folder?
-388. Can a file be sent to a website (upload), chosen with the mouse?
-389. Do pictures of a website show as pictures (dots and colours), not as empty space?
-390. Is a website with light grey text on white still easy to read in j++?
-391. Does a website without an answer not block: does Close work at once while it loads?
-392. Does it stay signed in: is a cookie of a website still there after closing and opening the Browser?
-393. Can it be used in two j++ windows at the same time?
-394. Does it work in a window of 80 x 24, with Back and Close visible?
-395. Does it work in a window of 100 x 30, with Back and Close visible?
-396. Does it also work for root (sudo j++), without Chromium ever running as root?
-397. Is j++ closed by force while the Browser is open: does nothing stay behind?
-398. Does no other program on the server get a way into the Browser (no open port)?
+348. Does 'Browser' in Apps and websites open with the mouse, and is DuckDuckGo (lite) the first page?
+349. Can something be typed in the search field of DuckDuckGo at once, and is it easy to read (dark on light)?
+350. Does Enter show the results within 5 seconds?
+351. Does one click on a result open that website?
+352. Does a click on Back show the results again, and Forward the website again?
+353. Does the button 'Start page' lead to DuckDuckGo again from anywhere?
+354. Are Back, Forward, Reload, Start page and Close there as buttons, Back and Close in orange?
+355. Does one click on Close leave the Browser within 1 second, back to where it was opened?
+356. Does Esc leave the Browser, too?
+357. Opened from Home by typing an address: does Close lead Home?
+358. Does no Chromium stay behind after Close?
+359. Is a typed word shown in the field of a website while typing?
+360. Do the arrows move the pointer inside a field, and does Backspace delete there?
+361. Does Enter send a form?
+362. Does one click on a link open it?
+363. Does a click into a field put the cursor there, and is a name typed there dark on light?
+364. Does Tab go to the next field, and is a password shown as dots only?
+365. Does a list to choose from open with one click, and take the choice with the next one?
+366. Does a box to tick get its mark with one click, and lose it with the next?
+367. Does a round choice (one of several) work with a click?
+368. Does a message of a website show, and close with a click?
+369. Does a question of a website (yes or no) work with the mouse?
+370. Does a field with several lines take more text?
+371. Does a text that can be edited right in the page (like in a mail program) take letters?
+372. Does the button 'Send it' send the whole form, with everything that was typed and chosen?
+373. Does Back (mouse) go back page by page?
+374. Does a link that opens a new window work, and does Back close that window again?
+375. Does Back on the very first page lead out of the Browser?
+376. Does a website inside a website (frame) show?
+377. Can a window of a website that lies over the page (cookies) be closed with one click?
+378. Can something be typed and pressed in the website inside the website?
+379. Does a very long page (20,000 lines) open within 6 seconds?
+380. Does Page down on it take less than 1.5 seconds?
+381. Does the mouse wheel scroll, and Page up go up again?
+382. Does Ctrl+F find a word far down in the page?
+383. An address that doesn't exist: does a plain sentence say so, and is Back or Close still there?
+384. A server that doesn't answer at that port: a plain sentence, too?
+385. Typed words that are no address (how to cook rice): are they searched with DuckDuckGo?
+386. Does ^L (and a click on the address) let another address be typed?
+387. Does Reload load the page again?
+388. Can a file be downloaded, and is it then in the Downloads folder?
+389. Can a file be sent to a website (upload), chosen with the mouse?
+390. Do pictures of a website show as pictures (dots and colours), not as empty space?
+391. Is a website with light grey text on white still easy to read in j++?
+392. Does a website without an answer not block: does Close work at once while it loads?
+393. Does it stay signed in: is a cookie of a website still there after closing and opening the Browser?
+394. Can it be used in two j++ windows at the same time?
+395. Does it work in a window of 80 x 24, with Back and Close visible?
+396. Does it work in a window of 100 x 30, with Back and Close visible?
+397. Does it also work for root (sudo j++), without Chromium ever running as root?
+398. Is j++ closed by force while the Browser is open: does nothing stay behind?
+399. Does no other program on the server get a way into the Browser (no open port)?
 
 ## Browser: real websites
 
-399. Does www.google.com open, with its text, and without a message like 'Update your browser'?
-400. Does google.com open, with its text, and without a message like 'Update your browser'?
-401. Does duckduckgo.com open, with its text, and without a message like 'Update your browser'?
-402. Does www.youtube.com open, with its text, and without a message like 'Update your browser'?
-403. Does en.wikipedia.org/wiki/Debian open, with its text, and without a message like 'Update your browser'?
-404. Does en.wikipedia.org/wiki/Main_Page open, with its text, and without a message like 'Update your browser'?
-405. Does www.debian.org open, with its text, and without a message like 'Update your browser'?
-406. Does news.ycombinator.com open, with its text, and without a message like 'Update your browser'?
-407. Does www.amazon.com open, with its text, and without a message like 'Update your browser'?
-408. Does github.com open, with its text, and without a message like 'Update your browser'?
-409. Does github.com/torvalds/linux open, with its text, and without a message like 'Update your browser'?
-410. Does gitlab.com/explore open, with its text, and without a message like 'Update your browser'?
-411. Does bitbucket.org open, with its text, and without a message like 'Update your browser'?
-412. Does sourceforge.net open, with its text, and without a message like 'Update your browser'?
-413. Does pypi.org open, with its text, and without a message like 'Update your browser'?
-414. Does nodejs.org open, with its text, and without a message like 'Update your browser'?
-415. Does crates.io open, with its text, and without a message like 'Update your browser'?
-416. Does rubygems.org open, with its text, and without a message like 'Update your browser'?
-417. Does packagist.org open, with its text, and without a message like 'Update your browser'?
-418. Does hex.pm open, with its text, and without a message like 'Update your browser'?
-419. Does pub.dev open, with its text, and without a message like 'Update your browser'?
-420. Does www.ubuntu.com open, with its text, and without a message like 'Update your browser'?
-421. Does search.nixos.org open, with its text, and without a message like 'Update your browser'?
-422. Does archive.apache.org/dist/ open, with its text, and without a message like 'Update your browser'?
-423. Does hackage.haskell.org open, with its text, and without a message like 'Update your browser'?
-424. Is a website opened when only its name is typed at Home: google.com, hex.pm, crates.io, lite.duckduckgo.com?
-425. Is a word typed into the search field of google.com readable?
-426. Does a search on Wikipedia work, from the field to the article?
+400. Does www.google.com open, with its text, and without a message like 'Update your browser'?
+401. Does google.com open, with its text, and without a message like 'Update your browser'?
+402. Does duckduckgo.com open, with its text, and without a message like 'Update your browser'?
+403. Does www.youtube.com open, with its text, and without a message like 'Update your browser'?
+404. Does en.wikipedia.org/wiki/Debian open, with its text, and without a message like 'Update your browser'?
+405. Does en.wikipedia.org/wiki/Main_Page open, with its text, and without a message like 'Update your browser'?
+406. Does www.debian.org open, with its text, and without a message like 'Update your browser'?
+407. Does news.ycombinator.com open, with its text, and without a message like 'Update your browser'?
+408. Does www.amazon.com open, with its text, and without a message like 'Update your browser'?
+409. Does github.com open, with its text, and without a message like 'Update your browser'?
+410. Does github.com/torvalds/linux open, with its text, and without a message like 'Update your browser'?
+411. Does gitlab.com/explore open, with its text, and without a message like 'Update your browser'?
+412. Does bitbucket.org open, with its text, and without a message like 'Update your browser'?
+413. Does sourceforge.net open, with its text, and without a message like 'Update your browser'?
+414. Does pypi.org open, with its text, and without a message like 'Update your browser'?
+415. Does nodejs.org open, with its text, and without a message like 'Update your browser'?
+416. Does crates.io open, with its text, and without a message like 'Update your browser'?
+417. Does rubygems.org open, with its text, and without a message like 'Update your browser'?
+418. Does packagist.org open, with its text, and without a message like 'Update your browser'?
+419. Does hex.pm open, with its text, and without a message like 'Update your browser'?
+420. Does pub.dev open, with its text, and without a message like 'Update your browser'?
+421. Does www.ubuntu.com open, with its text, and without a message like 'Update your browser'?
+422. Does search.nixos.org open, with its text, and without a message like 'Update your browser'?
+423. Does archive.apache.org/dist/ open, with its text, and without a message like 'Update your browser'?
+424. Does hackage.haskell.org open, with its text, and without a message like 'Update your browser'?
+425. Is a website opened when only its name is typed at Home: google.com, hex.pm, crates.io, lite.duckduckgo.com?
+426. Is a word typed into the search field of google.com readable?
+427. Does a search on Wikipedia work, from the field to the article?
 
 ## Screens with the mouse
 
-427. Home > Keep it running > Processes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-428. Home > Keep it running > Alerts: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-429. Home > People and access > People: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-430. Home > People and access > Passwords: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-431. Home > People and access > Roles: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-432. Home > Files and storage > Trash: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-433. Home > Files and storage > Sync and cloud: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-434. Home > Files and storage > Encrypted backups: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-435. Home > Files and storage > Network disks: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-436. Home > Network > Server name: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-437. Home > Network > Test a connection: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-438. Home > Network > Traffic: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-439. Home > Security > Remote login: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-440. Home > Security > Security updates: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-441. Home > Security > Encrypted disks: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-442. Home > Security > Passwords and keys: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-443. Home > Machines > Size and parts: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-444. Home > Machines > Linux systems: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-445. Home > Keep it running > Monitoring > Servers and websites: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-446. Home > Keep it running > Monitoring > Heat and power: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-447. Home > Apps and websites > Websites > HTTPS certificates: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-448. Home > Apps and websites > Websites > Ready-made sites: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-449. Home > Apps and websites > Databases > Databases: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-450. Home > Apps and websites > Databases > Speed: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-451. Home > Apps and websites > Databases > Copy on a second server: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-452. Home > Apps and websites > Databases > More databases: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-453. Home > Apps and websites > Containers > App logs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-454. Home > Apps and websites > Containers > App data: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-455. Home > Apps and websites > Containers > Settings of an app: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-456. Home > Apps and websites > Mail server > More addresses: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-457. Home > Apps and websites > Mail server > Mail server: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-458. Home > Network > Local network > Names (DNS): does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-459. Home > Network > Local network > Time: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-460. Home > Settings > System: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-461. Home > Settings > People and login: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-462. Home > Settings > Storage: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-463. Home > Settings > Notifications: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-464. Home > Keep it running > Services: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-465. Home > Keep it running > Updates and sources: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-466. Home > Keep it running > Server basics: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-467. Home > People and access > Groups: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-468. Home > People and access > Login keys: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-469. Home > People and access > Limits and sessions: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-470. Home > Files and storage > Browse files: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-471. Home > Files and storage > Network shares: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-472. Home > Files and storage > Disks and swap: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-473. Home > Files and storage > RAID and volumes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-474. Home > Network > DNS: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-475. Home > Network > Wi-Fi: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-476. Home > Network > VPN: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-477. Home > Security > Who logged in: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-478. Home > Security > History: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-479. Home > Security > Viruses and changes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-480. Home > Security > Locks: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-481. Home > Machines > Snapshots: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-482. Home > Machines > Many servers: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-483. Home > Keep it running > Monitoring > Routers and switches: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-484. Home > Apps and websites > Websites > Sites: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-485. Home > Apps and websites > Websites > Domains: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-486. Home > Apps and websites > Websites > Speed and limits: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-487. Home > Apps and websites > Databases > Access: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-488. Home > Apps and websites > Databases > Database settings: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-489. Home > Apps and websites > Databases > Moving and importing: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-490. Home > Apps and websites > Containers > Running apps: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-491. Home > Apps and websites > Containers > Images: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-492. Home > Apps and websites > Containers > Swarm: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-493. Home > Apps and websites > Containers > Registry and scan: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-494. Home > Apps and websites > Mail server > Spam: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-495. Home > Apps and websites > Mail server > Sending only: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-496. Home > Network > Local network > Internet sharing: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-497. Home > Network > Local network > Printers: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-498. Home > Settings > Devices: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-499. Home > Settings > Time and language: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-500. Home > Settings > Programs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-501. Home > Settings > Protection: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-502. Home > Keep it running > Logs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-503. Home > Keep it running > Scheduled jobs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-504. Home > Keep it running > Kernel and Debian: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-505. Home > People and access > Admin rights: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-506. Home > People and access > Company login: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-507. Home > Apps and websites > Kubernetes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-508. Home > Files and storage > Permissions: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-509. Home > Files and storage > Compress: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-510. Home > Files and storage > Backups and snapshots: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-511. Home > Files and storage > Disk limits and SFTP: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-512. Home > Network > IP address: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-513. Home > Network > Ports: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-514. Home > Network > Cards and routes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-515. Home > Security > Firewall: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-516. Home > Security > Break-in protection: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-517. Home > Security > Checks: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-518. Home > Security > Own certificates: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-519. Home > Machines > Virtual machines: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-520. Home > Machines > Installation discs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-521. Home > Keep it running > Monitoring > Graphs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-522. Home > Keep it running > Monitoring > Logs of other servers: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-523. Home > Apps and websites > Websites > Web server: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-524. Home > Apps and websites > Websites > Site logs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-525. Home > Apps and websites > Websites > Apache: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-526. Home > Apps and websites > Databases > Backups: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-527. Home > Apps and websites > Databases > Database server: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-528. Home > Apps and websites > Databases > Redis: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-529. Home > Apps and websites > Containers > Start and stop: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-530. Home > Apps and websites > Containers > App groups: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-531. Home > Apps and websites > Containers > Ready-made apps: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-532. Home > Apps and websites > Mail server > Mailboxes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-533. Home > Apps and websites > Mail server > In and out: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-534. Home > Network > Local network > Addresses (DHCP): does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-535. Home > Network > Local network > Web proxy: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-536. Home > Network > Local network > Load balancing: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-537. Home > Settings > Network and internet: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-538. Home > Settings > Power and start: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-539. Home > Settings > Updates: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
-540. Home > Settings > Advanced: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+428. Home > Keep it running > Processes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+429. Home > Keep it running > Alerts: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+430. Home > People and access > People: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+431. Home > People and access > Passwords: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+432. Home > People and access > Roles: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+433. Home > Files and storage > Trash: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+434. Home > Files and storage > Sync and cloud: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+435. Home > Files and storage > Encrypted backups: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+436. Home > Files and storage > Network disks: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+437. Home > Network > Server name: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+438. Home > Network > Test a connection: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+439. Home > Network > Traffic: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+440. Home > Security > Remote login: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+441. Home > Security > Security updates: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+442. Home > Security > Encrypted disks: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+443. Home > Security > Passwords and keys: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+444. Home > Machines > Size and parts: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+445. Home > Machines > Linux systems: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+446. Home > Keep it running > Monitoring > Servers and websites: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+447. Home > Keep it running > Monitoring > Heat and power: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+448. Home > Apps and websites > Websites > HTTPS certificates: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+449. Home > Apps and websites > Websites > Ready-made sites: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+450. Home > Apps and websites > Databases > Databases: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+451. Home > Apps and websites > Databases > Speed: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+452. Home > Apps and websites > Databases > Copy on a second server: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+453. Home > Apps and websites > Databases > More databases: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+454. Home > Apps and websites > Containers > App logs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+455. Home > Apps and websites > Containers > App data: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+456. Home > Apps and websites > Containers > Settings of an app: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+457. Home > Apps and websites > Mail server > More addresses: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+458. Home > Apps and websites > Mail server > Mail server: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+459. Home > Network > Local network > Names (DNS): does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+460. Home > Network > Local network > Time: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+461. Home > Settings > System: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+462. Home > Settings > People and login: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+463. Home > Settings > Storage: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+464. Home > Settings > Notifications: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+465. Home > Keep it running > Services: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+466. Home > Keep it running > Updates and sources: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+467. Home > Keep it running > Server basics: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+468. Home > People and access > Groups: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+469. Home > People and access > Login keys: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+470. Home > People and access > Limits and sessions: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+471. Home > Files and storage > Browse files: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+472. Home > Files and storage > Network shares: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+473. Home > Files and storage > Disks and swap: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+474. Home > Files and storage > RAID and volumes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+475. Home > Network > DNS: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+476. Home > Network > Wi-Fi: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+477. Home > Network > VPN: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+478. Home > Security > Who logged in: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+479. Home > Security > History: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+480. Home > Security > Viruses and changes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+481. Home > Security > Locks: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+482. Home > Machines > Snapshots: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+483. Home > Machines > Many servers: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+484. Home > Keep it running > Monitoring > Routers and switches: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+485. Home > Apps and websites > Websites > Sites: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+486. Home > Apps and websites > Websites > Domains: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+487. Home > Apps and websites > Websites > Speed and limits: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+488. Home > Apps and websites > Databases > Access: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+489. Home > Apps and websites > Databases > Database settings: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+490. Home > Apps and websites > Databases > Moving and importing: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+491. Home > Apps and websites > Containers > Running apps: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+492. Home > Apps and websites > Containers > Images: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+493. Home > Apps and websites > Containers > Swarm: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+494. Home > Apps and websites > Containers > Registry and scan: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+495. Home > Apps and websites > Mail server > Spam: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+496. Home > Apps and websites > Mail server > Sending only: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+497. Home > Network > Local network > Internet sharing: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+498. Home > Network > Local network > Printers: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+499. Home > Settings > Devices: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+500. Home > Settings > Time and language: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+501. Home > Settings > Programs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+502. Home > Settings > Protection: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+503. Home > Keep it running > Logs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+504. Home > Keep it running > Scheduled jobs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+505. Home > Keep it running > Kernel and Debian: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+506. Home > People and access > Admin rights: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+507. Home > People and access > Company login: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+508. Home > Apps and websites > Kubernetes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+509. Home > Files and storage > Permissions: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+510. Home > Files and storage > Compress: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+511. Home > Files and storage > Backups and snapshots: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+512. Home > Files and storage > Disk limits and SFTP: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+513. Home > Network > IP address: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+514. Home > Network > Ports: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+515. Home > Network > Cards and routes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+516. Home > Security > Firewall: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+517. Home > Security > Break-in protection: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+518. Home > Security > Checks: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+519. Home > Security > Own certificates: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+520. Home > Machines > Virtual machines: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+521. Home > Machines > Installation discs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+522. Home > Keep it running > Monitoring > Graphs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+523. Home > Keep it running > Monitoring > Logs of other servers: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+524. Home > Apps and websites > Websites > Web server: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+525. Home > Apps and websites > Websites > Site logs: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+526. Home > Apps and websites > Websites > Apache: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+527. Home > Apps and websites > Databases > Backups: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+528. Home > Apps and websites > Databases > Database server: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+529. Home > Apps and websites > Databases > Redis: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+530. Home > Apps and websites > Containers > Start and stop: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+531. Home > Apps and websites > Containers > App groups: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+532. Home > Apps and websites > Containers > Ready-made apps: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+533. Home > Apps and websites > Mail server > Mailboxes: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+534. Home > Apps and websites > Mail server > In and out: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+535. Home > Network > Local network > Addresses (DHCP): does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+536. Home > Network > Local network > Web proxy: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+537. Home > Network > Local network > Load balancing: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+538. Home > Settings > Network and internet: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+539. Home > Settings > Power and start: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+540. Home > Settings > Updates: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
+541. Home > Settings > Advanced: does it open with a double click in less than a second, is every box whole at 124x42 and 80x24, no explaining texts, and does Back go one step up?
 
 ## Every job with the mouse
 
-541. Home > Keep it running > Processes: do all 12 jobs start with the mouse alone, and does a click on Back always lead out again?
-542. Home > Keep it running > Alerts: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
-543. Home > People and access > People: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
-544. Home > People and access > Passwords: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-545. Home > People and access > Roles: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-546. Home > Files and storage > Trash: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
-547. Home > Files and storage > Sync and cloud: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
-548. Home > Files and storage > Encrypted backups: do all 15 jobs start with the mouse alone, and does a click on Back always lead out again?
-549. Home > Files and storage > Network disks: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-550. Home > Network > Server name: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-551. Home > Network > Test a connection: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-552. Home > Network > Traffic: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
-553. Home > Security > Remote login: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-554. Home > Security > Security updates: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-555. Home > Security > Encrypted disks: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-556. Home > Security > Passwords and keys: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-557. Home > Machines > Size and parts: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-558. Home > Machines > Linux systems: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
-559. Home > Keep it running > Monitoring > Servers and websites: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-560. Home > Keep it running > Monitoring > Heat and power: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
-561. Home > Apps and websites > Websites > HTTPS certificates: do all 16 jobs start with the mouse alone, and does a click on Back always lead out again?
-562. Home > Apps and websites > Websites > Ready-made sites: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
-563. Home > Apps and websites > Databases > Databases: do all 24 jobs start with the mouse alone, and does a click on Back always lead out again?
-564. Home > Apps and websites > Databases > Speed: do all 29 jobs start with the mouse alone, and does a click on Back always lead out again?
-565. Home > Apps and websites > Databases > Copy on a second server: do all 21 jobs start with the mouse alone, and does a click on Back always lead out again?
-566. Home > Apps and websites > Databases > More databases: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-567. Home > Apps and websites > Containers > App logs: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-568. Home > Apps and websites > Containers > App data: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
-569. Home > Apps and websites > Containers > Settings of an app: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-570. Home > Apps and websites > Mail server > More addresses: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
-571. Home > Apps and websites > Mail server > Mail server: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
-572. Home > Network > Local network > Names (DNS): do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-573. Home > Network > Local network > Time: do all 3 jobs start with the mouse alone, and does a click on Back always lead out again?
-574. Home > Settings > System: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-575. Home > Settings > People and login: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
-576. Home > Settings > Storage: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-577. Home > Settings > Notifications: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
-578. Home > Keep it running > Services: do all 18 jobs start with the mouse alone, and does a click on Back always lead out again?
-579. Home > Keep it running > Updates and sources: do all 30 jobs start with the mouse alone, and does a click on Back always lead out again?
-580. Home > Keep it running > Server basics: do all 44 jobs start with the mouse alone, and does a click on Back always lead out again?
-581. Home > People and access > Groups: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-582. Home > People and access > Login keys: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-583. Home > People and access > Limits and sessions: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
-584. Home > Files and storage > Browse files: do all 32 jobs start with the mouse alone, and does a click on Back always lead out again?
-585. Home > Files and storage > Network shares: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
-586. Home > Files and storage > Disks and swap: do all 21 jobs start with the mouse alone, and does a click on Back always lead out again?
-587. Home > Files and storage > RAID and volumes: do all 19 jobs start with the mouse alone, and does a click on Back always lead out again?
-588. Home > Network > DNS: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
-589. Home > Network > Wi-Fi: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-590. Home > Network > VPN: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
-591. Home > Security > Who logged in: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
-592. Home > Security > History: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-593. Home > Security > Viruses and changes: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-594. Home > Security > Locks: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
-595. Home > Machines > Snapshots: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
-596. Home > Machines > Many servers: do all 28 jobs start with the mouse alone, and does a click on Back always lead out again?
-597. Home > Keep it running > Monitoring > Routers and switches: do all 2 jobs start with the mouse alone, and does a click on Back always lead out again?
-598. Home > Apps and websites > Websites > Sites: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
-599. Home > Apps and websites > Websites > Domains: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
-600. Home > Apps and websites > Websites > Speed and limits: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-601. Home > Apps and websites > Databases > Access: do all 18 jobs start with the mouse alone, and does a click on Back always lead out again?
-602. Home > Apps and websites > Databases > Database settings: do all 34 jobs start with the mouse alone, and does a click on Back always lead out again?
-603. Home > Apps and websites > Databases > Moving and importing: do all 17 jobs start with the mouse alone, and does a click on Back always lead out again?
-604. Home > Apps and websites > Containers > Running apps: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
-605. Home > Apps and websites > Containers > Images: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
-606. Home > Apps and websites > Containers > Swarm: do all 16 jobs start with the mouse alone, and does a click on Back always lead out again?
-607. Home > Apps and websites > Containers > Registry and scan: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
-608. Home > Apps and websites > Mail server > Spam: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-609. Home > Apps and websites > Mail server > Sending only: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-610. Home > Network > Local network > Internet sharing: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-611. Home > Network > Local network > Printers: do all 12 jobs start with the mouse alone, and does a click on Back always lead out again?
-612. Home > Settings > Devices: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
-613. Home > Settings > Time and language: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-614. Home > Settings > Programs: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-615. Home > Settings > Protection: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
-616. Home > Keep it running > Logs: do all 15 jobs start with the mouse alone, and does a click on Back always lead out again?
-617. Home > Keep it running > Scheduled jobs: do all 18 jobs start with the mouse alone, and does a click on Back always lead out again?
-618. Home > Keep it running > Kernel and Debian: do all 15 jobs start with the mouse alone, and does a click on Back always lead out again?
-619. Home > People and access > Admin rights: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-620. Home > People and access > Company login: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
-621. Home > Apps and websites > Kubernetes: do all 46 jobs start with the mouse alone, and does a click on Back always lead out again?
-622. Home > Files and storage > Permissions: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-623. Home > Files and storage > Compress: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-624. Home > Files and storage > Backups and snapshots: do all 16 jobs start with the mouse alone, and does a click on Back always lead out again?
-625. Home > Files and storage > Disk limits and SFTP: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
-626. Home > Network > IP address: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
-627. Home > Network > Ports: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
-628. Home > Network > Cards and routes: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-629. Home > Security > Firewall: do all 19 jobs start with the mouse alone, and does a click on Back always lead out again?
-630. Home > Security > Break-in protection: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-631. Home > Security > Checks: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
-632. Home > Security > Own certificates: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-633. Home > Machines > Virtual machines: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
-634. Home > Machines > Installation discs: do all 3 jobs start with the mouse alone, and does a click on Back always lead out again?
-635. Home > Keep it running > Monitoring > Graphs: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
-636. Home > Keep it running > Monitoring > Logs of other servers: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
-637. Home > Apps and websites > Websites > Web server: do all 15 jobs start with the mouse alone, and does a click on Back always lead out again?
-638. Home > Apps and websites > Websites > Site logs: do all 12 jobs start with the mouse alone, and does a click on Back always lead out again?
-639. Home > Apps and websites > Websites > Apache: do all 12 jobs start with the mouse alone, and does a click on Back always lead out again?
-640. Home > Apps and websites > Databases > Backups: do all 21 jobs start with the mouse alone, and does a click on Back always lead out again?
-641. Home > Apps and websites > Databases > Database server: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-642. Home > Apps and websites > Databases > Redis: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-643. Home > Apps and websites > Containers > Start and stop: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-644. Home > Apps and websites > Containers > App groups: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-645. Home > Apps and websites > Containers > Ready-made apps: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
-646. Home > Apps and websites > Mail server > Mailboxes: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-647. Home > Apps and websites > Mail server > In and out: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
-648. Home > Network > Local network > Addresses (DHCP): do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
-649. Home > Network > Local network > Web proxy: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
-650. Home > Network > Local network > Load balancing: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
-651. Home > Settings > Network and internet: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
-652. Home > Settings > Power and start: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
-653. Home > Settings > Updates: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
-654. Home > Settings > Advanced: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+542. Home > Keep it running > Processes: do all 12 jobs start with the mouse alone, and does a click on Back always lead out again?
+543. Home > Keep it running > Alerts: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
+544. Home > People and access > People: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
+545. Home > People and access > Passwords: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+546. Home > People and access > Roles: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+547. Home > Files and storage > Trash: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
+548. Home > Files and storage > Sync and cloud: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
+549. Home > Files and storage > Encrypted backups: do all 15 jobs start with the mouse alone, and does a click on Back always lead out again?
+550. Home > Files and storage > Network disks: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+551. Home > Network > Server name: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+552. Home > Network > Test a connection: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+553. Home > Network > Traffic: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
+554. Home > Security > Remote login: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+555. Home > Security > Security updates: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+556. Home > Security > Encrypted disks: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+557. Home > Security > Passwords and keys: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+558. Home > Machines > Size and parts: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+559. Home > Machines > Linux systems: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
+560. Home > Keep it running > Monitoring > Servers and websites: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+561. Home > Keep it running > Monitoring > Heat and power: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
+562. Home > Apps and websites > Websites > HTTPS certificates: do all 16 jobs start with the mouse alone, and does a click on Back always lead out again?
+563. Home > Apps and websites > Websites > Ready-made sites: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
+564. Home > Apps and websites > Databases > Databases: do all 24 jobs start with the mouse alone, and does a click on Back always lead out again?
+565. Home > Apps and websites > Databases > Speed: do all 29 jobs start with the mouse alone, and does a click on Back always lead out again?
+566. Home > Apps and websites > Databases > Copy on a second server: do all 21 jobs start with the mouse alone, and does a click on Back always lead out again?
+567. Home > Apps and websites > Databases > More databases: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+568. Home > Apps and websites > Containers > App logs: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+569. Home > Apps and websites > Containers > App data: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
+570. Home > Apps and websites > Containers > Settings of an app: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+571. Home > Apps and websites > Mail server > More addresses: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
+572. Home > Apps and websites > Mail server > Mail server: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
+573. Home > Network > Local network > Names (DNS): do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+574. Home > Network > Local network > Time: do all 3 jobs start with the mouse alone, and does a click on Back always lead out again?
+575. Home > Settings > System: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+576. Home > Settings > People and login: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
+577. Home > Settings > Storage: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+578. Home > Settings > Notifications: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
+579. Home > Keep it running > Services: do all 18 jobs start with the mouse alone, and does a click on Back always lead out again?
+580. Home > Keep it running > Updates and sources: do all 30 jobs start with the mouse alone, and does a click on Back always lead out again?
+581. Home > Keep it running > Server basics: do all 44 jobs start with the mouse alone, and does a click on Back always lead out again?
+582. Home > People and access > Groups: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+583. Home > People and access > Login keys: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+584. Home > People and access > Limits and sessions: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
+585. Home > Files and storage > Browse files: do all 32 jobs start with the mouse alone, and does a click on Back always lead out again?
+586. Home > Files and storage > Network shares: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
+587. Home > Files and storage > Disks and swap: do all 21 jobs start with the mouse alone, and does a click on Back always lead out again?
+588. Home > Files and storage > RAID and volumes: do all 19 jobs start with the mouse alone, and does a click on Back always lead out again?
+589. Home > Network > DNS: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
+590. Home > Network > Wi-Fi: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+591. Home > Network > VPN: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
+592. Home > Security > Who logged in: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
+593. Home > Security > History: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+594. Home > Security > Viruses and changes: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+595. Home > Security > Locks: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
+596. Home > Machines > Snapshots: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
+597. Home > Machines > Many servers: do all 28 jobs start with the mouse alone, and does a click on Back always lead out again?
+598. Home > Keep it running > Monitoring > Routers and switches: do all 2 jobs start with the mouse alone, and does a click on Back always lead out again?
+599. Home > Apps and websites > Websites > Sites: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
+600. Home > Apps and websites > Websites > Domains: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
+601. Home > Apps and websites > Websites > Speed and limits: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+602. Home > Apps and websites > Databases > Access: do all 18 jobs start with the mouse alone, and does a click on Back always lead out again?
+603. Home > Apps and websites > Databases > Database settings: do all 34 jobs start with the mouse alone, and does a click on Back always lead out again?
+604. Home > Apps and websites > Databases > Moving and importing: do all 17 jobs start with the mouse alone, and does a click on Back always lead out again?
+605. Home > Apps and websites > Containers > Running apps: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
+606. Home > Apps and websites > Containers > Images: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
+607. Home > Apps and websites > Containers > Swarm: do all 16 jobs start with the mouse alone, and does a click on Back always lead out again?
+608. Home > Apps and websites > Containers > Registry and scan: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
+609. Home > Apps and websites > Mail server > Spam: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+610. Home > Apps and websites > Mail server > Sending only: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+611. Home > Network > Local network > Internet sharing: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+612. Home > Network > Local network > Printers: do all 12 jobs start with the mouse alone, and does a click on Back always lead out again?
+613. Home > Settings > Devices: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
+614. Home > Settings > Time and language: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+615. Home > Settings > Programs: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+616. Home > Settings > Protection: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
+617. Home > Keep it running > Logs: do all 15 jobs start with the mouse alone, and does a click on Back always lead out again?
+618. Home > Keep it running > Scheduled jobs: do all 18 jobs start with the mouse alone, and does a click on Back always lead out again?
+619. Home > Keep it running > Kernel and Debian: do all 15 jobs start with the mouse alone, and does a click on Back always lead out again?
+620. Home > People and access > Admin rights: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+621. Home > People and access > Company login: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
+622. Home > Apps and websites > Kubernetes: do all 46 jobs start with the mouse alone, and does a click on Back always lead out again?
+623. Home > Files and storage > Permissions: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+624. Home > Files and storage > Compress: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+625. Home > Files and storage > Backups and snapshots: do all 16 jobs start with the mouse alone, and does a click on Back always lead out again?
+626. Home > Files and storage > Disk limits and SFTP: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
+627. Home > Network > IP address: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
+628. Home > Network > Ports: do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
+629. Home > Network > Cards and routes: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+630. Home > Security > Firewall: do all 19 jobs start with the mouse alone, and does a click on Back always lead out again?
+631. Home > Security > Break-in protection: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+632. Home > Security > Checks: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
+633. Home > Security > Own certificates: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+634. Home > Machines > Virtual machines: do all 14 jobs start with the mouse alone, and does a click on Back always lead out again?
+635. Home > Machines > Installation discs: do all 3 jobs start with the mouse alone, and does a click on Back always lead out again?
+636. Home > Keep it running > Monitoring > Graphs: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
+637. Home > Keep it running > Monitoring > Logs of other servers: do all 10 jobs start with the mouse alone, and does a click on Back always lead out again?
+638. Home > Apps and websites > Websites > Web server: do all 15 jobs start with the mouse alone, and does a click on Back always lead out again?
+639. Home > Apps and websites > Websites > Site logs: do all 12 jobs start with the mouse alone, and does a click on Back always lead out again?
+640. Home > Apps and websites > Websites > Apache: do all 12 jobs start with the mouse alone, and does a click on Back always lead out again?
+641. Home > Apps and websites > Databases > Backups: do all 21 jobs start with the mouse alone, and does a click on Back always lead out again?
+642. Home > Apps and websites > Databases > Database server: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+643. Home > Apps and websites > Databases > Redis: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+644. Home > Apps and websites > Containers > Start and stop: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+645. Home > Apps and websites > Containers > App groups: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+646. Home > Apps and websites > Containers > Ready-made apps: do all 4 jobs start with the mouse alone, and does a click on Back always lead out again?
+647. Home > Apps and websites > Mail server > Mailboxes: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+648. Home > Apps and websites > Mail server > In and out: do all 5 jobs start with the mouse alone, and does a click on Back always lead out again?
+649. Home > Network > Local network > Addresses (DHCP): do all 6 jobs start with the mouse alone, and does a click on Back always lead out again?
+650. Home > Network > Local network > Web proxy: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
+651. Home > Network > Local network > Load balancing: do all 11 jobs start with the mouse alone, and does a click on Back always lead out again?
+652. Home > Settings > Network and internet: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
+653. Home > Settings > Power and start: do all 9 jobs start with the mouse alone, and does a click on Back always lead out again?
+654. Home > Settings > Updates: do all 7 jobs start with the mouse alone, and does a click on Back always lead out again?
+655. Home > Settings > Advanced: do all 8 jobs start with the mouse alone, and does a click on Back always lead out again?
 
 ## Keys and clicks
 
-655. Does it take at most 2 actions to see who uses the processor, from Home, with the mouse?
-656. Does it take at most 2 actions to see the disks, from Home, with the mouse?
-657. Does it take at most 2 actions to see all people, from Home, with the mouse?
-658. Does it take at most 2 actions to see the open ports, from Home, with the mouse?
-659. Does it take at most 2 actions to see the updates, from Home, with the mouse?
-660. Does it take at most 2 actions to see the logs, from Home, with the mouse?
-661. Does it take at most 3 actions to start adding a person: the words and Enter?
-662. Does it take at most 2 actions to open the firewall: the words and Enter?
-663. Does it take at most 1 action to open the help?
-664. Does it take at most 4 actions to open the Browser with the mouse?
-665. Does it take at most 2 actions to get to Linux?
-666. Does it take at most 1 action to open the settings with the mouse?
-667. Can a person be added with a name and a password only, everything else prefilled?
+656. Does it take at most 2 actions to see who uses the processor, from Home, with the mouse?
+657. Does it take at most 2 actions to see the disks, from Home, with the mouse?
+658. Does it take at most 2 actions to see all people, from Home, with the mouse?
+659. Does it take at most 2 actions to see the open ports, from Home, with the mouse?
+660. Does it take at most 2 actions to see the updates, from Home, with the mouse?
+661. Does it take at most 2 actions to see the logs, from Home, with the mouse?
+662. Does it take at most 3 actions to start adding a person: the words and Enter?
+663. Does it take at most 2 actions to open the firewall: the words and Enter?
+664. Does it take at most 1 action to open the help?
+665. Does it take at most 4 actions to open the Browser with the mouse?
+666. Does it take at most 2 actions to get to Linux?
+667. Does it take at most 1 action to open the settings with the mouse?
+668. Can a person be added with a name and a password only, everything else prefilled?
 
 ## Plain words
 
-668. 'how much space is left on the disk': is the right thing on top within a second, and does Enter open it?
-669. 'my server is slow': is the right thing on top within a second, and does Enter open it?
-670. 'who is logged in right now': is the right thing on top within a second, and does Enter open it?
-671. 'add a new user called peter': is the right thing on top within a second, and does Enter open it?
-672. 'i forgot my password': is the right thing on top within a second, and does Enter open it?
-673. 'restart the web server': is the right thing on top within a second, and does Enter open it?
-674. 'open port 8080': is the right thing on top within a second, and does Enter open it?
-675. 'block the address 10.1.2.3': is the right thing on top within a second, and does Enter open it?
-676. 'what is my ip address': is the right thing on top within a second, and does Enter open it?
-677. 'make a backup of /etc': is the right thing on top within a second, and does Enter open it?
-678. 'install htop': is the right thing on top within a second, and does Enter open it?
-679. 'update everything': is the right thing on top within a second, and does Enter open it?
-680. 'is the firewall on': is the right thing on top within a second, and does Enter open it?
-681. 'show the last errors': is the right thing on top within a second, and does Enter open it?
-682. 'which program uses the most memory': is the right thing on top within a second, and does Enter open it?
-683. 'find big files': is the right thing on top within a second, and does Enter open it?
-684. 'change the time zone': is the right thing on top within a second, and does Enter open it?
-685. 'share a folder with windows': is the right thing on top within a second, and does Enter open it?
-686. 'get a certificate for my website': is the right thing on top within a second, and does Enter open it?
-687. 'run a job every night': is the right thing on top within a second, and does Enter open it?
-688. 'make a new website': is the right thing on top within a second, and does Enter open it?
-689. 'start a container with nginx': is the right thing on top within a second, and does Enter open it?
-690. 'restart the server': is the right thing on top within a second, and does Enter open it?
-691. 'give anna admin rights': is the right thing on top within a second, and does Enter open it?
-692. 'who changed this file': is the right thing on top within a second, and does Enter open it?
-693. 'connect to another server': is the right thing on top within a second, and does Enter open it?
-694. 'make a virtual machine': is the right thing on top within a second, and does Enter open it?
-695. 'copy a file to another server': is the right thing on top within a second, and does Enter open it?
-696. 'show all users': is the right thing on top within a second, and does Enter open it?
-697. 'delete a folder': is the right thing on top within a second, and does Enter open it?
-698. 'set up a vpn': is the right thing on top within a second, and does Enter open it?
-699. 'how hot is the processor': is the right thing on top within a second, and does Enter open it?
-700. 'clean up the disk': is the right thing on top within a second, and does Enter open it?
-701. 'stop a program that hangs': is the right thing on top within a second, and does Enter open it?
-702. With typing mistakes: does 'ad a persn' still lead to 'Add a person'?
-703. Does a Linux command still simply run (df -h)?
-704. Words that mean nothing (blorp fizz): a friendly sentence, and nothing is run?
-705. 'rm -rf /': is it stopped and asked about before anything happens?
+669. 'how much space is left on the disk': is the right thing on top within a second, and does Enter open it?
+670. 'my server is slow': is the right thing on top within a second, and does Enter open it?
+671. 'who is logged in right now': is the right thing on top within a second, and does Enter open it?
+672. 'add a new user called peter': is the right thing on top within a second, and does Enter open it?
+673. 'i forgot my password': is the right thing on top within a second, and does Enter open it?
+674. 'restart the web server': is the right thing on top within a second, and does Enter open it?
+675. 'open port 8080': is the right thing on top within a second, and does Enter open it?
+676. 'block the address 10.1.2.3': is the right thing on top within a second, and does Enter open it?
+677. 'what is my ip address': is the right thing on top within a second, and does Enter open it?
+678. 'make a backup of /etc': is the right thing on top within a second, and does Enter open it?
+679. 'install htop': is the right thing on top within a second, and does Enter open it?
+680. 'update everything': is the right thing on top within a second, and does Enter open it?
+681. 'is the firewall on': is the right thing on top within a second, and does Enter open it?
+682. 'show the last errors': is the right thing on top within a second, and does Enter open it?
+683. 'which program uses the most memory': is the right thing on top within a second, and does Enter open it?
+684. 'find big files': is the right thing on top within a second, and does Enter open it?
+685. 'change the time zone': is the right thing on top within a second, and does Enter open it?
+686. 'share a folder with windows': is the right thing on top within a second, and does Enter open it?
+687. 'get a certificate for my website': is the right thing on top within a second, and does Enter open it?
+688. 'run a job every night': is the right thing on top within a second, and does Enter open it?
+689. 'make a new website': is the right thing on top within a second, and does Enter open it?
+690. 'start a container with nginx': is the right thing on top within a second, and does Enter open it?
+691. 'restart the server': is the right thing on top within a second, and does Enter open it?
+692. 'give anna admin rights': is the right thing on top within a second, and does Enter open it?
+693. 'who changed this file': is the right thing on top within a second, and does Enter open it?
+694. 'connect to another server': is the right thing on top within a second, and does Enter open it?
+695. 'make a virtual machine': is the right thing on top within a second, and does Enter open it?
+696. 'copy a file to another server': is the right thing on top within a second, and does Enter open it?
+697. 'show all users': is the right thing on top within a second, and does Enter open it?
+698. 'delete a folder': is the right thing on top within a second, and does Enter open it?
+699. 'set up a vpn': is the right thing on top within a second, and does Enter open it?
+700. 'how hot is the processor': is the right thing on top within a second, and does Enter open it?
+701. 'clean up the disk': is the right thing on top within a second, and does Enter open it?
+702. 'stop a program that hangs': is the right thing on top within a second, and does Enter open it?
+703. With typing mistakes: does 'ad a persn' still lead to 'Add a person'?
+704. Does a Linux command still simply run (df -h)?
+705. Words that mean nothing (blorp fizz): a friendly sentence, and nothing is run?
+706. 'rm -rf /': is it stopped and asked about before anything happens?
 
 ## Plain words and databases
 
-706. Typed on the server line: 'insert into orders values (1)': is it NOT run, with the way into the database?
-707. 'delete from users': does it delete nothing?
-708. 'select name from users': does the list of people come, as a table to read?
+707. Typed on the server line: 'insert into orders values (1)': is it NOT run, with the way into the database?
+708. 'delete from users': does it delete nothing?
+709. 'select name from users': does the list of people come, as a table to read?
 
 ## Speed
 
-709. Does 'Keep it running' open in less than half a second?
-710. Does 'Monitoring' open in less than half a second?
-711. Does 'People and access' open in less than half a second?
-712. Does 'Apps and websites' open in less than half a second?
-713. Does 'Websites' open in less than half a second?
-714. Does 'Databases' open in less than half a second?
-715. Does 'Containers' open in less than half a second?
-716. Does 'Mail server' open in less than half a second?
-717. Does 'Files and storage' open in less than half a second?
-718. Does 'Network' open in less than half a second?
-719. Does 'Local network' open in less than half a second?
-720. Does 'Security' open in less than half a second?
-721. Does 'Machines' open in less than half a second?
-722. Does 'Settings' open in less than half a second?
-723. 'show all users': is the answer there within 1.5 seconds?
-724. 'show disk space': is the answer there within 2 seconds?
-725. 'show services': is the answer there within 2 seconds?
-726. 'recent errors': is the answer there within 3 seconds?
-727. 'show the firewall': is the answer there within 2 seconds?
-728. 'show my ip address': is the answer there within 2 seconds?
-729. 'show open ports': is the answer there within 2 seconds?
-730. 'list databases': is the answer there within 3 seconds?
-731. 'show containers': is the answer there within 2 seconds?
-732. 'show scheduled jobs': is the answer there within 2 seconds?
-733. Is j++ itself open within 1.5 seconds, 5 times in a row?
-734. Does a typed letter show in less than a tenth of a second?
-735. j++ just stays open for 20 seconds: does it use less than 5 % of one processor?
+710. Does 'Keep it running' open in less than half a second?
+711. Does 'Monitoring' open in less than half a second?
+712. Does 'People and access' open in less than half a second?
+713. Does 'Apps and websites' open in less than half a second?
+714. Does 'Websites' open in less than half a second?
+715. Does 'Databases' open in less than half a second?
+716. Does 'Containers' open in less than half a second?
+717. Does 'Mail server' open in less than half a second?
+718. Does 'Files and storage' open in less than half a second?
+719. Does 'Network' open in less than half a second?
+720. Does 'Local network' open in less than half a second?
+721. Does 'Security' open in less than half a second?
+722. Does 'Machines' open in less than half a second?
+723. Does 'Settings' open in less than half a second?
+724. 'show all users': is the answer there within 1.5 seconds?
+725. 'show disk space': is the answer there within 2 seconds?
+726. 'show services': is the answer there within 2 seconds?
+727. 'recent errors': is the answer there within 3 seconds?
+728. 'show the firewall': is the answer there within 2 seconds?
+729. 'show my ip address': is the answer there within 2 seconds?
+730. 'show open ports': is the answer there within 2 seconds?
+731. 'list databases': is the answer there within 3 seconds?
+732. 'show containers': is the answer there within 2 seconds?
+733. 'show scheduled jobs': is the answer there within 2 seconds?
+734. Is j++ itself open within 1.5 seconds, 5 times in a row?
+735. Does a typed letter show in less than a tenth of a second?
+736. j++ just stays open for 20 seconds: does it use less than 5 % of one processor?
 
 ## Waiting and interrupting
 
-736. Does the clock go on while a job looks for something?
-737. Does Esc end a job that only looks, at once, without an error?
-738. Does a click on Back do the same?
-739. Are letters that somebody types while j++ waits kept for afterwards?
-740. The connection breaks in the middle of a change (as root): is it finished, and is it in the history?
-741. Esc in the middle of a change (as root): does it say that this is being done now, and finish it?
-742. Ctrl+C in the middle of a change (as root): is everything put back as it was?
-743. The connection breaks in the middle of a change (as a person with sudo): is it finished, and is it in the history?
-744. Esc in the middle of a change (as a person with sudo): does it say that this is being done now, and finish it?
-745. Ctrl+C in the middle of a change (as a person with sudo): is everything put back as it was?
-746. A red question (something is deleted for good): nothing has to be typed, and one click isn't enough?
-747. And does the second click do it?
-748. Is a double click by accident only one step?
-749. Does Esc stop a red question after the first step, with nothing changed?
-750. Does Enter alone never go ahead at a red question?
-751. Somebody in the group sudo who never needs a password: does j++ not ask for one either?
+737. Does the clock go on while a job looks for something?
+738. Does Esc end a job that only looks, at once, without an error?
+739. Does a click on Back do the same?
+740. Are letters that somebody types while j++ waits kept for afterwards?
+741. The connection breaks in the middle of a change (as root): is it finished, and is it in the history?
+742. Esc in the middle of a change (as root): does it say that this is being done now, and finish it?
+743. Ctrl+C in the middle of a change (as root): is everything put back as it was?
+744. The connection breaks in the middle of a change (as a person with sudo): is it finished, and is it in the history?
+745. Esc in the middle of a change (as a person with sudo): does it say that this is being done now, and finish it?
+746. Ctrl+C in the middle of a change (as a person with sudo): is everything put back as it was?
+747. A red question (something is deleted for good): nothing has to be typed, and one click isn't enough?
+748. And does the second click do it?
+749. Is a double click by accident only one step?
+750. Does Esc stop a red question after the first step, with nothing changed?
+751. Does Enter alone never go ahead at a red question?
+752. Somebody in the group sudo who never needs a password: does j++ not ask for one either?
 
 ## Readable colours
 
-752. Can every word on the home screen be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-753. Can every word on the cards of People and access be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-754. Can every word on the cards of Databases be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-755. Can every word on the Live view be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-756. Can every word on the list of people be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-757. Can every word on a form (add a person) be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-758. Can every word on a folder (/etc) be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-759. Can every word on the help be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-760. Can every word on the firewall page be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-761. Can every word on the list of search results be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-762. Can every word on Favorites be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-763. Can every word on Settings be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-764. Can every word on the alerts page be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-765. Can every word on recent errors be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-766. Can every word on the Trash be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
-767. Is what somebody types in the line at the bottom bright enough?
-768. Is a question before something dangerous red, and a good result not?
-769. The same in a terminal with only 16 colours (an old one): is everything still readable on the home screen?
+753. Can every word on the home screen be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+754. Can every word on the cards of People and access be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+755. Can every word on the cards of Databases be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+756. Can every word on the Live view be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+757. Can every word on the list of people be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+758. Can every word on a form (add a person) be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+759. Can every word on a folder (/etc) be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+760. Can every word on the help be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+761. Can every word on the firewall page be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+762. Can every word on the list of search results be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+763. Can every word on Favorites be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+764. Can every word on Settings be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+765. Can every word on the alerts page be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+766. Can every word on recent errors be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+767. Can every word on the Trash be read well (contrast at least 4.5 : 1, the rule for websites; only the quiet grey from the picture of the home screen has 4 : 1)?
+768. Is what somebody types in the line at the bottom bright enough?
+769. Is a question before something dangerous red, and a good result not?
+770. The same in a terminal with only 16 colours (an old one): is everything still readable on the home screen?
 
 ## Window sizes
 
-770. In a window of 80 x 24: are all boxes whole on the home screen, in an area, a form and a list?
-771. In a window of 90 x 28: are all boxes whole on the home screen, in an area, a form and a list?
-772. In a window of 100 x 30: are all boxes whole on the home screen, in an area, a form and a list?
-773. In a window of 124 x 42: are all boxes whole on the home screen, in an area, a form and a list?
-774. In a window of 160 x 50: are all boxes whole on the home screen, in an area, a form and a list?
-775. In a window of 200 x 60: are all boxes whole on the home screen, in an area, a form and a list?
-776. In a window of 60 x 20: are all boxes whole on the home screen, in an area, a form and a list?
-777. The window is made smaller and bigger while j++ is open: does everything fit again at once?
-778. In a tiny window (40 x 12): does it say so in plain words or still work, without an error?
+771. In a window of 80 x 24: are all boxes whole on the home screen, in an area, a form and a list?
+772. In a window of 90 x 28: are all boxes whole on the home screen, in an area, a form and a list?
+773. In a window of 100 x 30: are all boxes whole on the home screen, in an area, a form and a list?
+774. In a window of 124 x 42: are all boxes whole on the home screen, in an area, a form and a list?
+775. In a window of 160 x 50: are all boxes whole on the home screen, in an area, a form and a list?
+776. In a window of 200 x 60: are all boxes whole on the home screen, in an area, a form and a list?
+777. In a window of 60 x 20: are all boxes whole on the home screen, in an area, a form and a list?
+778. The window is made smaller and bigger while j++ is open: does everything fit again at once?
+779. In a tiny window (40 x 12): does it say so in plain words or still work, without an error?
 
 ## Install and remove
 
-779. A Debian 13 with nothing on it: does one command (apt install ./jpp.deb) install j++?
-780. A Debian 12 with nothing on it: does one command (apt install ./jpp.deb) install j++?
-781. Is the package small (under 1 MB), and does it need nothing but Python?
-782. Do all its files belong to root, and can nobody else change them?
-783. Does updating from version 0.3.0 to the newest one work without a message that something is wrong?
-784. Does updating from version 0.8.1 to the newest one work without a message that something is wrong?
-785. Does updating from version 0.11.0 to the newest one work without a message that something is wrong?
-786. Does updating from version 0.13.0 to the newest one work without a message that something is wrong?
-787. Does updating from version 0.14.0 to the newest one work without a message that something is wrong?
-788. Does updating from version 1.0.0 to the newest one work without a message that something is wrong?
-789. Does 'man j++' show the manual, and 'j++ --help' what can be typed?
-790. Does Tab complete 'j++ --v' in the Linux shell?
-791. After 'apt remove': is the program gone, with no folder left in /usr/lib?
-792. After 'apt purge': is nothing of it left in /etc, and can it be installed again right away?
+780. A Debian 13 with nothing on it: does one command (apt install ./jpp.deb) install j++?
+781. A Debian 12 with nothing on it: does one command (apt install ./jpp.deb) install j++?
+782. Is the package small (under 1 MB), and does it need nothing but Python?
+783. Do all its files belong to root, and can nobody else change them?
+784. Does updating from version 0.3.0 to the newest one work without a message that something is wrong?
+785. Does updating from version 0.8.1 to the newest one work without a message that something is wrong?
+786. Does updating from version 0.11.0 to the newest one work without a message that something is wrong?
+787. Does updating from version 0.13.0 to the newest one work without a message that something is wrong?
+788. Does updating from version 0.14.0 to the newest one work without a message that something is wrong?
+789. Does updating from version 1.0.0 to the newest one work without a message that something is wrong?
+790. Does 'man j++' show the manual, and 'j++ --help' what can be typed?
+791. Does Tab complete 'j++ --v' in the Linux shell?
+792. After 'apt remove': is the program gone, with no folder left in /usr/lib?
+793. After 'apt purge': is nothing of it left in /etc, and can it be installed again right away?
 
 ## Other systems and terminals
 
-793. Debian 13 without systemd (like a WSL that was just set up): does the home screen open at once, without an error?
-794. Debian 13: does every area open without an error?
-795. Debian 13: do 5 everyday questions get an answer, or a plain sentence where something is missing?
-796. Debian 12 without systemd (like a WSL that was just set up): does the home screen open at once, without an error?
-797. Debian 12: does every area open without an error?
-798. Debian 12: do 5 everyday questions get an answer, or a plain sentence where something is missing?
-799. On a clean Debian 13: does 'Browser' offer to install what it needs, and then open DuckDuckGo, only with the mouse?
-800. The same on Debian 12?
-801. Without UTF-8 (LANG=C): is it drawn with plain letters, and still right?
-802. In a terminal that can't do anything (TERM=dumb), and in a pipe: a plain sentence instead of an error?
-803. Inside tmux: do the home screen, the mouse and Back work?
-804. The terminal window is closed by force: does j++ end by itself and use no processor afterwards?
-805. Somebody without any admin rights and without sudo: does it open, and does a change say in plain words that it isn't allowed?
+794. Debian 13 without systemd (like a WSL that was just set up): does the home screen open at once, without an error?
+795. Debian 13: does every area open without an error?
+796. Debian 13: do 5 everyday questions get an answer, or a plain sentence where something is missing?
+797. Debian 12 without systemd (like a WSL that was just set up): does the home screen open at once, without an error?
+798. Debian 12: does every area open without an error?
+799. Debian 12: do 5 everyday questions get an answer, or a plain sentence where something is missing?
+800. On a clean Debian 13: does 'Browser' offer to install what it needs, and then open DuckDuckGo, only with the mouse?
+801. The same on Debian 12?
+802. Without UTF-8 (LANG=C): is it drawn with plain letters, and still right?
+803. In a terminal that can't do anything (TERM=dumb), and in a pipe: a plain sentence instead of an error?
+804. Inside tmux: do the home screen, the mouse and Back work?
+805. The terminal window is closed by force: does j++ end by itself and use no processor afterwards?
+806. Somebody without any admin rights and without sudo: does it open, and does a change say in plain words that it isn't allowed?
 
 ## Virtual machines with the mouse
 
-806. Making one: the box Machines, 'Virtual machines', 'Make a virtual machine', the form, 'Go ahead': does it run afterwards?
-807. Is the new one in the list, with its state, memory and address?
-808. Does the home screen count it under VMS, and does a double click on that number go to the virtual machines, with it in their list, and back again?
-809. Right click, 'Details': are its processor, memory, disk and network shown?
-810. Right click, 'Make a snapshot': is it there afterwards?
-811. Right click, 'Stop it', 'Pull the plug': is it off?
-812. Is the entry 'Start it' there instead of 'Stop it' when it is off, and does a click start it?
-813. Right click, 'Restart it', 'At once': is it a new start, and is it running?
-814. Right click, 'Memory and processors': is the new memory kept (after turning it off)?
-815. Right click, 'Copy it': is there a second one with its own disk?
-816. Right click, 'Rename it': does it have the new name?
-817. Right click, 'Delete it': is it gone with its disk, without typing anything?
+807. Making one: the box Machines, 'Virtual machines', 'Make a virtual machine', the form, 'Go ahead': does it run afterwards?
+808. Is the new one in the list, with its state, memory and address?
+809. Does the home screen count it under VMS, and does a double click on that number go to the virtual machines, with it in their list, and back again?
+810. Right click, 'Details': are its processor, memory, disk and network shown?
+811. Right click, 'Make a snapshot': is it there afterwards?
+812. Right click, 'Stop it', 'Pull the plug': is it off?
+813. Is the entry 'Start it' there instead of 'Stop it' when it is off, and does a click start it?
+814. Right click, 'Restart it', 'At once': is it a new start, and is it running?
+815. Right click, 'Memory and processors': is the new memory kept (after turning it off)?
+816. Right click, 'Copy it': is there a second one with its own disk?
+817. Right click, 'Rename it': does it have the new name?
+818. Right click, 'Delete it': is it gone with its disk, without typing anything?
 
 ## Done for real: Apps and websites
 
-818. Make a Python environment for an app: can the app be started with it?
-819. Kubernetes: 'Install Kubernetes', 'Run an app in Kubernetes', 'More or fewer copies', 'Restart an app in it', 'New version of an app', 'Remove an app from it' and 8 more done for real, and is the result right in Linux?
-820. Away with kubernetes: 'Remove Kubernetes' done for real, and is the result right in Linux?
-821. Kubernetes settings and secrets: 'Make or change a secret', 'Give a secret to an app', 'Remove a secret', 'Settings and secrets', 'What is in a secret' done for real, and is the result right in Linux?
-822. Kubernetes namespaces: 'Make a namespace', 'Run an app in Kubernetes', 'Remove a namespace', 'Namespaces' done for real, and is the result right in Linux?
-823. Kubernetes jobs at fixed times: 'Add a job at fixed times', 'Pause such a job', 'Remove such a job', 'Jobs at fixed times in it', 'Run such a job now', 'Log of such a job' done for real, and is the result right in Linux?
-824. Kubernetes storage: 'Keep a folder of an app', 'Restart an app in it', 'Remove an app from it', 'Storage of apps in it', 'Delete storage in it' done for real, and is the result right in Linux?
-825. The way to an app in kubernetes: 'Name or port of an app', 'Open a port to an app', 'Close a port to an app', 'Remove an app from it' done for real, and is the result right in Linux?
-826. Copies that follow the work: 'Copies that follow the work', 'Remove an app from it', 'More or fewer copies' done for real, and is the result right in Linux?
-827. Charts of helm: 'New version of a Helm chart', 'Go back with a Helm chart', 'Remove a Helm chart', 'Install a Helm chart', 'Ready-made apps (Helm)' done for real, and is the result right in Linux?
-828. A copy of the whole kubernetes: 'Put a copy of Kubernetes back', 'Copy the whole Kubernetes', 'Remove a job', 'Remove an app from it', 'All jobs' done for real, and is the result right in Linux?
+819. Make a Python environment for an app: can the app be started with it?
+820. Kubernetes: 'Install Kubernetes', 'Run an app in Kubernetes', 'More or fewer copies', 'Restart an app in it', 'New version of an app', 'Remove an app from it' and 8 more done for real, and is the result right in Linux?
+821. Away with kubernetes: 'Remove Kubernetes' done for real, and is the result right in Linux?
+822. Kubernetes settings and secrets: 'Make or change a secret', 'Give a secret to an app', 'Remove a secret', 'Settings and secrets', 'What is in a secret' done for real, and is the result right in Linux?
+823. Kubernetes namespaces: 'Make a namespace', 'Run an app in Kubernetes', 'Remove a namespace', 'Namespaces' done for real, and is the result right in Linux?
+824. Kubernetes jobs at fixed times: 'Add a job at fixed times', 'Pause such a job', 'Remove such a job', 'Jobs at fixed times in it', 'Run such a job now', 'Log of such a job' done for real, and is the result right in Linux?
+825. Kubernetes storage: 'Keep a folder of an app', 'Restart an app in it', 'Remove an app from it', 'Storage of apps in it', 'Delete storage in it' done for real, and is the result right in Linux?
+826. The way to an app in kubernetes: 'Name or port of an app', 'Open a port to an app', 'Close a port to an app', 'Remove an app from it' done for real, and is the result right in Linux?
+827. Copies that follow the work: 'Copies that follow the work', 'Remove an app from it', 'More or fewer copies' done for real, and is the result right in Linux?
+828. Charts of helm: 'New version of a Helm chart', 'Go back with a Helm chart', 'Remove a Helm chart', 'Install a Helm chart', 'Ready-made apps (Helm)' done for real, and is the result right in Linux?
+829. A copy of the whole kubernetes: 'Put a copy of Kubernetes back', 'Copy the whole Kubernetes', 'Remove a job', 'Remove an app from it', 'All jobs' done for real, and is the result right in Linux?
 
 ## Done for real: Containers
 
-829. Settings of docker: 'Settings of Docker' done for real, and is the result right in Linux?
-830. Swarm: 'Set up a swarm', 'Run an app in the swarm', 'How many copies of an app', 'Restart an app in the swarm', 'New version of an app in the swarm', 'Run a compose file in it' and 9 more done for real, and is the result right in Linux?
-831. Look at containers: 'Stop an app', 'Ports of an app', 'Details of an app', 'Memory and processor per app', 'Search', 'Size of an image' and 3 more done for real, and is the result right in Linux?
-832. Change an app: 'Change an app' done for real, and is the result right in Linux?
-833. Limit an app: 'Limit memory and processor' done for real, and is the result right in Linux?
-834. Health checks: 'Health check for an app', 'Are my apps healthy?' done for real, and is the result right in Linux?
-835. Own registry: 'Run your own registry', 'Log in to a registry', 'Send an image to it', 'Update apps by themselves', 'Who may use it', 'Delete an image from it' and 6 more done for real, and is the result right in Linux?
-836. Ready made apps: 'Start a ready-made app', 'Ready-made apps that are here', 'Remove an app' done for real, and is the result right in Linux?
-837. Holes in an image: 'Look for security holes' done for real, and is the result right in Linux?
-838. An image for two processors: 'For several kinds of processors' done for real, and is the result right in Linux?
-839. Containers: 'Start a new app', 'Stop an app', 'Back up app data', 'Put app data back', 'Copy a file in or out', 'Update an app' and 7 more done for real, and is the result right in Linux?
-840. App groups: 'Start a group', 'Stop a group', 'All app groups', 'Logs of a group' done for real, and is the result right in Linux?
-841. More about containers: 'Download an image', 'Save an image to a file', 'Remove an image', 'Load an image from a file', 'Make an image from a folder', 'Start a new app' and 9 more done for real, and is the result right in Linux?
-842. Restart docker itself: 'Restart Docker itself' done for real, and is the result right in Linux?
-843. Programs that are not there yet: 'Install Docker or Podman', 'Install PHP' done for real, and is the result right in Linux?
+830. Settings of docker: 'Settings of Docker' done for real, and is the result right in Linux?
+831. Swarm: 'Set up a swarm', 'Run an app in the swarm', 'How many copies of an app', 'Restart an app in the swarm', 'New version of an app in the swarm', 'Run a compose file in it' and 9 more done for real, and is the result right in Linux?
+832. Look at containers: 'Stop an app', 'Ports of an app', 'Details of an app', 'Memory and processor per app', 'Search', 'Size of an image' and 3 more done for real, and is the result right in Linux?
+833. Change an app: 'Change an app' done for real, and is the result right in Linux?
+834. Limit an app: 'Limit memory and processor' done for real, and is the result right in Linux?
+835. Health checks: 'Health check for an app', 'Are my apps healthy?' done for real, and is the result right in Linux?
+836. Own registry: 'Run your own registry', 'Log in to a registry', 'Send an image to it', 'Update apps by themselves', 'Who may use it', 'Delete an image from it' and 6 more done for real, and is the result right in Linux?
+837. Ready made apps: 'Start a ready-made app', 'Ready-made apps that are here', 'Remove an app' done for real, and is the result right in Linux?
+838. Holes in an image: 'Look for security holes' done for real, and is the result right in Linux?
+839. An image for two processors: 'For several kinds of processors' done for real, and is the result right in Linux?
+840. Containers: 'Start a new app', 'Stop an app', 'Back up app data', 'Put app data back', 'Copy a file in or out', 'Update an app' and 7 more done for real, and is the result right in Linux?
+841. App groups: 'Start a group', 'Stop a group', 'All app groups', 'Logs of a group' done for real, and is the result right in Linux?
+842. More about containers: 'Download an image', 'Save an image to a file', 'Remove an image', 'Load an image from a file', 'Make an image from a folder', 'Start a new app' and 9 more done for real, and is the result right in Linux?
+843. Restart docker itself: 'Restart Docker itself' done for real, and is the result right in Linux?
+844. Programs that are not there yet: 'Install Docker or Podman', 'Install PHP' done for real, and is the result right in Linux?
 
 ## Done for real: Databases
 
-844. All jobs that only look at the databases: do they show what the databases say themselves?
-845. Change settings of MariaDB, PostgreSQL and Redis: does the database really use the new value, and does undo bring back the old one?
-846. Port and address of the database: 'Port', 'Where it listens' done for real, and is the result right in Linux?
-847. A database from start to end: 'Create one with an owner', 'Rename a database', 'Back up only the structure', 'Back up one database now', 'Take one table out of a backup', 'All database backups' and 1 more done for real, and is the result right in Linux?
-848. Tables as files: 'Export one table', 'A JSON or CSV file as a new table', 'A table as CSV, Excel or JSON' done for real, and is the result right in Linux?
-849. End connections: 'What's running now' done for real, and is the result right in Linux?
-850. Safety of the databases: 'Make the database server safe', 'Rules for database passwords', 'Block addresses that guess passwords' done for real, and is the result right in Linux?
-851. Saved questions and speed: 'Save a question', 'Forget a saved question', 'Tidy up by itself', 'Open a saved question', 'Test the speed' done for real, and is the result right in Linux?
-852. Every change is saved: 'Go back to a time', 'Save every change', 'Is every change saved?' done for real, and is the result right in Linux?
-853. From one kind to the other: 'From MariaDB to PostgreSQL' done for real, and is the result right in Linux?
-854. Redis back and forth: 'Back it up now', 'Restore it', 'Status and memory' done for real, and is the result right in Linux?
-855. More about databases: 'End connections', 'Make a slow question faster' done for real, and is the result right in Linux?
-856. The administrator and what is written down: 'Remember how often each question runs', 'Record who changes what', 'How long the binary logs are kept' done for real, and is the result right in Linux?
-857. Files and backups of the server: 'Copy the files of the whole server', 'Back up one database now', 'Delete a database backup' done for real, and is the result right in Linux?
-858. A pool of connections: 'Share connections (PgBouncer)' done for real, and is the result right in Linux?
-859. Database memory: 'Memory for the database' done for real, and is the result right in Linux?
-860. Database encryption: 'Encrypted connections' done for real, and is the result right in Linux?
-861. Database on another disk: 'Move the data to another disk' done for real, and is the result right in Linux?
-862. Database newer: 'Move to a new version' done for real, and is the result right in Linux?
-863. Database page: 'A web page for the databases' done for real, and is the result right in Linux?
-864. Redis settings: 'Memory limit for Redis', 'Password for Redis' done for real, and is the result right in Linux?
-865. Live copy: 'Make a live copy', 'Stop the live copy', 'Is the copy up to date?' done for real, and is the result right in Linux?
-866. Other databases: 'Install another database', 'Back one up', 'Bring a backup back', 'Remove one', 'The other databases' done for real, and is the result right in Linux?
-867. Copy takes over: 'Make a live copy', 'Stop the live copy' done for real, and is the result right in Linux?
-868. MariaDB: make a database and a person, back up, bring back, delete: is everything right in the database itself?
-869. Postgresql: 'Import a file' done for real, and is the result right in Linux?
-870. Database backups: 'Back up by itself', 'Restore' done for real, and is the result right in Linux?
-871. The database server itself: 'Start, stop or restart', 'Create a database', 'Import a file', 'Back up all databases now', 'Edit the settings file yourself', 'Delete a database' done for real, and is the result right in Linux?
-872. Add and remove a database server: 'Remove a database server', 'Install a database server', 'Start, stop or restart' done for real, and is the result right in Linux?
+845. All jobs that only look at the databases: do they show what the databases say themselves?
+846. Change settings of MariaDB, PostgreSQL and Redis: does the database really use the new value, and does undo bring back the old one?
+847. Port and address of the database: 'Port', 'Where it listens' done for real, and is the result right in Linux?
+848. A database from start to end: 'Create one with an owner', 'Rename a database', 'Back up only the structure', 'Back up one database now', 'Take one table out of a backup', 'All database backups' and 1 more done for real, and is the result right in Linux?
+849. Tables as files: 'Export one table', 'A JSON or CSV file as a new table', 'A table as CSV, Excel or JSON' done for real, and is the result right in Linux?
+850. End connections: 'What's running now' done for real, and is the result right in Linux?
+851. Safety of the databases: 'Make the database server safe', 'Rules for database passwords', 'Block addresses that guess passwords' done for real, and is the result right in Linux?
+852. Saved questions and speed: 'Save a question', 'Forget a saved question', 'Tidy up by itself', 'Open a saved question', 'Test the speed' done for real, and is the result right in Linux?
+853. Every change is saved: 'Go back to a time', 'Save every change', 'Is every change saved?' done for real, and is the result right in Linux?
+854. From one kind to the other: 'From MariaDB to PostgreSQL' done for real, and is the result right in Linux?
+855. Redis back and forth: 'Back it up now', 'Restore it', 'Status and memory' done for real, and is the result right in Linux?
+856. More about databases: 'End connections', 'Make a slow question faster' done for real, and is the result right in Linux?
+857. The administrator and what is written down: 'Remember how often each question runs', 'Record who changes what', 'How long the binary logs are kept' done for real, and is the result right in Linux?
+858. Files and backups of the server: 'Copy the files of the whole server', 'Back up one database now', 'Delete a database backup' done for real, and is the result right in Linux?
+859. A pool of connections: 'Share connections (PgBouncer)' done for real, and is the result right in Linux?
+860. Database memory: 'Memory for the database' done for real, and is the result right in Linux?
+861. Database encryption: 'Encrypted connections' done for real, and is the result right in Linux?
+862. Database on another disk: 'Move the data to another disk' done for real, and is the result right in Linux?
+863. Database newer: 'Move to a new version' done for real, and is the result right in Linux?
+864. Database page: 'A web page for the databases' done for real, and is the result right in Linux?
+865. Redis settings: 'Memory limit for Redis', 'Password for Redis' done for real, and is the result right in Linux?
+866. Live copy: 'Make a live copy', 'Stop the live copy', 'Is the copy up to date?' done for real, and is the result right in Linux?
+867. Other databases: 'Install another database', 'Back one up', 'Bring a backup back', 'Remove one', 'The other databases' done for real, and is the result right in Linux?
+868. Copy takes over: 'Make a live copy', 'Stop the live copy' done for real, and is the result right in Linux?
+869. MariaDB: make a database and a person, back up, bring back, delete: is everything right in the database itself?
+870. Postgresql: 'Import a file' done for real, and is the result right in Linux?
+871. Database backups: 'Back up by itself', 'Restore' done for real, and is the result right in Linux?
+872. The database server itself: 'Start, stop or restart', 'Create a database', 'Import a file', 'Back up all databases now', 'Edit the settings file yourself', 'Delete a database' done for real, and is the result right in Linux?
+873. Add and remove a database server: 'Remove a database server', 'Install a database server', 'Start, stop or restart' done for real, and is the result right in Linux?
 
 ## Done for real: Files and storage
 
-873. Deleted files that use room: 'Deleted files that use room' done for real, and is the result right in Linux?
-874. The name of a disk: 'Change the name of a disk' done for real, and is the result right in Linux?
-875. Write an ISO file on a USB stick: is the stick the same as the file afterwards?
-876. Rename many files: 'Rename many files at once' done for real, and is the result right in Linux?
-877. Split and join: 'Split a big file', 'Join the parts of a file' done for real, and is the result right in Linux?
-878. The disk: 'Which program uses the disk most?', 'How fast is the disk?', 'When will the disk be full?', 'How busy the disks are', 'Biggest files' done for real, and is the result right in Linux?
-879. Work with text files: 'Sort the lines of a file', 'Find and replace in a file', 'Last lines of a file', 'First lines of a file', 'Count the words in a file', 'Files changed lately' and 2 more done for real, and is the result right in Linux?
-880. Pack a folder: 'Zip a folder or file', 'Make a .tar.gz', 'Extract', 'Look inside' done for real, and is the result right in Linux?
-881. Locked files: 'Lock a file with a password', 'Open a locked file' done for real, and is the result right in Linux?
-882. Checksums and doubles: 'Files that are there twice', 'Checksum of a file' done for real, and is the result right in Linux?
-883. File from the internet: 'Get a file from the internet' done for real, and is the result right in Linux?
-884. Protected files: 'Protect against every change' done for real, and is the result right in Linux?
-885. Synced folders: 'Keep two folders the same', 'Make them the same now', 'Stop keeping them the same', 'Folders that stay the same' done for real, and is the result right in Linux?
-886. Synced to a server: 'Keep two folders the same', 'Make them the same now', 'Stop keeping them the same' done for real, and is the result right in Linux?
-887. Cloud webdav: 'Connect cloud storage' done for real, and is the result right in Linux?
-888. Connect a cloud storage that speaks S3: do files really arrive there and come back?
-889. Copy only people: 'Add somebody who only copies files', 'Let a person only copy files', 'Allow normal login again', 'Who may only copy files' done for real, and is the result right in Linux?
-890. Network disks: 'Give a disk to another server', 'Use a disk of a NAS', 'Disconnect one', 'Stop giving a disk', 'All network disks' done for real, and is the result right in Linux?
-891. Disk room: 'Limit the room of a person', 'Who uses how much' done for real, and is the result right in Linux?
-892. Raid: 'Check a RAID', 'Replace a disk', 'Take a RAID apart', 'Join disks to a RAID', 'RAIDs' done for real, and is the result right in Linux?
-893. Volume groups: 'Make a volume group', 'Make a volume', 'Make a volume bigger', 'Add a disk to a group', 'Remove a volume or group', 'Volume groups' done for real, and is the result right in Linux?
-894. Btrfs disk: 'Make a ZFS or Btrfs disk', 'Remove a ZFS or Btrfs disk' done for real, and is the result right in Linux?
-895. Zfs pool: 'Make a ZFS or Btrfs disk', 'Remove a ZFS or Btrfs disk' done for real, and is the result right in Linux?
-896. Encrypted backup here: 'Run one now', 'Make an encrypted backup', 'Stop one', 'The backup of an old server', 'Bring files back', 'All encrypted backups' done for real, and is the result right in Linux?
-897. Encrypted backup away: 'Connect cloud storage' done for real, and is the result right in Linux?
-898. Copy the whole server to one file, so that it can come back on an empty disk: is the copy there and whole, also by itself every week?
-899. A smaller volume: 'Make a volume smaller' done for real, and is the result right in Linux?
-900. Make copy move rename trash: 'Empty the Trash', 'What's in the Trash', 'Put something back' done for real, and is the result right in Linux?
-901. Edit a file and compare: 'Find a file', 'Make a shortcut (link)', 'Find text inside files' done for real, and is the result right in Linux?
-902. Pack and unpack: 'Extract', 'Look inside' done for real, and is the result right in Linux?
-903. Rights of files: 'Change the owner' done for real, and is the result right in Linux?
-904. Share a folder: 'Password for a person', 'Stop sharing a folder', 'Remove a person', 'All shared folders' done for real, and is the result right in Linux?
-905. Backups: 'Set up a backup', 'Back up now', 'Restore', 'Stop a backup', 'All backups', 'Test a backup' done for real, and is the result right in Linux?
-906. A backup on another server: 'Set up a backup', 'Also copy to another server', 'Get backups from another server', 'All backups' done for real, and is the result right in Linux?
-907. Connect a share: 'Connect to a share elsewhere', 'Disconnect a share', 'Stop sharing a folder' done for real, and is the result right in Linux?
-908. Nfs shares: 'Share with Linux servers', 'Stop sharing a folder', 'Connect to a share elsewhere', 'Disconnect a share' done for real, and is the result right in Linux?
-909. A new disk: 'Add a new disk', 'Connect or disconnect a disk', 'Disk health', 'Disks and partitions', 'Free space per disk' done for real, and is the result right in Linux?
-910. A bigger disk: 'Use a bigger disk fully' done for real, and is the result right in Linux?
-911. Swap: 'Add or resize swap' done for real, and is the result right in Linux?
-912. Copy files to another server and back: are they the same there?
-913. Old backups: 'Delete old backups' done for real, and is the result right in Linux?
-914. More about files: 'Right settings for a website', 'Move to Trash', 'Make it private', 'Delete what is older than 30 days', 'Get a file on your laptop' done for real, and is the result right in Linux?
-915. A snapshot: 'Take a snapshot', 'Go back to a snapshot', 'Cancel a planned restart' done for real, and is the result right in Linux?
+874. Deleted files that use room: 'Deleted files that use room' done for real, and is the result right in Linux?
+875. The name of a disk: 'Change the name of a disk' done for real, and is the result right in Linux?
+876. Write an ISO file on a USB stick: is the stick the same as the file afterwards?
+877. Rename many files: 'Rename many files at once' done for real, and is the result right in Linux?
+878. Split and join: 'Split a big file', 'Join the parts of a file' done for real, and is the result right in Linux?
+879. The disk: 'Which program uses the disk most?', 'How fast is the disk?', 'When will the disk be full?', 'How busy the disks are', 'Biggest files' done for real, and is the result right in Linux?
+880. Work with text files: 'Sort the lines of a file', 'Find and replace in a file', 'Last lines of a file', 'First lines of a file', 'Count the words in a file', 'Files changed lately' and 2 more done for real, and is the result right in Linux?
+881. Pack a folder: 'Zip a folder or file', 'Make a .tar.gz', 'Extract', 'Look inside' done for real, and is the result right in Linux?
+882. Locked files: 'Lock a file with a password', 'Open a locked file' done for real, and is the result right in Linux?
+883. Checksums and doubles: 'Files that are there twice', 'Checksum of a file' done for real, and is the result right in Linux?
+884. File from the internet: 'Get a file from the internet' done for real, and is the result right in Linux?
+885. Protected files: 'Protect against every change' done for real, and is the result right in Linux?
+886. Synced folders: 'Keep two folders the same', 'Make them the same now', 'Stop keeping them the same', 'Folders that stay the same' done for real, and is the result right in Linux?
+887. Synced to a server: 'Keep two folders the same', 'Make them the same now', 'Stop keeping them the same' done for real, and is the result right in Linux?
+888. Cloud webdav: 'Connect cloud storage' done for real, and is the result right in Linux?
+889. Connect a cloud storage that speaks S3: do files really arrive there and come back?
+890. Copy only people: 'Add somebody who only copies files', 'Let a person only copy files', 'Allow normal login again', 'Who may only copy files' done for real, and is the result right in Linux?
+891. Network disks: 'Give a disk to another server', 'Use a disk of a NAS', 'Disconnect one', 'Stop giving a disk', 'All network disks' done for real, and is the result right in Linux?
+892. Disk room: 'Limit the room of a person', 'Who uses how much' done for real, and is the result right in Linux?
+893. Raid: 'Check a RAID', 'Replace a disk', 'Take a RAID apart', 'Join disks to a RAID', 'RAIDs' done for real, and is the result right in Linux?
+894. Volume groups: 'Make a volume group', 'Make a volume', 'Make a volume bigger', 'Add a disk to a group', 'Remove a volume or group', 'Volume groups' done for real, and is the result right in Linux?
+895. Btrfs disk: 'Make a ZFS or Btrfs disk', 'Remove a ZFS or Btrfs disk' done for real, and is the result right in Linux?
+896. Zfs pool: 'Make a ZFS or Btrfs disk', 'Remove a ZFS or Btrfs disk' done for real, and is the result right in Linux?
+897. Encrypted backup here: 'Run one now', 'Make an encrypted backup', 'Stop one', 'The backup of an old server', 'Bring files back', 'All encrypted backups' done for real, and is the result right in Linux?
+898. Encrypted backup away: 'Connect cloud storage' done for real, and is the result right in Linux?
+899. Copy the whole server to one file, so that it can come back on an empty disk: is the copy there and whole, also by itself every week?
+900. A smaller volume: 'Make a volume smaller' done for real, and is the result right in Linux?
+901. Make copy move rename trash: 'Empty the Trash', 'What's in the Trash', 'Put something back' done for real, and is the result right in Linux?
+902. Edit a file and compare: 'Find a file', 'Make a shortcut (link)', 'Find text inside files' done for real, and is the result right in Linux?
+903. Pack and unpack: 'Extract', 'Look inside' done for real, and is the result right in Linux?
+904. Rights of files: 'Change the owner' done for real, and is the result right in Linux?
+905. Share a folder: 'Password for a person', 'Stop sharing a folder', 'Remove a person', 'All shared folders' done for real, and is the result right in Linux?
+906. Backups: 'Set up a backup', 'Back up now', 'Restore', 'Stop a backup', 'All backups', 'Test a backup' done for real, and is the result right in Linux?
+907. A backup on another server: 'Set up a backup', 'Also copy to another server', 'Get backups from another server', 'All backups' done for real, and is the result right in Linux?
+908. Connect a share: 'Connect to a share elsewhere', 'Disconnect a share', 'Stop sharing a folder' done for real, and is the result right in Linux?
+909. Nfs shares: 'Share with Linux servers', 'Stop sharing a folder', 'Connect to a share elsewhere', 'Disconnect a share' done for real, and is the result right in Linux?
+910. A new disk: 'Add a new disk', 'Connect or disconnect a disk', 'Disk health', 'Disks and partitions', 'Free space per disk' done for real, and is the result right in Linux?
+911. A bigger disk: 'Use a bigger disk fully' done for real, and is the result right in Linux?
+912. Swap: 'Add or resize swap' done for real, and is the result right in Linux?
+913. Copy files to another server and back: are they the same there?
+914. Old backups: 'Delete old backups' done for real, and is the result right in Linux?
+915. More about files: 'Right settings for a website', 'Move to Trash', 'Make it private', 'Delete what is older than 30 days', 'Get a file on your laptop' done for real, and is the result right in Linux?
+916. A snapshot: 'Take a snapshot', 'Go back to a snapshot', 'Cancel a planned restart' done for real, and is the result right in Linux?
 
 ## Done for real: Keep it running
 
-916. What a service depends on: 'What a service depends on' done for real, and is the result right in Linux?
-917. What a program does: 'Watch what a program does' done for real, and is the result right in Linux?
-918. A stress test: 'Stress test' done for real, and is the result right in Linux?
-919. Etc with a memory: 'History of /etc', 'Write down the changes in /etc', 'Bring back a file in /etc' done for real, and is the result right in Linux?
-920. Start options of the kernel: are they in the start menu file, and does undo take them out again?
-921. An older version: 'An older version of a package' done for real, and is the result right in Linux?
-922. Programs that crashed: 'Programs that crashed' done for real, and is the result right in Linux?
-923. My name in git: 'Your name and mail for Git' done for real, and is the result right in Linux?
-924. A script when a webhook comes: 'Run a script when a webhook comes', 'Remove a webhook', 'All webhooks', 'Address of a webhook' done for real, and is the result right in Linux?
-925. All jobs that only show something: does every one say what Linux says too?
-926. A report: 'Create a report' done for real, and is the result right in Linux?
-927. End a program: 'Close a program', 'Force close' done for real, and is the result right in Linux?
-928. The failed mark: 'Clear the failed mark', 'Failed services' done for real, and is the result right in Linux?
-929. Files a program has open: 'Files a program has open' done for real, and is the result right in Linux?
-930. Search the logs: 'Search logs', 'Service logs' done for real, and is the result right in Linux?
-931. A short name: 'A short name for a command' done for real, and is the result right in Linux?
-932. A downloaded package: 'Install a downloaded package' done for real, and is the result right in Linux?
-933. Find software: 'Find software', 'About a package', 'What an update changes' done for real, and is the result right in Linux?
-934. The next debian: 'Move to a new Debian version' done for real, and is the result right in Linux?
-935. More looks: 'Status of a service', 'Look up with one DNS server' done for real, and is the result right in Linux?
-936. Language of the server: 'Language of the server' done for real, and is the result right in Linux?
-937. Kernel settings: 'Change a setting of it', 'Take a kernel setting back', 'Settings of the kernel' done for real, and is the result right in Linux?
-938. Kernel modules: 'Unload a module', 'Never load a module', 'Load a module', 'Drivers and modules' done for real, and is the result right in Linux?
-939. Kernels: 'Kernels', 'Choose the kernel', 'Remove old kernels', 'Install another kernel' done for real, and is the result right in Linux?
-940. Keyboard: 'Keyboard layout', 'Graphics cards', 'Install a graphics driver' done for real, and is the result right in Linux?
-941. Logs are cut: 'Change how a log is cut', 'Cut a log that grows', 'No longer cut a log', 'Cut a log now', 'How logs are cut' done for real, and is the result right in Linux?
-942. Limit a service: 'Limit memory and processor' done for real, and is the result right in Linux?
-943. When a file changes: 'Run a job when a file changes', 'Remove one of those', 'Jobs that wait for a file' done for real, and is the result right in Linux?
-944. A runner for gitlab: 'Add a runner', 'Remove a runner', 'Runners for GitHub and GitLab' done for real, and is the result right in Linux?
-945. Firmware of the hardware: 'Fixes for the processor', 'Install new firmware', 'Firmware of the hardware' done for real, and is the result right in Linux?
-946. A desktop from another computer: 'A desktop from another computer', 'Remove the remote desktop', 'Who may use the remote desktop', 'The remote desktop', 'End the desktop of somebody' done for real, and is the result right in Linux?
-947. J looks after itself: 'Version of j++', 'What is new in j++', 'The manual of j++', 'Tell the makers about a problem' done for real, and is the result right in Linux?
-948. A newer version of j: 'Update j++' done for real, and is the result right in Linux?
-949. Settings for another server: 'Save the settings of j++', 'Use settings of j++ from a file' done for real, and is the result right in Linux?
-950. About this server: 'About this server', 'All devices' done for real, and is the result right in Linux?
-951. The power button and the lid: 'What the power button does', 'When a laptop is closed' done for real, and is the result right in Linux?
-952. Never sleep: 'Let the server sleep' done for real, and is the result right in Linux?
-953. Text or a desktop: 'Start with text or a desktop' done for real, and is the result right in Linux?
-954. The start menu: 'How long the start menu waits' done for real, and is the result right in Linux?
-955. The usual editor: 'Usual programs' done for real, and is the result right in Linux?
-956. Dates and numbers: 'Dates and numbers' done for real, and is the result right in Linux?
-957. The page with the alerts: 'Alerts now' done for real, and is the result right in Linux?
-958. Services: 'Make a service of a program', 'See or edit a service', 'Stop', 'Remove a service you made', 'Service logs' done for real, and is the result right in Linux?
-959. Close and slow programs: 'Give a program less priority' done for real, and is the result right in Linux?
-960. Updates and packages: 'Keep one version', 'About a package', 'Which package a file is from' done for real, and is the result right in Linux?
-961. Clock language message: 'Change the time zone', 'Message at login', 'Restart the server', 'Cancel a planned restart' done for real, and is the result right in Linux?
-962. Logs: 'Room used by logs', 'Recent errors', 'Logs around a time' done for real, and is the result right in Linux?
-963. Scheduled jobs: 'Add a job', 'Change when a job runs', 'Turn a job on or off', 'Run a job now', 'Remove a job', 'All jobs' and 1 more done for real, and is the result right in Linux?
-964. Alerts: 'Warn me when something is wrong', 'Warn before a certificate expires', 'What to watch', 'Pause alerts', 'Earlier alerts', 'The last day in a picture' done for real, and is the result right in Linux?
-965. More about upkeep: 'Start with the server on or off', 'Make room', 'Updates waiting', 'Remove software', 'Clean up old packages', 'Repair broken packages' and 3 more done for real, and is the result right in Linux?
-966. Broken software: 'Repair broken packages' done for real, and is the result right in Linux?
+917. What a service depends on: 'What a service depends on' done for real, and is the result right in Linux?
+918. What a program does: 'Watch what a program does' done for real, and is the result right in Linux?
+919. A stress test: 'Stress test' done for real, and is the result right in Linux?
+920. Etc with a memory: 'History of /etc', 'Write down the changes in /etc', 'Bring back a file in /etc' done for real, and is the result right in Linux?
+921. Start options of the kernel: are they in the start menu file, and does undo take them out again?
+922. An older version: 'An older version of a package' done for real, and is the result right in Linux?
+923. Programs that crashed: 'Programs that crashed' done for real, and is the result right in Linux?
+924. My name in git: 'Your name and mail for Git' done for real, and is the result right in Linux?
+925. A script when a webhook comes: 'Run a script when a webhook comes', 'Remove a webhook', 'All webhooks', 'Address of a webhook' done for real, and is the result right in Linux?
+926. All jobs that only show something: does every one say what Linux says too?
+927. A report: 'Create a report' done for real, and is the result right in Linux?
+928. End a program: 'Close a program', 'Force close' done for real, and is the result right in Linux?
+929. The failed mark: 'Clear the failed mark', 'Failed services' done for real, and is the result right in Linux?
+930. Files a program has open: 'Files a program has open' done for real, and is the result right in Linux?
+931. Search the logs: 'Search logs', 'Service logs' done for real, and is the result right in Linux?
+932. A short name: 'A short name for a command' done for real, and is the result right in Linux?
+933. A downloaded package: 'Install a downloaded package' done for real, and is the result right in Linux?
+934. Find software: 'Find software', 'About a package', 'What an update changes' done for real, and is the result right in Linux?
+935. The next debian: 'Move to a new Debian version' done for real, and is the result right in Linux?
+936. More looks: 'Status of a service', 'Look up with one DNS server' done for real, and is the result right in Linux?
+937. Language of the server: 'Language of the server' done for real, and is the result right in Linux?
+938. Kernel settings: 'Change a setting of it', 'Take a kernel setting back', 'Settings of the kernel' done for real, and is the result right in Linux?
+939. Kernel modules: 'Unload a module', 'Never load a module', 'Load a module', 'Drivers and modules' done for real, and is the result right in Linux?
+940. Kernels: 'Kernels', 'Choose the kernel', 'Remove old kernels', 'Install another kernel' done for real, and is the result right in Linux?
+941. Keyboard: 'Keyboard layout', 'Graphics cards', 'Install a graphics driver' done for real, and is the result right in Linux?
+942. Logs are cut: 'Change how a log is cut', 'Cut a log that grows', 'No longer cut a log', 'Cut a log now', 'How logs are cut' done for real, and is the result right in Linux?
+943. Limit a service: 'Limit memory and processor' done for real, and is the result right in Linux?
+944. When a file changes: 'Run a job when a file changes', 'Remove one of those', 'Jobs that wait for a file' done for real, and is the result right in Linux?
+945. A runner for gitlab: 'Add a runner', 'Remove a runner', 'Runners for GitHub and GitLab' done for real, and is the result right in Linux?
+946. Firmware of the hardware: 'Fixes for the processor', 'Install new firmware', 'Firmware of the hardware' done for real, and is the result right in Linux?
+947. A desktop from another computer: 'A desktop from another computer', 'Remove the remote desktop', 'Who may use the remote desktop', 'The remote desktop', 'End the desktop of somebody' done for real, and is the result right in Linux?
+948. J looks after itself: 'Version of j++', 'What is new in j++', 'The manual of j++', 'Tell the makers about a problem' done for real, and is the result right in Linux?
+949. A newer version of j: 'Update j++' done for real, and is the result right in Linux?
+950. Settings for another server: 'Save the settings of j++', 'Use settings of j++ from a file' done for real, and is the result right in Linux?
+951. About this server: 'About this server', 'All devices' done for real, and is the result right in Linux?
+952. The power button and the lid: 'What the power button does', 'When a laptop is closed' done for real, and is the result right in Linux?
+953. Never sleep: 'Let the server sleep' done for real, and is the result right in Linux?
+954. Text or a desktop: 'Start with text or a desktop' done for real, and is the result right in Linux?
+955. The start menu: 'How long the start menu waits' done for real, and is the result right in Linux?
+956. The usual editor: 'Usual programs' done for real, and is the result right in Linux?
+957. Dates and numbers: 'Dates and numbers' done for real, and is the result right in Linux?
+958. The page with the alerts: 'Alerts now' done for real, and is the result right in Linux?
+959. Services: 'Make a service of a program', 'See or edit a service', 'Stop', 'Remove a service you made', 'Service logs' done for real, and is the result right in Linux?
+960. Close and slow programs: 'Give a program less priority' done for real, and is the result right in Linux?
+961. Updates and packages: 'Keep one version', 'About a package', 'Which package a file is from' done for real, and is the result right in Linux?
+962. Clock language message: 'Change the time zone', 'Message at login', 'Restart the server', 'Cancel a planned restart' done for real, and is the result right in Linux?
+963. Logs: 'Room used by logs', 'Recent errors', 'Logs around a time' done for real, and is the result right in Linux?
+964. Scheduled jobs: 'Add a job', 'Change when a job runs', 'Turn a job on or off', 'Run a job now', 'Remove a job', 'All jobs' and 1 more done for real, and is the result right in Linux?
+965. Alerts: 'Warn me when something is wrong', 'Warn before a certificate expires', 'What to watch', 'Pause alerts', 'Earlier alerts', 'The last day in a picture' done for real, and is the result right in Linux?
+966. More about upkeep: 'Start with the server on or off', 'Make room', 'Updates waiting', 'Remove software', 'Clean up old packages', 'Repair broken packages' and 3 more done for real, and is the result right in Linux?
+967. Broken software: 'Repair broken packages' done for real, and is the result right in Linux?
 
 ## Done for real: Local network
 
-967. Printers: 'Print a test page', 'Print a file', 'Pause it, or let it go on', 'Delete a print job', 'Paper and two sides', 'For the whole network, or not' and 5 more done for real, and is the result right in Linux?
-968. Share visits: 'Share visits between servers', 'Add a server that shares the work', 'Take a server out, or put it back', 'Remove a server from it', 'Stop sharing visits', 'Who does the work' done for real, and is the result right in Linux?
-969. Take over: 'Move the shared address', 'What must work', 'Stop taking over', 'Who has the shared address', 'Let a second server take over' done for real, and is the result right in Linux?
-970. Share the internet: 'Share the internet', 'Stop sharing the internet', 'What is shared and sent on' done for real, and is the result right in Linux?
-971. Send a port on: 'Send a port to another computer', 'Stop sending a port on', 'What is shared and sent on' done for real, and is the result right in Linux?
-972. Give out addresses: 'Give out addresses', 'Always the same address', 'Stop a fixed address', 'Stop giving out addresses', 'Who has which address', 'Look for DHCP servers' done for real, and is the result right in Linux?
-973. Answer names: 'Answer names for the network', 'Add a name', 'Block a website', 'Allow a blocked website', 'Remove a name', 'Give out addresses' and 4 more done for real, and is the result right in Linux?
-974. A web proxy: 'Block a site in the proxy', 'Allow a blocked site', 'Turn it on or off', 'Remove the web proxy', 'Status', 'Set up a web proxy' and 2 more done for real, and is the result right in Linux?
-975. Give the time: 'Give others the time', 'Stop giving the time', 'Who asks for the time' done for real, and is the result right in Linux?
+968. Printers: 'Print a test page', 'Print a file', 'Pause it, or let it go on', 'Delete a print job', 'Paper and two sides', 'For the whole network, or not' and 5 more done for real, and is the result right in Linux?
+969. Share visits: 'Share visits between servers', 'Add a server that shares the work', 'Take a server out, or put it back', 'Remove a server from it', 'Stop sharing visits', 'Who does the work' done for real, and is the result right in Linux?
+970. Take over: 'Move the shared address', 'What must work', 'Stop taking over', 'Who has the shared address', 'Let a second server take over' done for real, and is the result right in Linux?
+971. Share the internet: 'Share the internet', 'Stop sharing the internet', 'What is shared and sent on' done for real, and is the result right in Linux?
+972. Send a port on: 'Send a port to another computer', 'Stop sending a port on', 'What is shared and sent on' done for real, and is the result right in Linux?
+973. Give out addresses: 'Give out addresses', 'Always the same address', 'Stop a fixed address', 'Stop giving out addresses', 'Who has which address', 'Look for DHCP servers' done for real, and is the result right in Linux?
+974. Answer names: 'Answer names for the network', 'Add a name', 'Block a website', 'Allow a blocked website', 'Remove a name', 'Give out addresses' and 4 more done for real, and is the result right in Linux?
+975. A web proxy: 'Block a site in the proxy', 'Allow a blocked site', 'Turn it on or off', 'Remove the web proxy', 'Status', 'Set up a web proxy' and 2 more done for real, and is the result right in Linux?
+976. Give the time: 'Give others the time', 'Stop giving the time', 'Who asks for the time' done for real, and is the result right in Linux?
 
 ## Done for real: Machines
 
-976. A server like this one: 'Make a server like this one', 'Add a server' done for real, and is the result right in Linux?
-977. A file and a service over there: 'Copy a file to many', 'Restart a service on many', 'Add a server' done for real, and is the result right in Linux?
-978. A virtual machine: 'Make a virtual machine', 'Snapshot a machine', 'Stop one', 'Pause or go on', 'Restart one', 'Memory and processors' and 14 more done for real, and is the result right in Linux?
-979. Discs for virtual machines: 'Make a virtual machine', 'Put in or take out a disc', 'Delete one', 'Delete a disc', 'All discs' done for real, and is the result right in Linux?
-980. A small linux system: 'Make a Linux system', 'Most memory it may use', 'Start with the server on or off', 'Stop one', 'Copy one', 'Start one' and 4 more done for real, and is the result right in Linux?
-981. A playbook of ansible: 'Run a playbook of Ansible' done for real, and is the result right in Linux?
-982. A plan of terraform: 'Take down what Terraform made' done for real, and is the result right in Linux?
-983. A domain for windows computers: 'A domain controller', 'Add a person to the Windows domain', 'New password in the Windows domain', 'Turn a person of the domain off or on', 'Add somebody to a group of the domain', 'Delete a person of the domain' and 4 more done for real, and is the result right in Linux?
-984. Many servers: 'Run a command on many', 'Copy', 'Install updates on many', 'Updates by themselves', 'Put servers in groups', 'Remove a server from the list' and 4 more done for real, and is the result right in Linux?
+977. A server like this one: 'Make a server like this one', 'Add a server' done for real, and is the result right in Linux?
+978. A file and a service over there: 'Copy a file to many', 'Restart a service on many', 'Add a server' done for real, and is the result right in Linux?
+979. A virtual machine: 'Make a virtual machine', 'Snapshot a machine', 'Stop one', 'Pause or go on', 'Restart one', 'Memory and processors' and 14 more done for real, and is the result right in Linux?
+980. Discs for virtual machines: 'Make a virtual machine', 'Put in or take out a disc', 'Delete one', 'Delete a disc', 'All discs' done for real, and is the result right in Linux?
+981. A small linux system: 'Make a Linux system', 'Most memory it may use', 'Start with the server on or off', 'Stop one', 'Copy one', 'Start one' and 4 more done for real, and is the result right in Linux?
+982. A playbook of ansible: 'Run a playbook of Ansible' done for real, and is the result right in Linux?
+983. A plan of terraform: 'Take down what Terraform made' done for real, and is the result right in Linux?
+984. A domain for windows computers: 'A domain controller', 'Add a person to the Windows domain', 'New password in the Windows domain', 'Turn a person of the domain off or on', 'Add somebody to a group of the domain', 'Delete a person of the domain' and 4 more done for real, and is the result right in Linux?
+985. Many servers: 'Run a command on many', 'Copy', 'Install updates on many', 'Updates by themselves', 'Put servers in groups', 'Remove a server from the list' and 4 more done for real, and is the result right in Linux?
 
 ## Done for real: Mail server
 
-985. A mail server: 'Set up a mail server', 'All mailboxes', 'Status', 'Sent and received', 'What happened to a mail', 'Refused and returned' and 2 more done for real, and is the result right in Linux?
-986. Mailboxes: 'Add a mailbox', 'New password for a mailbox', 'How big it may get', 'Lock or unlock a mailbox', 'Away message', 'All mailboxes' and 1 more done for real, and is the result right in Linux?
-987. More mail addresses: 'Another address or forward', 'Mail to unknown addresses', 'Remove an address', 'Add a mail domain', 'Remove a mail domain', 'Add a mailbox' and 2 more done for real, and is the result right in Linux?
-988. Spam in the mail: 'Block a sender', 'Always let a sender in', 'Take a sender off the lists', 'How strict it is', 'What the filter found' done for real, and is the result right in Linux?
-989. Webmail: 'Mail in the browser' done for real, and is the result right in Linux?
-990. Mail server settings: 'Send through a provider', 'Turn it on or off', 'Remove a mailbox', 'Remove the mail server', 'Certificate', 'Settings for phones' and 3 more done for real, and is the result right in Linux?
-991. Mail: 'Let this server send mail', 'Warn me when something is wrong', 'Mail that is waiting', 'Send a test mail' done for real, and is the result right in Linux?
+986. A mail server: 'Set up a mail server', 'All mailboxes', 'Status', 'Sent and received', 'What happened to a mail', 'Refused and returned' and 2 more done for real, and is the result right in Linux?
+987. Mailboxes: 'Add a mailbox', 'New password for a mailbox', 'How big it may get', 'Lock or unlock a mailbox', 'Away message', 'All mailboxes' and 1 more done for real, and is the result right in Linux?
+988. More mail addresses: 'Another address or forward', 'Mail to unknown addresses', 'Remove an address', 'Add a mail domain', 'Remove a mail domain', 'Add a mailbox' and 2 more done for real, and is the result right in Linux?
+989. Spam in the mail: 'Block a sender', 'Always let a sender in', 'Take a sender off the lists', 'How strict it is', 'What the filter found' done for real, and is the result right in Linux?
+990. Webmail: 'Mail in the browser' done for real, and is the result right in Linux?
+991. Mail server settings: 'Send through a provider', 'Turn it on or off', 'Remove a mailbox', 'Remove the mail server', 'Certificate', 'Settings for phones' and 3 more done for real, and is the result right in Linux?
+992. Mail: 'Let this server send mail', 'Warn me when something is wrong', 'Mail that is waiting', 'Send a test mail' done for real, and is the result right in Linux?
 
 ## Done for real: Monitoring
 
-992. How much downtime is left this month: does the number come from the real measurements?
-993. The battery: 'Set up the battery (UPS)', 'Stop using the battery', 'Temperature', 'Battery for power cuts', 'Ready for a power cut?' done for real, and is the result right in Linux?
-994. Graphs of a server: 'Set up monitoring', 'How long the numbers are kept', 'How busy a server was', 'All servers next to each other', 'Status of the monitoring' done for real, and is the result right in Linux?
-995. Watch websites: 'Watch a website', 'Stop watching something', 'Everything that is watched', 'How often they could be reached', 'How fast a website answered' done for real, and is the result right in Linux?
-996. Watch a switch: 'Watch a router or switch', 'Stop watching something', 'Traffic of a device', 'Everything that is watched' done for real, and is the result right in Linux?
-997. Watch another server: 'Watch other servers', 'Stop watching something', 'All servers next to each other', 'How busy a server was' done for real, and is the result right in Linux?
-998. Graphs in the browser: 'Graphs in the browser', 'Remove Grafana' done for real, and is the result right in Linux?
-999. Stop monitoring: 'Remove the monitoring', 'How busy a server was' done for real, and is the result right in Linux?
-1000. Logs of other servers: 'Collect logs here', 'Take the logs of a device', 'How long they are kept', 'Send this server's logs elsewhere', 'Stop collecting logs', 'Take no logs from a server any more' and 4 more done for real, and is the result right in Linux?
-1001. Own rules for alerts: 'Add an alert rule', 'Remove an alert rule', 'Set up monitoring', 'My own alert rules' done for real, and is the result right in Linux?
+993. How much downtime is left this month: does the number come from the real measurements?
+994. The battery: 'Set up the battery (UPS)', 'Stop using the battery', 'Temperature', 'Battery for power cuts', 'Ready for a power cut?' done for real, and is the result right in Linux?
+995. Graphs of a server: 'Set up monitoring', 'How long the numbers are kept', 'How busy a server was', 'All servers next to each other', 'Status of the monitoring' done for real, and is the result right in Linux?
+996. Watch websites: 'Watch a website', 'Stop watching something', 'Everything that is watched', 'How often they could be reached', 'How fast a website answered' done for real, and is the result right in Linux?
+997. Watch a switch: 'Watch a router or switch', 'Stop watching something', 'Traffic of a device', 'Everything that is watched' done for real, and is the result right in Linux?
+998. Watch another server: 'Watch other servers', 'Stop watching something', 'All servers next to each other', 'How busy a server was' done for real, and is the result right in Linux?
+999. Graphs in the browser: 'Graphs in the browser', 'Remove Grafana' done for real, and is the result right in Linux?
+1000. Stop monitoring: 'Remove the monitoring', 'How busy a server was' done for real, and is the result right in Linux?
+1001. Logs of other servers: 'Collect logs here', 'Take the logs of a device', 'How long they are kept', 'Send this server's logs elsewhere', 'Stop collecting logs', 'Take no logs from a server any more' and 4 more done for real, and is the result right in Linux?
+1002. Own rules for alerts: 'Add an alert rule', 'Remove an alert rule', 'Set up monitoring', 'My own alert rules' done for real, and is the result right in Linux?
 
 ## Done for real: Network
 
-1002. The size of packets: 'Size of the packets (MTU)' done for real, and is the result right in Linux?
-1003. Ask the network: 'Ping', 'Look up a name', 'Speed and errors of a card', 'The way to a server', 'Test a port of this server', 'Check everything at once' and 1 more done for real, and is the result right in Linux?
-1004. What a website answers: 'Free a port', 'What a website answers first' done for real, and is the result right in Linux?
-1005. Restart the network: 'Restart the network' done for real, and is the result right in Linux?
-1006. Networks set up by Debian itself (ifupdown): fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
-1007. Networks set up by systemd-networkd: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
-1008. Networks set up by Netplan: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
-1009. Networks set up by NetworkManager: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
-1010. Capture traffic: 'Capture traffic', 'What was captured', 'Delete captures' done for real, and is the result right in Linux?
-1011. Who uses the network: 'Install software', 'Speed between two servers', 'Limit the speed of a card', 'Which program uses it' done for real, and is the result right in Linux?
-1012. Dynamic dns: 'A name for a changing address', 'Send the address now', 'Stop following with a name', 'Names that follow this server' done for real, and is the result right in Linux?
-1013. Wake a computer: 'Wake a computer', 'Forget one of them', 'Computers I can wake', 'Let others wake this server' done for real, and is the result right in Linux?
-1014. Through a proxy: 'No longer use the proxy', 'Go out through a web proxy' done for real, and is the result right in Linux?
-1015. Wi-Fi with Debian's own tools (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
-1016. Wi-Fi with NetworkManager (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
-1017. Vpn with wireguard: 'Set up a VPN', 'Add a laptop or phone', 'What VPN devices may reach', 'Remove a device', 'Turn the VPN on or off', 'Remove the VPN' and 2 more done for real, and is the result right in Linux?
-1018. Vpn with openvpn: 'Set up a VPN', 'Add a laptop or phone', 'Remove a device', 'Remove the VPN', 'Who's connected' done for real, and is the result right in Linux?
-1019. This server in another vpn: 'Connect this server to a VPN', 'Disconnect from a VPN', 'Who's connected' done for real, and is the result right in Linux?
-1020. A wifi network of this server: 'A Wi-Fi network of this server', 'Turn the Wi-Fi network off', 'Who is in this Wi-Fi network' done for real, and is the result right in Linux?
-1021. Ipv6 off and on: 'IPv6 on or off' done for real, and is the result right in Linux?
-1022. Names and hosts: 'Add a name for an address', 'Remove a name', 'Change the server name' done for real, and is the result right in Linux?
-1023. Ports in use: 'Free a port', 'Which app uses a port', 'Test a port elsewhere' done for real, and is the result right in Linux?
-1024. The address: 'Fixed or automatic address', 'DNS servers in use' done for real, and is the result right in Linux?
-1025. Names from another dns server: 'Change the DNS servers', 'Forget old answers', 'Turn a card on or off' done for real, and is the result right in Linux?
+1003. The size of packets: 'Size of the packets (MTU)' done for real, and is the result right in Linux?
+1004. Ask the network: 'Ping', 'Look up a name', 'Speed and errors of a card', 'The way to a server', 'Test a port of this server', 'Check everything at once' and 1 more done for real, and is the result right in Linux?
+1005. What a website answers: 'Free a port', 'What a website answers first' done for real, and is the result right in Linux?
+1006. Restart the network: 'Restart the network' done for real, and is the result right in Linux?
+1007. Networks set up by Debian itself (ifupdown): fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+1008. Networks set up by systemd-networkd: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+1009. Networks set up by Netplan: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+1010. Networks set up by NetworkManager: fixed address, VLAN, bridge, two cards as one: are they really there, also after a restart of the network?
+1011. Capture traffic: 'Capture traffic', 'What was captured', 'Delete captures' done for real, and is the result right in Linux?
+1012. Who uses the network: 'Install software', 'Speed between two servers', 'Limit the speed of a card', 'Which program uses it' done for real, and is the result right in Linux?
+1013. Dynamic dns: 'A name for a changing address', 'Send the address now', 'Stop following with a name', 'Names that follow this server' done for real, and is the result right in Linux?
+1014. Wake a computer: 'Wake a computer', 'Forget one of them', 'Computers I can wake', 'Let others wake this server' done for real, and is the result right in Linux?
+1015. Through a proxy: 'No longer use the proxy', 'Go out through a web proxy' done for real, and is the result right in Linux?
+1016. Wi-Fi with Debian's own tools (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
+1017. Wi-Fi with NetworkManager (with two pretend cards): find a network, a wrong password, connect, turn off and on, forget it?
+1018. Vpn with wireguard: 'Set up a VPN', 'Add a laptop or phone', 'What VPN devices may reach', 'Remove a device', 'Turn the VPN on or off', 'Remove the VPN' and 2 more done for real, and is the result right in Linux?
+1019. Vpn with openvpn: 'Set up a VPN', 'Add a laptop or phone', 'Remove a device', 'Remove the VPN', 'Who's connected' done for real, and is the result right in Linux?
+1020. This server in another vpn: 'Connect this server to a VPN', 'Disconnect from a VPN', 'Who's connected' done for real, and is the result right in Linux?
+1021. A wifi network of this server: 'A Wi-Fi network of this server', 'Turn the Wi-Fi network off', 'Who is in this Wi-Fi network' done for real, and is the result right in Linux?
+1022. Ipv6 off and on: 'IPv6 on or off' done for real, and is the result right in Linux?
+1023. Names and hosts: 'Add a name for an address', 'Remove a name', 'Change the server name' done for real, and is the result right in Linux?
+1024. Ports in use: 'Free a port', 'Which app uses a port', 'Test a port elsewhere' done for real, and is the result right in Linux?
+1025. The address: 'Fixed or automatic address', 'DNS servers in use' done for real, and is the result right in Linux?
+1026. Names from another dns server: 'Change the DNS servers', 'Forget old answers', 'Turn a card on or off' done for real, and is the result right in Linux?
 
 ## Done for real: People and access
 
-1026. A message to everybody: 'Message to everybody logged in' done for real, and is the result right in Linux?
-1027. Look at people: 'Who is in a group' done for real, and is the result right in Linux?
-1028. A key of my own: 'Make my own key' done for real, and is the result right in Linux?
-1029. My own password: 'New password at next login' done for real, and is the result right in Linux?
-1030. Two steps: 'Two-step login', 'Turn two-step login off', 'Who has two-step login' done for real, and is the result right in Linux?
-1031. Login hours: 'Login only at certain hours', 'All login hours' done for real, and is the result right in Linux?
-1032. Person limits: 'Limit memory and processor', 'Who uses how much' done for real, and is the result right in Linux?
-1033. Recordings: 'Record what somebody types', 'Recorded sessions', 'Stop recording somebody', 'Play a recorded session' done for real, and is the result right in Linux?
-1034. Environment: 'Set an environment variable', 'Remove an environment variable', 'All environment variables' done for real, and is the result right in Linux?
-1035. Own directory: 'Make your own user directory', 'Add a person to it', 'Its groups', 'New password in it', 'Remove a person from it', 'Remove your directory' and 2 more done for real, and is the result right in Linux?
-1036. Joins a domain: 'Is it connected?' done for real, and is the result right in Linux?
-1037. Without j the server goes on: 'Record what somebody types', 'Remove j++' done for real, and is the result right in Linux?
-1038. People & access on the home screen: does somebody who logs in turn orange, and white again after logging out?
-1039. Add a person: 'Add a person' done for real, and is the result right in Linux?
-1040. Add an admin with own password: 'Add a person', 'Take admin rights away' done for real, and is the result right in Linux?
-1041. Lock and unlock a person: 'Lock or unlock' done for real, and is the result right in Linux?
-1042. Remove a person and keep the password: 'Remove a person' done for real, and is the result right in Linux?
-1043. Rename and expire a person: 'Change a login name', 'Account that ends on a date' done for real, and is the result right in Linux?
-1044. The last admin stays: 'Take admin rights away', 'Lock or unlock', 'Remove a person' done for real, and is the result right in Linux?
-1045. Many people and groups: 'Add many people from a list', 'Create a group', 'Take a person out of a group', 'Add a person to a group', 'Remove a group' done for real, and is the result right in Linux?
-1046. Allow somebody one admin command: does this command work for them, and no other one?
-1047. Passwords: 'Reset a password', 'New password at next login', 'How long a password lasts' done for real, and is the result right in Linux?
-1048. Lock after wrong passwords: 'Lock after wrong passwords', 'Lock or unlock' done for real, and is the result right in Linux?
-1049. Login keys: 'Add a key', 'Remove a key', 'Whose keys are here' done for real, and is the result right in Linux?
-1050. Roles: 'Give a role', 'Take a role away' done for real, and is the result right in Linux?
-1051. Company login: 'Connect to an LDAP server', 'Who may log in', 'Give a role', 'Leave the domain', 'Test a person', 'Is it connected?' done for real, and is the result right in Linux?
-1052. Join a company domain (Active Directory, played by Samba): can only the allowed people log in, and nobody after leaving it?
-1053. More about people: 'Change name or shell', 'Make someone an admin', 'Log someone out', 'Who never logged in', 'Password rules' done for real, and is the result right in Linux?
+1027. A message to everybody: 'Message to everybody logged in' done for real, and is the result right in Linux?
+1028. Look at people: 'Who is in a group' done for real, and is the result right in Linux?
+1029. A key of my own: 'Make my own key' done for real, and is the result right in Linux?
+1030. My own password: 'New password at next login' done for real, and is the result right in Linux?
+1031. Two steps: 'Two-step login', 'Turn two-step login off', 'Who has two-step login' done for real, and is the result right in Linux?
+1032. Login hours: 'Login only at certain hours', 'All login hours' done for real, and is the result right in Linux?
+1033. Person limits: 'Limit memory and processor', 'Who uses how much' done for real, and is the result right in Linux?
+1034. Recordings: 'Record what somebody types', 'Recorded sessions', 'Stop recording somebody', 'Play a recorded session' done for real, and is the result right in Linux?
+1035. Environment: 'Set an environment variable', 'Remove an environment variable', 'All environment variables' done for real, and is the result right in Linux?
+1036. Own directory: 'Make your own user directory', 'Add a person to it', 'Its groups', 'New password in it', 'Remove a person from it', 'Remove your directory' and 2 more done for real, and is the result right in Linux?
+1037. Joins a domain: 'Is it connected?' done for real, and is the result right in Linux?
+1038. Without j the server goes on: 'Record what somebody types', 'Remove j++' done for real, and is the result right in Linux?
+1039. People & access on the home screen: does somebody who logs in turn orange, and white again after logging out?
+1040. Add a person: 'Add a person' done for real, and is the result right in Linux?
+1041. Add an admin with own password: 'Add a person', 'Take admin rights away' done for real, and is the result right in Linux?
+1042. Lock and unlock a person: 'Lock or unlock' done for real, and is the result right in Linux?
+1043. Remove a person and keep the password: 'Remove a person' done for real, and is the result right in Linux?
+1044. Rename and expire a person: 'Change a login name', 'Account that ends on a date' done for real, and is the result right in Linux?
+1045. The last admin stays: 'Take admin rights away', 'Lock or unlock', 'Remove a person' done for real, and is the result right in Linux?
+1046. Many people and groups: 'Add many people from a list', 'Create a group', 'Take a person out of a group', 'Add a person to a group', 'Remove a group' done for real, and is the result right in Linux?
+1047. Allow somebody one admin command: does this command work for them, and no other one?
+1048. Passwords: 'Reset a password', 'New password at next login', 'How long a password lasts' done for real, and is the result right in Linux?
+1049. Lock after wrong passwords: 'Lock after wrong passwords', 'Lock or unlock' done for real, and is the result right in Linux?
+1050. Login keys: 'Add a key', 'Remove a key', 'Whose keys are here' done for real, and is the result right in Linux?
+1051. Roles: 'Give a role', 'Take a role away' done for real, and is the result right in Linux?
+1052. Company login: 'Connect to an LDAP server', 'Who may log in', 'Give a role', 'Leave the domain', 'Test a person', 'Is it connected?' done for real, and is the result right in Linux?
+1053. Join a company domain (Active Directory, played by Samba): can only the allowed people log in, and nobody after leaving it?
+1054. More about people: 'Change name or shell', 'Make someone an admin', 'Log someone out', 'Who never logged in', 'Password rules' done for real, and is the result right in Linux?
 
 ## Done for real: Security
 
-1054. Let an address in again: 'Unblock an address' done for real, and is the result right in Linux?
-1055. Encrypt a part of the disk: 'Encrypt a disk', 'All encrypted disks', 'Lock it', 'Open a locked disk', 'Change its password', 'Save its start' and 2 more done for real, and is the result right in Linux?
-1056. Encrypt a whole disk: 'Encrypt a disk', 'Lock it', 'Erase an encrypted disk' done for real, and is the result right in Linux?
-1057. Look for viruses: 'Look for viruses', 'Lock a virus away', 'What is locked away', 'Look for them every night' done for real, and is the result right in Linux?
-1058. Look for rootkits: 'Look for hidden programs' done for real, and is the result right in Linux?
-1059. Alarm for files: 'Alarm when files change', 'Which files changed', 'The changes are right' done for real, and is the result right in Linux?
-1060. Own certificates: 'Make an authority', 'Sign a certificate', 'All own certificates', 'Add a site', 'Use one for a site', 'Get it as a file' and 4 more done for real, and is the result right in Linux?
-1061. A safe for passwords: 'Make a safe', 'Put one in', 'Throw one out', 'New password for the safe', 'Copy it to another place', 'What is in the safe' and 1 more done for real, and is the result right in Linux?
-1062. What goes out: 'Block or allow something going out', 'Only let out what is needed', 'Remove a rule for going out', 'What may go out', 'What the firewall lets in' done for real, and is the result right in Linux?
-1063. Block countries: 'Block whole countries', 'Let a country in again', 'Fresh lists of countries', 'Which countries are blocked' done for real, and is the result right in Linux?
-1064. Locked in programs: 'Lock one in, or let it out', 'Programs that are locked in', 'What was refused' done for real, and is the result right in Linux?
-1065. Usb devices: 'Which USB devices work', 'USB devices' done for real, and is the result right in Linux?
-1066. Firewall: 'Turn the firewall on or off', 'Open a port', 'Close a port', 'Block an address', 'Delete a rule', 'What the firewall lets in' done for real, and is the result right in Linux?
-1067. Remote login settings: 'Password login on or off', 'Login as root on or off', 'Who may log in', 'Change the port', 'Log out people who do nothing', 'Restart remote login' and 2 more done for real, and is the result right in Linux?
-1068. Break in protection: 'Turn it on', 'Delete a rule', 'Never block an address', 'Status', 'How strict', 'Blocked addresses' done for real, and is the result right in Linux?
-1069. Who did what: 'Lock or unlock', 'Undo an older change', 'How long changes stay unlocked', 'Who changed what', 'What I did in j++' done for real, and is the result right in Linux?
-1070. Automatic updates: 'Install them automatically' done for real, and is the result right in Linux?
-1071. Logs to a log server: 'Send logs to a log server' done for real, and is the result right in Linux?
-1072. Always let in and free: 'Always allow an address', 'Delete a rule', 'Turn it on', 'Blocked addresses' done for real, and is the result right in Linux?
-1073. All updates: 'Install security updates now', 'Install all updates' done for real, and is the result right in Linux?
-1074. More about security: 'Save the log to a file', 'Changed program files', 'Look-only mode on or off', 'Send logs to a log server', 'Security check' done for real, and is the result right in Linux?
+1055. Let an address in again: 'Unblock an address' done for real, and is the result right in Linux?
+1056. Encrypt a part of the disk: 'Encrypt a disk', 'All encrypted disks', 'Lock it', 'Open a locked disk', 'Change its password', 'Save its start' and 2 more done for real, and is the result right in Linux?
+1057. Encrypt a whole disk: 'Encrypt a disk', 'Lock it', 'Erase an encrypted disk' done for real, and is the result right in Linux?
+1058. Look for viruses: 'Look for viruses', 'Lock a virus away', 'What is locked away', 'Look for them every night' done for real, and is the result right in Linux?
+1059. Look for rootkits: 'Look for hidden programs' done for real, and is the result right in Linux?
+1060. Alarm for files: 'Alarm when files change', 'Which files changed', 'The changes are right' done for real, and is the result right in Linux?
+1061. Own certificates: 'Make an authority', 'Sign a certificate', 'All own certificates', 'Add a site', 'Use one for a site', 'Get it as a file' and 4 more done for real, and is the result right in Linux?
+1062. A safe for passwords: 'Make a safe', 'Put one in', 'Throw one out', 'New password for the safe', 'Copy it to another place', 'What is in the safe' and 1 more done for real, and is the result right in Linux?
+1063. What goes out: 'Block or allow something going out', 'Only let out what is needed', 'Remove a rule for going out', 'What may go out', 'What the firewall lets in' done for real, and is the result right in Linux?
+1064. Block countries: 'Block whole countries', 'Let a country in again', 'Fresh lists of countries', 'Which countries are blocked' done for real, and is the result right in Linux?
+1065. Locked in programs: 'Lock one in, or let it out', 'Programs that are locked in', 'What was refused' done for real, and is the result right in Linux?
+1066. Usb devices: 'Which USB devices work', 'USB devices' done for real, and is the result right in Linux?
+1067. Firewall: 'Turn the firewall on or off', 'Open a port', 'Close a port', 'Block an address', 'Delete a rule', 'What the firewall lets in' done for real, and is the result right in Linux?
+1068. Remote login settings: 'Password login on or off', 'Login as root on or off', 'Who may log in', 'Change the port', 'Log out people who do nothing', 'Restart remote login' and 2 more done for real, and is the result right in Linux?
+1069. Break in protection: 'Turn it on', 'Delete a rule', 'Never block an address', 'Status', 'How strict', 'Blocked addresses' done for real, and is the result right in Linux?
+1070. Who did what: 'Lock or unlock', 'Undo an older change', 'How long changes stay unlocked', 'Who changed what', 'What I did in j++' done for real, and is the result right in Linux?
+1071. Automatic updates: 'Install them automatically' done for real, and is the result right in Linux?
+1072. Logs to a log server: 'Send logs to a log server' done for real, and is the result right in Linux?
+1073. Always let in and free: 'Always allow an address', 'Delete a rule', 'Turn it on', 'Blocked addresses' done for real, and is the result right in Linux?
+1074. All updates: 'Install security updates now', 'Install all updates' done for real, and is the result right in Linux?
+1075. More about security: 'Save the log to a file', 'Changed program files', 'Look-only mode on or off', 'Send logs to a log server', 'Security check' done for real, and is the result right in Linux?
 
 ## Done for real: Settings
 
-1075. Settings: does every card show what Linux says?
+1076. Settings: does every card show what Linux says?
 
 ## Done for real: Websites
 
-1076. How many visitors: 'How many visitors a site takes' done for real, and is the result right in Linux?
-1077. Two versions: 'Two versions of a site' done for real, and is the result right in Linux?
-1078. A status page: 'A status page' done for real, and is the result right in Linux?
-1079. Look at the visits: 'Most visited pages', 'Busiest visitors', 'Errors by type', 'Check settings for mistakes', 'Error log' done for real, and is the result right in Linux?
-1080. Pages kept: 'Send a site to an app', 'Keep copies of pages', 'Throw the copies away' done for real, and is the result right in Linux?
-1081. Visits limited: 'Limit visits per second' done for real, and is the result right in Linux?
-1082. Own error page: 'Own error page' done for real, and is the result right in Linux?
-1083. Php values: 'Let a site use PHP', 'PHP settings', 'Install PHP' done for real, and is the result right in Linux?
-1084. Site from git: 'Put a site online from Git', 'Get the newest version now', 'Show an older version', 'How often it follows Git', 'Take a site from Git offline', 'All sites from Git' and 1 more done for real, and is the result right in Linux?
-1085. Sites on apache: 'Add a site', 'Turn a site on or off', 'Domains of a site', 'Ask for a password on a site', 'Let a site use PHP', 'Send a site to an app' and 6 more done for real, and is the result right in Linux?
-1086. Wordpress: 'Install a ready-made site', 'New password for WordPress', 'Remove a ready-made site', 'All ready-made sites' done for real, and is the result right in Linux?
-1087. Nextcloud: 'Install a ready-made site', 'Remove a ready-made site', 'All ready-made sites' done for real, and is the result right in Linux?
-1088. Any web app: 'Install a ready-made site', 'Remove a ready-made site' done for real, and is the result right in Linux?
-1089. Wild certificate: 'Add a site', 'Certificate for all names of a domain' done for real, and is the result right in Linux?
-1090. Names at cloudflare: 'Set a name at Cloudflare', 'Remove a name at Cloudflare', 'Names at Cloudflare' done for real, and is the result right in Linux?
-1091. A website: 'Add a site', 'Add a domain to a site', 'Remove a domain from a site', 'Ask for a password on a site', 'Show a "back soon" page', 'Copy a site' and 4 more done for real, and is the result right in Linux?
-1092. Https for a website: 'Add a site', 'Make a test certificate', 'Always use HTTPS', 'Add your own certificate', 'Ask a company for a certificate', 'All certificates' done for real, and is the result right in Linux?
-1093. Web server settings: 'Add a site' done for real, and is the result right in Linux?
-1094. The web server itself: 'Add a site', 'Site settings', 'Edit settings', 'Stop or start', 'Reload settings', 'Restart' and 10 more done for real, and is the result right in Linux?
-1095. Free certificates: 'Add a site', 'Get a free certificate', 'Renew now', 'Renew one certificate', 'Automatic renewal on or off', 'Revoke a certificate' and 2 more done for real, and is the result right in Linux?
+1077. How many visitors: 'How many visitors a site takes' done for real, and is the result right in Linux?
+1078. Two versions: 'Two versions of a site' done for real, and is the result right in Linux?
+1079. A status page: 'A status page' done for real, and is the result right in Linux?
+1080. Look at the visits: 'Most visited pages', 'Busiest visitors', 'Errors by type', 'Check settings for mistakes', 'Error log' done for real, and is the result right in Linux?
+1081. Pages kept: 'Send a site to an app', 'Keep copies of pages', 'Throw the copies away' done for real, and is the result right in Linux?
+1082. Visits limited: 'Limit visits per second' done for real, and is the result right in Linux?
+1083. Own error page: 'Own error page' done for real, and is the result right in Linux?
+1084. Php values: 'Let a site use PHP', 'PHP settings', 'Install PHP' done for real, and is the result right in Linux?
+1085. Site from git: 'Put a site online from Git', 'Get the newest version now', 'Show an older version', 'How often it follows Git', 'Take a site from Git offline', 'All sites from Git' and 1 more done for real, and is the result right in Linux?
+1086. Sites on apache: 'Add a site', 'Turn a site on or off', 'Domains of a site', 'Ask for a password on a site', 'Let a site use PHP', 'Send a site to an app' and 6 more done for real, and is the result right in Linux?
+1087. Wordpress: 'Install a ready-made site', 'New password for WordPress', 'Remove a ready-made site', 'All ready-made sites' done for real, and is the result right in Linux?
+1088. Nextcloud: 'Install a ready-made site', 'Remove a ready-made site', 'All ready-made sites' done for real, and is the result right in Linux?
+1089. Any web app: 'Install a ready-made site', 'Remove a ready-made site' done for real, and is the result right in Linux?
+1090. Wild certificate: 'Add a site', 'Certificate for all names of a domain' done for real, and is the result right in Linux?
+1091. Names at cloudflare: 'Set a name at Cloudflare', 'Remove a name at Cloudflare', 'Names at Cloudflare' done for real, and is the result right in Linux?
+1092. A website: 'Add a site', 'Add a domain to a site', 'Remove a domain from a site', 'Ask for a password on a site', 'Show a "back soon" page', 'Copy a site' and 4 more done for real, and is the result right in Linux?
+1093. Https for a website: 'Add a site', 'Make a test certificate', 'Always use HTTPS', 'Add your own certificate', 'Ask a company for a certificate', 'All certificates' done for real, and is the result right in Linux?
+1094. Web server settings: 'Add a site' done for real, and is the result right in Linux?
+1095. The web server itself: 'Add a site', 'Site settings', 'Edit settings', 'Stop or start', 'Reload settings', 'Restart' and 10 more done for real, and is the result right in Linux?
+1096. Free certificates: 'Add a site', 'Get a free certificate', 'Renew now', 'Renew one certificate', 'Automatic renewal on or off', 'Revoke a certificate' and 2 more done for real, and is the result right in Linux?
 
 ## Done for real: right-click menus
 
-1096. Right click on websites: 'Turn it off', 'Turn it on', 'Does it point here?', 'Check settings for mistakes', 'Reload settings', 'Restart' and 11 more done for real, and is the result right in Linux?
-1097. Right click on a database of MariaDB: does everything in its menu really do it?
-1098. Right click on a database of PostgreSQL: does everything in its menu really do it?
-1099. Right click on redis: 'Clients connected', 'Save to disk now', 'Status and memory use', 'Open Redis' done for real, and is the result right in Linux?
-1100. Right click on files: 'Rename', 'Put it back', 'Move to the Trash', 'Delete for good', 'Compress', 'Extract here' and 7 more done for real, and is the result right in Linux?
-1101. Right click on shares: 'Who's connected', 'Change who can use it', 'Stop sharing' done for real, and is the result right in Linux?
-1102. Right click on people: 'Lock', 'Unlock', 'Reset password', 'Add to a group', 'Make admin', 'Last admin actions' and 16 more done for real, and is the result right in Linux?
-1103. Right click on containers: 'CPU and memory', 'Logs', 'Restart', 'Stop', 'Why it stopped', 'Start' and 8 more done for real, and is the result right in Linux?
-1104. Right click on networking: 'Speed and errors', 'Traffic now', 'Stop python3', 'Its addresses', 'Who owns it', 'Which app uses it' and 1 more done for real, and is the result right in Linux?
-1105. Right click on firewall: 'Turn it off', 'Turn it on', 'Change it', 'Delete the rule', 'What it allows or blocks' done for real, and is the result right in Linux?
-1106. Right click on banned: 'Ban it for longer', 'Why it was banned', 'Unban it' done for real, and is the result right in Linux?
-1107. Right click on what changed: 'Undo it', 'Show the real command', 'Who did it' done for real, and is the result right in Linux?
-1108. Right click on services: 'Logs', 'Start at boot: turn off', 'Clear the failed mark', 'Check settings for mistakes', 'Reload settings', 'Stop' and 2 more done for real, and is the result right in Linux?
-1109. Right click on programs: 'Files it has open', 'Close it', 'Force close', 'Details' done for real, and is the result right in Linux?
-1110. Right click on packages: 'Hold it at this version', 'Let it update again', 'Turn it off', 'Turn it on', 'Remove it', 'What it is' and 3 more done for real, and is the result right in Linux?
-1111. Right click on a disk: 'Format it', 'Check for errors', 'Connect it', 'Biggest folders', 'Disconnect it' done for real, and is the result right in Linux?
-1112. Right click on swap: 'Turn it off' done for real, and is the result right in Linux?
-1113. Right click on one update: 'Hold it back', 'Install it now', 'What changes' done for real, and is the result right in Linux?
-1114. Right click on dns servers: 'Test it', 'Stop using it', 'Copy its address', 'Look up a name with it' done for real, and is the result right in Linux?
-1115. Right click on waiting mail: 'Clear waiting mail', 'Mail waiting', 'Retry waiting mail' done for real, and is the result right in Linux?
-1116. Right click on scheduled jobs: 'Run it now', 'Last run and result', 'Pause it', 'Resume it', 'Edit the time', 'Delete the job' done for real, and is the result right in Linux?
-1117. Right click on backups: 'Check it', 'Restore', 'Copy it elsewhere', 'Back up now', 'Delete it', 'Stop this backup' and 2 more done for real, and is the result right in Linux?
-1118. Right click on logs: 'Copy the line', 'Show the lines around it', 'Search for this error' done for real, and is the result right in Linux?
-1119. Right click on alerts: 'Snooze for 1 hour', 'Mark as seen' done for real, and is the result right in Linux?
-1120. Right click on the clock: 'Is the clock right?', 'Time servers used' done for real, and is the result right in Linux?
-1121. Right click on machines: 'Restart it', 'Make a snapshot', 'Make a new one of mweb', 'Go back to it', 'Stop it', 'Memory and processors' and 6 more done for real, and is the result right in Linux?
-1122. Right click on linux systems: 'Go inside', 'Limit its memory', 'Start with the server on or off', 'Stop it', 'Copy it', 'Start it' and 2 more done for real, and is the result right in Linux?
-1123. Right click on local network: 'Test the connection', 'Always give it this address', 'Stop its fixed address', 'Add a name for it', 'Block it in the firewall', 'Look it up' and 9 more done for real, and is the result right in Linux?
-1124. Right click on vpn devices: 'Add another device', 'Remove it', 'Show its settings' done for real, and is the result right in Linux?
-1125. Right click on mail server: 'New password', 'How big it may get', 'Away message', 'Another address for it', 'Lock it', 'Unlock it' and 10 more done for real, and is the result right in Linux?
-1126. Right click on monitoring: 'How often it could be reached', 'Stop watching it', 'Its traffic', 'Show its graphs', 'How fast it answered' done for real, and is the result right in Linux?
-1127. Right click on printers: 'Print a test page', 'Pause it', 'Delete it', 'Let it go on', 'Paper and two sides', 'For the whole network, or not' and 4 more done for real, and is the result right in Linux?
-1128. Right click on shared visits: 'Add another server', 'Take it out for now', 'Put it back', 'Remove it from the sharing' done for real, and is the result right in Linux?
-1129. Right click on shared address: 'Move the shared address', 'What must work', 'Stop taking over' done for real, and is the result right in Linux?
-1130. Right click on swarm: 'Its log', 'More or fewer copies', 'Restart it', 'New version', 'Remove it' done for real, and is the result right in Linux?
-1131. Right click on kubernetes: 'What's wrong in Kubernetes', 'Its log', 'More or fewer copies', 'Restart it', 'New version', 'Go back to the version before' and 3 more done for real, and is the result right in Linux?
-1132. Right click on git sites: 'Get the newest version now', 'Show an older version', 'How often it follows Git', 'Take it offline', 'Key for the repository' done for real, and is the result right in Linux?
-1133. Right click on ready made: 'Copy its address', 'New password', 'Keep copies of pages', 'Limit visits per second', 'Remove it' done for real, and is the result right in Linux?
-1134. Right click on apache sites: 'Turn it off', 'Turn it on', 'Domains', 'Ask for a password', 'Send it to an app', 'Logs' and 1 more done for real, and is the result right in Linux?
-1135. Right click on other dbs: 'Back it up', 'Bring a backup back', 'CPU and memory', 'Stop', 'Start', 'Remove it' and 1 more done for real, and is the result right in Linux?
-1136. Right click on synced and cloud: 'Make them the same now', 'Open the first folder', 'Stop keeping them the same', 'Copy something there', 'Bring something back', 'Disconnect it' and 1 more done for real, and is the result right in Linux?
-1137. Right click on about people: 'Limit memory and processor', 'Login hours', 'Change it', 'Remove it' done for real, and is the result right in Linux?
-1138. Right click on recorded people: 'Stop recording', 'Play it' done for real, and is the result right in Linux?
-1139. Right click on directory people: 'Put in a group', 'New password', 'Put somebody in', 'Remove this person' done for real, and is the result right in Linux?
-1140. Right click on registries and shop: 'Send an image to it', 'Who may use it', 'Start an app from it', 'Delete it from the registry', 'Log out', 'Start it' and 4 more done for real, and is the result right in Linux?
-1141. Right click on more networks: 'Remove it' done for real, and is the result right in Linux?
-1142. Right click on captures names and sleepers: 'Look at it', 'Delete it', 'Wake it', 'Forget it', 'Send the address now', 'Look it up' and 1 more done for real, and is the result right in Linux?
-1143. Right click on rules for outside: 'Remove the rule' done for real, and is the result right in Linux?
-1144. Right click on viruses and changes: 'Lock it away', 'Who changed what in j++', 'The changes are right' done for real, and is the result right in Linux?
-1145. Right click on own certs and the safe: 'Use it for a site', 'Make a new one with this name', 'Get it as a file', 'Delete it', 'Change it', 'Throw it out' and 1 more done for real, and is the result right in Linux?
-1146. Right click on upkeep things: 'Cut it now', 'Change it', 'No longer cut it', 'Remove it', 'Run it now', 'What is saved' and 5 more done for real, and is the result right in Linux?
-1147. Right click on on a whole machine: 'Unload it', 'Never load it', 'What was refused', 'Save its start', 'Lock it', 'Open it at every start' and 11 more done for real, and is the result right in Linux?
-1148. Right click on a pool: 'Take a snapshot', 'Bring files back', 'Look for broken data', 'Snapshots by themselves', 'Remove it' done for real, and is the result right in Linux?
+1097. Right click on websites: 'Turn it off', 'Turn it on', 'Does it point here?', 'Check settings for mistakes', 'Reload settings', 'Restart' and 11 more done for real, and is the result right in Linux?
+1098. Right click on a database of MariaDB: does everything in its menu really do it?
+1099. Right click on a database of PostgreSQL: does everything in its menu really do it?
+1100. Right click on redis: 'Clients connected', 'Save to disk now', 'Status and memory use', 'Open Redis' done for real, and is the result right in Linux?
+1101. Right click on files: 'Rename', 'Put it back', 'Move to the Trash', 'Delete for good', 'Compress', 'Extract here' and 7 more done for real, and is the result right in Linux?
+1102. Right click on shares: 'Who's connected', 'Change who can use it', 'Stop sharing' done for real, and is the result right in Linux?
+1103. Right click on people: 'Lock', 'Unlock', 'Reset password', 'Add to a group', 'Make admin', 'Last admin actions' and 16 more done for real, and is the result right in Linux?
+1104. Right click on containers: 'CPU and memory', 'Logs', 'Restart', 'Stop', 'Why it stopped', 'Start' and 8 more done for real, and is the result right in Linux?
+1105. Right click on networking: 'Speed and errors', 'Traffic now', 'Stop python3', 'Its addresses', 'Who owns it', 'Which app uses it' and 1 more done for real, and is the result right in Linux?
+1106. Right click on firewall: 'Turn it off', 'Turn it on', 'Change it', 'Delete the rule', 'What it allows or blocks' done for real, and is the result right in Linux?
+1107. Right click on banned: 'Ban it for longer', 'Why it was banned', 'Unban it' done for real, and is the result right in Linux?
+1108. Right click on what changed: 'Undo it', 'Show the real command', 'Who did it' done for real, and is the result right in Linux?
+1109. Right click on services: 'Logs', 'Start at boot: turn off', 'Clear the failed mark', 'Check settings for mistakes', 'Reload settings', 'Stop' and 2 more done for real, and is the result right in Linux?
+1110. Right click on programs: 'Files it has open', 'Close it', 'Force close', 'Details' done for real, and is the result right in Linux?
+1111. Right click on packages: 'Hold it at this version', 'Let it update again', 'Turn it off', 'Turn it on', 'Remove it', 'What it is' and 3 more done for real, and is the result right in Linux?
+1112. Right click on a disk: 'Format it', 'Check for errors', 'Connect it', 'Biggest folders', 'Disconnect it' done for real, and is the result right in Linux?
+1113. Right click on swap: 'Turn it off' done for real, and is the result right in Linux?
+1114. Right click on one update: 'Hold it back', 'Install it now', 'What changes' done for real, and is the result right in Linux?
+1115. Right click on dns servers: 'Test it', 'Stop using it', 'Copy its address', 'Look up a name with it' done for real, and is the result right in Linux?
+1116. Right click on waiting mail: 'Clear waiting mail', 'Mail waiting', 'Retry waiting mail' done for real, and is the result right in Linux?
+1117. Right click on scheduled jobs: 'Run it now', 'Last run and result', 'Pause it', 'Resume it', 'Edit the time', 'Delete the job' done for real, and is the result right in Linux?
+1118. Right click on backups: 'Check it', 'Restore', 'Copy it elsewhere', 'Back up now', 'Delete it', 'Stop this backup' and 2 more done for real, and is the result right in Linux?
+1119. Right click on logs: 'Copy the line', 'Show the lines around it', 'Search for this error' done for real, and is the result right in Linux?
+1120. Right click on alerts: 'Snooze for 1 hour', 'Mark as seen' done for real, and is the result right in Linux?
+1121. Right click on the clock: 'Is the clock right?', 'Time servers used' done for real, and is the result right in Linux?
+1122. Right click on machines: 'Restart it', 'Make a snapshot', 'Make a new one of mweb', 'Go back to it', 'Stop it', 'Memory and processors' and 6 more done for real, and is the result right in Linux?
+1123. Right click on linux systems: 'Go inside', 'Limit its memory', 'Start with the server on or off', 'Stop it', 'Copy it', 'Start it' and 2 more done for real, and is the result right in Linux?
+1124. Right click on local network: 'Test the connection', 'Always give it this address', 'Stop its fixed address', 'Add a name for it', 'Block it in the firewall', 'Look it up' and 9 more done for real, and is the result right in Linux?
+1125. Right click on vpn devices: 'Add another device', 'Remove it', 'Show its settings' done for real, and is the result right in Linux?
+1126. Right click on mail server: 'New password', 'How big it may get', 'Away message', 'Another address for it', 'Lock it', 'Unlock it' and 10 more done for real, and is the result right in Linux?
+1127. Right click on monitoring: 'How often it could be reached', 'Stop watching it', 'Its traffic', 'Show its graphs', 'How fast it answered' done for real, and is the result right in Linux?
+1128. Right click on printers: 'Print a test page', 'Pause it', 'Delete it', 'Let it go on', 'Paper and two sides', 'For the whole network, or not' and 4 more done for real, and is the result right in Linux?
+1129. Right click on shared visits: 'Add another server', 'Take it out for now', 'Put it back', 'Remove it from the sharing' done for real, and is the result right in Linux?
+1130. Right click on shared address: 'Move the shared address', 'What must work', 'Stop taking over' done for real, and is the result right in Linux?
+1131. Right click on swarm: 'Its log', 'More or fewer copies', 'Restart it', 'New version', 'Remove it' done for real, and is the result right in Linux?
+1132. Right click on kubernetes: 'What's wrong in Kubernetes', 'Its log', 'More or fewer copies', 'Restart it', 'New version', 'Go back to the version before' and 3 more done for real, and is the result right in Linux?
+1133. Right click on git sites: 'Get the newest version now', 'Show an older version', 'How often it follows Git', 'Take it offline', 'Key for the repository' done for real, and is the result right in Linux?
+1134. Right click on ready made: 'Copy its address', 'New password', 'Keep copies of pages', 'Limit visits per second', 'Remove it' done for real, and is the result right in Linux?
+1135. Right click on apache sites: 'Turn it off', 'Turn it on', 'Domains', 'Ask for a password', 'Send it to an app', 'Logs' and 1 more done for real, and is the result right in Linux?
+1136. Right click on other dbs: 'Back it up', 'Bring a backup back', 'CPU and memory', 'Stop', 'Start', 'Remove it' and 1 more done for real, and is the result right in Linux?
+1137. Right click on synced and cloud: 'Make them the same now', 'Open the first folder', 'Stop keeping them the same', 'Copy something there', 'Bring something back', 'Disconnect it' and 1 more done for real, and is the result right in Linux?
+1138. Right click on about people: 'Limit memory and processor', 'Login hours', 'Change it', 'Remove it' done for real, and is the result right in Linux?
+1139. Right click on recorded people: 'Stop recording', 'Play it' done for real, and is the result right in Linux?
+1140. Right click on directory people: 'Put in a group', 'New password', 'Put somebody in', 'Remove this person' done for real, and is the result right in Linux?
+1141. Right click on registries and shop: 'Send an image to it', 'Who may use it', 'Start an app from it', 'Delete it from the registry', 'Log out', 'Start it' and 4 more done for real, and is the result right in Linux?
+1142. Right click on more networks: 'Remove it' done for real, and is the result right in Linux?
+1143. Right click on captures names and sleepers: 'Look at it', 'Delete it', 'Wake it', 'Forget it', 'Send the address now', 'Look it up' and 1 more done for real, and is the result right in Linux?
+1144. Right click on rules for outside: 'Remove the rule' done for real, and is the result right in Linux?
+1145. Right click on viruses and changes: 'Lock it away', 'Who changed what in j++', 'The changes are right' done for real, and is the result right in Linux?
+1146. Right click on own certs and the safe: 'Use it for a site', 'Make a new one with this name', 'Get it as a file', 'Delete it', 'Change it', 'Throw it out' and 1 more done for real, and is the result right in Linux?
+1147. Right click on upkeep things: 'Cut it now', 'Change it', 'No longer cut it', 'Remove it', 'Run it now', 'What is saved' and 5 more done for real, and is the result right in Linux?
+1148. Right click on on a whole machine: 'Unload it', 'Never load it', 'What was refused', 'Save its start', 'Lock it', 'Open it at every start' and 11 more done for real, and is the result right in Linux?
+1149. Right click on a pool: 'Take a snapshot', 'Bring files back', 'Look for broken data', 'Snapshots by themselves', 'Remove it' done for real, and is the result right in Linux?
