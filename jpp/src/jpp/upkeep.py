@@ -360,6 +360,7 @@ def details(ui, pid, name):
         ui.say(f"{name} has ended.")
         return
     code, parent = system.run(["ps", "-o", "comm=", "-p", p[0]])
+    ui.inner("proc.about", str(pid))
     ui.page(f"The program {name}", table([("Number", str(pid)), ("Person", p[1]), ("Started by", f"{parent.strip()} (number {p[0]})"), ("Running for", p[4]), ("Threads", p[3]), ("Command", p[5].strip())]))
 
 

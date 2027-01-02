@@ -7,6 +7,7 @@ A list with one line for each thing, the classic view, is there too: right mouse
 import bisect
 import os
 import re
+import shlex
 import subprocess
 import threading
 import time
@@ -72,6 +73,10 @@ class Source:
 
     def tiles(self, ui):
         return []
+
+    def line(self):
+        """The Linux command that goes there or shows the same, or ""."""
+        return ""
 
     def up(self):
         """Where the box Up goes, or None when there is nothing above."""
@@ -412,6 +417,8 @@ In the input box you can type:
     /var/www or ../shop     goes to that folder
     new folder reports      and other plain English, like: zip shop, or who can open shop
     ls -l                   any Linux command, it runs in this folder
+    ./hello.sh              starts that program, and what it says stays until you press Enter
+    L                       the Linux shell, in this folder
 
 Everything here can be taken back: type undo."""
 
@@ -446,7 +453,7 @@ class Window:
         self.sel, self.scroll, self.buf, self.many, self.stale, self.land = 0, 0, "", set(), True, None
         self.several, self.anchor, self.wish, self.all = False, None, [], []
         self.aimed = self.result = None
-        self.first = True
+        self.first, self.told = True, ""
 
     @property
     def classic(self):
@@ -520,6 +527,10 @@ class Window:
                 self.sel = next((n for n, t in enumerate(found) if t.kind not in ("back",)), 0)
             self.first = False
             ui.folder = getattr(self.src, "path", None) or getattr(ui, "folder", None)
+            line = "" if self.src.picks else self.src.line()
+            if line and line != self.told:
+                ui.opened(f"Opened {self.src.where or self.src.title}", line)
+            self.told = line
         return True
 
     @property
@@ -769,6 +780,12 @@ class Window:
         path = getattr(src, "path", None) or getattr(ui, "folder", None) or os.path.expanduser("~")
         if words.isdigit() and 0 < int(words) <= len(self.all) and self.classic:
             return self.open(self.all[int(words) - 1])
+        if text == "L" and not src.picks:
+            self.do(ui.linux_shell)                     # in this folder
+            return False
+        if not src.picks and getattr(src, "path", None) and is_program(text, path):
+            self.do(ui.run_linux, text)
+            return False
         if is_a_path(text):
             where = os.path.normpath(os.path.join(path, os.path.expanduser(text)))
             if os.path.isdir(where):
@@ -797,6 +814,24 @@ class Window:
 
 def is_a_path(text):
     return text in ("~", "..", "/") or bool(re.match(r"(/|~/|\.\.?/)", text)) and " " not in text.replace("\\ ", "")
+
+
+def is_program(text, folder):
+    """./hello.sh: is that something to run in this folder? On a drive from Windows every file is marked as a program, so its
+    beginning counts, too: that of a script or of a program."""
+    if not text.startswith("./"):
+        return False
+    try:
+        words = shlex.split(text)
+        name = os.path.join(folder, words[0])
+        if len(words) != 1 or not os.path.isfile(name) or not os.access(name, os.X_OK):
+            return False
+        with open(name, "rb") as f:
+            return f.read(4).startswith((b"#!", b"\x7fELF"))
+    except PermissionError:                             # it may be run, but not read
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def listed(ui, src, **more):

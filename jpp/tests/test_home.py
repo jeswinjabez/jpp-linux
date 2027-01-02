@@ -267,14 +267,30 @@ class Home(unittest.TestCase):
         a.go_back()
         self.assertTrue(p.viewed.here)
 
+    def test_the_line_with_more_servers_has_its_own_row(self):
+        """Nothing in the box lies on top of something else, however many servers there are."""
+        for rows, cols in ((42, 124), (30, 100), (24, 80)):
+            for many in range(1, 17):
+                a = app(rows, cols)
+                p = lively(a, names=[f"web-{n:02}-with-a-long-name" for n in range(many)])
+                a.draw()
+                spots = [(row, x0, x1) for row, x0, x1, does in a.hot if does[0] == "server"]
+                self.assertEqual(len({row for row, _, _ in spots}), len(spots), (rows, cols, many))
+                more = [at for at in find_all(a, "more >") if at[0] >= min(row for row, _, _ in spots)]
+                self.assertEqual([row for row, x in more if row in {r for r, _, _ in spots}], [], (rows, cols, many))
+                if more:
+                    self.assertEqual((len(self.clicked(a, more[0])[0]), p.viewed.here), (1, True))
+                    a.last_click = 0, 0, 0
+                    self.assertEqual((self.clicked(a, *more[:1] * 2)[0][-1], p.viewed.here), ("Many servers", True), (rows, cols, many))
+
     # ---------- a click on a number or a picture goes to its own place ----------
     GOES = {"DISK": "Disks and swap", "LOGS": "Logs", "USERS": "People", "GROUPS": "Groups", "LOCKED": "People", "SITES": "Sites", "FREE": "Disks and swap", "BACKUP": "Backups and snapshots",
             "SHARES": "Network shares", "PORTS": "Ports", "VPN": "VPN", "PING": "Test a connection", "UPDATES": "Updates and sources", "CERTS": "HTTPS certificates",
             "SSH": "Remote login", "FIREWALL": "Firewall", "FAILED LOGINS": "Who logged in", "ONLINE": "Many servers", "VMS": "Virtual machines", "PODS": "Kubernetes"}
     STARTS = {"UP": ("proc.top", "cpu"), "RUNNING": ("apps.state", "running"), "STOPPED": ("apps.state", "stopped")}
 
-    def test_a_picture_only_chooses_its_box(self):
-        """One click or two on the dots: the box is chosen, and nothing opens. The numbers and words under them are for that."""
+    def test_a_picture_opens_its_box_with_a_double_click(self):
+        """One click on the dots chooses the box, and two open the box itself, never a place inside it."""
         def boxes(a):
             return [(y, x) for y, ln in enumerate(a.scr.lines()) for x, ch in enumerate(ln) if y > 4 and "\u2800" < ch < "\u2900"]
         for fine in (True, False):
@@ -290,9 +306,15 @@ class Home(unittest.TestCase):
                     with self.subTest(fine=fine, place=(y, x), button=button):
                         if any(row == y and x0 <= x < x1 and does[0] == "server" for row, x0, x1, does in a.hot):
                             continue                        # the small bar next to a server belongs to its line
-                        crumbs, started = self.clicked(a, *[(y, x)] * (2 if button == "double" else 1))
-                        self.assertEqual((len(crumbs), started), (1, []))
                         at = self.box_at(a, y, x)
+                        crumbs, started = self.clicked(a, *[(y, x)] * (2 if button == "double" else 1))
+                        if button == "double" and at is not None:
+                            it = a.stack[0].items[at]
+                            self.assertEqual((crumbs[1:], started), ([it.title] if it.title != "Favorites" else crumbs[1:2], []))
+                            a.stack, a.opened_at = a.stack[:1], (0, 0)
+                            a.draw()
+                            continue
+                        self.assertEqual((len(crumbs), started), (1, []))
                         if at is not None:
                             self.assertEqual((a.stack[0].sel, a.stack[0].marked), (at, True))
 
@@ -326,7 +348,10 @@ class Home(unittest.TestCase):
                         a.draw()
                         y, x = next((y, m.start()) for y, ln in enumerate(a.scr.lines()) if y > 5 for m in re.finditer(rf"\b{word}", ln))
                         crumbs, started = self.clicked(a, *[(y + below, x)] * twice)
-                        if word in self.STARTS:
+                        if twice == 1:                      # one click only chooses the box
+                            self.assertEqual((len(crumbs), started, a.stack[0].marked), (1, [], True))
+                            self.assertIn(a.click(y, x), (a.stack[0].sel,))
+                        elif word in self.STARTS:
                             self.assertEqual(started, [self.STARTS[word]])
                         else:
                             self.assertEqual((crumbs[-1], started), (self.GOES[word], []))
@@ -341,7 +366,8 @@ class Home(unittest.TestCase):
             self.assertIn("AVG 5.0  VOLUME 1.2 MB", inside(a, "Apps and websites")[10])
             for word in ("REQUESTS / MIN", "VOLUME", "AVG"):        # they belong to the picture
                 self.assertEqual(len(self.clicked(a, find(a, word))[0]), 1)
-                a.stack, a.spent, a.last_click = a.stack[:1], None, (0, 0, 0)
+                self.assertEqual(self.clicked(a, *[find(a, word)] * 2)[0][1:], ["Apps and websites"])
+                a.stack, a.spent, a.last_click, a.opened_at = a.stack[:1], None, (0, 0, 0), (0, 0)
                 a.draw()
 
     def test_the_bars_are_measured_against_the_average(self):
@@ -437,8 +463,28 @@ class Home(unittest.TestCase):
             lively(a).view = "web1"
             a.draw()
             with mock.patch("jpp.app.servers.work_there") as asks:
-                crumbs, started = self.clicked(a, find(a, word))
+                self.assertEqual((len(self.clicked(a, find(a, word))[0]), asks.called), (1, False), word)
+                a.last_click = 0, 0, 0
+                crumbs, started = self.clicked(a, *[find(a, word)] * 2)
             self.assertEqual((asks.called, len(crumbs) == 1, started), (there, there, []), word)
+
+    def test_more_clicks_after_a_double_click_dont_count(self):
+        """Four quick clicks on a number open its place, and nothing that is under the pointer by then."""
+        a = app(42, 124)
+        lively(a)
+        a.draw()
+        crumbs, started = self.clicked(a, *[find(a, "UPDATES")] * 4)
+        self.assertEqual((crumbs[-1], started), ("Updates and sources", []))
+
+    def test_one_click_is_enough_in_the_line_at_the_top(self):
+        a = app(42, 124)
+        lively(a)
+        a.draw()
+        top = {does[1]: (row, x0) for row, x0, x1, does in a.hot if does[0] == "open" and does[1] in ("alerts", "servers")}
+        with mock.patch.object(a, "switch_server") as asks, mock.patch.object(a, "show_health") as shows:
+            for name, at in top.items():
+                self.clicked(a, at)
+                self.assertTrue((asks if name == "servers" else shows).called, name)
 
     def test_the_lists_of_what_runs_and_what_is_stopped(self):
         a = app(42, 124)

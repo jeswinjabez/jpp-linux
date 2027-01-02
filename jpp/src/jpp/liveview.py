@@ -368,6 +368,7 @@ class Window:
     # ---------- one round after the other ----------
     def run(self):
         ui = self.ui
+        ui.on_screen(page=False)
         behind = ui.backdrop
         self.meter.look()
         self.meter.cpus.extend(ui.live.pulse.here.cpus)         # what the home screen measured already

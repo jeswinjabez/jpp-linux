@@ -187,7 +187,7 @@ def _():
     d("p13", "apt-get install -y tmux >/dev/null 2>&1; printf 'set -g mouse on\\n' > /root/.tmux.conf")
     t = start("p13", cmd=["tmux", "new", "j++"])
     r, c = t.find("USERS")[0]
-    t.mouse(r, c + 1)
+    t.mouse(r, c + 1, count=2)
     t.read(0.6, 3)
     assert t.crumbs()[-1:] == ["People"], t.text()
     t.click("\u25c4 Back", dx=3)

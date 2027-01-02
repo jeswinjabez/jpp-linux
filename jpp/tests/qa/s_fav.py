@@ -117,12 +117,16 @@ def _():
     assert "Add a person" in " ".join(box(t)), t.text()
 
 
-@check(FAV, "Does one click on a name in the box open it, and does Back lead Home again?")
+@check(FAV, "Does one click on a name in the box only choose the box, and a double click open it, and does Back lead Home again?")
 def _():
     t = NOW["t"]
     t.home()
     r, c = [p for p in t.find("Logs") if p[0] > 15][0]
     t.mouse(r, c + 1)
+    time.sleep(0.65)
+    t.read(0.2, 2)
+    assert t.at_home() and not t.crumbs(), t.text()
+    t.mouse(r, c + 1, count=2)
     t.read(0.5, 4)
     assert t.crumbs()[-1:] == ["Logs"], t.text()
     t.click("\u25c4 Back", dx=3)
@@ -130,12 +134,16 @@ def _():
     assert t.at_home(), t.text()
 
 
-@check(FAV, "Does a click on a pinned job start it, and Back lead Home without a change?")
+@check(FAV, "Does one click on a pinned job start nothing, a double click start it, and Back lead Home without a change?")
 def _():
     t = NOW["t"]
     t.home()
     r, c = [p for p in t.find("Add a person") if p[0] > 15][0]
     t.mouse(r, c + 1)
+    time.sleep(0.65)
+    t.read(0.2, 2)
+    assert t.at_home() and not t.crumbs(), t.text()
+    t.mouse(r, c + 1, count=2)
     t.read(0.5, 4)
     assert "Add a person" in t.crumbs()[-1], t.text()
     t.click("\u25c4 Back", dx=3)

@@ -20,6 +20,7 @@ import time
 from . import loglines, system
 from .loglines import fold, widths
 from .theme import S, asc
+from .trail import quote
 from .ui import Here, Place, clean, pointer, shorten
 
 BIG = 8_000_000                 # bytes. A bigger file shows its end or its start, and can't be changed here
@@ -1225,6 +1226,7 @@ def open_file(ui, path, find="", line=None, tell=""):
         return
     window = prepare(ui, path, find, line)
     if window:
+        ui.opened(f"Opened {path}", ("" if os.access(path, os.R_OK) else "sudo ") + f"less {quote(path)}")
         ui.read(window, tell)
 
 

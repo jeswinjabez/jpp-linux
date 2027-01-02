@@ -153,7 +153,10 @@ class Walk:
     def ask(self, name, question, default="", check=None, given=None, secret=False, optional=False, blank="", quiet=False):
         """A typed answer. check(text) gives a reason in plain words when it can't be right.
         blank: what an empty answer means. quiet: leave it out of the summary."""
-        return self._answer(Field(self._key(name), "secret" if secret else "text", question, default, check, optional, blank=blank, quiet=quiet), given)
+        answer = self._answer(Field(self._key(name), "secret" if secret else "text", question, default, check, optional, blank=blank, quiet=quiet), given)
+        if secret:
+            self.ui.keep_out(answer)
+        return answer
 
     def pick(self, name, options, given=None, hint="", empty="There's nothing to pick from."):
         """A choice. options: texts, or (value, text) pairs. Returns the value."""

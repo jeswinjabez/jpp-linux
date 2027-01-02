@@ -12,6 +12,7 @@ from .folders import Source, Tile, sizes
 from .steps import look
 from .theme import S
 from .things import Thing
+from .trail import quote
 
 TEXT = re.compile(r"(?i)\.(txt|log|md|conf|cfg|cnf|ini|json|xml|ya?ml|toml|html?|css|m?js|ts|jsx|tsx|vue|py|sh|bash|zsh|php|pl|rb|go|rs|c|h|cpp|java|lua|sql|csv|tsv|service|timer|socket|mount|target|rules|env|list|sources|"
                   r"pem|crt|cer|csr|key|pub|asc|diff|patch|properties|desktop|htaccess|gitignore|template|j2|tf|lock|rst|tex|ovpn|network|link|netdev|zone|bak|old|orig|save|dist|sample|example)(\.\d+)?$")
@@ -71,6 +72,9 @@ class Folder(Source):
         self.name, self.picks = os.path.basename(path) or "/", picks
         if picks:
             self.can = frozenset()
+
+    def line(self):
+        return f"cd {quote(self.path)}"
 
     def crumbs(self, ui):
         return ["j++", "Files and storage", "Browse files", self.name]
@@ -145,6 +149,9 @@ class Sizes(Source):
         self.name = os.path.basename(path) or "/"
         self.whole = 0
 
+    def line(self):
+        return f"{'' if os.access(self.path, os.R_OK | os.X_OK) else 'sudo '}du -xh --max-depth=1 {quote(self.path)} | sort -h"
+
     def crumbs(self, ui):
         return ["j++", "Files and storage", "Folder size", self.name]
 
@@ -185,6 +192,9 @@ class Trash(Source):
 
     title, can, note = "Trash", frozenset({"trash", "several"}), "The Trash is empty."
     where = ""
+
+    def line(self):
+        return f"ls -la {quote(files.TRASH)}"
 
     def crumbs(self, ui):
         return ["j++", "Files and storage", "Trash"]
@@ -270,6 +280,10 @@ class Packed(Source):
         self.title = self.name = os.path.basename(inner.rstrip("/")) or os.path.basename(path)
         self.where = path + ("  " + S["sep"] + "  " + inner if inner else "")
         self.path = None
+
+    def line(self):
+        name = quote(self.file)
+        return f"unzip -l {name}" if self.file.lower().endswith(".zip") else f"tar -tvf {name}" if ".t" in self.file.lower() else f"7z l {name}"
 
     def crumbs(self, ui):
         return ["j++", "Files and storage", "Compress", self.name]

@@ -2,7 +2,7 @@
 from qa import *
 import datetime
 B = sys.argv[1] if len(sys.argv) > 1 else "h1"
-HOME, CLOCK, BACK = "Home screen", "Clock", "Way back"
+HOME, CLICKS, CLOCK, BACK = "Home screen", "Home screen: one click and two", "Clock", "Way back"
 T = lambda: NOW["t"]
 LEGENDS = ("can't be undone", "asks first", "ask first", "can\u2019t be undone", "Enter opens", "enter opens", "ask anything in plain")
 
@@ -94,12 +94,183 @@ for name, at in PICTURES.items():
             t = fresh()
             r, left = corner(t, name)
             for dy in (0, 1, 2):
-                for button, count in ((0, 1), (0, 2)):
-                    t.mouse(r + at[0] - 1 + dy, left + at[1], button, count)
-                    time.sleep(0.65)
-                    t.read(0.1, 1)
-                    assert t.at_home() and chosen(t, name) and not t.has("Esc  ") and not t.crumbs(), (dy, button, count, t.text())
-        check(HOME, f"Does a click and a double click on the picture of {name.title()} only choose the box, and open nothing?")(picture)
+                t.mouse(r + at[0] - 1 + dy, left + at[1])
+                time.sleep(0.65)
+                t.read(0.1, 1)
+                assert t.at_home() and chosen(t, name) and not t.has("Esc  ") and not t.crumbs(), (dy, t.text())
+            t.mouse(r + at[0], left + at[1], count=2)
+            t.read(0.4, 4)
+            assert t.crumbs() == ["Home", AREA[name]], t.text()                 # the box itself, and never a place inside it
+        check(HOME, f"Does one click on the picture of {name.title()} only choose the box, and a double click open {AREA[name]}?")(picture)
+
+
+for name in BOXES:
+    def nothing(name=name):
+        """One slow click after the other all over the box."""
+        t = fresh()
+        r, left = corner(t, name)
+        for row in range(r, r + 13, 2):
+            for col in (3, 10, 15, 21, 26):
+                does_switch = name == "MACHINES" and row < r + 10        # the names of the servers are the one exception
+                if does_switch:
+                    continue
+                t.mouse(row, left + col, quiet=0.02, most=0.1)
+                time.sleep(0.05)
+                t.mouse(4, 0, quiet=0.02, most=0.1)                       # somewhere else, so that two never count as a double click
+        t.read(0.5, 3)
+        assert t.at_home() and not t.crumbs(), t.text()
+        t.mouse(r, left + 4)
+        t.read(0.2, 2)
+        assert chosen(t, name), t.text()
+    check(CLICKS, f"One click after the other all over the box {name.title()} (picture, name, numbers, empty places): does nothing ever open?")(nothing)
+
+
+@check(CLICKS, "One click chooses a box: does Enter then open that box, and do the arrows go on from it?")
+def _():
+    t = fresh()
+    r, left = corner(t, "NETWORK")
+    t.mouse(r + 3, left + 12)
+    t.key("enter", quiet=0.4)
+    assert t.crumbs() == ["Home", "Network"], t.text()
+    t.home()
+    r, left = corner(t, "NETWORK")
+    t.mouse(r + 3, left + 12)
+    t.key("right", quiet=0.3)
+    assert chosen(t, "SECURITY"), t.text()
+
+
+@check(CLICKS, "Two slow clicks (one second apart) on VPN: does nothing open?")
+def _():
+    t = fresh()
+    r, c = place_of(t, "VPN", 0)[0]
+    t.mouse(r, c + 1)
+    time.sleep(1)
+    t.mouse(r, c + 1)
+    t.read(0.5, 3)
+    assert t.at_home() and not t.crumbs(), t.text()
+
+
+@check(CLICKS, "Two quick clicks on two different numbers: does nothing open, and is the box of the second one chosen?")
+def _():
+    t = fresh()
+    a, b = place_of(t, "DISK", 0)[0], place_of(t, "PORTS", 0)[0]
+    t.mouse(a[0], a[1] + 1, quiet=0.02, most=0.05)
+    t.mouse(b[0], b[1] + 1)
+    t.read(0.5, 3)
+    assert t.at_home() and not t.crumbs() and chosen(t, "NETWORK"), t.text()
+
+
+@check(CLICKS, "Four quick clicks on UP: does Live view open, and nothing in it start?")
+def _():
+    t = fresh()
+    r, c = place_of(t, "UP", 0)[0]
+    t.mouse(r, c, count=4)
+    t.read(0.8, 5)
+    assert t.crumbs()[-1:] == ["Live view"] and not re.search(r"End task|Go ahead|\(y/n\)", t.text()), t.text()
+
+
+@check(CLICKS, "The same box clicked once with the mouse and then opened with its number key or Enter: does the keyboard work as before?")
+def _():
+    t = fresh()
+    r, left = corner(t, "SECURITY")
+    t.mouse(r + 3, left + 12)
+    t.read(0.2, 2)
+    t.key("2", quiet=0.2)
+    t.key("enter", quiet=0.5)
+    assert t.crumbs() == ["Home", "People"] or t.crumbs()[:1] == ["Home"] and not t.at_home(), t.text()
+
+
+@check(CLICKS, "Something typed in the search box and then one click on a box: does nothing open?")
+def _():
+    t = fresh()
+    r, left = corner(t, "NETWORK")
+    t.type("fire")
+    t.key("esc", quiet=0.3)
+    t.mouse(r + 3, left + 12)
+    t.read(0.7, 3)
+    assert t.at_home() and not t.crumbs(), t.text()
+
+
+@check(CLICKS, "Back from a box by a double click on Back: does the second click not open something on the home screen?")
+def _():
+    t = fresh()
+    r, c = place_of(t, "PORTS", 0)[0]
+    t.mouse(r, c + 1, count=2)
+    t.read(0.6, 4)
+    t.click("\u25c4 Back", dx=3, count=2)
+    t.read(0.8, 4)
+    assert t.at_home() and not t.crumbs(), t.text()
+
+
+@check(CLICKS, "Does the wheel over the boxes open nothing?")
+def _():
+    t = fresh()
+    r, left = corner(t, "NETWORK")
+    for b in (64, 65, 64, 65):
+        t.mouse(r + 3, left + 12, button=b)
+    t.read(0.5, 3)
+    assert t.at_home() and not t.crumbs(), t.text()
+
+
+@check(CLICKS, "Does one click leave nothing in the History and change nothing on the server?")
+def _():
+    t = fresh()
+    n = d(B, "cat /root/.local/share/jpp/history.jsonl 2>/dev/null | wc -l")
+    for name in ("VPN", "PORTS", "BACKUP", "UPDATES"):
+        r, c = place_of(t, name, 0)[0]
+        t.mouse(r, c + 1)
+        time.sleep(0.65)
+    t.read(0.3, 3)
+    assert t.at_home() and d(B, "cat /root/.local/share/jpp/history.jsonl 2>/dev/null | wc -l") == n
+
+
+@check(CLICKS, "Does the right button on a box still show its menu after one click?")
+def _():
+    t = fresh()
+    r, left = corner(t, "NETWORK")
+    t.mouse(r + 3, left + 12, button=2)
+    t.read(0.4, 3)
+    assert t.has("More jobs"), t.text()
+    t.key("esc", quiet=0.3)
+
+
+@check(CLICKS, "In a window of 80 x 24: does one click only choose there, too, and a double click open?")
+def _():
+    t = put("t", size=(80, 24))
+    r, c = [p for p in t.find("NETWORK") if p[0] > 2][0]
+    t.mouse(r, c + 1)
+    t.read(0.7, 3)
+    assert t.at_home() and not t.crumbs(), t.text()
+    time.sleep(0.6)
+    t.mouse(r, c + 1, count=2)
+    t.read(0.5, 3)
+    assert t.crumbs()[-1:] == ["Network"], t.text()
+    NOW.pop("t").end()
+
+
+@check(CLICKS, "Alerts and Settings at the top, and the keys at the bottom: is one click still enough there?")
+def _():
+    t = fresh()
+    for word in ("Settings", "actions", "help"):
+        t.click(word)
+        t.read(0.4, 3)
+        assert not t.at_home(), (word, t.text())
+        t.home()
+
+
+@check(CLICKS, "Does the help say how it works now, the short one (?) and the whole guide: one click chooses, a double click opens?")
+def _():
+    t = fresh()
+    t.key("?", quiet=0.5)
+    assert t.has("one click only chooses, a double click opens"), t.text()
+    t.home()
+    t.type("help", quiet=0.2)
+    t.key("enter", quiet=0.5)
+    seen = ""
+    for _ in range(12):
+        seen += " ".join(t.text().split()) + " "
+        t.key("pgdn", quiet=0.1)
+    assert re.search(r"(?i)one click chooses a box", re.sub(r"[\u2500-\u259f] ?", "", seen)), seen[:3000]
 
 GOES = [("DISK", 0, "Files and storage > Disks and swap"), ("UP", 0, "Live view"), ("LOGS", 0, "Keep it running > Logs"), ("USERS", 0, "People and access > People"), ("GROUPS", 0, "People and access > Groups"), ("LOCKED", 0, "People and access > People"),
         ("RUNNING", 0, "Running"), ("STOPPED", 0, "Stopped"), ("SITES", 0, "Websites > Sites"), ("FREE", 0, "Files and storage > Disks and swap"),
@@ -119,8 +290,12 @@ def place_of(t, name, nth):
 def open_number(name, nth, want, line=0):
     t = fresh()
     (r, c), one = place_of(t, name, nth)
+    t.mouse(r + line, c + (0 if line else 1), quiet=0.05, most=0.3)
+    time.sleep(0.65)
+    t.read(0.1, 1)
+    assert t.at_home() and not t.crumbs(), ("one click opened it", t.text())
     began = time.monotonic()
-    t.mouse(r + line, c + (0 if line else 1), quiet=0.05, most=0.2)
+    t.mouse(r + line, c + (0 if line else 1), count=2, quiet=0.05, most=0.2)
     t.read(until=lambda: not t.at_home(), most=12)
     took = time.monotonic() - began
     t.read(0.3, 6)
@@ -136,7 +311,7 @@ for name, nth, want in GOES:
         open_number(name, nth, want, 1)                       # the value under it, too
         assert took < 2, f"{took:.1f} s"
         return f"{took:.2f} s, {' > '.join(t.crumbs())}"
-    check(HOME, f"Does one click on {plain} open {want.split('|')[0].split(' > ')[-1]} within 2 seconds?")(goes)
+    check(HOME, f"Does one click on {plain} only choose the box, and a double click open {want.split('|')[0].split(' > ')[-1]} within 2 seconds?")(goes)
     def back(name=name, nth=nth, want=want):
         t, _ = open_number(name, nth, want)
         assert t.has("Back"), t.text()
@@ -147,7 +322,7 @@ for name, nth, want in GOES:
         t.key("esc")
         t.read(0.2, 3)
         assert t.at_home(), ("Esc", t.text())
-    check(BACK, f"Opened with a click on {plain}: does one click on Back (and also one Esc) lead straight back to Home?")(back)
+    check(BACK, f"Opened with a double click on {plain}: does one click on Back (and also one Esc) lead straight back to Home?")(back)
 
 
 def truth(name, cmd, nth=0, same=None, also=""):

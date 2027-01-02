@@ -35,6 +35,8 @@ def action(name):
 
         @functools.wraps(fn)
         def run(ui, target=None, **said):
+            if target is not None and hasattr(ui, "inner"):
+                ui.inner(name, target)
             return fn(ui, target, **said) if takes_all else fn(ui, target)
         ACTIONS[name] = run
         return run
