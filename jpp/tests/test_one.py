@@ -88,6 +88,16 @@ class TwoAdmins(InAFolder):
         self.assertIn("was changed again after that", str(ui.confirmed[-1]))
         self.assertIn("by hand", self.text())
 
+    def test_the_last_change_has_no_undo(self):
+        ui = QuietApp()
+        self.job(ui)
+        history.add("The failed mark of getty@tty1 is gone.", "systemctl reset-failed getty@tty1")
+        actions.history_undo(ui)
+        asked = str(ui.confirmed[-1])
+        self.assertIn("The last thing you did has no Undo: The failed mark of getty@tty1 is gone. This is the one before it.", asked)
+        self.assertNotIn("can't be undone", asked)
+        self.assertEqual(self.text(), "a\n")
+
     def test_two_histories_at_once(self):
         script = f"import sys; sys.path.insert(0, {os.path.dirname(os.path.dirname(history.__file__))!r}); from jpp import history; history.DIR={self.at!r}; history.FILE={history.FILE!r}\nfor n in range(40): history.add(f'{{sys.argv[1]}} {{n}}', 'x', look=True); history.mark_undone(0)"
         both = [subprocess.Popen(["python3", "-B", "-c", script, who]) for who in "ab"]

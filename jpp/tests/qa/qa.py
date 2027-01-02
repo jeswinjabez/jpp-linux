@@ -71,6 +71,7 @@ class J(Term):
                 self.read(until=lambda: not self.has("One moment"), most=20)
                 if self.at_home() and not self.has("Esc no"):
                     break
+            self.read(until=lambda: not self.has("This is being done right now"), most=60)             # a job that works on the server is not stopped by Esc
             self.key("esc", quiet=0.12, most=2)
         else:
             raise AssertionError("no way home:\n" + self.text())
@@ -105,7 +106,7 @@ def run(name, only=""):
                 kept[x["question"]] = x
         only = ""
     out = open(O + f"results/{name}{'-' + re.sub('[^a-z0-9]+', '-', only.lower()) if only else ''}.jsonl", "w")
-    bad = 0
+    bad = done = 0
     for n, (area, question, fn) in enumerate(CHECKS, 1):
         if question in kept:
             out.write(json.dumps({**kept[question], "n": n}) + "\n")
@@ -113,6 +114,7 @@ def run(name, only=""):
         if only and not re.search(only, area + " " + question + " " + fn.__name__):
             continue
         began, ok, note = time.monotonic(), True, ""
+        done += 1
         try:
             note = fn() or ""
         except AssertionError as e:
@@ -131,4 +133,4 @@ def run(name, only=""):
         out.write(json.dumps({"suite": name, "n": n, "area": area, "question": question, "ok": ok, "note": str(note), "seconds": round(time.monotonic() - began, 2)}) + "\n")
         out.flush()
         print(("ok   " if ok else "BAD  ") + f"{n} {area}: {question}" + (f"   [{str(note).splitlines()[0][:150]}]" if note else ""), flush=True)
-    print(f"{name}: {len([1 for c in CHECKS])} checks, {bad} bad")
+    print(f"{name}: {len(CHECKS)} checks, {done} done now, {len(kept)} kept, {bad} bad")

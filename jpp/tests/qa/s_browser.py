@@ -72,7 +72,7 @@ def _():
 
 @check(BR, "Can something be typed in the search field of DuckDuckGo at once, and is it easy to read (dark on light)?")
 def _():
-    t = NOW["t"]
+    t = NOW.get("t") or start()
     t.read(0.5, 3)
     t.type("debian linux")
     assert t.wait("debian linux", 3) is not None, t.text()
@@ -81,7 +81,7 @@ def _():
 
 @check(BR, "Does Enter show the results within 5 seconds?")
 def _():
-    t = NOW["t"]
+    t = NOW.get("t") or start()
     began = time.monotonic()
     t.key("enter")
     assert t.wait("debian.org", 10) is not None, t.text()
@@ -92,7 +92,7 @@ def _():
 
 @check(BR, "Does one click on a result open that website?")
 def _():
-    t = NOW["t"]
+    t = NOW.get("t") or start()
     t.read(0.5, 3)
     was = t.lines()[0:6]
     at = [(r, c) for r, c in t.find("Debian") if r > 8 and t.colours(r, c)[0][0] > 200 and t.colours(r, c)[0][2] < 120]
@@ -105,7 +105,7 @@ def _():
 
 @check(BR, "Does a click on Back show the results again, and Forward the website again?")
 def _():
-    t = NOW["t"]
+    t = NOW.get("t") or start()
     t.click("\u25c4 Back", dx=3)
     assert t.wait("debian.org", 8) is not None and t.has("DuckDuckGo") or t.wait("debian linux", 5) is not None, t.text()
     t.click("Forward")
@@ -115,7 +115,7 @@ def _():
 
 @check(BR, "Does the button 'Start page' lead to DuckDuckGo again from anywhere?")
 def _():
-    t = NOW["t"]
+    t = NOW.get("t") or start()
     t.click("Start page")
     t.read(until=lambda: t.has("lite.duckduckgo.com") and not t.has("Opening"), most=10)
     assert t.has("lite.duckduckgo.com"), t.text()
@@ -123,7 +123,7 @@ def _():
 
 @check(BR, "Are Back, Forward, Reload, Start page and Close there as buttons, Back and Close in orange?")
 def _():
-    t = NOW["t"]
+    t = NOW.get("t") or start()
     for w in ("Back", "Forward", "Reload", "Start page", "Close"):
         assert t.has(w), (w, t.text())
     for w in ("\u25c4 Back", "Close"):
@@ -134,7 +134,7 @@ def _():
 
 @check(BR, "Does one click on Close leave the Browser within 1 second, back to where it was opened?")
 def _():
-    t = NOW["t"]
+    t = NOW.get("t") or start()
     began = time.monotonic()
     t.click("Close", quiet=0.05, most=0.2)
     t.read(until=lambda: t.crumbs() == ["Home", "Apps and websites"], most=8)
@@ -145,10 +145,10 @@ def _():
 
 @check(BR, "Does Esc leave the Browser, too?")
 def _():
-    t = NOW["t"]
+    t = NOW.get("t") or start()
     t.home()
     go(L + "search.html", "Second point")
-    t = NOW["t"]
+    t = NOW.get("t") or start()
     t.key("esc", quiet=0.4)
     t.read(0.3, 3)
     assert t.at_home(), t.text()
@@ -615,5 +615,5 @@ def _():
 
 
 if __name__ == "__main__":
-    d(B, "systemctl is-active docker >/dev/null; id anita >/dev/null; pgrep -f 'http.server 8099' >/dev/null || (nohup python3 -m http.server 8099 -d /root/pages >/dev/null 2>&1 &)")
+    d(B, "systemctl is-active docker >/dev/null; id anita >/dev/null; ss -ltn | grep -q ':8099 ' || (nohup python3 -m http.server 8099 -d /root/pages >/dev/null 2>&1 &)")
     run("browser", sys.argv[2] if len(sys.argv) > 2 else "")

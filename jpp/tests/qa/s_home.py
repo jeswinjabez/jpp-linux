@@ -169,7 +169,8 @@ truth("PORTS", "ss -Htuln | awk '{print $1, $5}' | sed 's/.*:/&/' | awk '{n=spli
 truth("VPN", "ip -br link | grep -qE '^(wg|tun)' && echo ON || echo OFF")
 truth("SSH", "systemctl is-active -q ssh && echo ON || echo OFF")
 truth("UPDATES", "apt list --upgradable 2>/dev/null | grep -c /", same=lambda a, b: int(number(a)) == int(b))
-truth("ONLINE", "python3 -c \"import json, os; p = '/etc/jpp/servers.json'; n = 1 + (len(json.load(open(p))) if os.path.exists(p) else 0); print(f'{n}/{n}')\"")
+truth("ONLINE", "python3 -c \"import json, os, subprocess as s; p = '/etc/jpp/servers.json'; all = json.load(open(p)) if os.path.exists(p) else []; "
+      "up = [x for x in all if s.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=4', '-p', str(x['port']), x['user'] + '@' + x['host'], 'true'], stdin=s.DEVNULL, stderr=s.DEVNULL).returncode == 0]; print(f'{1 + len(up)}/{1 + len(all)}')\"")
 truth("VMS", "echo 0")
 truth("PODS", "echo 0")
 truth("RUNNING", "docker ps -q | wc -l", same=lambda a, b: int(a) >= int(b))

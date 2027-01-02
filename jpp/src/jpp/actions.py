@@ -593,7 +593,7 @@ def history_undo(ui, target=None):
         ui.say("There's nothing to undo yet.")
         return
     later = [x for x in history.load()[i + 1:] if not x["what"].startswith("Undid: ") and not x.get("undone")]
-    undo_entry(ui, i, r, [f"The last thing you did can't be undone: {later[-1]['what'].rstrip('.')}. This is what was done before that.", ""] if later else ())
+    undo_entry(ui, i, r, [f"The last thing you did has no Undo: {later[-1]['what'].rstrip('.')}. This is the one before it.", ""] if later else ())
 
 
 def undo_entry(ui, i, r, lines=()):
