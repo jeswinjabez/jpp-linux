@@ -153,6 +153,10 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `tests/`: `cd tests && python3 -m unittest` (`machine_test.py`, `areas_test.py` with the other `areas_*.py`, and `menus_test.py` change and break a throwaway machine on purpose, see the top of those files)
 - `TESTING.md`: how to test in a Debian virtual machine
 
+## Help with j++
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to report a bug, suggest something and change the code. Security problems go to us privately: [SECURITY.md](SECURITY.md).
+
 ## License
 
 Copyright 2026 Jeswin Jabez J. Apache License 2.0, see [LICENSE](LICENSE). What was published before under the MIT license stays so.
