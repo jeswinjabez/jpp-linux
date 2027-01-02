@@ -37,7 +37,7 @@ Then clear the screen with the secret key: `clear`, and close the window.
 ## 4. Start it the first time
 
 **Actions**, **apt install page**, **Run workflow**, and the green button. It takes about a minute. A green tick means the
-page is there: `https://jeswinjabez.github.io/jpp-linux/`
+page is there: `https://jeswinjabez.github.io/jplusplus/`
 
 The page has every version that is attached to a published release as `jpp_..._all.deb`. When you attach a file later, click
 **Run workflow** again.

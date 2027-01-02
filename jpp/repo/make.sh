@@ -3,7 +3,7 @@
 #
 #   sh make.sh DEBS OUT ADDRESS
 #   DEBS: a folder with the finished jpp_*_all.deb files     OUT: an empty folder for the page
-#   ADDRESS: where the page will be, like https://name.github.io/jpp-linux
+#   ADDRESS: where the page will be, like https://name.github.io/jplusplus
 #
 # It signs with the only secret key that gpg knows (GNUPGHOME). The secret key itself never goes into OUT.
 set -eu

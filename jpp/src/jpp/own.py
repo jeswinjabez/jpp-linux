@@ -11,7 +11,7 @@ import urllib.request
 from . import __version__, history, manual, mine as person, report, servers, system
 from .steps import Put, Run, action, carry_out, guided, q, read, table
 
-HOME_PAGE, NEWEST = "https://github.com/jeswinjabez/jpp-linux", "https://api.github.com/repos/jeswinjabez/jpp-linux/releases/latest"
+HOME_PAGE, NEWEST = "https://github.com/jeswinjabez/jplusplus", "https://api.github.com/repos/jeswinjabez/jplusplus/releases/latest"
 LISTS = {"servers": "/etc/jpp/servers.json", "questions": "/etc/jpp/database-questions.json"}
 ERRORS = os.path.join(history.DIR, "errors.log")
 # Downloads the package as admin, into a folder where nobody else can write, and compares its checksum.
