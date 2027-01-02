@@ -2,6 +2,7 @@
 
 Passwords, keys and tokens are taken out. Nothing is sent anywhere.
 """
+import errno
 import os
 import re
 import time
@@ -94,6 +95,23 @@ def create(ui, service=None, problem=""):
     rows = history.load()[-30:]
     out += ["## Last things done in j++", ""]
     out += [redact(f"{r['time']}  {r['what']}  $ {r['command']}") for r in rows] or ["(nothing)"]
+    try:
+        path = save(out, service)
+    except OSError as e:                                    # a full disk is when a report is needed most
+        ui.page("Report", f"It couldn't be saved ({e.strerror}), so here it is to read and to copy.\n\n" + "\n".join(out))
+        ui.say("The disk is full, so the report wasn't saved. To make room, type: what uses the most space" if e.errno == errno.ENOSPC else f"The report wasn't saved: {e.strerror}.", bad=True)
+        return
+    try:
+        history.add("Created a report", f"write {path}")
+    except OSError:
+        pass
+    from . import notepad
+    notepad.open_file(ui, path, tell=f"Saved in {path}. To send it to somebody, type: download {path}")
+    ui.say(f"Report saved: {path}")
+
+
+def save(out, service):
+    """Writes the lines into a new file that only this person may read, and gives its path."""
     folder = os.path.expanduser(FOLDER)
     os.makedirs(folder, mode=0o700, exist_ok=True)
     about = "-" + re.sub(r"[^\w.-]", "_", service) if service else ""
@@ -104,8 +122,4 @@ def create(ui, service=None, problem=""):
         path = os.path.join(folder, name[:-4] + f"-{n}.txt")
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
         f.write("\n".join(out) + "\n")
-    history.add("Created a report", f"write {path}")
-    from . import notepad
-    notepad.open_file(ui, path, tell=f"Saved in {path}. To send it to somebody, type: download {path}")
-    ui.say(f"Report saved: {path}")
     return path

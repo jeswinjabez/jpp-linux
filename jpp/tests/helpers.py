@@ -46,7 +46,7 @@ class QuietApp(App):
 
     def say(self, text, bad=False):
         super().say(text, bad)
-        self.said.append(text)
+        self.said.append(self.heard[-1] if self.heard else text)
 
     def page(self, title, text, command=None, status="health", things=None):
         self.pages.append((title, text))

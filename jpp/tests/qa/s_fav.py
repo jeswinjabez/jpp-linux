@@ -161,7 +161,7 @@ def _():
     return still()
 
 
-@check(FAV, "Are they there after an update: pinned in version 0.13.0, then 1.0.0 installed over it?")
+@check(FAV, "Are they there after an update: pinned in version 0.13.0, then the newest one installed over it?")
 def _():
     forget()
     install("old")
@@ -400,7 +400,7 @@ def _():
     assert not gone, gone
 
 
-@check(FAV, "Does everything that could be pinned in version 0.13.0 still exist in 1.0.0?")
+@check(FAV, "Does everything that could be pinned in version 0.13.0 still exist in the newest one?")
 def _():
     from jpp import match, spec
     d(B, "mkdir -p /root/oldj; dpkg -x /root/old.deb /root/oldj")

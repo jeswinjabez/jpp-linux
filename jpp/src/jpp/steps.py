@@ -50,22 +50,57 @@ def matches(pattern, why):
 is_person = matches(r"[a-z_][a-z0-9_.-]{0,31}", "Use small letters, numbers, dots and dashes, and start with a letter. Like: anita")
 is_group = matches(r"[a-z_][a-z0-9_-]{0,31}", "Use small letters, numbers and dashes, and start with a letter. Like: developers")
 is_name = matches(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}", "Use letters, numbers, dots and dashes only, without spaces.")
-is_domain = matches(r"(\*\.)?[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*",
-                    "That doesn't look like a domain. Like: shop.example.com")
-is_host = matches(r"[A-Za-z0-9:]([A-Za-z0-9.:-]*[A-Za-z0-9:])?", "That doesn't look like a name or address. Like: 10.0.0.5 or web1.example.com")
+_DOMAIN = re.compile(r"(\*\.)?[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*")
 is_path = matches(r"[~/][^\0\n]*", "Give the whole path, starting with /. Like: /srv/reports")
 is_email = matches(r"[^@\s]+@[^@\s]+", "That doesn't look like an email address.")
 is_url = matches(r"https?://[^\s'\"]+", "Start with http:// or https://")
 is_database = matches(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,62}", "Use letters, numbers, _ and - only.")
 
 
+def wrong_ip(text):
+    """Only numbers and dots, but no address: 300.1.1.1, 10.0.0.1.5 or 99"""
+    return bool(re.fullmatch(r"[\d.]+", text)) and not re.fullmatch(r"(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?!$)|$)){4}", text)
+
+
+def is_domain(text):
+    return None if _DOMAIN.fullmatch(text) and not wrong_ip(text) else "That doesn't look like a domain. Like: shop.example.com"
+
+
+def is_host(text):
+    """A name or an address of a server."""
+    import ipaddress
+    if wrong_ip(text):
+        return "That isn't an address: it needs four numbers from 0 to 255. Like: 10.0.0.5"
+    if ":" in text:
+        try:
+            ipaddress.ip_address(text.split("%")[0])
+        except ValueError:
+            return "That doesn't look like an address. Like: 10.0.0.5 or fd00::5"
+        return None
+    return None if re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?", text) else "That doesn't look like a name or address. Like: 10.0.0.5 or web1.example.com"
+
+
+def is_place(text):
+    """A server with a port behind it or not: web1, 10.0.0.5:3000, [fd00::5]:3000"""
+    m = re.fullmatch(r"\[([^\]]+)\](?::(.*))?|([^:]+)(?::(.*))?", text)
+    if not m:
+        return is_host(text)
+    port = m.group(2) or m.group(4)
+    return is_host(m.group(1) or m.group(3)) or (is_port(port) if port is not None or text.endswith(":") else None)
+
+
+def is_login(text):
+    """A login name somewhere else, where other rules count than on this server."""
+    return None if re.fullmatch(r"[^\s:\"'\\#]{1,64}", text) else "A login name has no spaces, quotes or colons, and at most 64 letters."
+
+
 def is_port(text):
-    ok = text.isdigit() and 0 < int(text) < 65536
+    ok = text.isascii() and text.isdigit() and 0 < int(text) < 65536
     return None if ok else "A port is a number from 1 to 65535."
 
 
 def is_number(low, high):
-    return lambda t: None if t.isdigit() and low <= int(t) <= high else f"Type a number from {low} to {high}."
+    return lambda t: None if t.isascii() and t.isdigit() and low <= int(t) <= high else f"Type a number from {low} to {high}."
 
 
 def is_address(text):
@@ -80,10 +115,10 @@ def is_address(text):
 def there(text):
     """The path must exist (or be somewhere this person can't look)."""
     path = os.path.expanduser(text)
+    if path.startswith("/") and os.path.lexists(path):      # also when its name has two lines
+        return None
     if is_path(text):
         return is_path(text)
-    if os.path.lexists(path):
-        return None
     folder = os.path.dirname(path.rstrip("/")) or "/"
     hidden = not os.access(folder, os.X_OK) and os.geteuid() != 0
     return None if hidden else f"There's nothing called {text}."
@@ -303,6 +338,26 @@ def carry_out(ui, title, plan, done, lines=(), level=1, name=None, undo_what=Non
 
 # ---------- small helpers ----------
 
+def folder(path, mode="755"):
+    """The step that makes a folder. Undo takes it away again when it wasn't there before and is empty."""
+    gone = []
+    p = path.rstrip("/")
+    while p and not os.path.lexists(p):
+        gone.append(p)
+        p = os.path.dirname(p)
+    return Run(f"install -d -m {mode} {q(path)}", undo=no_more(*gone) if gone else None)
+
+
+def no_more(*folders):
+    """A shell line that removes these folders, the inner ones first, but only the empty ones."""
+    return f"rmdir --ignore-fail-on-non-empty {' '.join(map(q, folders))} 2>/dev/null; true"
+
+
+def group_gone(group):
+    """A shell line for an undo: take a group away that j++ made, when nobody is in it any more."""
+    return f"[ -n \"$(getent group {group} | cut -d: -f4)\" ] || groupdel {group} 2>/dev/null; true"
+
+
 def need(ui, package, why, program=None, lean=False, before=""):
     """Make sure a program is there; offer to install it when it isn't. lean: without what Debian only
     recommends, for programs that would bring a whole desktop along. before: a command that must run first."""
@@ -329,7 +384,8 @@ def need(ui, package, why, program=None, lean=False, before=""):
                     undo=[f"apt-get remove -y {package}"], undo_what=f"Remove {package}", root=True)
         ui.say(f"{packages[0]} is installed.")
         return True
-    ui.fail(f"Couldn't install {packages[0]}", "apt gave an error. Try: check updates, or what's wrong")
+    if not ui.refused:
+        ui.fail(f"Couldn't install {packages[0]}", "apt gave an error. Try: check updates, or what's wrong")
     return False
 
 

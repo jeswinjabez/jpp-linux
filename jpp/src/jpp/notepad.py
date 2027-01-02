@@ -20,7 +20,7 @@ import time
 from . import loglines, system
 from .loglines import fold, widths
 from .theme import S, asc
-from .ui import Here, Place, clean, shorten
+from .ui import Here, Place, clean, pointer, shorten
 
 BIG = 8_000_000                 # bytes. A bigger file shows its end or its start, and can't be changed here
 KEPT = 20_000                   # lines of a live log
@@ -437,9 +437,9 @@ class Window:
             n, p, x = self.where(note.at)
             y = self.rows.index((n, p)) if (n, p) in self.rows else None
             inside = y is not None and 0 <= x - self.left <= self.tw + 1
-            curses.curs_set(1 if inside and not self.why and not self.feed else 0)
+            pointer(1 if inside and not self.why and not self.feed else 0)
             if self.inbox:
-                curses.curs_set(1)
+                pointer(1)
                 ui.scr.move(3, self.field[0] + self.col - self.field[1])
             elif inside:
                 ui.scr.move(first + y, x0 + x - self.left)

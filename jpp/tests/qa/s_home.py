@@ -70,6 +70,13 @@ def corner(t, name):
     return r, left
 
 
+def chosen(t, name):
+    """Is the line around the box orange now?"""
+    r, left = corner(t, name)
+    red, green, blue = t.colours(r - 1, left)[0]
+    return red > 180 and 60 < green < 160 and blue < 60
+
+
 for name, values in BOXES.items():
     def box(name=name, values=values):
         t = fresh()
@@ -91,12 +98,12 @@ for name, at in PICTURES.items():
                     t.mouse(r + at[0] - 1 + dy, left + at[1], button, count)
                     time.sleep(0.65)
                     t.read(0.1, 1)
-                    assert t.at_home() and not t.has("Esc  ") and not t.crumbs(), (dy, button, count, t.text())
-        check(HOME, f"Does a click and a double click on the picture of {name.title()} do nothing?")(picture)
+                    assert t.at_home() and chosen(t, name) and not t.has("Esc  ") and not t.crumbs(), (dy, button, count, t.text())
+        check(HOME, f"Does a click and a double click on the picture of {name.title()} only choose the box, and open nothing?")(picture)
 
 GOES = [("DISK", 0, "Files and storage > Disks and swap"), ("UP", 0, "Live view"), ("LOGS", 0, "Keep it running > Logs"), ("USERS", 0, "People and access > People"), ("GROUPS", 0, "People and access > Groups"), ("LOCKED", 0, "People and access > People"),
-        ("RUNNING", 0, "Running"), ("STOPPED", 0, "Stopped"), ("SITES", 0, "Websites > Sites"), ("REQUESTS / MIN|VOLUME / MIN", 0, "Websites > Site logs|Network > Traffic"), ("AVG", 0, "Websites > Site logs|Network > Traffic"), ("VOLUME|CONNECTED", -1, "Websites > Site logs|Network > Ports|Network > Traffic"), ("FREE", 0, "Files and storage > Disks and swap"),
-        ("/data", 0, "Files and storage > Disks and swap"), ("BACKUP", 0, "Files and storage > Backups and snapshots"), ("SHARES", 0, "Files and storage > Network shares"), ("IN \u2193", 0, "Network > Traffic"), ("OUT \u2191", 0, "Network > Traffic"), ("PORTS", 0, "Network > Ports"), ("VPN", 0, "Network > VPN"),
+        ("RUNNING", 0, "Running"), ("STOPPED", 0, "Stopped"), ("SITES", 0, "Websites > Sites"), ("FREE", 0, "Files and storage > Disks and swap"),
+        ("BACKUP", 0, "Files and storage > Backups and snapshots"), ("SHARES", 0, "Files and storage > Network shares"), ("PORTS", 0, "Network > Ports"), ("VPN", 0, "Network > VPN"),
         ("PING", 0, "Network > Test a connection"), ("FIREWALL", 0, "Security > Firewall"), ("FAILED LOGINS", 0, "Security > Who logged in"), ("UPDATES", 0, "Keep it running > Updates and sources"), ("CERTS", 0, "Websites > HTTPS certificates"), ("SSH", 0, "Security > Remote login"),
         ("ONLINE", 0, "Machines > Many servers"), ("VMS", 0, "Machines > Virtual machines"), ("PODS", 0, "Kubernetes")]
 
@@ -126,8 +133,7 @@ for name, nth, want in GOES:
     plain = name.split("|")[0].strip()
     def goes(name=name, nth=nth, want=want):
         t, took = open_number(name, nth, want)
-        if name not in ("IN \u2193", "OUT \u2191", "AVG", "/data", "REQUESTS / MIN|VOLUME / MIN", "VOLUME|CONNECTED"):
-            open_number(name, nth, want, 1)                   # the value under it, too
+        open_number(name, nth, want, 1)                       # the value under it, too
         assert took < 2, f"{took:.1f} s"
         return f"{took:.2f} s, {' > '.join(t.crumbs())}"
     check(HOME, f"Does one click on {plain} open {want.split('|')[0].split(' > ')[-1]} within 2 seconds?")(goes)

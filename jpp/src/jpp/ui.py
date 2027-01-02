@@ -16,11 +16,46 @@ import sys
 import termios
 import textwrap
 import time
+import unicodedata
 
 from . import __version__, daytime, dots, loglines, system, theme
 from .form import Back
 from .theme import S, asc
 from .things import Thing, about
+
+
+# Signs that take the room of two letters: Chinese, Japanese and Korean ones, and emoji.
+WIDE_ONES = re.compile("[\u1100-\u115f\u2e80-\ua4cf\ua960-\ua97f\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\U0001f000-\U0001faff\U00020000-\U0003fffd]")
+
+
+def cells(text):
+    """How many places a text takes on the screen."""
+    return len(text) if text.isascii() else len(text) + sum(unicodedata.east_asian_width(ch) in "WF" for ch in WIDE_ONES.findall(text))
+
+
+def in_cells(row):
+    """A row was made as if every letter took one place. For each one that takes two, the next empty place goes, so the columns and
+    the line at the side stay where they are."""
+    out, owed = [], 0
+    for text, attr in row:
+        done = ""
+        for part in re.split(r"(  +)", text):
+            if part.startswith("  ") and owed:
+                gone = min(owed, len(part) - 1)
+                part, owed = part[gone:], owed - gone
+            else:
+                owed += cells(part) - len(part)
+            done += part
+        out.append((done, attr))
+    return out
+
+
+def pointer(how):
+    """Show the pointer (1) or hide it (0). Terminals like vt100 can't hide it, and that is fine too."""
+    try:
+        curses.curs_set(how)
+    except curses.error:
+        pass
 
 
 def clean(text):
@@ -218,7 +253,7 @@ class Ui:
 
     # ---------- curses setup ----------
     def setup_curses(self):
-        curses.curs_set(1)
+        pointer(1)
         self.scr.keypad(True)
         self.start_colours()
         self.set_mouse(self.mouse)
@@ -559,9 +594,9 @@ class Ui:
             pass
 
     def draw_row(self, y, row, x=1):
-        for text, attr in row:
+        for text, attr in in_cells(row) if any(WIDE_ONES.search(text) for text, _ in row) else row:
             self.put(y, x, text, attr)
-            x += len(text)
+            x += cells(text)
 
     # ---------- the frame ----------
     def title_right(self):
@@ -856,11 +891,11 @@ class Ui:
             at = (top + typing[0] - scroll, x + typing[1])
         try:
             seen = 0 if thin or hidden or self.aim is not None or buttons and not typing else 1
-            curses.curs_set(0 if self.idle else seen)       # while numbers move by themselves, the pointer doesn't run along
+            pointer(0 if self.idle else seen)       # while numbers move by themselves, the pointer doesn't run along
             self.scr.move(*at)
             if self.idle and seen:
                 self.scr.refresh()
-                curses.curs_set(1)
+                pointer(1)
         except curses.error:
             pass
         self.scr.refresh()
@@ -917,7 +952,7 @@ class Ui:
             self.back = max(0, self.back - 1)
         elif k == "backspace":
             buf = buf[:max(0, at - 1)] + buf[at:]
-        elif len(k) == 1 and k.isprintable():
+        elif len(k) == 1 and (k.isprintable() or ord(k) > 0xFFFF):       # also signs that are newer than this Python
             buf = buf[:at] + k + buf[at:]
         return buf
 
@@ -925,6 +960,8 @@ class Ui:
         """(the part of a typed text that fits, where the pointer stands in it)."""
         self.back = min(self.back, len(typed))
         at, dots = len(typed) - self.back, S["dots"]
+        if cells(typed) > room:
+            room = max(4, room - max(cells(typed[n:n + room]) - len(typed[n:n + room]) for n in range(0, len(typed), max(1, room // 2))))
         if len(typed) <= room:
             return typed, at
         start = min(len(typed) - room, max(0, at - room // 2))
@@ -958,7 +995,7 @@ class Ui:
         left = [(f" {shorten(clean(prompt), w - 8)} ", self.at(tone, bold=True))] if prompt else []
         for n, r in enumerate(self.box(w, left, [line], border)):
             self.draw_row(y + n, r, x)
-        return y + 1, x + 3 + len(icon) + at
+        return y + 1, x + 3 + len(icon) + cells(shown[:at])
 
     def keybar(self):
         """The keys of a screen with cards: [(key, what it does)]."""
@@ -1398,7 +1435,7 @@ class Ui:
             self.put(H - 1, 0, " " * W)
             self.draw_row(H - 1, self.caps([("\u2191\u2193", "move"), ("Enter", "start"), ("Esc", "close the menu", "close")], W - 2), self.left)
             try:
-                curses.curs_set(0)
+                pointer(0)
             except curses.error:
                 pass
             self.scr.refresh()
@@ -1759,7 +1796,7 @@ class Ui:
             typed = asc("\u2022") * len(buf) if f.kind == "secret" else clean(buf)
             typed, at = self.in_view(typed, room - 1)
             empty = "" if typed or f.kind == "pick" else clean(f.default)
-            spot[0] = (len(rows) + 1, 2 + wide + 4 + at)
+            spot[0] = (len(rows) + 1, 2 + wide + 4 + cells(typed[:at]))
             row += [text(typed, "text", "lift", True), text(shorten(empty, room - 1), "faint", "lift")]
             row.append(text(" " * (room - sum(len(t) for t, _ in row[2:])), "text", "lift"))
             focus = (len(rows), len(rows) + 1)

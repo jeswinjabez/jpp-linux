@@ -10,7 +10,7 @@ import re
 import shlex
 
 from . import configs, doctor, history, lookonly, notepad, places, report, system
-from .steps import ACTIONS, Put, Run, action, carry_out, changed, guided, is_domain, is_name, look, matches, need, shell, table
+from .steps import ACTIONS, Put, Run, action, carry_out, changed, folder, guided, is_domain, is_name, look, matches, need, shell, table
 from .things import Thing
 
 q = shlex.quote
@@ -412,12 +412,12 @@ def sites_add(ui, w, target=None, **said):
     name = w.ask("Short name", "Short name for the site, like shop:", given=said.get("site") or target,
                  check=lambda t: is_name(t) or (f"There's already a site called {t}."
                                                 if os.path.exists(f"/etc/nginx/sites-available/{t}") else None))
-    domain = w.ask("Domain", "Domain people type (_ for any):", name if "." in name else name and f"{name}.local", given=said.get("domain"),
+    domain = w.ask("Domain", "Domain people type. More than one: with a space between (_ for any):", name if "." in name else name and f"{name}.local", given=said.get("domain"),
                    check=lambda t: next((is_domain(d) for d in t.split() if d != "_" and is_domain(d)), None))
     root = w.ask("Folder", "Folder for its files:", name and f"/var/www/{name}", check=is_plain_path)
     page = f"<!doctype html><title>{name}</title><h1>{name} works</h1><p>Made with j++.</p>\n"
     path, link = f"/etc/nginx/sites-available/{name}", f"/etc/nginx/sites-enabled/{name}"
-    plan = [Put(path, SITE_TEMPLATE.format(name=name, domain=domain, root=root)), Run(f"mkdir -p {q(root)}")]
+    plan = [Put(path, SITE_TEMPLATE.format(name=name, domain=domain, root=root)), folder(root)]
     if not os.path.exists(os.path.join(root, "index.html")):
         plan.append(Put(os.path.join(root, "index.html"), page))
     carry_out(ui, f"Add the site {name}?", plan + [
@@ -598,7 +598,8 @@ def history_undo(ui, target=None):
 
 def undo_entry(ui, i, r, lines=()):
     """Take back one change from the history."""
-    if any(ui.blocked(["sh", "-c", c]) for c in r["undo"]):
+    off = next((n for n, c in enumerate(r["undo"]) if re.match(r"ufw (--force )?disable$", c)), len(r["undo"]))
+    if any(ui.blocked(["sh", "-c", c]) for n, c in enumerate(r["undo"]) if n < off or not c.startswith("ufw delete ")):       # with the firewall off, a rule less locks nobody out
         return
     back = (r.get("undo_what") or "").removeprefix("Take back: ")
     other = changed(ui, r.get("wrote") or {})

@@ -1277,6 +1277,9 @@ def errors(ui, target=None):
     words = getattr(ui, "typed", "").lower()
     since = ["--since=yesterday", "--until=today"] if "yesterday" in words else ["--since=today"] if "today" in words else ["--since=-24h"]
     ok, out = look(ui, "journalctl", "-q", "--no-pager", "-p", "3", "-o", "short", *since, "-n", "5000", root=True, timeout=60)
+    if not ok and ui.refused:
+        ui.say(ui.refused, bad=True)
+        return
     count = collections.OrderedDict()
     for ln in out.splitlines():
         if doctor.harmless(ln) or ln.startswith(("--", "Hint:")):
@@ -1288,7 +1291,7 @@ def errors(ui, target=None):
         count[key] = (n + 1, when, what)
     rows = [(when, who, f"{n} times" if n > 1 else "", what) for (who, _), (n, when, what) in reversed(count.items())]
     if not rows:
-        ui.say("No errors" + (" yesterday." if "yesterday" in words else " today." if "today" in words else " in the last 24 hours."))
+        (ui.say if system.reads_logs() else ui.nothing)("No errors" + (" yesterday." if "yesterday" in words else " today." if "today" in words else " in the last 24 hours."))
         return
     i = ui.choose("Recent errors (newest first)", lines_of([(a, b, c, d[:200]) for a, b, c, d in rows]), status=[(f"{system.many(len(rows), 'different error')}", "warn")],
                   things=[Thing("logline", f"{a} {b}: {d}", title=f"{b}, {a}" if a else b or "This line", when=a + ":00" if a else None, who=b, said=d) for a, b, c, d in rows])

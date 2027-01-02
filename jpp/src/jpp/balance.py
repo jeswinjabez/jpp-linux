@@ -27,9 +27,13 @@ class Group:
         else:
             out += [f"    option {self.check or 'tcp-check'}"]
         # when no server is left, haproxy tells it to every open window in the middle of the screen: as an error it only goes into the log
-        out += ["    timeout client 5m", "    timeout server 5m", "    no log", "    log /dev/log local0 info err"]
+        # redispatch: after a try that failed, the next server gets the visit. Without it a visit that is being tried while its server is marked
+        # as down hangs for ever (haproxy 3.0)
+        out += ["    option redispatch 1", "    timeout client 5m", "    timeout server 5m", "    no log", "    log /dev/log local0 info err"]
+        # fastinter: right after a start haproxy thinks that every server is the main one, until it has asked. So it asks at once, not after 3 seconds
+        asks = self.check.startswith("patroni ")
         for n, a, on in self.servers:
-            out.append(f"    server {n} {a} check{' port 8008' * self.check.startswith('patroni ')} inter 3s fall 2 rise 2" + (f" cookie {n}" if self.kind == "http" and self.way == "source" else "") + ("" if on else " disabled"))
+            out.append(f"    server {n} {a} check{' port 8008' * asks} inter 3s{' fastinter 500ms' * asks} fall 2 rise 2" + (f" cookie {n}" if self.kind == "http" and self.way == "source" else "") + ("" if on else " disabled"))
         return "\n".join(out) + "\n"
 
 
@@ -127,12 +131,12 @@ def add(ui, w, target=None, **said):
 
 
 def state_of(ui):
-    """{(group, server): (state, visits now, visits altogether, since)}"""
+    """{(group, server): (state, visits now, visits altogether, since)}. ASKED: it answered, but it isn't the one that gets these visits."""
     ok, out = look(ui, "python3", "-c", f"import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect({SOCKET!r}); s.sendall(b'show stat\\n'); print(b''.join(iter(lambda: s.recv(65536), b'')).decode())", root=True)
     found = {}
     if ok and "pxname" in out:
         for r in csv.DictReader(io.StringIO(out[out.index("pxname"):])):
-            found[(r["pxname"], r["svname"])] = (r["status"], r["scur"], r["stot"], r["lastchg"])
+            found[(r["pxname"], r["svname"])] = ("ASKED" if r["status"].startswith("DOWN") and r.get("check_status", "").lstrip("* ") == "L7STS" else r["status"], r["scur"], r["stot"], r["lastchg"])
     return found
 
 
@@ -142,7 +146,7 @@ def status(ui, target=None):
     if not rows:
         return
     now = state_of(ui)
-    words = {"UP": "works", "DOWN": "DOESN'T ANSWER", "MAINT": "taken out", "DRAIN": "taken out", "no check": "?"}
+    words = {"UP": "works", "DOWN": "DOESN'T ANSWER", "ASKED": "DOESN'T ANSWER", "MAINT": "taken out", "DRAIN": "taken out", "no check": "?"}
     out, things = [], []
     if system.is_active("haproxy") != "active":
         out += ["haproxy is off. Type: start haproxy", ""]
@@ -152,6 +156,8 @@ def status(ui, target=None):
         for n, a, on in g.servers:
             st, cur, tot, since = now.get((g.name, n), ("?", "", "", ""))
             word = next((v for k, v in words.items() if st.startswith(k)), "?")
+            if st == "ASKED" and g.check.startswith("patroni "):        # these two addresses are for the main one, and for the copies
+                word = "waits (it isn't the main one)" if g.check.endswith("/primary") else "waits (it isn't a copy)"
             lines.append((n, a, word, f"{cur} now, {tot} altogether" if tot else "", f"since {ago(int(since))}".replace(" ago", "") if since.isdigit() else ""))
         t = table(lines)
         things += [None] * (len(out) - len(things)) + [Thing("balanced", n, title=at, group=g.name, on=on) for n, at, on in g.servers]

@@ -6,7 +6,7 @@ import re
 
 from . import servers, system
 from .jobs import ask_when
-from .steps import Put, Run, absolute, action, carry_out, guided, is_name, is_url, lines_of, look, need, q, read, table, there
+from .steps import is_place, Put, Run, absolute, action, carry_out, guided, is_name, is_url, lines_of, look, need, q, read, table, there
 from .things import Thing
 
 SYNCS, CLOUDS = "/etc/jpp/sync", "/etc/jpp/rclone.conf"
@@ -208,7 +208,7 @@ def cloud_add(ui, w, target=None, **said):
     label = dict(kinds)[kind].split(",")[0]
     if kind in S3:
         _, provider, point = S3[kind]
-        end = w.ask("Address", "The address of the storage (endpoint):", point if "REGION" not in point and "ACCOUNT" not in point and kind != "other" else None, check=lambda t: None if re.fullmatch(r"(https?://)?[\w.-]+(:\d+)?/?", t) else f"Like {point}") if point else ""
+        end = w.ask("Address", "The address of the storage (endpoint):", point if "REGION" not in point and "ACCOUNT" not in point and kind != "other" else None, check=lambda t: is_place(re.sub(r"^https?://|/$", "", t))) if point else ""
         region = w.ask("Region", "In which region? Like eu-central-1", "us-east-1") if kind == "amazon" else ""
         key = w.ask("Access key", "The access key (key ID):")
         secret = w.ask("Secret key", "The secret key:", secret=True)

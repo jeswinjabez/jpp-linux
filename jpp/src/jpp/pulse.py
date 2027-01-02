@@ -32,7 +32,7 @@ echo "talks $(cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '$4 == "01"' | 
 # The slow part. $turn counts up: what takes long is only looked up now and then.
 SLOW = r"""echo @slow
 echo "name $(uname -n)"
-{ df -P -k /; df -P -k -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs -x iso9660; } 2>/dev/null | awk '$1 != "Filesystem" && $6 !~ "^/etc/" && !seen[$1]++ {print "disk", $5, $4, $6}'
+{ df -P -k /; df -P -k -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs -x iso9660; } 2>/dev/null | awk '$1 != "Filesystem" && $6 !~ "^/etc/" && !seen[$1]++ {print "disk", $5, $4, $6}' | while read -r a b c d; do [ -d "$d" ] && echo "$a $b $c $d"; done
 echo "users $(awk -F: '$3 >= 1000 && $3 < 60000' /etc/passwd | wc -l)"
 echo "groups $(awk -F: '$3 >= 1000 && $3 < 60000' /etc/group | wc -l)"
 [ -r /etc/shadow ] && echo "locked $(awk -F: -v now=$(($(date +%s) / 86400)) 'NR == FNR {if ($3 >= 1000 && $3 < 60000) man[$1] = 1; next} man[$1] && $8 != "" && $8 < now' /etc/passwd /etc/shadow | wc -l)"
@@ -73,7 +73,8 @@ echo "backup $(stat -c %Y /var/backups/jpp /var/backups/jpp/* /var/backups/jpp/*
 echo "shares $( (grep -h '^[[:space:]]*\[' /etc/samba/smb.conf 2>/dev/null | grep -vi -e '\[global' -e '\[homes' -e '\[print' ; grep -hs '^[[:space:]]*/' /etc/exports /etc/exports.d/*.exports) | wc -l)"
 command -v j++ >/dev/null && echo "jpp yes"
 if [ $((turn % 3)) = 0 ]; then n=$(timeout 15 journalctl -q --no-pager -o cat -t sshd -t sshd-session --since=-24h 2>/dev/null | grep -c -e '^Failed ' -e '^Invalid user'); journalctl -q -n 1 -t systemd --no-pager 2>/dev/null | grep -q . && echo "tries $n"
-  for c in /etc/letsencrypt/live/*/cert.pem; do [ -r "$c" ] && e=$(openssl x509 -enddate -noout -in "$c" 2>/dev/null | cut -d= -f2) && echo "cert $((($(date -d "$e" +%s) - $(date +%s)) / 86400))"; done; fi
+  { ls /etc/letsencrypt/live/*/fullchain.pem; cat /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf /etc/nginx/jpp/*/*.conf | sed 's/#.*//' | tr '{;' '\n\n' | sed -n 's/^[[:space:]]*ssl_certificate[[:space:]]\{1,\}"\{0,1\}\([^";]*\).*/\1/p'
+    cat /etc/apache2/sites-enabled/*.conf | sed -n 's/^[[:space:]]*SSLCertificateFile[[:space:]]\{1,\}"\{0,1\}\([^"[:space:]]*\).*/\1/p'; } 2>/dev/null | sort -u | while read -r c; do [ -r "$c" ] && e=$(openssl x509 -enddate -noout -in "$c" 2>/dev/null | cut -d= -f2) && echo "cert $((($(date -d "$e" +%s) - $(date +%s)) / 86400))"; done; fi
 if [ $((turn % 45)) = 0 ]; then echo "updates $(LC_ALL=C timeout 60 apt list --upgradable 2>/dev/null | grep -c '\[')"; fi
 echo @end"""
 

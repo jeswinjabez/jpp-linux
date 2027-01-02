@@ -1,14 +1,14 @@
-# Testing j++ 1.0.0 in a Debian virtual machine
+# Testing j++ 1.0.1 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_1.0.0_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_1.0.1_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_1.0.0_all.deb
+       sudo apt install ./jpp_1.0.1_all.deb
        j++
 
 3. The window grows to 124 x 42 letters by itself, also in the Windows command prompt (Windows Terminal may not follow: pull at its corner). j++ opens straight on the home screen and asks nothing. If the two rings in box 1 aren't drawn well, type `theme` and choose big dots, or choose the font Cascadia Mono in your window.
@@ -128,6 +128,17 @@ New in this scan:
 **The list of questions.** After that, more than 1000 questions were written down, like "Does a click on Back lead Home when the last screen was Home?", "Can I read what I type into the search field of google.com?" or "Is the number under RUNNING what the server itself says?". The whole list is in `tests/qa/QUESTIONS.md`. About 720 of them are answered by a program that sits at a real terminal, types, clicks and reads the screen: the home screen and its clock, every one of the 1164 jobs started with the mouse alone and left with a click on Back, Favorites over updates and new installations, the Live view, switching between three servers, the Browser on 25 real websites, readable colours, seven window sizes and how long everything takes. The others are the real jobs: they change a server, and Linux commands look whether the result is right. First the whole list only collected what went wrong, then the repairs came together, and then the whole list ran again. It found about 40 mistakes in j++, for example a clock that was wrong in another time zone, favorites that got lost when two windows were open, and a screen that stood still when another server broke down. The second time found one more (a service that was restarted many times in a few seconds couldn't be restarted on other servers), the third time one sentence that should have been gone. In the end all 1050 questions were answered with yes. The long jobs on whole virtual machines, like disks, kernels and virtual machines, ran twice, and all others three times.
 
 **Virtual machines** were made, started, stopped, restarted, paused, copied, renamed, enlarged, put back to a snapshot and deleted for real on a whole machine, once by typing and once with the mouse alone.
+
+For 1.0.1 a tester's checklist for a whole operating system was worked through first, with 1.0.0: 18,050 different checks that only collected what went wrong. 20 mistakes came out of it. They were repaired together, and then the checks of everything that had changed, and of all screens, ran again with 1.0.1 and found a few more, which are repaired too:
+
+- **Screens, mouse and keys:** all 708 questions that a program answers at a real terminal. Every one of the 1164 jobs was started with the mouse alone, and left again. 2,274 clicks on the pictures of the home screen in six window sizes: none of them opens anything.
+- **Odd surroundings:** all jobs opened and left with Esc on a server with nothing installed (Debian 13 and 12), without internet, without admin rights, in German, and with a full disk.
+- **Wrong and dangerous answers:** 4,582 answers that can't be right, and 23,975 that try to trick a program. None of them was ever run.
+- **Undo** of all repaired jobs, compared file by file.
+- **Three servers as a cluster:** MariaDB and PostgreSQL, with a main server that fails while programs keep asking.
+- **The search:** every job is found by its own name, 5,820 ways of typing it. One finds another job first.
+
+From now on every job has its line in `tests/qa/JOBS.md`, and a new job without a check of its own makes the unit tests fail.
 
 800 daily tasks (200 each of site reliability engineers, database administrators, DevOps engineers and Linux admins) were typed as plain sentences once more. For 766 the right job is on top of the list. One is not possible yet, and j++ says so. The others stand further down in the list, are Linux commands that j++ sends to the Linux shell, or are nothing for a program like this.
 

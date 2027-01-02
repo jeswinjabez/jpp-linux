@@ -1,5 +1,6 @@
 """Alerts: every five minutes systemd starts "j++ --watch". It looks at the server, writes down how
 busy it was, and sends one message when something goes wrong and one when it is fine again."""
+import errno
 import fcntl
 import glob
 import http.client
@@ -549,6 +550,16 @@ def keep_seen(rows):
     os.replace(SEEN + ".new", SEEN)
 
 
+def kept(ui, rows):
+    """The same for a job. False when it can't be written down, like on a full disk."""
+    try:
+        keep_seen(rows)
+        return True
+    except OSError as e:
+        ui.say(f"j++ can't remember that: {'the disk is full. To make room, type: what uses the most space' if e.errno == errno.ENOSPC else e.strerror}", bad=True)
+        return False
+
+
 def loud(problems):
     """The problems that nobody has seen yet. When a seen one is over, it counts again the next time."""
     known, now = seen(), time.time()
@@ -664,14 +675,16 @@ def a_problem(ui, title, target=None):
 def mark_seen(ui, target=None, **said):
     p = a_problem(ui, "Which one did you see?", target)
     if p:
-        keep_seen({**seen(), key_of(p): 0})
+        if not kept(ui, {**seen(), key_of(p): 0}):
+            return
         ui.changed = True
         ui.say(f"Seen: {p['text']}. It doesn't count at the top any more. When it is over and happens again, it counts again.")
 
 
 def count_again(ui, key):
     """The other way round, for something that was marked as seen or is quiet."""
-    keep_seen({k: v for k, v in seen().items() if k != key})
+    if not kept(ui, {k: v for k, v in seen().items() if k != key}):
+        return
     ui.changed = True
 
 
@@ -687,7 +700,8 @@ def mute(ui, target=None, **said):
     else:
         done = True                                         # only a note of j++ itself, and it can be taken back
     if done:
-        keep_seen({**seen(), key_of(p): end})
+        if not kept(ui, {**seen(), key_of(p): end}):
+            return
         ui.changed = True
         ui.say(f"Quiet until {time.strftime('%H:%M', time.localtime(end))}: {p['text']}. The problem itself is still there.")
 

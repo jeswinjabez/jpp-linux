@@ -6,7 +6,7 @@ import re
 
 from . import router, system
 from .form import strong_password
-from .steps import Put, Run, action, carry_out, guided, is_address, is_host, is_name, lines_of, look, need, q, read, table
+from .steps import is_login, Put, Run, action, carry_out, guided, is_address, is_host, is_name, lines_of, look, need, q, read, table
 from .things import Thing
 
 NODES = ("/var/lib/iscsi/nodes", "/etc/iscsi/nodes")          # Debian 13, and older ones
@@ -52,7 +52,7 @@ def show(ui, target=None):
 def connect(ui, w, target=None, **said):
     host = w.ask("Address", "The address of the NAS or server:", given=said.get("ip") or said.get("host") or target, check=is_host)
     chap = w.pick("Login", [(False, "It asks for no login"), (True, "It asks for a name and a password (CHAP)")])
-    user = w.ask("Name", "Login name there:") if chap else ""
+    user = w.ask("Name", "Login name there:", check=is_login) if chap else ""
     word = w.ask("Password", "The password there (12 characters or more):", secret=True) if chap else ""
     if not need(ui, "open-iscsi", "open-iscsi uses disks of other servers over the network.", "iscsiadm", lean=True):
         return

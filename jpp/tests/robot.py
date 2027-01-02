@@ -142,9 +142,10 @@ class Robot(QuietApp):
 
     def say(self, text, bad=False):
         assert isinstance(text, str)
+        super().say(text, bad)
+        text, bad = self.heard[-1], self.msg_bad                       # what the screen really shows
         if not self.log or self.log[-1] != f"say {'BAD ' if bad else ''}{text}":
             self.log.append(f"say {'BAD ' if bad else ''}{text}")
-        super().say(text, bad)
 
     def fail(self, title, text="", command=None, why=None):
         self.log.append(f"fail {title}\n      " + (text or "")[:800].replace("\n", "\n      "))

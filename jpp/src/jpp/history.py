@@ -60,12 +60,16 @@ def load():
     if not os.path.exists(FILE):
         return []
     rows = []
-    with open(FILE) as f:
+    with open(FILE, errors="replace") as f:
         for line in f:
             try:
-                rows.append(json.loads(line))
+                r = json.loads(line)
             except ValueError:
-                pass
+                continue
+            if isinstance(r, dict) and all(isinstance(r.get(k), str) for k in ("time", "what", "command")):
+                undo = r.get("undo")
+                r["undo"] = undo if isinstance(undo, list) and all(isinstance(c, str) for c in undo) else None
+                rows.append(r)
     return rows
 
 

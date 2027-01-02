@@ -858,7 +858,7 @@ def disk_speed(ui, w, target=None, **said):
     folder = rows[0][0] if len(rows) == 1 else w.pick("Which disk", rows, given=target)
     path = f"{folder.rstrip('/')}/.jpp-speed-{os.getpid()}"
     ui.say("Writing and reading a test file. This takes up to a minute...")
-    code, out = ui.capture(["sh", "-c", f"trap 'rm -f {q(path)}' EXIT; export LC_ALL=C; dd if=/dev/zero of={q(path)} bs=1M count=512 oflag=direct conv=fsync 2>&1 | tail -1; dd if={q(path)} of=/dev/null bs=1M iflag=direct 2>&1 | tail -1; "
+    code, out = ui.capture(["sh", "-c", f"[ -w {q(folder)} ] || {{ echo 'Permission denied'; exit 1; }}; trap 'rm -f {q(path)}' EXIT; export LC_ALL=C; dd if=/dev/zero of={q(path)} bs=1M count=512 oflag=direct conv=fsync 2>&1 | tail -1; dd if={q(path)} of=/dev/null bs=1M iflag=direct 2>&1 | tail -1; "
                                          f"timeout 20 dd if=/dev/zero of={q(path)} bs=4k count=2000 oflag=dsync conv=notrunc 2>&1 | tail -1"], root=True, timeout=300, look=True)
     got = re.findall(r"(\d+) bytes.*?copied, ([\d.e-]+) s", out)
     if len(got) < 3:
@@ -903,7 +903,8 @@ def restarts(ui, target=None):
     except (ValueError, KeyError, TypeError):
         boots = []
     if not boots:
-        ui.page("Restarts of the server", look(ui, "sh", "-c", "last -x reboot shutdown | head -60")[1] or "Linux has no record of restarts here.")
+        old = look(ui, "sh", "-c", "last -x reboot shutdown | head -60")[1].strip() if system.have("last") else ""
+        ui.page("Restarts of the server", old or f"Linux has no record of earlier restarts here. This one has been running for {system.uptime()}.")
         return
     boots.sort(key=lambda b: b[1])
     rows, off, month = [], 0.0, time.time() - 30 * 86400

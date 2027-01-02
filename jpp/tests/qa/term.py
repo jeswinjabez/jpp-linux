@@ -158,10 +158,12 @@ class Term:
         """[(row, column)] of a text."""
         out = []
         for r in range(self.rows):
-            line = "".join(self.screen.buffer[r][c].data[:1] or "\0" for c in range(self.cols))
+            cells = [(self.screen.buffer[r][c].data[:1], c) for c in range(self.cols)]
+            cells = [x for x in cells if x[0]]                  # a wide letter takes two places, and the second one is empty
+            line = "".join(x[0] for x in cells)
             at = line.find(text)
             while at >= 0:
-                out.append((r, at))
+                out.append((r, cells[at][1]))
                 at = line.find(text, at + 1)
         return out
 

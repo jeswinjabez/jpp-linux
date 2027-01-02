@@ -515,6 +515,9 @@ class Window:
                 if self.note.startswith("The page is busy"):
                     self.say()
                 self.look, photo = found
+                if self.look["url"].startswith("chrome-error:"):    # Chromium's own page about a website that didn't open, with words like ERR_...: the line on top says it already
+                    self.look.update(words=[], rules=[], labels=[], fields=[], pictures=[])
+                    photo = []
                 self.sheet = draw(self.ui, self.look, photo, cols, rows)
                 self.body = self.sheet.rows_of()
         busy = now - self.touched < QUICK or self.page.loading

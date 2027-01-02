@@ -227,7 +227,7 @@ def change(ui, w, key, said):
     else:
         low, high = (int(x) for x in kind[2:].split("-")) if kind.startswith("n:") else (0, 100000000)
         first = number(have.get(name, "0"), kind) if kind in ("mb", "sec", "min") else number(have.get(name, "0"), "sec")
-        value = w.ask({"mb": "MB", "sec": "Seconds", "min": "Minutes"}.get(kind, "How many"), f"{s.question} It is {was} now.", first, check=lambda t: None if kind == "sec" and re.fullmatch(r"\d+(\.\d+)?", t) else is_number(low, high)(t), given=given)
+        value = w.ask({"mb": "MB", "sec": "Seconds", "min": "Minutes"}.get(kind, "How many"), f"{s.question} It is {was} now.", first, check=lambda t: None if kind == "sec" and re.fullmatch(r"\d{1,8}\.\d{1,6}", t) else is_number(low, min(high, 2147483 if kind == "sec" else high))(t), given=given)
     if s.key == "querystats":
         query_stats(ui, db, have, value)
         return
@@ -243,9 +243,12 @@ def change(ui, w, key, said):
 
 def query_stats(ui, db, have, value):
     old = have.get("shared_preload_libraries", "")
-    some = [x.strip() for x in old.split(",") if x.strip() and x.strip() != "pg_stat_statements"] + (["pg_stat_statements"] if value == "on" else [])
+    some = [x.strip() for x in old.split(",") if x.strip(' "') and x.strip() != "pg_stat_statements"] + (["pg_stat_statements"] if value == "on" else [])
     names = [r[0] for r in databases.databases(ui, db)] + ["postgres"]
-    plan = [sql(db, f"ALTER SYSTEM SET shared_preload_libraries = {', '.join(map(lit, some)) or lit('')};", undo=f"ALTER SYSTEM SET shared_preload_libraries = {', '.join(lit(x.strip()) for x in old.split(',') if x.strip()) or lit('')};"), dbserver.restart(db)]
+
+    def load(libraries):            # an empty text would be the name of a library to PostgreSQL, and it wouldn't start any more
+        return f"ALTER SYSTEM SET shared_preload_libraries = {', '.join(map(lit, libraries))};" if libraries else "ALTER SYSTEM RESET shared_preload_libraries;"
+    plan = [sql(db, load(some), undo=load([x.strip() for x in old.split(",") if x.strip(' "')])), dbserver.restart(db)]
     plan += [sql(db, "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;", undo="DROP EXTENSION IF EXISTS pg_stat_statements;", database="postgres")] if value == "on" else []
     carry_out(ui, f"Remember how often each question runs: {value}?", plan, "PostgreSQL counts every question from now on. Type: which queries run most often" if value == "on" else "The questions aren't counted any more.", [f"Databases here: {', '.join(names[:8])}.", RESTARTS])
 
@@ -436,7 +439,11 @@ def files(ui, w, target=None, **said):
         plan.append(Put(f"{dbserver.folder_of(db)}/99-jpp-files.cnf", f"# Written by j++\n[mysqld]\nopen_files_limit = {n}\n", "644"))
     reload_ = Run("systemctl daemon-reload", undo="systemctl daemon-reload")
     restart = f"systemctl restart {' '.join(system.with_parts(name))}"
-    carry_out(ui, f"Let {name} keep {n} files open?", [*plan, reload_, Run(restart, undo=restart, timeout=300)], f"{name} may keep {n} files open.", [f"{name} restarts for this, so programs lose their connection for a moment."])
+    if carry_out(ui, f"Let {name} keep {n} files open?", [*plan, reload_, Run(restart, undo=restart, timeout=300)], f"{name} may keep {n} files open.", [f"{name} restarts for this, so programs lose their connection for a moment."]):
+        pid = look(ui, "sh", "-c", f"systemctl show -p MainPID --value '{real}' | grep -v '^0$' | head -n 1")[1].strip()
+        may = re.search(r"Max open files\s+(\d+)", look(ui, "cat", f"/proc/{pid}/limits", root=True)[1]) if pid.isdigit() else None
+        if may and int(may.group(1)) < int(n):
+            ui.say(f"{name} got only {may.group(1)}, not {n}. More isn't allowed here: the limit of this server itself is lower, or another settings file says so. Type undo to take it back.", bad=True)
 
 
 @action("dbset.passrules")

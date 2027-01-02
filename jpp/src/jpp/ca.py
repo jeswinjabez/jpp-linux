@@ -4,7 +4,7 @@ import re
 import time
 
 from . import system
-from .steps import Put, Run, action, carry_out, guided, is_number, lines_of, look, q, table, there
+from .steps import Put, Run, action, carry_out, folder, guided, is_number, lines_of, look, q, table, there
 from .things import Thing
 
 HOME = "/etc/jpp/ca"
@@ -45,7 +45,7 @@ def setup(ui, w, target=None, **said):
         return
     name = w.ask("Name", "Name of the authority, as people see it:", f"{os.uname().nodename} authority", check=lambda t: None if re.fullmatch(r"[\w .,'-]{2,60}", t) else "Letters, digits and spaces only.")
     conf = ("[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=" + name + "\n[v3]\nbasicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n")
-    plan = [Run(f"install -d -m 755 {HOME} && install -d -m 700 {OUT}"), Put(f"{HOME}/ca.conf", conf, "644"),
+    plan = [folder(HOME), folder(OUT, "700"), Put(f"{HOME}/ca.conf", conf, "644"),
             Run(f"umask 077; openssl ecparam -name prime256v1 -genkey -noout -out {CA_KEY} && openssl req -new -x509 -days 3650 -key {CA_KEY} -config {HOME}/ca.conf -out {CA} && chmod 644 {CA}", undo=f"rm -f {CA_KEY} {CA}", show=f"openssl req -new -x509 -days 3650 -out {CA}"),
             *trust_plan(CA, "jpp-own")]
     carry_out(ui, "Make a certificate authority?", plan, f"The authority {name} is ready, for 10 years. This server trusts it. Next: certificate from my authority",
@@ -53,7 +53,7 @@ def setup(ui, w, target=None, **said):
 
 
 def trust_plan(path, name):
-    return [Run(f"install -m 644 {q(path)} /usr/local/share/ca-certificates/{name}.crt", undo=f"rm -f /usr/local/share/ca-certificates/{name}.crt"), Run("update-ca-certificates", undo="update-ca-certificates")]
+    return [Run(f"install -m 644 {q(path)} /usr/local/share/ca-certificates/{name}.crt", undo=f"rm -f /usr/local/share/ca-certificates/{name}.crt"), Run("update-ca-certificates", undo="update-ca-certificates --fresh >/dev/null", again=True)]
 
 
 @action("ca.list")
@@ -103,7 +103,7 @@ def one(ui, w, given=None, name="Which one"):
 @action("ca.use")
 @guided("Use an own certificate for a site", "Which one", "Which site")
 def use(ui, w, target=None, **said):
-    from .websites import site, tls
+    from .websites import put_pair, site, tls
     if not ready(ui):
         return
     name = one(ui, w, target)
@@ -114,7 +114,7 @@ def use(ui, w, target=None, **said):
     if wrong:
         ui.say(f"This certificate isn't for {' '.join(wrong)}. Make one that has this name too: certificate from my authority", bad=True)
         return
-    tls(ui, s, [Run("mkdir -p /etc/ssl/jpp"), Run(f"install -m 644 {OUT}/{name}.chain.crt {to}.crt"), Run(f"install -m 600 {OUT}/{name}.key {to}.key")], f"{to}.crt", f"{to}.key", f"https works on {s[0]}. Computers that know your authority trust it.")
+    tls(ui, s, put_pair(to, Run(f"install -m 644 {OUT}/{name}.chain.crt {to}.crt"), Run(f"install -m 600 {OUT}/{name}.key {to}.key")), f"{to}.crt", f"{to}.key", f"https works on {s[0]}. Computers that know your authority trust it.")
 
 
 @action("ca.get")

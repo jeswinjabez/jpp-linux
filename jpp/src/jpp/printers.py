@@ -17,7 +17,7 @@ AGAIN = "; sleep 2; for i in $(seq 150); do lpstat -r 2>/dev/null | grep -q 'is 
 
 def cups(ui):
     """Is CUPS there? Offers to install it."""
-    return need(ui, "cups cups-client cups-ipp-utils cups-filters avahi-daemon", "CUPS prints: it keeps the queue of each printer, and gives the printers to other computers.", "lpadmin", lean=True)
+    return need(ui, "cups cups-client cups-ipp-utils cups-filters avahi-daemon libnss-mdns", "CUPS prints: it keeps the queue of each printer, and gives the printers to other computers.", "lpadmin", lean=True)
 
 
 def here(ui):

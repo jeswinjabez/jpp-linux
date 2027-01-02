@@ -91,6 +91,42 @@ def status(ui, target=None):
     ui.page("Databases on several servers", "\n\n".join(out))
 
 
+def let_in(ui, w):
+    """Programs on other servers, in a cluster with Patroni: every server has its own list of who may connect, and it must be the
+    same on all of them, or nobody gets in any more after another one took over."""
+    from .steps import is_address
+    c, me = load()["patroni"], my_name()
+    hba = f"/etc/postgresql/{c['version']}/main/pg_hba.conf"
+    mine = re.findall(r"(?m)^host all all (\S+) scram-sha-256   # j\+\+$", read(ui, hba) or "")
+    on = w.pick("On or off", [(True, "Allow other servers to connect"), (False, "Only the servers of the cluster again")])
+    if on:
+        where = w.ask("Which servers", "Address or network that may connect, like 10.0.0.5 or 10.0.0.0/24:", check=is_address)
+        nets = [where if "/" in where else where + ("/128" if ":" in where else "/32")]
+        if nets[0] in mine:
+            ui.say(f"{where} may connect already.")
+            return
+    else:
+        nets = mine
+        if not nets:
+            ui.say("No other servers are allowed, only the ones of the cluster.")
+            return
+    line = [f"host all all {n} scram-sha-256   # j++" for n in nets]
+    again = "runuser -u postgres -- psql -XAtqc 'SELECT pg_reload_conf();' postgres >/dev/null"
+    add = "; ".join([f"cd /; for l in {' '.join(map(q, line))}; do grep -qxF \"$l\" {hba} || echo \"$l\" >> {hba}; done"] + [f"if command -v ufw >/dev/null; then ufw allow from {n} to any port 5432 proto tcp >/dev/null; fi" for n in nets] + [again])
+    drop = "; ".join([f"cd /; for l in {' '.join(map(q, line))}; do grep -vxF \"$l\" {hba} > {hba}.new; cat {hba}.new > {hba}; rm -f {hba}.new; done"] + [f"if command -v ufw >/dev/null; then ufw delete allow from {n} to any port 5432 proto tcp >/dev/null; fi" for n in nets] + [again])
+    do, back = (add, drop) if on else (drop, add)
+    plan = []
+    for m in c["members"]:
+        s = far_of(m)
+        if m["name"] != me and not s:
+            ui.say(f"{m['name']} isn't in the list of servers any more, and it needs the same setting. Type: add a server", bad=True)
+            return
+        said_ = f"{'let ' + nets[0] + ' in' if on else 'let the others in no more'} (pg_hba.conf), read the settings again"
+        plan.append(Run(do, undo=back, show=said_) if m["name"] == me else Run(servers.far(s, do), undo=servers.far(s, back), show=f"(on {m['name']}) {said_}"))
+    carry_out(ui, f"Allow {nets[0]} to connect?" if on else "Allow only the servers of the cluster?", plan, f"{nets[0]} may connect to all servers of the cluster." if on else "Only the servers of the cluster may connect.",
+              [f"It is set on all {len(c['members'])} servers, so it stays like that when another one takes over.", "Nothing restarts."])
+
+
 @action("dbcluster.address")
 @guided("One address for the database cluster", "Port")
 def address(ui, w, target=None, **said):
@@ -124,7 +160,7 @@ def address(ui, w, target=None, **said):
     if carry_out(ui, "One address for the database cluster?", plan + balance.store(ui, [*groups, *new]), f"Programs use port {at} of this server." + (f" For only reading: port {int(at) + 1}." if kind == "patroni" else ""), ["When one server fails, new connections go to another one."]):
         ui.page("What is where", (f"Changing and reading:  this server, port {at}\nOnly reading:          this server, port {int(at) + 1}\n" if kind == "patroni" else f"This server, port {at}\n") + "\nWhen THIS server fails, that port is gone too. Many programs can keep a list of addresses instead:\n\n    " +
                 (f"postgresql://USER@{','.join(m['ip'] for m in members)}/DATABASE?target_session_attrs=read-write" if kind == "patroni" else ", ".join(m["ip"] for m in members)) + "\n\nOr give two servers one address: type one address for two servers."
-                + ("" if kind == "patroni" else f"\n\nThe databases see the visits as coming from this server ({next((m['ip'] for m in members if m['name'] == my_name()), members[0]['ip'])}). So the database user must be allowed from there: type let a database user connect from another server."))
+                + (f"\n\nPrograms must be allowed first, and the databases see them as coming from this server ({next((m['ip'] for m in members if m['name'] == my_name()), members[0]['ip'])}). Type: allow other servers to connect to the database" if kind == "patroni" else f"\n\nThe databases see the visits as coming from this server ({next((m['ip'] for m in members if m['name'] == my_name()), members[0]['ip'])}). So the database user must be allowed from there: type let a database user connect from another server."))
 
 
 @action("dbcluster.remove")
@@ -418,7 +454,7 @@ def patroni(ui, w, target=None, **said):
     lines = [dbserver.STOPS, f"The databases go to {' and '.join(s['name'] for s, _ in far)} too. One server takes the changes. When it fails, another one takes over within half a minute.", "Patroni starts and stops PostgreSQL from now on. More than half of the servers must work."]
     lines += ["Three or five servers are better than an even number."] if len(names) % 2 == 0 else []
     if carry_out(ui, f"Make a cluster of {len(names)} servers?", plan, "The cluster works.", lines, undoable=False):
-        ui.page("The cluster", patroni_state(ui, load()["patroni"]) + f"\n\nPrograms must find the server that takes the changes. Many can keep a list:\n\n    postgresql://USER@{','.join(ips)}/DATABASE?target_session_attrs=read-write\n\nFor the others, type: one address for the database cluster")
+        ui.page("The cluster", patroni_state(ui, load()["patroni"]) + f"\n\nPrograms must find the server that takes the changes. Many can keep a list:\n\n    postgresql://USER@{','.join(ips)}/DATABASE?target_session_attrs=read-write\n\nFor the others, type: one address for the database cluster\n\nPrograms on other servers must be allowed first. Type: allow other servers to connect to the database")
 
 
 @action("dbcluster.switch")

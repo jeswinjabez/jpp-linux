@@ -43,7 +43,7 @@ Careful: also when it is started like this, j++ really changes the computer it r
 Then:
 
 1. Make a fork and a branch.
-2. Change one thing at a time, and add a test for it in `jpp/tests`.
+2. Change one thing at a time, and add a test for it in `jpp/tests`. **A new job or feature comes together with its QA case:** a check that does it for real (`areas_*.py` or `qa/gaps/*.py`), its line in `qa/JOBS.md` (run `python3 qa/jobs.py`), and for something on a screen a question in one of the lists `qa/s_*.py`. Without the check of a new job, the unit tests fail.
 3. Run the tests (see below).
 4. Open a pull request. Say what was wrong or missing, what is different now, and where you tried it.
 

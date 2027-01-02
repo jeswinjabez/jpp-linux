@@ -415,6 +415,9 @@ def many(ui, w, target=None, **said):
 
     def check(text):
         names, taken = names_of(text), {u.pw_name for u in pwd.getpwall()}
+        big = next((n for n in re.split(r"[\s,;]+", text) if n != n.lower()), None) if "/" not in text else None
+        if big:
+            return f"{big}: login names have small letters only. With a space between, each word is a person of its own."
         if not names:
             return "I found no names. Type them with spaces between, or the path of a file with one name per line."
         return next((f"{n}: {is_person(n)}" for n in names if is_person(n)), None) or \

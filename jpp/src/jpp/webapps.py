@@ -10,7 +10,7 @@ import time
 
 from . import actions, databases, system
 from .databases import lit
-from .steps import (Put, Run, action, carry_out, guided, is_domain, is_email, is_name, is_url, lines_of, look, matches, need, q, read,
+from .steps import (no_more, Put, Run, action, carry_out, guided, is_domain, is_email, is_name, is_url, lines_of, look, matches, need, q, read,
                     strong_password, table)
 from .things import Thing
 from .websites import CHECK, RELOAD
@@ -383,8 +383,8 @@ def add(ui, w, target=None, **said):
     user = "jpp-git"
     d = {"repo": repo, "branch": branch, "folder": sub, "build": build, "user": user, "every": every, "key": bool(private)}
     key = f"{GIT}/keys/{name}"
-    first = [] if system.run(["id", user])[0] == 0 else [Run(f"useradd --system --create-home --home-dir /var/lib/jpp-git --shell /usr/sbin/nologin {user}")]
-    first += [Run(f"install -d -m 755 {GIT} {REPOS} && install -d -m 700 -o {user} {GIT}/keys")]
+    first = [] if system.run(["id", user])[0] == 0 else [Run(f"useradd --system --create-home --home-dir /var/lib/jpp-git --shell /usr/sbin/nologin {user}", undo=f"ls {GIT}/*.json >/dev/null 2>&1 || userdel -r {user} 2>/dev/null; true")]
+    first += [Run(f"install -d -m 755 {GIT} {REPOS} && install -d -m 700 -o {user} {GIT}/keys", undo=no_more(f"{GIT}/keys", GIT, REPOS))]
     if private:
         plan = first + ([] if os.path.exists(key) else [Run(f"runuser -u {user} -- ssh-keygen -q -t ed25519 -N '' -C {q('j++ ' + name)} -f {q(key)}")])
         if system.run(["test", "-f", key + ".pub"])[0] and not carry_out(ui, f"Make a key for {name}?", plan, "The key is ready.", undoable=False):
@@ -411,10 +411,11 @@ def files_of(name, d):
 def timer_of(name, every):
     unit = "jpp-git-" + name
     if not every:
-        return [Run(f"systemctl disable -q --now {unit}.timer 2>/dev/null; true")] if os.path.exists(f"/etc/systemd/system/{unit}.timer") else []
+        return [Run(f"systemctl disable -q --now {unit}.timer 2>/dev/null; true", undo=f"systemctl enable -q --now {unit}.timer")] if system.is_enabled(f"{unit}.timer") == "enabled" else []
+    start = f"systemctl enable -q {unit}.timer && systemctl restart {unit}.timer"
     service = f"[Unit]\nDescription=Newest version of {name} from Git (j++)\nAfter=network-online.target\n\n[Service]\nType=oneshot\nUser=jpp-git\nExecStart=/bin/sh {GIT}/{name}.sh\n"
     timer = f"[Unit]\nDescription=Look for a newer version of {name} (j++)\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec={every}min\nRandomizedDelaySec=20\n\n[Install]\nWantedBy=timers.target\n"
-    return [Put(f"/etc/systemd/system/{unit}.service", service, "644"), Put(f"/etc/systemd/system/{unit}.timer", timer, "644"), Run("systemctl daemon-reload", undo="systemctl daemon-reload"), Run(f"systemctl enable -q {unit}.timer && systemctl restart {unit}.timer", undo=f"systemctl disable -q --now {unit}.timer", show=f"systemctl enable --now {unit}.timer")]
+    return [Put(f"/etc/systemd/system/{unit}.service", service, "644"), Put(f"/etc/systemd/system/{unit}.timer", timer, "644"), Run("systemctl daemon-reload", undo="systemctl daemon-reload"), Run(start, undo=start if system.is_enabled(f"{unit}.timer") == "enabled" else f"systemctl disable -q --now {unit}.timer", show=f"systemctl enable --now {unit}.timer")]
 
 
 def pick(ui, w, given):

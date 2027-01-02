@@ -1,6 +1,7 @@
 """What j++ sets up to run by itself: a service of systemd with its timer. And how j++ does a job without a screen."""
 import subprocess
 
+from . import system
 from .steps import SELF, Put, Run, shell
 
 UNITS = "/etc/systemd/system"
@@ -15,7 +16,7 @@ def timed(name, what, line, calendar="", every="", more="", start=False):
     when = f"OnCalendar={calendar}\nPersistent=true" if calendar else f"OnBootSec=2min\nOnUnitActiveSec={every}"
     timer = f"# Made with j++.\n[Unit]\nDescription={what} (j++)\n\n[Timer]\n{when}\nAccuracySec=20s\n\n[Install]\nWantedBy=timers.target\n"
     plan = [Put(f"{UNITS}/{name}.service", service, "644"), Put(f"{UNITS}/{name}.timer", timer, "644"), Run(AGAIN, undo=AGAIN),
-            Run(f"systemctl enable -q --now {name}.timer", undo=f"systemctl disable -q --now {name}.timer")]
+            Run(f"systemctl enable -q --now {name}.timer", undo=None if system.is_enabled(f"{name}.timer") == "enabled" else f"systemctl disable -q --now {name}.timer")]
     return plan + ([Run(f"systemctl start --no-block {name}.service")] if start else [])
 
 

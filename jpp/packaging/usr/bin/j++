@@ -1,3 +1,4 @@
 #!/bin/sh
 # j++ launcher. Typed in the Linux shell of j++, it goes back to j++ (see leave_shell in app.py).
-exec /usr/bin/python3 /usr/lib/jpp/run.py "$@"
+# -E: settings that somebody made for their own Python programs (PYTHONPATH) don't count for j++. -s: nor what they installed for themselves.
+exec /usr/bin/python3 -E -s /usr/lib/jpp/run.py "$@"

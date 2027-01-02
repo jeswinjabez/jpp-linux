@@ -156,7 +156,7 @@ def settle(t, moved, section, label, most=45):
         text = t.text()
         if t.dead:
             return "dead"
-        if "j++ 1.0.0" not in t.lines()[0]:
+        if "j++ " + VERSION not in t.lines()[0]:
             return "program"
         if t.has("One moment"):
             continue

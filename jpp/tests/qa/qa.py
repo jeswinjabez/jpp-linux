@@ -80,7 +80,7 @@ class J(Term):
 
 def boxes_ok(t):
     """Every box is closed, and its sides are straight."""
-    lines = [ln.ljust(t.cols) for ln in t.lines()]
+    lines = ["".join(t.screen.buffer[r][c].data[:1] or "\0" for c in range(t.cols)) for r in range(t.rows)]       # one letter for each place, also where a wide one takes two
     many = 0
     for r, ln in enumerate(lines):
         for c, ch in enumerate(ln):

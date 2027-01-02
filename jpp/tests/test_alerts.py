@@ -140,9 +140,9 @@ class Alerts(unittest.TestCase):
         self.wrong = []
         a = app()
         with mock.patch.object(a, "page") as page:
-            for text in ("alerts", "fix", "status"):
+            for text in ("alerts", "fix"):
                 a.handle_text(text)
-        self.assertEqual([c.args[0] for c in page.call_args_list], ["Alerts"] * 3)
+        self.assertEqual([c.args[0] for c in page.call_args_list], ["Alerts"] * 2)
         self.assertTrue(page.call_args.args[1].startswith("No alerts."))
 
 

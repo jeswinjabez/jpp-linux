@@ -14,7 +14,7 @@ import urllib.request
 from . import monitor, router, system
 from .containers import docker_here, port_free
 from .dbserver import address
-from .steps import Put, Run, action, carry_out, guided, is_domain, is_number, is_port, look, need, q, read, table
+from .steps import folder, Put, Run, action, carry_out, guided, is_domain, is_number, is_port, look, need, q, read, table
 from .things import Thing
 from .units import AGAIN, UNITS, timed, untimed
 from .websites import CHECK, RELOAD, site
@@ -213,10 +213,10 @@ def status_page(ui, w, target=None, **said):
         return
     title = w.ask("Title", "What stands at the top?", "Do our websites work?", check=lambda t: None if len(t) < 80 else "Shorter, please.")
     rows = places(w)
-    where = w.ask("Where", "Own domain for the page, like status.example.com, or a port, like 8090:", "8090" if port_free(ui, 8090) else "", check=lambda t: is_port(t) if t.isdigit() else is_domain(t))
+    where = w.ask("Where", "Own domain for the page, like status.example.com, or a port, like 8090:", "8090" if port_free(ui, 8090) else "", check=lambda t: is_port(t) if t.isdigit() else is_domain(t) or (None if "." in t else "A name with a dot in it, like status.example.com, or a number."))
     listen = f"listen {where};\n    server_name _;" if where.isdigit() else f"listen 80;\n    server_name {where};"
     conf = f"# Written by j++: the status page.\nserver {{\n    {listen}\n    root {SHOWN};\n    index index.html;\n    add_header Cache-Control no-store;\n}}\n"
-    plan = [Run(f"install -d -m 755 {SHOWN} /etc/jpp /var/lib/jpp"), Put(BOARD, json.dumps({"title": title, "sites": rows}, indent=1) + "\n", "644"), *timed("jpp-status-page", "The status page", "--status-page", every="1min"), Run("systemctl start jpp-status-page.service"),
+    plan = [folder(SHOWN), folder(os.path.dirname(PAST)), Run("true", undo=f"rm -f {SHOWN}/index.html {PAST}", show=f"# the page is {SHOWN}/index.html"), Put(BOARD, json.dumps({"title": title, "sites": rows}, indent=1) + "\n", "644"), *timed("jpp-status-page", "The status page", "--status-page", every="1min"), Run("systemctl start jpp-status-page.service"),
             Put("/etc/nginx/sites-available/jpp-status", conf, "644"), Run("ln -sf /etc/nginx/sites-available/jpp-status /etc/nginx/sites-enabled/jpp-status", undo="rm -f /etc/nginx/sites-enabled/jpp-status"), CHECK, RELOAD, *(router.allow(ui, f"allow {where}/tcp") if where.isdigit() else [])]
     url = f"http://{address(ui)}:{where}/" if where.isdigit() else f"http://{where}/"
     carry_out(ui, "Make a status page?", plan, f"The status page is at {url}", ["It looks at every website once a minute, and shows the last 60 days.", "Better still on another server: when this one is gone, the page is gone too."])
@@ -339,7 +339,7 @@ def hook_remove(ui, w, target=None, **said):
     name = w.pick("Which one", [h["id"] for h in rows], given=target, empty="There are no webhooks.")
     rest = [h for h in rows if h["id"] != name]
     plan = [Put(HOOKS, json.dumps(rest, indent=1) + "\n", "600", secret=True), Run(f"mv {HOME}/{name}.sh {HOME}/{name}.off", undo=f"mv {HOME}/{name}.off {HOME}/{name}.sh"),
-            Run("systemctl restart jpp-webhooks", undo="systemctl restart jpp-webhooks") if rest else Run("systemctl disable -q --now jpp-webhooks", undo="systemctl enable -q --now jpp-webhooks")]
+            Run("systemctl restart jpp-webhooks", undo="systemctl restart jpp-webhooks") if rest else Run("systemctl disable -q --now jpp-webhooks", undo="systemctl enable -q jpp-webhooks; systemctl restart jpp-webhooks", again=True)]
     carry_out(ui, f"Remove the webhook {name}?", plan, f"The webhook {name} is gone.", ["Its address does nothing any more."])
 
 
@@ -392,8 +392,11 @@ def docker_settings(ui, w, target=None, **said):
         ui.say("That is so already.")
         return
     live = now.get("live-restore") and new.get("live-restore")
-    again = "systemctl reset-failed docker 2>/dev/null; systemctl restart docker"
-    carry_out(ui, "Change the settings of Docker?", [Put(DAEMON, json.dumps(new, indent=2) + "\n", "644"), Run(f"! dockerd --help | grep -q -e --validate || dockerd --validate --config-file={DAEMON} 2>&1", show=f"dockerd --validate --config-file={DAEMON}"), Run(again, undo=again, timeout=300)],
+    # Docker itself only starts the apps again that are set to start with the server. The others that run now would stay off.
+    keep = "/var/lib/jpp/docker-running"
+    again = (f"install -d -m 755 /var/lib/jpp; docker ps -q > {keep}; systemctl reset-failed docker 2>/dev/null; systemctl restart docker || exit 1; "
+             f"[ ! -s {keep} ] || xargs docker start < {keep} >/dev/null 2>&1; rm -f {keep}; true")
+    carry_out(ui, "Change the settings of Docker?", [Put(DAEMON, json.dumps(new, indent=2) + "\n", "644"), Run(f"! dockerd --help | grep -q -e --validate || dockerd --validate --config-file={DAEMON} 2>&1", show=f"dockerd --validate --config-file={DAEMON}"), Run(again, undo=again, timeout=300, show="systemctl restart docker, and start the apps again that run now")],
               "Docker uses it now.", extra + (["Docker restarts. Your apps go on meanwhile."] if live else ["Docker restarts, and so do all apps: they are away for a moment."]), level=1 if live else 2)
 
 
