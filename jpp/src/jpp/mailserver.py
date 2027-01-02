@@ -13,7 +13,7 @@ import socket
 import time
 
 from . import router, system
-from .steps import Put, Run, action, carry_out, guided, is_domain, is_email, is_name, is_port, lines_of, look, need, q, read, table
+from .steps import is_login, Put, Run, action, carry_out, guided, is_domain, is_email, is_name, is_port, lines_of, look, need, q, read, table
 from .things import Thing
 
 DOMAINS, BOXES, NAMES, LOGINS = [f"/etc/postfix/jpp-{x}" for x in ("domains", "mailboxes", "names", "logins")]
@@ -507,7 +507,7 @@ def relay(ui, w, target=None, **said):
         return
     host = w.ask("Mail server", "Outgoing mail server of the provider, like smtp.example.com:", check=is_domain)
     port = w.ask("Port", "Its port:", "587", check=is_port)
-    user = w.ask("Login name", "Login name there:", optional=True)
+    user = w.ask("Login name", "Login name there:", optional=True, check=is_login)
     word = w.ask("Password", "Password there:", secret=True) if user else ""
     door = f"[{host}]:{port}"
     more = [f"relayhost = {door}", f"smtp_tls_security_level = {'encrypt' if user else 'may'}", f"smtp_tls_wrappermode = {'yes' if port == '465' else 'no'}"]

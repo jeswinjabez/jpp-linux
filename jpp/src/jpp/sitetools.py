@@ -6,7 +6,7 @@ import re
 
 from . import system, websites
 from .steps import Put, Run, action, carry_out, guided, is_domain, is_number, look, need, q, read
-from .websites import CHECK, LIVE, OWN, RELOAD, feature, has, included, site, switch_off
+from .websites import CHECK, LIVE, OWN, RELOAD, feature, has, included, new_place, site, switch_off
 
 CACHE, ROOM = "/etc/nginx/conf.d/jpp-cache.conf", "/var/cache/nginx/jpp"
 # Pages for somebody who is logged in, or has something in the cart, are never kept.
@@ -112,7 +112,7 @@ def error_page(ui, w, target=None, **said):
     folder = f"{OWN}/{s[0]}/pages"
     page = PAGE.format(title=title.replace("&", "&amp;").replace("<", "&lt;"), text=text.replace("&", "&amp;").replace("<", "&lt;"))
     feature(ui, s, f"Show an own page on {s[0]}?", f"error-{which}", f"error_page {codes} /jpp-error-{which}.html;\nproxy_intercept_errors on;\nfastcgi_intercept_errors on;\nlocation = /jpp-error-{which}.html {{\n    root /;\n    try_files {folder}/{which}.html =404;\n    internal;\n}}\n",
-            f"{s[0]} shows your page now.", [f"The page is {folder}/{which}.html. You can change it as you like."], [Run(f"mkdir -p {q(folder)}"), Put(f"{folder}/{which}.html", page, "644")])
+            f"{s[0]} shows your page now.", [f"The page is {folder}/{which}.html. You can change it as you like."], [new_place(folder), Put(f"{folder}/{which}.html", page, "644")])
 
 
 # ---------- PHP ----------

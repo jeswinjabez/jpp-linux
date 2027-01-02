@@ -392,6 +392,9 @@ class Facts:
     def ufw_rules(self):          # lines like "ufw allow 22/tcp"; None if unknown
         return None
 
+    def ufw_off(self):            # turned off: then no rule of it does anything
+        return False
+
     def ufw_numbered(self, number):
         return ""
 
@@ -495,7 +498,7 @@ def _firewall(c, facts):
             return None
         if w[0] in ("deny", "reject") and _ufw_targets_ssh(w[1:], facts):
             return refuse
-        if w[0] == "delete" and w[1:]:
+        if w[0] == "delete" and w[1:] and not facts.ufw_off():
             rest = w[1:]
             if rest[0].isdigit():
                 row = facts.ufw_numbered(int(rest[0])).lower()
@@ -745,6 +748,8 @@ def _looks(c):
         return "check" in words or "-s" in a or "--simulate" in a
     if n in ("nginx", "sshd"):
         return bool(a) and all(x in ("-t", "-T", "-v", "-V", "-q") for x in a)
+    if n == "haproxy":
+        return "-c" in a                                    # only reads the settings and says whether they are right
     if n in ("apache2ctl", "apachectl"):
         return a in (["configtest"], ["-t"], ["-S"], ["-v"])
     if n == "visudo":

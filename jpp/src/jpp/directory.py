@@ -6,7 +6,7 @@ import os
 import re
 
 from . import system
-from .steps import (Put, Run, action, carry_out, guided, is_domain, is_name, look, need, q, read, table)
+from .steps import (is_login, Put, Run, action, carry_out, guided, is_domain, is_name, look, need, q, read, table)
 
 CONF = "/etc/sssd/sssd.conf"
 RESTART = Run("systemctl restart sssd", undo="systemctl restart sssd")
@@ -79,7 +79,7 @@ def join(ui, w, target=None, **said):
         ui.say(f"This server is connected to {now[1]} already. To change that, first type: leave the domain", bad=True)
         return
     name = w.ask("Domain", "Name of the domain, like corp.example.com:", given=said.get("domain") or target, check=is_domain).lower()
-    user = w.ask("Admin there", "A login name there that may add computers:", "Administrator", check=lambda t: "Without spaces." if " " in t else None)
+    user = w.ask("Admin there", "A login name there that may add computers:", "Administrator", check=is_login)
     if not need(ui, "realmd sssd sssd-tools libnss-sss libpam-sss adcli samba-common-bin krb5-user", "These programs connect Linux to a Windows domain.", "realm"):
         return
     ui.say(f"Looking for {name}...")

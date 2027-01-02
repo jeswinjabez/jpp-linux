@@ -7,7 +7,7 @@ import re
 import time
 
 from . import folders, places, system
-from .steps import Put, Run, action, carry_out, guided, is_number, lines_of, look, need, q, read, table
+from .steps import folder, group_gone, Put, Run, action, carry_out, guided, is_number, lines_of, look, need, q, read, table
 from .things import Thing
 
 SSHD = "/etc/ssh/sshd_config.d"
@@ -77,12 +77,15 @@ def twostep_on(ui, w, target=None, **said):
     ui.page(f"The code for {name}", f"Scan this with an app like Aegis, Google Authenticator or Microsoft Authenticator:\n\n{code}\nOr type this into the app: {secret}\n\nWithout the phone, each of these works once. Write them down:\n\n   {'  '.join(spare)}")
 
 
+ASKS = f"{SSHD}/40-jpp-twostep.conf"
+
+
 def off(ui, name):
     p = pwd.getpwnam(name)
     file = f"{p.pw_dir}/.google_authenticator"
     plan = [Run(f"mv {q(file)} {q(file + '.off')}", undo=f"mv {q(file + '.off')} {q(file)}")]
     if with_codes(ui) == [name]:
-        plan += [Put(PAM, "".join(ln for ln in (read(ui, PAM) or "").splitlines(True) if "pam_google_authenticator" not in ln)), Run(f"rm -f {SSHD}/40-jpp-twostep.conf"), Run("systemctl reload ssh", undo="systemctl reload ssh")]
+        plan += [Put(PAM, "".join(ln for ln in (read(ui, PAM) or "").splitlines(True) if "pam_google_authenticator" not in ln)), Run(f"[ ! -e {ASKS} ] || mv -f {ASKS} {ASKS}.off", undo=f"[ ! -e {ASKS}.off ] || mv -f {ASKS}.off {ASKS}", show=f"mv {ASKS} {ASKS}.off"), Run("systemctl reload ssh", undo="systemctl reload ssh")]
     carry_out(ui, f"Ask {name} for no code any more?", plan, f"{name} logs in with only the password again.")
 
 
@@ -205,8 +208,8 @@ def record_on(ui, w, target=None, **said):
     name = who(ui, w, said.get("person") or target, among=[p.pw_name for p in people() if p.pw_name not in done], empty="Everybody is recorded already.")
     files = {"/etc/systemd/system/jpp-record.socket": SOCKET, "/etc/systemd/system/jpp-record@.service": TAKER, f"{SSHD}/60-jpp-record.conf": MATCH,
              "/etc/tmpfiles.d/jpp-record.conf": f"# Written by j++: recordings are deleted after {KEEP} days\nd {STORE} 0700 root root {KEEP}d\n"}
-    plan = [Run(f"getent group {GROUP} >/dev/null || groupadd --system {GROUP}"), *(Put(f, t, "644") for f, t in files.items() if read(ui, f) != t)]
-    plan += [Run(f"install -d -m 700 {STORE}"), Run("systemctl daemon-reload && systemctl enable -q --now jpp-record.socket"), Run("sshd -t"), Run("systemctl reload ssh", undo="systemctl reload ssh"), Run(f"usermod -aG {GROUP} {name}", undo=f"gpasswd -d {name} {GROUP}")]
+    plan = [Run(f"getent group {GROUP} >/dev/null || groupadd --system {GROUP}", undo=group_gone(GROUP)), *(Put(f, t, "644") for f, t in files.items() if read(ui, f) != t)]
+    plan += [folder(STORE, "700"), Run("systemctl daemon-reload && systemctl enable -q --now jpp-record.socket", undo=None if system.is_active("jpp-record.socket") == "active" else "systemctl disable -q --now jpp-record.socket"), Run("sshd -t"), Run("systemctl reload ssh", undo="systemctl reload ssh"), Run(f"usermod -aG {GROUP} {name}", undo=f"gpasswd -d {name} {GROUP}")]
     carry_out(ui, f"Record what {name} does over SSH?", plan, f"From the next login on, everything {name} sees and types on the screen is recorded.",
               ["At login, a line says so. In many countries people must know when they are recorded.", "Passwords aren't in it, because they don't show on the screen.", f"The recordings are in {STORE}, only root can read them, and they are deleted after {KEEP} days."])
 

@@ -1346,12 +1346,14 @@ def write_file(ui, path, text, root=True, mode=None):
     """Write a system file, keeping the old one. Returns (code, output, undo commands)."""
     there, _ = ui.capture(["test", "-e", path], root=root)
     if there != 0:
-        folder = os.path.dirname(path)
-        if not os.path.isdir(folder):
-            code, out = ui.capture(["mkdir", "-p", folder], root=root)
+        folder, made = os.path.dirname(path), []
+        while folder and not os.path.isdir(folder) and ui.capture(["test", "-d", folder], root=root, look=True)[0]:
+            made, folder = [*made, folder], os.path.dirname(folder)
+        if made:
+            code, out = ui.capture(["mkdir", "-p", made[0]], root=root)
             if code != 0:
                 return code, out, []
-        back = [f"rm -f {q(path)}"]
+        back = [f"rm -f {q(path)}"] + ([f"rmdir --ignore-fail-on-non-empty {' '.join(map(q, made))} 2>/dev/null; true"] if made else [])
         if mode:                            # closed before anything secret goes in
             ui.capture(["install", "-m", mode, "/dev/null", path], root=root)
     else:
@@ -1368,4 +1370,5 @@ def write_file(ui, path, text, root=True, mode=None):
     if code != 0:
         for c in back:
             ui.capture(["sh", "-c", c], root=root)
+        out = "\n".join(ln for ln in out.splitlines() if ln.startswith("tee: ")) or out         # tee shows the whole text, too
     return code, out if code else "", back if code == 0 else []

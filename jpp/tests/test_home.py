@@ -269,12 +269,12 @@ class Home(unittest.TestCase):
 
     # ---------- a click on a number or a picture goes to its own place ----------
     GOES = {"DISK": "Disks and swap", "LOGS": "Logs", "USERS": "People", "GROUPS": "Groups", "LOCKED": "People", "SITES": "Sites", "FREE": "Disks and swap", "BACKUP": "Backups and snapshots",
-            "SHARES": "Network shares", "PORTS": "Ports", "VPN": "VPN", "PING": "Test a connection", "IN ": "Traffic", "OUT ": "Traffic", "UPDATES": "Updates and sources", "CERTS": "HTTPS certificates",
-            "SSH": "Remote login", "FIREWALL": "Firewall", "FAILED LOGINS": "Who logged in", "ONLINE": "Many servers", "VMS": "Virtual machines", "PODS": "Kubernetes", "VOLUME": "Traffic", "CONN": "Ports", "AVG": "Traffic"}
+            "SHARES": "Network shares", "PORTS": "Ports", "VPN": "VPN", "PING": "Test a connection", "UPDATES": "Updates and sources", "CERTS": "HTTPS certificates",
+            "SSH": "Remote login", "FIREWALL": "Firewall", "FAILED LOGINS": "Who logged in", "ONLINE": "Many servers", "VMS": "Virtual machines", "PODS": "Kubernetes"}
     STARTS = {"UP": ("proc.top", "cpu"), "RUNNING": ("apps.state", "running"), "STOPPED": ("apps.state", "stopped")}
 
-    def test_a_picture_does_nothing(self):
-        """Somebody who clicks on the dots wants to go nowhere. The numbers and lines under them are for that."""
+    def test_a_picture_only_chooses_its_box(self):
+        """One click or two on the dots: the box is chosen, and nothing opens. The numbers and words under them are for that."""
         def boxes(a):
             return [(y, x) for y, ln in enumerate(a.scr.lines()) for x, ch in enumerate(ln) if y > 4 and "\u2800" < ch < "\u2900"]
         for fine in (True, False):
@@ -292,6 +292,14 @@ class Home(unittest.TestCase):
                             continue                        # the small bar next to a server belongs to its line
                         crumbs, started = self.clicked(a, *[(y, x)] * (2 if button == "double" else 1))
                         self.assertEqual((len(crumbs), started), (1, []))
+                        at = self.box_at(a, y, x)
+                        if at is not None:
+                            self.assertEqual((a.stack[0].sel, a.stack[0].marked), (at, True))
+
+    def box_at(self, a, y, x):
+        """The number of the box whose picture is there."""
+        from jpp import homeboxes
+        return next((a.click(row, col) for row, x0, x1, does in a.hot if does == homeboxes.PICTURE and row == y and x0 <= x < x1 for col in [x]), None)
 
     def clicked(self, a, *presses):
         """What a click there does: the place where j++ is then, and the job that it started."""
@@ -310,7 +318,7 @@ class Home(unittest.TestCase):
 
     def test_every_number_goes_to_its_own_place(self):
         for word in [*self.GOES, *self.STARTS]:
-            for below in (0, 1) if word not in ("IN ", "OUT ", "VOLUME", "CONN", "AVG") else (0,):
+            for below in (0, 1):
                 for twice in (1, 2):
                     with self.subTest(word=word, below=below, twice=twice):
                         a = app(42, 124)
@@ -324,15 +332,15 @@ class Home(unittest.TestCase):
                             self.assertEqual((crumbs[-1], started), (self.GOES[word], []))
                             self.assertFalse(a.stack[-1].scroll)
 
-    def test_the_visits_go_to_the_site_logs(self):
+    def test_the_visits_stand_in_the_picture(self):
         a = app(42, 124)
         lively(a)
         with mock.patch.object(pulse.Machine, "requests", return_value=([1, 5, 9] * 8, 5, 1200000)):
             a.draw()
             self.assertIn("REQUESTS / MIN 9", inside(a, "Apps and websites")[9])
             self.assertIn("AVG 5.0  VOLUME 1.2 MB", inside(a, "Apps and websites")[10])
-            for word in ("REQUESTS / MIN", "VOLUME", "AVG"):
-                self.assertEqual(self.clicked(a, find(a, word))[0][-1], "Site logs")
+            for word in ("REQUESTS / MIN", "VOLUME", "AVG"):        # they belong to the picture
+                self.assertEqual(len(self.clicked(a, find(a, word))[0]), 1)
                 a.stack, a.spent, a.last_click = a.stack[:1], None, (0, 0, 0)
                 a.draw()
 

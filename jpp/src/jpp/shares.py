@@ -240,7 +240,7 @@ def who(ui, target=None):
     if rows:
         ui.page(f"Connected to {target}" if target else "Connected to the shares", table(sorted(set(rows)), ["Person", "From", "Kind"], of=lambda r: Thing("address", r[1])))
     else:
-        ui.say(f"Nobody is connected to {target or 'the shares'} right now.")
+        ui.nothing(f"Nobody is connected to {target or 'the shares'} right now.")
 
 
 @action("shares.password")
@@ -272,7 +272,7 @@ def mount(ui, w, target=None, **said):
     host = w.ask("Server", "Name or address of the other computer:", given=said.get("host"), check=is_host)
     if kind == "cifs":
         share = w.ask("Share", "Name of the share there:", check=lambda t: "Only the name, without slashes." if re.search(r"[\\/\s]", t) else None)
-        user = w.ask("Login name", "Login name there (empty when it needs none):", optional=True)
+        user = w.ask("Login name", "Login name there (empty when it needs none):", optional=True, check=lambda t: None if re.fullmatch(r"[^:;|=,+*?<>\"\[\]]{1,64}", t) else "A login name of Windows has no : ; , = and no quotes, and at most 64 letters.")
         word = w.ask("Password", f"Password of {user} there:", secret=True) if user else ""
     else:
         share = w.ask("Share", "Folder there, like /srv/data:", check=lambda t: None if t.startswith("/") and " " not in t else "It starts with /")

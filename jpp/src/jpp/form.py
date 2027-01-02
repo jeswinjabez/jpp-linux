@@ -8,6 +8,7 @@ behind them turn up too. What was found is the form. When it is filled in, the j
 import functools
 import inspect
 import os
+import re
 import secrets
 import signal
 import threading
@@ -265,12 +266,13 @@ class Form:
                 if str(value).lower() == str(text).lower() or words.lower() == str(text).lower():
                     return value, "", words
             return None, f"There's no {text} here. Pick one from the list.", ""
-        text = text if field.kind == "secret" else str(text).strip()
+        there = field.kind == "path" and os.path.lexists(str(text))         # a real name may end with a space, or have two lines
+        text = text if field.kind == "secret" or there else str(text).strip()
         if not text:
             text = field.default
             if not text:
                 return "", "" if field.optional else "Type an answer first. Esc goes back.", ""
-        why = field.check(text) if field.check else None
+        why = "That has to be one line." if not there and re.search(r"[\x00-\x1f\x7f]", text) else field.check(text) if field.check else None
         if field.kind == "path" and not why:
             text = os.path.abspath(os.path.expanduser(text))
         return text, why or "", ""

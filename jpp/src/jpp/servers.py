@@ -24,7 +24,7 @@ def load():
         with open(FILE) as f:
             rows = json.loads(system.saw(FILE, f.read()))
         return [dict(HERE, **s) for s in rows if isinstance(s, dict) and s.get("name") and s.get("host")]
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):            # also when something else than a list is in there
         return []
 
 
@@ -391,7 +391,7 @@ def run(ui, w, target=None, **said):
     everywhere(ui, "Run it?" if not look_only else "Run", chosen, line, admin, lines=[danger] if danger else [], level=2 if danger else 1, ask=not (look_only and not admin))
 
 
-UPDATE = "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -o Dpkg::Options::=--force-confold upgrade"
+UPDATE = "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confold upgrade"
 
 
 @action("servers.update")
@@ -423,7 +423,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -o Dpkg::Options::=--force-confold {what}{then}"
+ExecStart=/bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confold {what}{then}"
 """
 
 

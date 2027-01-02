@@ -558,6 +558,11 @@ def connected(ui, target=None, **said):
 @guided("Allow other servers to connect", "On or off")
 def remote(ui, w, target=None, **said):
     db = engine(ui, w)
+    if db.kind == "postgres":
+        from . import dbcluster
+        if "patroni" in dbcluster.load():
+            dbcluster.let_in(ui, w)
+            return
     if db.kind == "mysql":
         folder = "/etc/mysql/mariadb.conf.d" if os.path.isdir("/etc/mysql/mariadb.conf.d") else "/etc/mysql/conf.d"
         path, text = f"{folder}/99-jpp-remote.cnf", "[mysqld]\nbind-address = {}\n"

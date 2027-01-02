@@ -5,7 +5,7 @@ import re
 
 from . import files, system
 from .actions import edit_settings, is_plain_path
-from .steps import ACTIONS, Put, Run, action, carry_out, guided, is_domain, is_name, lines_of, look, need, q, read, table
+from .steps import ACTIONS, Put, Run, action, carry_out, folder, guided, is_domain, is_name, lines_of, look, need, q, read, table
 from .things import Thing
 from .websites import why_no_certificate
 
@@ -113,7 +113,7 @@ def add(ui, w, target=None, **said):
     root = w.ask("Folder", "Folder for its files:", f"/var/www/{name}", check=is_plain_path)
     first, *more = domain.split()
     text = SITE.format(first=first, alias=f"    ServerAlias {' '.join(more)}\n" if more else "", root=root, name=name, own=OWN)
-    plan = [Run(f"mkdir -p {q(root)} {OWN}/{name}"), Put(f"{SITES}/{name}.conf", text, "644")]
+    plan = [folder(root), folder(f"{OWN}/{name}"), Put(f"{SITES}/{name}.conf", text, "644")]
     if not os.path.exists(f"{root}/index.html") and not os.path.exists(f"{root}/index.php"):
         plan.append(Put(f"{root}/index.html", f"<!doctype html><title>{name}</title><h1>{name} works</h1><p>Made with j++.</p>\n", "644"))
     carry_out(ui, f"Add the site {name}?", plan + [Run(f"a2ensite -q {name}", undo=f"a2dissite -q {name}"), CHECK, RELOAD], f"The site {name} is on.", [f"{name} answers to {domain}. Its files go in {root}."], undo_what=f"Remove the site {name}")

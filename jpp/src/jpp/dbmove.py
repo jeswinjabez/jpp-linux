@@ -15,7 +15,7 @@ from xml.sax.saxutils import escape
 
 from . import databases, dbsafe, jobs, servers, system
 from .databases import engine, lit, sql
-from .steps import SELF, Put, Run, action, carry_out, guided, is_database, is_email, is_host, is_name, is_port, lines_of, look, need, q, read, table, there
+from .steps import is_place, SELF, Put, Run, action, carry_out, guided, is_database, is_email, is_host, is_name, is_port, lines_of, look, need, q, read, table, there
 from .things import Thing
 
 QUERIES = "/etc/jpp/database-questions.json"
@@ -548,7 +548,7 @@ def from_other(ui, w, target=None, **said):
     here_ = [r[0] for r in otherdb.there(ui) if r[1] == kind and r[2] == "running"]
     app = w.pick("Where is it", [(a, f"The one here, {a}") for a in here_] + [("", "On another server")]) if here_ else ""
     port = {"sqlserver": "1433", "oracle": "1521"}[kind]
-    host = ("localhost" if kind == "sqlserver" else "localhost:1521") if app else w.ask("Server", f"Its name or address. With another port than {port}: 10.0.0.5:1444", given=said.get("host") or said.get("ip"), check=lambda t: is_host(t.split(":")[0]))
+    host = ("localhost" if kind == "sqlserver" else "localhost:1521") if app else w.ask("Server", f"Its name or address. With another port than {port}: 10.0.0.5:1444", given=said.get("host") or said.get("ip"), check=is_place)
     if kind == "sqlserver":
         host = host.replace(":", ",")
     user = w.ask("User", "Which user? It must be allowed to read the tables.", "sa" if kind == "sqlserver" else "system")
@@ -688,7 +688,7 @@ def app_address(ui, w, target=None, **said):
     if not found:
         ui.say("I found no settings of a website or program that names a database server.")
         return
-    new = w.ask("The new address", "Name or address of the server where the database is now, like 10.0.0.5:", given=said.get("ip") or said.get("host") or target, check=lambda t: is_host(t.split(":")[0]))
+    new = w.ask("The new address", "Name or address of the server where the database is now, like 10.0.0.5:", given=said.get("ip") or said.get("host") or target, check=is_place)
     rows = [(p, ", ".join(sorted(h))) for p, (_, h) in found.items()]
     which = w.pick("Which programs", ([("", f"All {len(rows)} of them")] if len(rows) > 1 else []) + list(zip([p for p, _ in rows], lines_of([(p, f"uses {h}") for p, h in rows]))))
     plan = []

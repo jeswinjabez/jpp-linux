@@ -4,7 +4,7 @@ import os
 import re
 
 from . import system
-from .steps import Put, Run, action, carry_out, guided, is_number, look, need, q, read, table
+from .steps import is_host, is_login, is_place, Put, Run, action, carry_out, guided, is_number, look, need, q, read, table
 
 HOT = 85
 
@@ -133,12 +133,12 @@ def ups_setup(ui, w, target=None, **said):
     how = w.pick("Where is it", [("usb", "Its cable is in this server (USB)"), ("net", "At another server or a NAS, which shares it"), ("snmp", "It has a network card of its own (SNMP)")])
     host = name = user = word = ""
     if how == "net":
-        host = w.ask("Address", "Address of that server or NAS:", given=said.get("host") or said.get("ip"), check=lambda t: None if re.fullmatch(r"[\w.-]+(:\d+)?", t) else "A name or an address, please.")
+        host = w.ask("Address", "Address of that server or NAS:", given=said.get("host") or said.get("ip"), check=is_place)
         name = w.ask("Name of it", "What is the battery called there? On most NAS it is ups:", "ups", check=lambda t: None if re.fullmatch(r"[\w-]+", t) else "One word, please.")
-        user = w.ask("Login name", "Login name for it there. Synology: monuser, QNAP: admin", "monuser", check=lambda t: None if re.fullmatch(r"[\w.-]+", t) else "One word, please.")
+        user = w.ask("Login name", "Login name for it there. Synology: monuser, QNAP: admin", "monuser", check=is_login)
         word = w.ask("Password", "Password for it there. Synology: secret, QNAP: 123456", secret=True, check=lambda t: None if re.fullmatch(r"[^\s\"#]+", t) else "Without spaces and quotes.")
     elif how == "snmp":
-        host = w.ask("Address", "Address of the UPS:", given=said.get("ip"), check=lambda t: None if re.fullmatch(r"[\w.-]+", t) else "A name or an address, please.")
+        host = w.ask("Address", "Address of the UPS:", given=said.get("ip"), check=is_host)
         word = w.ask("Password", "Its SNMP community, which is like a password for looking:", "public", check=lambda t: None if re.fullmatch(r"[^\s\"#]+", t) else "Without spaces and quotes.")
     low = w.ask("Shut down at", "At how many percent of the battery does this server shut down?", "20", check=is_number(5, 95)) if how != "net" else ""
     if not need(ui, "nut-client" if how == "net" else "nut" + (" nut-snmp" if how == "snmp" else ""), "nut talks to the battery, and shuts the server down before it is empty.", "upsc" if how == "net" else "upsd", lean=True):
@@ -181,7 +181,9 @@ def ups_remove(ui, w, target=None, **said):
         ui.say("No battery (UPS) is set up.")
         return
     units = "nut-monitor" + (" nut-server" if system.unit_exists("nut-server") else "")
-    carry_out(ui, "Stop using the battery?", [Run(f"systemctl disable -q --now {units}", undo=f"systemctl enable -q --now {units}"), Run(f"mv {NUT}/upsmon.conf {NUT}/upsmon.conf.off", undo=f"mv {NUT}/upsmon.conf.off {NUT}/upsmon.conf")], "The server doesn't watch the battery any more.",
+    on, runs = [u for u in units.split() if system.is_enabled(u) == "enabled"], [u for u in units.split() if system.is_active(u) == "active"]
+    back = "; ".join([f"systemctl enable -q {u}" for u in on] + [f"systemctl start {u}" for u in runs]) or None
+    carry_out(ui, "Stop using the battery?", [Run(f"systemctl disable -q --now {units}", undo=back, again=True), Run(f"mv {NUT}/upsmon.conf {NUT}/upsmon.conf.off", undo=f"mv {NUT}/upsmon.conf.off {NUT}/upsmon.conf")], "The server doesn't watch the battery any more.",
               ["When the battery is empty, the server is simply off then, without a clean end."])
 
 

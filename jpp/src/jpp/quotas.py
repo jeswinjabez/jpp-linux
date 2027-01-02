@@ -3,7 +3,7 @@ import os
 import re
 
 from . import system
-from .steps import Put, Run, absolute, action, carry_out, guided, is_name, look, need, q, read, table
+from .steps import group_gone, no_more, Put, Run, absolute, action, carry_out, guided, is_name, look, need, q, read, table
 from .things import Thing
 
 FSTAB = "/etc/fstab"
@@ -181,10 +181,10 @@ def sftp_add(ui, w, target=None, **said):
         ui.say("Remote login (SSH) isn't installed. Type: install openssh-server", bad=True)
         return
     base = f"{ROOT}/{name}"
-    plan = [] if group_there() else [Run(f"groupadd --system {GROUP}")]
+    plan = [] if group_there() else [Run(f"groupadd --system {GROUP}", undo=group_gone(GROUP))]
     plan += [Run(f"useradd --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin --groups {GROUP} {name}", undo=f"userdel {name}"), Run("chpasswd", data=f"{name}:{word}\n", show=f"chpasswd   (the password of {name})"),
              # the outer folder must belong to root, or SSH doesn't lock somebody in
-             Run(f"install -d -m 755 -o root {ROOT} {base} && install -d -m 750 -o {name} -g {name} {base}/files", undo=f"rmdir {base}/files {base} 2>/dev/null; true")]
+             Run(f"install -d -m 755 -o root {ROOT} {base} && install -d -m 750 -o {name} -g {name} {base}/files", undo=no_more(f"{base}/files", base, ROOT))]
     if other:
         inside = f"{base}/{os.path.basename(other)}" if os.path.basename(other) != "files" else f"{base}/files-of-{os.path.basename(os.path.dirname(other))}"
         fstab = read(ui, FSTAB) or ""
@@ -227,8 +227,8 @@ def sftp_make(ui, w, target=None, **said):
     import pwd
     home = pwd.getpwnam(name).pw_dir
     fstab = read(ui, FSTAB) or ""
-    plan = [] if group_there() else [Run(f"groupadd --system {GROUP}")]
-    plan += [Run(f"install -d -m 755 {ROOT} {base} {base}/files && mount --bind {q(home)} {base}/files", undo=f"umount {base}/files && rmdir {base}/files {base}"), Put(FSTAB, fstab.rstrip("\n") + f"\n{home} {base}/files none bind,nofail 0 0   # j++ sftp {name}\n", "644"),
+    plan = [] if group_there() else [Run(f"groupadd --system {GROUP}", undo=group_gone(GROUP))]
+    plan += [Run(f"install -d -m 755 {ROOT} {base} {base}/files && mount --bind {q(home)} {base}/files", undo=f"umount {base}/files && " + no_more(f"{base}/files", base, ROOT)), Put(FSTAB, fstab.rstrip("\n") + f"\n{home} {base}/files none bind,nofail 0 0   # j++ sftp {name}\n", "644"),
              Run(f"usermod -aG {GROUP} {name}", undo=f"gpasswd -d {name} {GROUP}")]
     if read(ui, CONF) != MATCH:
         plan += [Put(CONF, MATCH, "644"), Run("sshd -t"), Run("systemctl reload ssh", undo="systemctl reload ssh")]

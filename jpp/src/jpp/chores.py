@@ -10,7 +10,7 @@ import time
 from . import servers, system
 from .network import pick_card, unit_of
 from .power import warmth
-from .steps import ACTIONS, Put, Run, absolute, action, carry_out, guided, is_number, lines_of, look, need, needs_admin, people, q, read, table, there
+from .steps import ACTIONS, Put, Run, absolute, action, carry_out, guided, is_host, is_number, lines_of, look, need, needs_admin, people, q, read, table, there
 from .things import Thing
 from .units import AGAIN, UNITS
 from .upkeep import RELOAD, blocks, in_use, program
@@ -72,7 +72,7 @@ def show_deleted(ui, target=None):
     rows = deleted(ui)
     ui.say("")
     if not rows:
-        ui.say("No deleted file uses room any more.")
+        ui.nothing("No deleted file uses room any more.")
         return
     total = system.gigabytes(sum(r[0] for r in rows))
     i = ui.choose(f"Deleted, but they still use {total}. Pick one to get its room back", lines_of([(system.gigabytes(s), n, u or "", f) for s, _, n, u, f in rows]), things=[Thing("process", p, title=f"{n} (number {p})", program=n) for _, p, n, _, _ in rows])
@@ -225,7 +225,7 @@ def mtu(ui, w, target=None, **said):
     now = int(read(ui, f"/sys/class/net/{card}/mtu") or 1500)
     _, way = system.run(["ip", "route", "show", "default", "dev", card])
     gate = re.search(r"via (\S+)", way)
-    to = w.ask("Test with", "Which address shall answer? One far away finds a small place on the way:", gate.group(1) if gate else "1.1.1.1", check=lambda t: None if re.fullmatch(r"[\w.:-]+", t) else "An address or name, please.")
+    to = w.ask("Test with", "Which address shall answer? One far away finds a small place on the way:", gate.group(1) if gate else "1.1.1.1", check=is_host)
     ui.say(f"Sending packets of different sizes to {to}...")
     if not fits(ui, card, to, 576):
         ui.say(f"{to} doesn't answer to ping over {card}, so I can't measure it. Take another address.", bad=True)

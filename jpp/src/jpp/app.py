@@ -43,6 +43,14 @@ def option_items(options, more=()):
     return items
 
 
+# What programs say when somebody without admin rights uses them, and how j++ says it.
+NO_RIGHTS = re.compile(r"(?i)permission denied|\(13: |operation not permitted|must be (?:run as )?root|are you root|superuser|not in the sudoers|access denied|only root|insufficient permissions")
+NOT_READ = re.compile(r"(?m)^(?:cat|tail|head|grep|zcat|zgrep|gzip|find|ls|du|stat|sed|awk|sort|wc): .*: Permission denied$\n?")
+JOURNAL_HINT = re.compile(r"(?m)^Hint: You are currently not seeing messages from other users.*\n?(?:^\s+.*\n?)*")
+NOTHING = re.compile(r"(?:No|Nobody|Nothing|None) ")          # not true when j++ wasn't allowed to look
+ONLY_ADMINS = "Only an admin can see or do this, and you have no admin rights on this server. An admin can give them to you."
+
+
 class MachineFacts(guard.Facts):
     """What the lock-out guard needs to know, asked from this machine only when needed."""
 
@@ -82,6 +90,9 @@ class MachineFacts(guard.Facts):
     def ufw_rules(self):
         rules = self._ask("ufw", "show", "added")
         return rules + self.planned if rules is not None else self.planned or None
+
+    def ufw_off(self):
+        return any(r.strip().lower() == "status: inactive" for r in self._ask("ufw", "status") or [])
 
     def ufw_numbered(self, number):
         rows = self._ask("ufw", "status", "numbered") or []
@@ -414,6 +425,14 @@ class App(Ui):
             self._sudo = subprocess.run(["sudo", "-n", "true"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
         return self._sudo
 
+    def nothing(self, text):
+        """Nothing was found. Without admin rights that may only mean that j++ couldn't look."""
+        text = self.unseen(text)
+        self.say(text, bad=text == ONLY_ADMINS)
+
+    def unseen(self, text):
+        return text if os.geteuid() == 0 or self.can_admin() else ONLY_ADMINS
+
     def can_look(self):
         """Is it possible to look at what only admins may see, without asking for the password?"""
         return os.geteuid() == 0 or system.have("sudo") and not self.no_admin and subprocess.run(["sudo", "-n", "-v"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
@@ -498,6 +517,11 @@ class App(Ui):
             self.warned = verdict[1]
         return True, ""
 
+    def say(self, text, bad=False):
+        if self.refused == ONLY_ADMINS and NOTHING.match(text):        # "No failed logins" is wrong when j++ couldn't look
+            text, bad = ONLY_ADMINS, True
+        super().say(text, bad)
+
     def capture(self, cmd, root=False, input_text=None, timeout=60, look=False):
         """Run a command and return (code, output). root=True runs it with admin rights.
         look=True: j++ itself knows that this only reads something."""
@@ -507,11 +531,12 @@ class App(Ui):
         if not ok:
             self.refused = reason
             return 1, reason
+        short = False                   # looking without the rights for it
         if root and os.geteuid() != 0:
             if look and (not self.can_admin() or self.role() == "operator" and system.me() not in system.admins()
                          and subprocess.run(["sudo", "-n", "-l", "--"] + cmd, capture_output=True,
                                             stdin=subprocess.DEVNULL).returncode != 0):
-                pass            # looking around without admin rights: show what Linux lets them see
+                short = True    # looking around without admin rights: show what Linux lets them see
             elif look and self.no_admin or not self.ensure_root("to look at something only admins may see" if look else self.reason(shlex.join(cmd)), cmd):
                 self.refused = self.msg or "Admin rights weren't given, so nothing was run."
                 return 1, self.refused
@@ -519,16 +544,54 @@ class App(Ui):
                 cmd = ["sudo", "-n"] + cmd
         if not look and not self.wait_for_apt(cmd, lambda text: (self.say(text), self.draw())):
             return 130, "Stopped."
+        if not look and not self.finish_apt(cmd):
+            return 1, self.refused
         with contextlib.nullcontext() if look else system.to_the_end():
             code, out = system.run(cmd, timeout=timeout, input_text=input_text)
+        if short and "journalctl" in cmd:                       # they see only their own part of the log, and "nothing" would be wrong
+            out = JOURNAL_HINT.sub("", out).replace("-- No entries --", "").strip("\n")
+            if not out.strip() and not system.reads_logs():
+                self.refused = ONLY_ADMINS
+                return 1, ONLY_ADMINS
+        if code == 0 and short and NOT_READ.search(out):        # something behind it, like "| tail", hid the error
+            out = NOT_READ.sub("", out).strip("\n")
+            if not out.strip():
+                self.refused = ONLY_ADMINS
+                return 1, ONLY_ADMINS
+        if code != 0 and short and NO_RIGHTS.search(out):
+            rest = "\n".join(ln for ln in out.splitlines() if not NO_RIGHTS.search(ln))
+            self.refused = ONLY_ADMINS
+            return code, rest or ONLY_ADMINS
         if not look:
             system.SEEN.clear()             # what it changed isn't somebody else's change
         if code != 0 and not look:
             often = system.started_too_often(" ".join(cmd))
             if often:                   # systemd refuses a service that started 5 times in 10 seconds
                 system.run((["sudo", "-n"] if cmd[0] == "sudo" else []) + ["systemctl", "reset-failed", *often])
-                code, out = system.run(cmd, timeout=timeout, input_text=input_text)
+                # "try-" does nothing for a service that is down, and this one is down only because it was refused
+                again = [re.sub(r"\bsystemctl ((?:--?\S+ )*)try-(?:reload-or-)?restart\b", r"systemctl \1restart", c) if " " in c else {"try-restart": "restart", "try-reload-or-restart": "restart"}.get(c, c) for c in cmd]
+                code, out = system.run(again, timeout=timeout, input_text=input_text)
         return code, out
+
+    def finish_apt(self, cmd):
+        """An installation was cut off halfway before, and until that is finished apt refuses everything. Offers to finish it first.
+        False when it isn't wanted or didn't work."""
+        line = cmd if isinstance(cmd, str) else " ".join(cmd)
+        if not system.uses_apt(cmd) or "--configure" in line or not system.apt_cut_off():
+            return True
+        if not self.confirm("Repair the packages first?", ["Installing or updating software was cut off halfway before. Until that is finished, nothing else can be installed or removed.", "",
+                                                          "This runs: sudo dpkg --configure -a", "", "Then j++ goes on with what you wanted."], 1):
+            self.refused = "An installation was cut off halfway before, so nothing was done. To finish it, type: what's wrong"
+            return False
+        self.say("Finishing the installation that was cut off...")
+        fix = ["env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "--force-confold", "--configure", "-a"]
+        with system.to_the_end():
+            code, out = system.run((["sudo", "-n"] if os.geteuid() else []) + fix, timeout=1800)
+        if system.apt_cut_off():
+            self.refused = "The installation that was cut off can't be finished: " + ((out.strip().splitlines() or ["no reason given"])[-1]) + " Type: what's wrong"
+            return False
+        history.add("Finished an installation that was cut off", "sudo dpkg --configure -a", root=True)
+        return True
 
     def wait_for_apt(self, cmd, tell, longest=900):
         """Debian installs its own updates every day, and soon after the server starts. A second apt gives up at once then, so
@@ -558,6 +621,9 @@ class App(Ui):
             if not self.ensure_root(self.reason(cmd), full):
                 return 1
             shown, full = "sudo " + cmd, ["sudo"] + full
+        if not self.finish_apt(cmd):
+            self.say(self.refused, bad=True)
+            return 1
         self.leave()
         print(f"\n$ {shown}")
         if note:
@@ -735,10 +801,14 @@ class App(Ui):
 
     # ---------- what can be clicked in the boxes of the home screen ----------
     def spot(self, does, what):
-        """A click on a server, on a favorite, on a number, or on a picture, which does nothing. True when the click was for that.
+        """A click on a server, on a favorite, on a number, or on a picture, which only chooses its box. True when the click was for that.
         does: ("open", a place or a job), and with more: ("open", a job, what it is about) or ("open", a place, a job there, what it is about)."""
         kind, name, *more = does
         if kind == "picture":
+            idx = self.click(*self.pointer)
+            if idx is not None:
+                self.stack[-1].sel, self.stack[-1].marked = idx, True
+            self.aimed = None
             return True
         if kind == "vm":                                    # a virtual machine that isn't in the list yet
             if what == "right":
@@ -1044,6 +1114,10 @@ class App(Ui):
             self.help_for_screen()
         elif low == "details":
             self.show_details()
+        elif low == "status" and match.named(low):           # also the name of some jobs
+            self.same_name(line, ("What needs attention", "on this server", self.show_health, None))
+        elif low == "search" and match.named(low) and not favorites.is_open(self):
+            self.same_name(line, ("Search everything that j++ can do", "", self.search, None))
         elif low in ("status", "fix", "fixes", "alerts", "fix it"):
             self.details = None
             self.show_health()
@@ -1076,6 +1150,15 @@ class App(Ui):
         else:
             return False
         return True
+
+    def same_name(self, line, first):
+        """A word that means something by itself, and is the name of some jobs too: the list shows all of them."""
+        area, _ = self.window()
+        jobs = [r[1] for r in match.named(line)]
+        mine = {o["action"] for a, _, o in spec.every() if area and spec.belongs(a, area)}
+        here = [j for j in jobs if j in mine]
+        rows = [self.job_row(line, j) for j in here] + [first] + [self.job_row(line, j) for j in jobs if j not in here]
+        self.pick_found(f'"{line}"', rows, "More than one thing has this name.", once=True)
 
     def handle_text(self, text):
         line = text.strip()
@@ -1133,14 +1216,14 @@ class App(Ui):
             self.run_action("browser.open", None, {"url": line})
             return
         jump, asked = match.place(line, self.window()[0])
-        if asked:                       # "open databases" and "go to vpn" work in every window
+        if asked and not match.named(line):                       # "open databases" and "go to vpn" work in every window
             self.run_action(jump)
             return
         kind = match.route(line)
         if kind == "linux":
             self.run_linux(line)
             return
-        if kind == "not":
+        if kind == "not" and not match.misspelt(line):       # "Never load a module" is the name of a job
             self.say("You wrote \"not\", so I didn't run anything. Tell me what you'd like instead.")
             return
         self.handle_request(line, kind == "trouble")
@@ -1323,7 +1406,11 @@ class App(Ui):
                 sure = True
         mine, whole = self.by_name(line, own=True)
         if single and not whole and jump and (not sure or not match.only_shows(jobs[0]) or jobs[0] in match.SCREENS):       # "printer": that section
-            self.run_action(jump)
+            too = [r[1] for r in match.named(line) if not jump.endswith(r[3].split(" \u203a ")[-1])]
+            if too:                                                 # and a job somewhere else has just that name: "certificate"
+                self.pick_found(f'"{line}"', [self.job_row(line, jump), *(self.job_row(line, j) for j in too)], "More than one thing has this name.", once=True)
+            else:
+                self.run_action(jump)
             return
         if not whole and not (sure and match.understand(line)):
             mine, whole = self.by_name(line)
@@ -1432,10 +1519,10 @@ class App(Ui):
                 if isinstance(what, tuple):
                     k = what[1] or ""
                     if k in LETTERS and k != "?":
-                        self.safely(lambda: self.handle_text(k if k != "/" else "search"))
+                        self.safely(lambda: self.handle_text(k) if k != "/" else self.search())
                         continue
                     if k == "enter" and not self.buf.strip():       # the search icon, with nothing typed yet
-                        self.safely(lambda: self.handle_text("search"))
+                        self.safely(self.search)
                         continue
                 else:
                     if what in ("up", "down"):

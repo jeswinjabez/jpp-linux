@@ -39,6 +39,20 @@ POLITE = re.compile(r"^(?:(?:hi|hey|hello|ok|okay|so|and|then|please|pls|kindly|
                     r"how do you|help me to|help me|let's|just|now|i want|i need|give me|show me how to)[ ,]+)+(?=\S)", re.I)
 
 
+ASKED = re.compile(r"^(?:hi|hey|hello|ok|okay|please|pls|kindly|can you|could you|would you|will you|i want to|i want you to|i'd like to|i would like to|i need to|"
+                   r"how do i|how can i|how to|help me to|help me|show me|give me|open)[ ,]+(?=\S)")
+
+
+def forms(text):
+    """What was typed in small letters and without the marks at the end, and then without the polite words before it, one after the
+    other. The name of a job can start with such a word itself, like "Can this server do it?"."""
+    low = " ".join(text.replace("\u2019", "'").lower().split()).rstrip(" .!?\u2026")
+    out = [low]
+    while ASKED.match(out[-1]):
+        out.append(ASKED.sub("", out[-1]))
+    return out
+
+
 def tidy(text):
     """The sentence without politeness, with words that belong together joined."""
     text = text.replace("\u2019", "'").strip().rstrip("?!. ")
@@ -356,7 +370,32 @@ for _a, _s, _o in spec.every():
 
 def named(text):
     """Jobs whose name in the lists is exactly this text: [(1.0, action, name, where)]."""
-    return [(1.0, *row) for row in _LABELS.get(" ".join(text.replace("\u2019", "'").lower().split()).rstrip(".!?\u2026"), [])]
+    return [(1.0, *row) for row in next((_LABELS[f] for f in forms(text) if f in _LABELS), [])]
+
+
+def nearly(text, label):
+    """(the word as it was typed, as it is in the name) when this is the name of a job with one wrong word that looks almost the same."""
+    typed, real = text.split(), label.split()
+    other = [(a, b) for a, b in zip(typed, real) if a != b]
+    if len(typed) != len(real) or len(other) != 1:
+        return None
+    (a, b), = other
+    return (a, b) if min(len(a), len(b)) >= 3 and a[:1] == b[:1] and not any(ch.isdigit() for ch in a + b) and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8 else None
+
+
+@functools.lru_cache(maxsize=512)
+def misspelt(text):
+    """Jobs whose name this is with a typing mistake: [(job, name, where, (typed, meant))]."""
+    for f in forms(text):
+        found = [(*row, pair) for label, rows in _LABELS.items() for pair in [nearly(f, label)] if pair for row in rows]
+        if found:
+            return found
+    return []
+
+
+def is_word(word):
+    """Does j++ know this word, so it isn't a typing mistake?"""
+    return word in _CANON or word in _VOCAB_SET or word in STOP_WORDS
 
 
 def find_label(action_id):
@@ -387,6 +426,11 @@ def match(text, limit=9):
         for go_id in SCREENS:
             if qw in words_of_screen(go_id):
                 scored[go_id] = 1.05            # just under a full match, so a job with the same words comes first
+    wrong = misspelt(text)
+    for action, _, _, (typed, meant) in wrong:
+        scored[action] = max(scored.get(action, 0), 0.74 if is_word(typed) else 1.45)
+    if wrong and not is_word(wrong[0][3][0]):
+        fixes = [wrong[0][3]]
     results = []
     for action, score in scored.items():
         if action in SCREENS:
@@ -496,8 +540,8 @@ def within(text, area, screen="", limit=9):
     jobs = {}
     for topic, sub, o in rows:
         jobs.setdefault(o["action"], (f"{topic} \u203a {sub}", o))
-    plain = " ".join(text.replace("\u2019", "'").lower().split()).rstrip(".!?\u2026")
-    label = next((a for a, (_, o) in jobs.items() if o["label"].lower().rstrip("?") == plain), None)
+    plain = forms(text)[0]
+    label = next((a for f in forms(text) for a, (_, o) in jobs.items() if o["label"].lower().rstrip("?") == f), None)
     asked, scored, clearly = set(key_words(text)[0]), {}, False
     if label:                                                   # the name of a job, as it is in the lists
         scored, clearly = {label: 2.5}, True
@@ -531,6 +575,11 @@ def within(text, area, screen="", limit=9):
         best = sorted(scored.values(), reverse=True) + [0, 0]
         clearly = best[0] >= 0.85 and best[0] - best[1] > 0.099
         scored = {a: sc for a, sc in scored.items() if sc >= max(0.45, best[0] - 0.45)}
+    if not label:
+        for a, (_, o) in jobs.items():                          # its name with a typing mistake
+            pair = next((p for f in forms(text) for p in [nearly(f, o["label"].lower().rstrip("?"))] if p), None)
+            if pair:
+                scored[a] = max(scored.get(a, 0), 0.5 if is_word(pair[0]) else 2.0)
     found = [(sc, a, jobs[a][1]["label"], jobs[a][0]) for a, sc in scored.items()]
     found.sort(key=lambda r: -r[0])
     return found[:limit], clearly

@@ -46,7 +46,7 @@ def rot_list(ui, target=None):
 def how_often(w, now="weekly"):
     often = w.pick("How often", [(k, t[0].upper() + t[1:]) for k, t in sorted(OFTEN.items(), key=lambda o: o[0] != now)])
     keep = w.ask("Keep", "How many old ones are kept?", {"daily": "14", "weekly": "8", "monthly": "12", "yearly": "5"}[often], check=is_number(1, 1000))
-    size = w.ask("Size", "Also cut it as soon as it is this big (in MB). Leave it empty for no limit:", optional=True, blank="no limit", check=lambda t: None if not t or t.isdigit() and int(t) > 0 else "A number, please.")
+    size = w.ask("Size", "Also cut it as soon as it is this big (in MB). Leave it empty for no limit:", optional=True, blank="no limit", check=lambda t: None if not t or t.isdigit() and 0 < int(t) <= 99999999 else "A number, please.")
     return often, keep, f"{size}M" if size else ""
 
 
@@ -123,7 +123,7 @@ def service_limit(ui, w, target=None, **said):
     mem, cpu, now = limits(name)
     cores = os.cpu_count() or 1
     uses = f" It uses {system.gigabytes(int(now))} now." if now.isdigit() else ""
-    m = w.ask("Memory", f"The most memory it may take, in MB.{uses} Leave it empty for no limit:", mem, optional=True, blank="no limit", check=lambda t: None if not t or t.isdigit() and int(t) >= 10 else "A number of at least 10, please.")
+    m = w.ask("Memory", f"The most memory it may take, in MB.{uses} Leave it empty for no limit:", mem, optional=True, blank="no limit", check=lambda t: None if not t or t.isdigit() and 10 <= int(t) <= 99999999 else "A number of at least 10, please.")
     c = w.ask("Processor", f"The most of the processor, in percent of one core (this server has {cores}, so {cores * 100} is everything). Empty for no limit:", cpu, optional=True, blank="no limit", check=lambda t: None if not t or t.rstrip("%").isdigit() and 1 <= int(t.rstrip("%")) <= cores * 100 else f"From 1 to {cores * 100}.").rstrip("%")
     if (m, c) == (mem, cpu):
         ui.say("Nothing to change.")

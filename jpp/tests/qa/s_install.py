@@ -30,7 +30,7 @@ for name, image, label in (("p13", "debian:13", "Debian 13"), ("p12", "debian:12
         up(name, image)
         began = time.monotonic()
         out = d(name, "DEBIAN_FRONTEND=noninteractive apt-get install -y /root/jpp.deb 2>&1 | tail -4; j++ --version")
-        assert out.endswith("j++ 1.0.0"), out
+        assert out.endswith("j++ " + VERSION), out
         return f"{time.monotonic() - began:.0f} s, with Python"
     check(I, f"A {label} with nothing on it: does one command (apt install ./jpp.deb) install j++?")(one)
 
@@ -85,16 +85,16 @@ def _():
     assert not out, out
 
 
-for old in ("0.3.0", "0.8.1", "0.11.0", "0.13.0", "0.14.0"):
+for old in ("0.3.0", "0.8.1", "0.11.0", "0.13.0", "0.14.0", "1.0.0"):
     def update(old=old):
         sh("docker", "cp", "-q", f"{DIST}jpp_{old}_all.deb", "p13:/root/old.deb", check=True)
         d("p13", "apt-get purge -y jpp >/dev/null 2>&1; dpkg -i /root/old.deb", ok=True)
         assert d("p13", "j++ --version").endswith(old) or old == "0.3.0", d("p13", "j++ --version")
         out = d("p13", "apt-get install -y /root/jpp.deb 2>&1; j++ --version")
-        assert out.endswith("1.0.0") and not re.search(r"(?i)\berror\b|warning|not empty", out.replace("N: Download", "")), out
+        assert out.endswith(VERSION) and not re.search(r"(?i)\berror\b|warning|not empty", out.replace("N: Download", "")), out
         t = start("p13")
         assert "SERVER OVERVIEW" in t.text(), t.text()
-    check(I, f"Does updating from version {old} to 1.0.0 work without a message that something is wrong?")(update)
+    check(I, f"Does updating from version {old} to the newest one work without a message that something is wrong?")(update)
 
 
 @check(I, "Does 'man j++' show the manual, and 'j++ --help' what can be typed?")
@@ -124,7 +124,7 @@ def _():
     d("p13", "apt-get install -y /root/jpp.deb >/dev/null 2>&1; apt-get purge -y jpp", ok=True)
     out = d("p13", "ls -d /etc/jpp /usr/lib/jpp /etc/profile.d/jpp* 2>/dev/null; true")
     assert not out, out
-    assert d("p13", "apt-get install -y /root/jpp.deb >/dev/null 2>&1; j++ --version").endswith("1.0.0")
+    assert d("p13", "apt-get install -y /root/jpp.deb >/dev/null 2>&1; j++ --version").endswith(VERSION)
 
 
 @check(O_, "On a clean Debian 13: does 'Browser' offer to install what it needs, and then open DuckDuckGo, only with the mouse?")

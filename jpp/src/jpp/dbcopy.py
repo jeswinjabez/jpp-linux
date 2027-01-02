@@ -67,9 +67,14 @@ def is_copy(ui, db):
     return rows[0][0] if rows and rows[0][0] else "another server"
 
 
+def answers(ui, db):
+    """systemd can call PostgreSQL active while the server itself isn't there. Asking it would stop everything."""
+    return db.kind != "postgres" or look(ui, *db.cmd(None), root=True, data="SELECT 1;", timeout=10)[0]
+
+
 def the_db(ui, w, new=False):
     """The database server. With two of them it is the one that has a live copy already, unless a new copy is made."""
-    some = [e for e in databases.engines() if not new and system.is_active(e.service) == "active" and (peers(ui, e) or is_copy(ui, e))]
+    some = [e for e in databases.engines() if not new and system.is_active(e.service) == "active" and (peers(ui, e) or answers(ui, e) and is_copy(ui, e))]
     db = engine(ui, w, service=some[0].service if len(some) == 1 else None)
     if db.service == "mysql":
         ui.say("j++ makes live copies of MariaDB and PostgreSQL, not of MySQL.", bad=True)
@@ -182,7 +187,9 @@ def bases_there(db):
 def installing(package):
     """A shell line that installs what is missing. A half finished install from before is repaired first, and a failure is one."""
     return (f"export DEBIAN_FRONTEND=noninteractive; [ \"$(dpkg-query -W -f '${{db:Status-Abbrev}}\\n' {package} 2>/dev/null | grep -c '^ii')\" = {len(package.split())} ] || "
-            f"{{ dpkg --force-confold --configure -a; apt-get update -q; apt-get install -y -f -o Dpkg::Options::=--force-confold; apt-get install -y -o Dpkg::Options::=--force-confold {package} || exit 1; }}")
+            # its own updates may be running right now: then apt waits for them
+            f"{{ wait='-o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confold'; apt-get $wait install -y -f >/dev/null 2>&1; dpkg --force-confold --configure -a; apt-get update -q; apt-get $wait install -y -f; "
+            f"apt-get $wait install -y {package} || exit 1; }}")
 
 
 def package_of(ui, db):

@@ -93,7 +93,7 @@ A job that changes something important asks at the moment you start it, and not 
 
 ## Status
 
-Version 1.0.0 is the first full version. New since 0.14.0: j++ updates itself, tells what is new and takes its settings to another server. Much more for Kubernetes (namespaces, secrets, jobs at fixed times, storage, Helm, a copy of the whole cluster). Ansible, Terraform, runners for GitHub and GitLab, images for several processors, and names at Cloudflare. A domain controller for Windows computers, a desktop on the server for Remote Desktop, own alert rules, a Wi-Fi network made by the server, new firmware, and volumes that can get smaller. There are 1164 jobs now. `jpp/CHANGELOG.md` has the older versions, and `jpp/TESTING.md` says what was tested where, and what wasn't yet.
+Version 1.0.1 repairs the mistakes that a full check of 1.0.0 found, and adds nothing new. 1.0.0 was the first full version. It brought, after 0.14.0: j++ updates itself, tells what is new and takes its settings to another server. Much more for Kubernetes (namespaces, secrets, jobs at fixed times, storage, Helm, a copy of the whole cluster). Ansible, Terraform, runners for GitHub and GitLab, images for several processors, and names at Cloudflare. A domain controller for Windows computers, a desktop on the server for Remote Desktop, own alert rules, a Wi-Fi network made by the server, new firmware, and volumes that can get smaller. There are 1164 jobs now. `jpp/CHANGELOG.md` has the older versions, and `jpp/TESTING.md` says what was tested where, and what wasn't yet.
 
 Good to know:
 

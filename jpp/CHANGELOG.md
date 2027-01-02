@@ -1,5 +1,49 @@
 # What is new in j++
 
+## 1.0.1
+
+A full check of 1.0.0 with 18,050 different checks found 20 mistakes. All of them are repaired here, and so are the ones that the check of this version found.
+
+**Home screen**
+
+- A click on the picture of a box, once or twice, only chooses the box. Only the numbers and words at the bottom open something, and in Security also the firewall and the failed logins. Names of machines and favorites work as before
+- The certificates of all sites count, not only the ones from Let's Encrypt, however the line in the settings is written
+
+**Search**
+
+- "Please restart nginx" and "can you show me the logs" find the same as without the polite words
+- A typing mistake in the name of a job is understood, also when it turns into another real word
+- "Port", "certificate", "status", "search" and "move to trash" offer what you would expect on top
+
+**Doing and undoing**
+
+- Undo of the first firewall setup works. j++ stopped it before, to keep you from locking yourself out
+- Undo takes away the empty folders, groups, certificates and services that came with a job, and brings back a timer that was there before
+- Undo of "log in with a code" no longer needs a second try
+- Turning on the list of slow questions no longer keeps PostgreSQL from starting after it is turned off again
+- A database cluster that takes over by itself (Patroni): other servers can be allowed to connect, on all its servers at once
+- When the main server of such a cluster fails, no program hangs any more. The shared address asks at once who is in charge, and a copy that only waits is not called broken
+- Updates on other servers wait for updates that are already running there
+- A printer that the network announces by name can be added on a fresh server too
+- Changing the settings of Docker starts the apps again that ran before
+- Open files of a database: j++ looks what the database really got, and says so when it is less
+
+**Trouble**
+
+- When an installation was cut off halfway, j++ offers to finish it before the next one
+- A full disk no longer stops the alerts and the report. The report is shown even when it can't be saved
+- People without admin rights read one plain sentence, and not "Permission denied". j++ no longer tells them "No errors" or "Nobody" when it wasn't allowed to look
+- Files with a line break or a blank at the end of their name can be moved, copied and deleted
+- The Browser says in one plain sentence why a website didn't open, without the technical page below it
+- Wrong answers are refused where you type them: addresses like 300.1.1.1, ports that don't exist, two lines in a field for one
+- A damaged history or list of servers no longer stops j++ from starting
+
+**Screens**
+
+- Emoji, Chinese and Japanese letters keep the boxes straight
+- Very old terminals (vt100, ansi, xterm-mono) work
+- The package says how much room it needs
+
 ## 1.0.0
 
 The first full version of j++. You look after a Debian server in plain English or with the mouse, without knowing the Linux commands. It can do 1164 jobs, on Debian 12 and 13.

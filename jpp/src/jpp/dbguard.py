@@ -7,7 +7,7 @@ import time
 
 from . import databases, dbserver, router, servers, system
 from .databases import ask, engine, lit, sql
-from .steps import Put, Run, action, carry_out, guided, is_address, is_number, is_port, look, need, q, read, strong_password, table
+from .steps import is_place, Put, Run, action, carry_out, guided, is_address, is_number, is_port, look, need, q, read, strong_password, table
 from .things import Thing
 
 UNITS = "/etc/systemd/system"
@@ -90,7 +90,7 @@ def ldap(ui, w, target=None, **said):
         old = re.search(r"(?m)^host\S*\s+all\s+\+jpp_company.*ldap.*$", text)
         plan, note = [], ["The way to the company server is encrypted when its address starts with ldaps://."]
         if not old:
-            url = w.ask("Company server", "Its address, like ldaps://dc1.example.com:", given=said.get("url") or said.get("host"), check=lambda t: None if re.fullmatch(r"(ldaps?://)?[\w.-]+(:\d+)?", t) else "Like ldaps://dc1.example.com")
+            url = w.ask("Company server", "Its address, like ldaps://dc1.example.com:", given=said.get("url") or said.get("host"), check=lambda t: is_place(re.sub(r"^ldaps?://", "", t)))
             m = re.fullmatch(r"(?:(ldaps?)://)?([\w.-]+?)(?::(\d+))?", url)
             base = w.ask("Where the people are", "The part of the directory with the people, like ou=people,dc=example,dc=com:", check=lambda t: None if re.search(r"(?i)\bdc=|\bo=", t) else "Like ou=people,dc=example,dc=com")
             attr = w.pick("Names", [("uid", "OpenLDAP or FreeIPA   (uid)"), ("sAMAccountName", "Microsoft Active Directory   (sAMAccountName)")])

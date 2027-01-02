@@ -2,6 +2,7 @@
 import contextlib
 import functools
 import glob
+import grp
 import hashlib
 import os
 import pwd
@@ -169,7 +170,7 @@ def many(n, word, words=""):
     return f"{n} {word}" if n == 1 else f"{n} {words or word + ('es' if word.endswith(('s', 'x', 'ch')) else 's')}"
 
 
-_ONE = re.compile(r"(?<![\w.,:/+-])1 (day|hour|minute|second|time|file|table|key|update|server|service|program|app|image|person|line|try|address|connection|backup|job|row)s\b")
+_ONE = re.compile(r"(?<![\w.,:/+-])1 (day|hour|minute|second|time|file|table|key|update|server|service|program|app|image|person|line|try|address|connection|backup|job|row|byte)s\b")
 
 
 def one(text):
@@ -324,6 +325,14 @@ def uses_apt(command):
     return bool(APT.search(command if isinstance(command, str) else " ".join(command)))
 
 
+def apt_cut_off():
+    """Was installing stopped halfway, by a power cut for example? dpkg keeps notes with numbers as names while it works."""
+    try:
+        return any(name.isdigit() for name in os.listdir("/var/lib/dpkg/updates")) and not apt_busy()
+    except OSError:
+        return False
+
+
 def apt_busy():
     """Is something being installed or updated right now, like Debian's own daily updates? Everybody may read /proc/locks."""
     files = set()
@@ -456,6 +465,12 @@ def site_values(path, key):
 
 # ---------- people, remote login ----------
 
+def reads_logs():
+    """Does this login see the whole log of the server, also without admin rights?"""
+    mine = set(os.getgroups())
+    return os.geteuid() == 0 or any(g.gr_gid in mine for g in grp.getgrall() if g.gr_name in ("adm", "systemd-journal"))
+
+
 def me():
     return pwd.getpwuid(os.geteuid()).pw_name
 
@@ -578,4 +593,4 @@ def gigabytes(n):
         if n >= size:
             v = n / size
             return f"{v:.0f} {unit}" if v >= 10 else f"{v:.1f} {unit}"
-    return f"{round(n / 1e3)} KB" if n >= 1000 else f"{n} bytes"
+    return f"{round(n / 1e3)} KB" if n >= 1000 else one(f"{n} bytes")

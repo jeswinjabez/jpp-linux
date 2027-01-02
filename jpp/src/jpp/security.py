@@ -635,9 +635,9 @@ def last(ui, target=None):
     a, b, word = since(ui)
     rows = folded([r for r in folk.logins(ui) if a <= r[0] < b])
     if not rows and not word:
-        ui.page("Last login of everybody", table([(n, folk.day(t)) for n, t in sorted(folk.last_logins(ui).items(), key=lambda r: -r[1])], ["Person", "Last login"]) or "Nobody has logged in yet.")
+        ui.page("Last login of everybody", table([(n, folk.day(t)) for n, t in sorted(folk.last_logins(ui).items(), key=lambda r: -r[1])], ["Person", "Last login"]) or ui.unseen("Nobody has logged in yet."))
         return
-    ui.page(f"Logins{word}", table(rows, ["When", "Person", "From", "With", ""], of=lambda r: login_line(r[1], r[2], *r)) or f"Nobody logged in{word}.")
+    ui.page(f"Logins{word}", table(rows, ["When", "Person", "From", "With", ""], of=lambda r: login_line(r[1], r[2], *r)) or ui.unseen(f"Nobody logged in{word}."))
 
 
 @action("sec.person")
@@ -661,7 +661,7 @@ def from_address(ui, w, target=None, **said):
     if rows:
         ui.page(f"Logins from {ip}", table(rows[:1000], ["When", "Name", "", "", ""], of=lambda r: login_line(r[1], ip, *r)), status=[(f"{len(good)} worked, {len(bad)} failed", "warn" if len(bad) > len(good) else "ok")])
     else:
-        ui.say(f"Nobody logged in or tried to from {ip}, as far as the logs go back.")
+        ui.nothing(f"Nobody logged in or tried to from {ip}, as far as the logs go back.")
 
 
 def failed_logins(ui, most=5000, days=30):
@@ -699,7 +699,7 @@ def failed_logins(ui, most=5000, days=30):
 def failed(ui, target=None):
     a, b, word = since(ui)
     rows = folded([r for r in failed_logins(ui) if a <= r[0] < b])
-    ui.page(f"Failed logins{word or ' (newest first)'}", table(rows[:1000], ["When", "Name", "From", "What", ""], of=lambda r: login_line(r[1], r[2], *r)) or f"No failed logins{word}.")
+    ui.page(f"Failed logins{word or ' (newest first)'}", table(rows[:1000], ["When", "Name", "From", "What", ""], of=lambda r: login_line(r[1], r[2], *r)) or ui.unseen(f"No failed logins{word}."))
 
 
 @action("sec.attackers")
@@ -711,7 +711,7 @@ def attackers(ui, target=None):
             names.setdefault(ip, collections.Counter())[n] += 1
             last_[ip] = max(last_.get(ip, 0), t)
     if not count:
-        ui.say("Nobody tried to break in during the last 30 days.")
+        ui.nothing("Nobody tried to break in during the last 30 days.")
         return
     blocked = {ip for ips in banned(ui).values() for ip in ips} if system.have("fail2ban-client") else set()
     rules = " ".join(fw_rules(ui)) if system.have("ufw") else ""
@@ -775,12 +775,13 @@ def ban_install(ui, w, target=None, **said):
     tries_, minutes, trust = "5", "60", "127.0.0.1/8 ::1"
     tries_ = w.ask("How many tries", "Block an address after how many wrong passwords?", tries_, check=is_number(2, 50))
     minutes = w.ask("For how long", "Block it for how many minutes?", minutes, check=is_number(1, 100000))
+    runs = system.is_active("fail2ban") == "active" or system.is_enabled("fail2ban") == "enabled"
     here = system.client_ip()
     if here and w.pick("Your own address", [(True, f"Never block {here}   (that's you)"), (False, "Treat it like all others")]):
         trust += f" {here}"
     if not need(ui, "fail2ban python3-systemd nftables", "fail2ban reads the login log and blocks addresses that try too many wrong passwords.", "fail2ban-client"):
         return
-    carry_out(ui, "Turn on break-in protection?", [Put(BAN, ban_text(tries_, minutes, trust), "644"), Run("systemctl enable fail2ban", undo="systemctl disable --now fail2ban"), Run(BAN_RELOAD, undo=BAN_RELOAD),
+    carry_out(ui, "Turn on break-in protection?", [Put(BAN, ban_text(tries_, minutes, trust), "644"), Run("systemctl enable fail2ban", undo=None if runs else "systemctl disable --now fail2ban"), Run(BAN_RELOAD, undo=BAN_RELOAD),
                                                     Run("for n in 1 2 3 4 5 6 7 8; do fail2ban-client status sshd >/dev/null 2>&1 && exit 0; sleep 1; done; fail2ban-client status sshd", show="fail2ban-client status sshd")],
               f"After {tries_} wrong passwords, an address is blocked for {minutes} minutes.", ["Who tries again is blocked for longer each time, up to a week."])
 
@@ -805,7 +806,7 @@ def ban_list(ui, target=None):
     rows = [(ip, "break-in protection" if j == "sshd" else f"blocked for longer: {LONG[j][1].lower()}" if j in LONG else j) for j, ips in (banned(ui) if system.have("fail2ban-client") else {}).items() for ip in ips]
     rows += [(r.split()[2], "a rule in the firewall") for r in (fw_rules(ui) if system.have("ufw") else []) if r.startswith("deny from")]
     if not rows:
-        ui.say("No address is blocked right now." + ("" if system.have("fail2ban-client") else " To block break-ins by themselves, type: protect against break-ins"))
+        ui.nothing("No address is blocked right now." + ("" if system.have("fail2ban-client") else " To block break-ins by themselves, type: protect against break-ins"))
         return
     i = ui.choose("Blocked addresses", lines_of(rows), things=[Thing("blocked", ip, on=True) if how == "a rule in the firewall" else Thing("banned", ip) for ip, how in rows])
     if i is not None:

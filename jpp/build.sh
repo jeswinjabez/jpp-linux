@@ -17,6 +17,8 @@ find "$STAGE/usr/lib/jpp" -type f -exec chmod 644 {} +
 find "$STAGE/usr/share" -type f -exec chmod 644 {} +
 chmod 755 "$STAGE/usr/bin/j++" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm" "$STAGE/DEBIAN/prerm"
 chmod 644 "$STAGE/etc/profile.d/jpp-login.sh" "$STAGE/DEBIAN/control" "$STAGE/DEBIAN/conffiles"
+SIZE=$(du -sk --apparent-size --exclude=DEBIAN "$STAGE" | cut -f1)
+sed -i "s/^Architecture: .*/&\nInstalled-Size: $SIZE/" "$STAGE/DEBIAN/control"
 mkdir -p dist
 dpkg-deb -Zxz --root-owner-group --build "$STAGE" "dist/jpp_${VERSION}_all.deb"
 rm -rf "$STAGE"

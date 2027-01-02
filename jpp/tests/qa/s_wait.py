@@ -165,12 +165,12 @@ def _():
 
 @check(W, "Somebody in the group sudo who never needs a password: does j++ not ask for one either?")
 def _():
-    d(B, "echo 'anita ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/qa", ok=True)
+    d(B, "echo 'anita ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/qa; chmod 440 /etc/sudoers.d/qa", ok=True)
     out, made, noted = cut("anita", "esc")
     assert len(made) == 2, out
 
 
 if __name__ == "__main__":
-    d(B, "cat > /usr/local/bin/qaslow; chmod 755 /usr/local/bin/qaslow; echo 'anita ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/qa", data="#!/bin/sh\nsleep 6; mkdir /srv/qa-cut-one\n", ok=True)
+    d(B, "cat > /usr/local/bin/qaslow; chmod 755 /usr/local/bin/qaslow; echo 'anita ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/qa; chmod 440 /etc/sudoers.d/qa", data="#!/bin/sh\nsleep 6; mkdir /srv/qa-cut-one\n", ok=True)
     d(B, "cat > /tmp/cut.py; chmod 644 /tmp/cut.py", data=SLOW)
     run("wait", sys.argv[2] if len(sys.argv) > 2 else "")

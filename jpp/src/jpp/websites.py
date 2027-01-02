@@ -14,10 +14,11 @@ import urllib.error
 import urllib.request
 
 from . import actions, history, notepad, system
-from .steps import (Put, Run, Stop, action, carry_out, guided, is_domain, is_email, is_name, is_number, is_port, is_url, lines_of, look,
+from .steps import (Put, Run, Stop, action, carry_out, guided, is_domain, is_email, is_login, is_name, is_number, is_place, is_port, is_url, lines_of, look,
                     need, q, read, table, there)
 from .theme import S
 from .things import Thing
+from .steps import folder as new_place
 
 OWN = "/etc/nginx/jpp"
 FORCE = "if ($scheme = http) { return 301 https://$host$request_uri; }\n"
@@ -57,7 +58,7 @@ def included(ui, s):
 def feature(ui, s, title, name, text, done, lines=(), extra=()):
     """Switch something on for a site, with a small file of its own."""
     folder = f"{OWN}/{s[0]}"
-    return carry_out(ui, title, [Run(f"mkdir -p {q(folder)}"), *extra, Put(f"{folder}/{name}.conf", text),
+    return carry_out(ui, title, [new_place(folder), *extra, Put(f"{folder}/{name}.conf", text),
                                  Put(s[2], included(ui, s)), CHECK, RELOAD], done, lines)
 
 
@@ -142,7 +143,7 @@ def copy(ui, w, target=None, **said):
     name = w.ask("New name", "Name for the copy:", given=said.get("name"),
                  check=lambda t: is_name(t) or (f"There's already a site called {t}." if any(x[0] == t for x in system.nginx_sites())
                                                 else None))
-    domain = w.ask("Domain", "Domain of the copy:", name if "." in name else name and f"{name}.local", check=lambda t: is_domain(t.split()[0]))
+    domain = w.ask("Domain", "Domain of the copy:", name if "." in name else name and f"{name}.local", check=lambda t: next((is_domain(d) for d in t.split() if is_domain(d)), None))
     old = (system.site_values(s[2], "root") or ["/var/www/html"])[0]
     root = w.ask("Folder", "Folder for its files:", name and f"/var/www/{name}", check=actions.is_plain_path)
     text = read(ui, s[2]) or ""
@@ -151,7 +152,8 @@ def copy(ui, w, target=None, **said):
     text = text.replace(f"{OWN}/{s[0]}/", f"{OWN}/{name}/").replace(" default_server", "")
     path, link = f"/etc/nginx/sites-available/{name}", f"/etc/nginx/sites-enabled/{name}"
     carry_out(ui, f"Copy {s[0]} to {name}?", [
-        Run(f"cp -a -T {q(old)} {q(root)}"), Put(path, text), Run(f"ln -s {q(path)} {q(link)}", undo=f"rm -f {q(link)}"),
+        # undo takes the copy away again, but not when somebody has changed it since
+        Run(f"cp -a -T {q(old)} {q(root)}", undo=None if os.path.lexists(root) else f"diff -rq {q(old)} {q(root)} >/dev/null 2>&1 && rm -r {q(root)}; true"), Put(path, text), Run(f"ln -s {q(path)} {q(link)}", undo=f"rm -f {q(link)}"),
         CHECK, RELOAD], f"{name} is a copy of {s[0]}. It answers to {domain}.")
 
 
@@ -226,7 +228,7 @@ def proxy(ui, w, target=None, **said):
                    check=lambda t: None if t == "_" else is_domain(t))
     port = said.get("port")
     to = w.ask("Where the app is", "Port of the app here, or address:port:", given=port,
-               check=lambda t: None if re.fullmatch(r"(?:[\w.-]+:)?\d{1,5}", t) else "Like 3000, or 10.0.0.5:3000")
+               check=lambda t: is_port(t) if t.isdigit() else is_place(t) if ":" in t else "Like 3000, or 10.0.0.5:3000")
     to = to if ":" in to else f"127.0.0.1:{to}"
     name = "app" if domain == "_" else domain
     path, link = f"/etc/nginx/sites-available/{name}", f"/etc/nginx/sites-enabled/{name}"
@@ -401,6 +403,10 @@ def used_certificates(ui):
         for f in files:
             if name not in found.setdefault(f, []):
                 found[f].append(name)
+    for s in glob.glob("/etc/apache2/sites-enabled/*.conf"):
+        for f in re.findall(r"(?im)^\s*SSLCertificateFile\s+\"?([^\s\"]+)", read(ui, s) or ""):
+            if os.path.basename(s)[:-5] not in found.setdefault(f, []):
+                found[f].append(os.path.basename(s)[:-5])
     for f in glob.glob("/etc/letsencrypt/live/*/fullchain.pem"):
         found.setdefault(f, [])
     return found
@@ -484,7 +490,7 @@ def certificate_sites(ui, w, target=None, **said):
 @guided("Check a site's certificate", "Which site")
 def check_certificate(ui, w, target=None, **said):
     host = w.ask("Which site", "Address of the site:", given=said.get("domain") or target,
-                 check=lambda t: is_domain(re.sub(r"^https?://", "", t).split("/")[0].split(":")[0]))
+                 check=lambda t: "That's a network, not a site. Like: shop.example.com" if re.fullmatch(r"[\d.]+/\d+", t) else is_place(re.sub(r"^https?://", "", t).split("/")[0]))
     host = re.sub(r"^https?://", "", host).split("/")[0]
     name, _, port = host.partition(":")
     ui.say(f"Asking {name}...")
@@ -536,6 +542,17 @@ def auto_renew(ui, target=None):
         Run(f"systemctl {now} certbot.timer", undo=f"systemctl {back} certbot.timer")],
         f"Certificates {'no longer renew' if on else 'now renew'} by themselves.",
         [f"It is {'on' if on else 'off'} now."])
+
+
+KEYS = "/etc/ssl/jpp"
+
+
+def put_pair(to, *make):
+    """Steps that make the certificate and the key of a site. Undo puts the old ones back, or takes the new ones away."""
+    old = os.path.exists(f"{to}.crt") or os.path.exists(f"{to}.key")
+    keep = f"/var/lib/jpp/certificates/{os.path.basename(to)}-{time.strftime('%Y%m%d-%H%M%S')}"
+    first = Run(f"install -d -m 700 {keep} && cp -p {to}.* {keep}/", undo=f"cp -p {keep}/* {KEYS}/ && rm -r {keep}") if old else Run("true", undo=f"rm -f {to}.crt {to}.key {to}.csr", show=f"# the certificate goes to {to}.crt, its key to {to}.key")
+    return [new_place(KEYS), first, *make]
 
 
 def tls(ui, s, plan, cert, key, done):
@@ -639,7 +656,7 @@ def own_certificate(ui, w, target=None, **said):
         ui.say("This key doesn't belong to this certificate. Ask for the key that was made with it.", bad=True)
         return
     to = f"/etc/ssl/jpp/{s[0]}"
-    tls(ui, s, [Run("mkdir -p /etc/ssl/jpp"), Run(f"install -m 644 {q(cert)} {to}.crt"), Run(f"install -m 600 {q(key)} {to}.key")],
+    tls(ui, s, put_pair(to, Run(f"install -m 644 {q(cert)} {to}.crt"), Run(f"install -m 600 {q(key)} {to}.key")),
         f"{to}.crt", f"{to}.key", f"{s[0]} uses your certificate for {' '.join(names[:3])}, with {in_words(days)}.")
 
 
@@ -650,9 +667,9 @@ def self_signed(ui, w, target=None, **said):
     names = [d for d in system.site_values(s[2], "server_name") if d != "_"] or [socket.gethostname()]
     to = f"/etc/ssl/jpp/{s[0]}"
     alt = ",".join(f"DNS:{n}" for n in names)
-    tls(ui, s, [Run("mkdir -p /etc/ssl/jpp"),
+    tls(ui, s, put_pair(to,
                 Run(f"openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN={q(names[0])} -addext subjectAltName={q(alt)} "
-                    f"-keyout {to}.key -out {to}.crt"), Run(f"chmod 600 {to}.key")],
+                    f"-keyout {to}.key -out {to}.crt"), Run(f"chmod 600 {to}.key")),
         f"{to}.crt", f"{to}.key", f"https works on {s[0]}. Browsers warn, because nobody they know signed it.")
 
 
@@ -664,10 +681,9 @@ def request(ui, w, target=None, **said):
     country = w.ask("Country", "Country, in two letters (like IN, DE or US):",
                     check=lambda t: None if re.fullmatch(r"[A-Za-z]{2}", t) else "Two letters, like IN")
     to = f"/etc/ssl/jpp/{domain}"
-    if carry_out(ui, f"Make a certificate request for {domain}?", [
-            Run("mkdir -p /etc/ssl/jpp"),
+    if carry_out(ui, f"Make a certificate request for {domain}?", put_pair(to,
             Run(f"openssl req -new -newkey rsa:2048 -nodes -subj {q(f'/C={country.upper()}/O={company}/CN={domain}')} "
-                f"-addext subjectAltName=DNS:{domain} -keyout {to}.key -out {to}.csr"), Run(f"chmod 600 {to}.key")],
+                f"-addext subjectAltName=DNS:{domain} -keyout {to}.key -out {to}.csr"), Run(f"chmod 600 {to}.key")),
             f"The request is in {to}.csr. The key stays here in {to}.key."):
         ui.page("Certificate request", f"Send this text to the company that makes the certificate.\nWhen it comes back, type: "
                                        f"add your own certificate\nIts key is {to}.key\n\n" + (read(ui, to + ".csr") or ""))
@@ -948,7 +964,10 @@ def live_visits(ui, target=None):
 @guided("Search the site logs", "What")
 def search_visits(ui, w, target=None, **said):
     text = w.ask("What", "Search the site logs for:", given=said.get("text") or target)
-    ok, out = look(ui, "grep", "-rhiF", "--", text, LOGS, root=True)
+    if not os.path.isdir(LOGS):
+        ui.say("There are no site logs on this server: nginx isn't installed." if not system.have("nginx") else "There are no site logs yet.")
+        return
+    ok, out = look(ui, "grep", "-rhiFs", "--", text, LOGS, root=True)
     ui.page(f"Site logs with {text}", "\n".join(out.splitlines()[-400:]) or "No lines match.")
 
 
@@ -1025,7 +1044,7 @@ def mail_setup(ui, w, target=None, **said):
         return
     host = w.ask("Mail server", "Outgoing mail server, like smtp.example.com:", check=is_domain)
     port = w.ask("Port", "Its port:", "587", check=is_port)
-    user = w.ask("Login name", "Login name there:", optional=True)
+    user = w.ask("Login name", "Login name there:", optional=True, check=is_login)
     word = w.ask("Password", "Password there:", secret=True) if user else ""
     sender = w.ask("Sender", "Mails come from:", user if "@" in user else "", check=is_email)
     if not need(ui, "msmtp-mta", "msmtp hands the mail of this server to your mail provider.", "msmtp"):
