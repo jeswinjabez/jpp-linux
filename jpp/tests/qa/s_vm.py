@@ -132,13 +132,13 @@ def _():
     assert re.search(r"web2\s+running\s+256 MB\s+1 processor", t.text()), t.text()
 
 
-@check(V, "Does the home screen count it under VMS, and does a click on that number go to the virtual machines, with it in their list, and back again?")
+@check(V, "Does the home screen count it under VMS, and does a double click on that number go to the virtual machines, with it in their list, and back again?")
 def _():
     t = start()
     go_home(t)
     t.read(until=lambda: re.search(r"VMS[^\n]*\n[^\n]*\d/\d +1 ", t.text()) is not None, most=90)
     r, c = t.find("VMS")[0]
-    t.mouse(r + 1, c)
+    t.mouse(r + 1, c, count=2)
     calm(t)
     assert t.crumbs()[-1:] == ["Virtual machines"] and t.has("1 virtual machine running"), t.text()
     double(t, "All virtual machines")

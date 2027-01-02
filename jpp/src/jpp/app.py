@@ -22,6 +22,7 @@ from .mine import load as load_settings, save as save_settings
 from .steps import ACTIONS, Back, Stop
 from .report import redact
 from .theme import S, asc
+from .trail import Trail, quote
 from .window import Window
 from .things import Again, Thing
 from .ui import LETTERS, SETTINGS as SETTINGS_PLACE, Here, Item, Place, Screen, Ui, clean
@@ -29,7 +30,15 @@ from .ui import LETTERS, SETTINGS as SETTINGS_PLACE, Here, Item, Place, Screen, 
 apache.join()
 
 FULLSCREEN = {"top", "htop", "btop", "nano", "vi", "vim", "nvim", "less", "more", "man", "ssh",
-              "tmux", "screen", "mc", "watch", "emacs", "bash", "sh", "zsh", "python3"}
+              "tmux", "screen", "mc", "watch", "emacs"}
+SHELLS = {"bash", "sh", "zsh", "python3"}       # alone they wait for more; with a file or -c they say something and end
+
+
+def own_screen(words):
+    """Does this command use the whole terminal by itself? Then there is nothing to read after it."""
+    words = words[1:] if words[:1] == ["sudo"] and len(words) > 1 else words
+    first = os.path.basename(words[0]) if words else ""
+    return first in FULLSCREEN or first in SHELLS and all(w in ("-i", "-l", "-q", "--login") for w in words[1:])
 
 
 def option_items(options, more=()):
@@ -143,7 +152,9 @@ class App(Ui):
         self.renewed = False            # a list was made again, because a job from its menu changed something
         self.aimed = None               # the card of the last click, for a double click
         self.last_key = time.monotonic()
-        self.since = time.strftime("%Y-%m-%d %H:%M:%S")     # what j++ did from here on is shown in the Linux shell
+        self.trail = Trail(self)        # the Linux commands of what is done from here on, for the Linux shell
+        history.heard = self.trail.heard
+        self.starting = (None, None)    # the job that run_action starts, and what it is about
         self._role, self._sudo, self.no_admin = None, None, False
         self.stack = [self.home()]
         os.environ["JPP_RUNNING"] = "1"
@@ -525,7 +536,7 @@ class App(Ui):
     def capture(self, cmd, root=False, input_text=None, timeout=60, look=False):
         """Run a command and return (code, output). root=True runs it with admin rights.
         look=True: j++ itself knows that this only reads something."""
-        cmd, self.refused = list(cmd), None
+        cmd, asked, self.refused = list(cmd), list(cmd), None
         look = look or guard.read_only(cmd)
         ok, reason = (True, "") if look else self.allowed(cmd)
         if not ok:
@@ -546,6 +557,7 @@ class App(Ui):
             return 130, "Stopped."
         if not look and not self.finish_apt(cmd):
             return 1, self.refused
+        self.trail.ran(asked, root and not short, look, input_text)
         with contextlib.nullcontext() if look else system.to_the_end():
             code, out = system.run(cmd, timeout=timeout, input_text=input_text)
         if short and "journalctl" in cmd:                       # they see only their own part of the log, and "nothing" would be wrong
@@ -624,6 +636,7 @@ class App(Ui):
         if not self.finish_apt(cmd):
             self.say(self.refused, bad=True)
             return 1
+        self.trail.ran(cmd, root)
         self.leave()
         print(f"\n$ {shown}")
         if note:
@@ -737,6 +750,7 @@ class App(Ui):
             self.go_place(action_id)
         else:
             before, self.running, told, self.told = self.running, action_id, self.told, said or {}
+            self.starting = action_id, target
             self.safely(lambda: ACTIONS[action_id](self, target, **understood(ACTIONS[action_id], said or {})))
             self.running, self.told = before, told
             if self.pending and not self.typed_in and action_id in menus.PLACE:         # typed on a list or page of this job
@@ -750,6 +764,8 @@ class App(Ui):
         self.jobs += 1
         self.purpose = ""
         self.no_admin = False           # the password wasn't given in this job: don't ask again just to look
+        (name, about), self.starting, stopped = self.starting, (None, None), False
+        outer = self.trail.begin(name, about)
         try:
             while True:
                 try:
@@ -764,7 +780,7 @@ class App(Ui):
         except KeyboardInterrupt:
             self.say("Stopped.")
         except (Stop, Back):
-            self.form = self.walk = None
+            self.form, self.walk, stopped = None, None, True
             self.say("Stopped. Nothing was changed.")
         except OSError as e:
             if e.errno not in (errno.ENOSPC, errno.EDQUOT, errno.EROFS):
@@ -778,6 +794,7 @@ class App(Ui):
             self.say(f"Something went wrong in j++: {e.__class__.__name__}: {e}", bad=True)
         finally:
             self.jobs -= 1
+            self.trail.end(outer, stopped)
         if self.after and self.renewed:     # the list is empty now, or it wasn't made again
             _, _, self.msg, self.msg_bad, self.details = self.after
             self.after = None
@@ -801,20 +818,29 @@ class App(Ui):
 
     # ---------- what can be clicked in the boxes of the home screen ----------
     def spot(self, does, what):
-        """A click on a server, on a favorite, on a number, or on a picture, which only chooses its box. True when the click was for that.
+        """A click on something in a box of the home screen, or in the line at the top. One click chooses the box, a double click
+        opens: a number or a favorite its own place, and the picture the box itself. The name of a server is the only exception: one
+        click, and all boxes show that one. In the line at the top one click is enough, like for every button.
         does: ("open", a place or a job), and with more: ("open", a job, what it is about) or ("open", a place, a job there, what it is about)."""
         kind, name, *more = does
+        idx, top = self.click(*self.pointer), kind == "open" and name in ("alerts", "servers")
+        if kind != "server" and not top:
+            if what not in ("double", "right") or kind == "picture":
+                if idx is not None and what in ("click", "double", "right"):
+                    self.stack[-1].sel, self.stack[-1].marked = idx, True
+                self.aimed = None
+            if what == "double":
+                self.enough()
+            elif what != "right":
+                return True
         if kind == "picture":
-            idx = self.click(*self.pointer)
-            if idx is not None:
-                self.stack[-1].sel, self.stack[-1].marked = idx, True
-            self.aimed = None
+            if what == "double" and idx is not None:
+                self.safely(lambda: self.open_item(idx))
             return True
         if kind == "vm":                                    # a virtual machine that isn't in the list yet
             if what == "right":
                 self.safely(lambda: self.context(Thing("vm", name, on=True, state="running")))
-            elif what == "click":
-                self.one_click()
+            else:
                 self.safely(lambda: servers.connect_vm(self, name))
             return True
         if kind == "server":
@@ -828,13 +854,14 @@ class App(Ui):
                 pulse.view = name
                 self.safely(lambda: servers.work_there(self, pulse.viewed))
             return True
-        if kind not in ("pin", "open") or what == "double":
-            return kind in ("pin", "open")
         if what == "right":
             if kind == "pin":
                 self.safely(lambda: self.context(Thing("pinned", name, title=favorites.facts(name)[0])))
             return kind == "pin"
-        self.one_click()
+        if top and what != "click":
+            return True
+        if top:
+            self.one_click()
         if name == "favorites":
             self.stack = [self.stack[0], favorites.screen(self)]
         elif name == "alerts":
@@ -886,6 +913,7 @@ class App(Ui):
             try:
                 os.chdir(path)
                 self.folder = os.getcwd()
+                self.trail.add("Linux command", f"cd {quote(self.folder)}", typed=True)
                 self.say(f"Now in {self.folder}")
             except OSError as e:
                 self.say(f"cd: {path}: {e.strerror}", bad=True)
@@ -907,40 +935,44 @@ class App(Ui):
         if why and not self.confirm("this Linux command", [
                 "You typed:", "", "    " + line, "", why, "j++ can't put it back."], 2, "yes"):
             return
-        first = os.path.basename(tokens[0]) if tokens else ""
-        if first == "sudo" and len(tokens) > 1:
-            first = os.path.basename(tokens[1])
         env = None
         if self.lock.locked:                    # less can start other programs; switch that off
             env = dict(os.environ, LESSSECURE="1", SYSTEMD_PAGERSECURE="1")
         self.leave()
         print(f"\n$ {line}")
         code = self.in_terminal(["bash", "-c", line], env)
-        if first not in FULLSCREEN:
+        if not own_screen(tokens):
             self.press_enter(f"\n[{'done' if code == 0 else meaning(code)}] Press Enter to go back to j++ ")
         history.add("Linux command", line, look=guard.read_only(line))
         self.come_back()
         self.say(f"Ran: {line}" if code == 0 else f"{line}: {meaning(code)}", bad=code not in (0, 130))
 
-    def commands_so_far(self, most=10):
-        """What was done in j++ since it was opened, each with the Linux command behind it."""
-        lines = []
-        for r in [r for r in history.load() if r.get("time", "") >= self.since][-most:]:
-            command = clean(redact(r.get("command", "")).replace("\n", " "))
-            command = command if len(command) <= 600 else command[:600] + S["dots"] + "   (all of it: Security, History)"
-            if r["what"] == "Linux command":
-                lines.append(f"{r['time'][11:16]}  $ {command}")
-            else:
-                lines += [f"{r['time'][11:16]}  {clean(r['what'])}" + ("  (undone)" if r.get("undone") else ""), f"       $ {command}"]
-        return ["What j++ ran:", ""] + lines + [""] if lines else []
+    def on_screen(self, page=True):
+        self.trail.shown(page)
+
+    def keep_out(self, secret):
+        self.trail.secret(secret)
+
+    def answered(self, text):
+        self.trail.answered(text)
+
+    def opened(self, what, line):
+        self.trail.opened(what, line)
 
     def linux_shell(self):
-        """L: the normal Linux shell. It starts in the folder that was open last, under the commands that j++ ran."""
+        """L: the normal Linux shell. It starts in the folder that was open last, under the commands of what was done in j++. The Up
+        arrow has them, too: bash reads them from a file that it deletes at once, and they don't go to ~/.bash_history."""
         if not self.may_change("open the Linux shell"):
             return
         rc_dir = os.path.expanduser("~/.cache/jpp")
         os.makedirs(rc_dir, exist_ok=True)
-        rc, left = os.path.join(rc_dir, "lshell.rc"), os.path.join(rc_dir, "lshell.folder")
+        rc, left, done = (os.path.join(rc_dir, f"lshell.{kind}") for kind in ("rc", "folder", "list"))
+        with contextlib.suppress(OSError):
+            os.remove(done)
+        lines = self.trail.lines()
+        if lines:
+            with os.fdopen(os.open(done, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", errors="replace") as f:
+                f.write("\n".join(lines) + "\n")
         with open(rc, "w") as f:
             f.write('[ -f ~/.bashrc ] && . ~/.bashrc\n'
                     'export JPP_LMODE=$$\n'
@@ -948,7 +980,9 @@ class App(Ui):
                     'function j++ { exit 0; }\nfunction jpp { exit 0; }\n'      # j++() is an error with bash-completion
                     'PS1="(L) ${PS1:-\\u@\\h:\\w\\$ }"\n'
                     # j++ typed as somebody else (su, sudo -u) may only end the shell of that person. Then this one goes too.
-                    'jpp_back() { local e=$?; [ $e = 129 ] && exit 0; return $e; }\nPROMPT_COMMAND="jpp_back;$PROMPT_COMMAND"\n'
+                    'jpp_back() { local e=$?; [ $e = 129 ] && exit 0; [ -n "$JPP_DONE" ] && { history -r "$JPP_DONE"; command rm -f "$JPP_DONE"; unset JPP_DONE; }; return $e; }\n'
+                    'PROMPT_COMMAND="jpp_back;$PROMPT_COMMAND"\n'
+                    + (f'JPP_DONE={shlex.quote(done)}\n' if lines else "") +
                     f'JPP_LEFT={shlex.quote(left)}\n'
                     '[ -n "$(trap -p EXIT)" ] || trap \'pwd > "$JPP_LEFT"\' EXIT\n'
                     'echo "Linux shell. Type exit, press Ctrl+D or type j++ to go back to j++."\n')
@@ -958,8 +992,10 @@ class App(Ui):
             pass
         self.leave()
         self.window_size.back()
-        print("\n" + "\n".join(self.commands_so_far()))
+        print("\n" + "\n".join(self.trail.above()))
         self.in_terminal(["bash", "--rcfile", rc, "-i"])
+        with contextlib.suppress(OSError):
+            os.remove(done)
         try:                                # the next L goes on where this one was
             with open(left) as f:
                 self.folder = f.read().rstrip("\n") or os.getcwd()
@@ -988,7 +1024,7 @@ class App(Ui):
             for it in scr.items[1:]:
                 out.append(f"{it.key}  {it.title}" + (f": {it.body}" if it.body else ""))
         out += ["", "Press the number, or move with the arrows and press Enter.",
-                "Mouse: a double click opens, and the right button shows what you can do.",
+                "Mouse: one click only chooses, a double click opens, and the right button shows what you can do.",
                 "Esc goes back one level.",
                 *(["Type what you need in plain English, or any Linux command, and press Enter.",
                    "A and Enter lists everything j++ can do. For the whole guide, type help and press Enter."] if len(scr.crumbs) == 1 else
@@ -1588,7 +1624,8 @@ Say it: type what you need in plain English and press Enter, like "add a user ca
   eight close ones. Enter takes the best one, or pick another. "undo", "help", numbers, places and
   Linux commands work at once, without a list. If you write "not" or "don't", j++ runs nothing.
 Home: each box shows how the server is doing now. The bars and the graph move by themselves. Stopped
-  things, and all that is over 80%, are red. A click on a number or a line opens what it is about.
+  things, and all that is over 80%, are red. One click chooses a box. A double click on a number or a
+  line opens what it is about, and on the picture the whole box.
   The five people: orange is logged in now, white has an account, grey is a free place.
 Settings: the sun at the top of every screen, or S and Enter. How the server is set now stands on each
   card: its name, clock, network, people, power, updates and more. "About this server" tells the rest.
@@ -1624,14 +1661,16 @@ Alerts: the line at the top says in red what is wrong. When nothing is wrong, it
   on it opens a page with all of them. The right mouse button there shows what you can do: go to the
   problem, repair it, or be quiet about it. The disk, the memory and the processor turn red above 80%.
 Servers: the box Machines shows your servers. One click on a server, and all boxes on the home screen
-  are about that one. A double click works on it. So does a click on the name of the server at the top.
-  Virtual machines that run here stand there too: a click connects to one, and from then on it has a
+  are about that one: the only thing in the boxes that needs just one. A double click works on it. A
+  click on the name of the server at the top shows all of them, too.
+  Virtual machines that run here stand there too: a double click connects to one, and from then on it has a
   place in the box like every server. Esc on the home screen is back to this server.
 Arrows: move between the cards. Enter opens one. In what you typed, Left and Right move the pointer.
   Only Backspace deletes.
-Mouse: one click chooses, a double click opens. The wheel scrolls everywhere. The right button shows
-  what you can do with the thing under it, like a site, a person or a service. Next to things, it shows
-  the jobs of that screen. The last line, "More jobs", is the whole list of A. Esc closes the menu.
+Mouse: one click chooses a box or a line, a double click opens it. In the line at the top and for the
+  keys at the bottom one click is enough. The wheel scrolls everywhere. The right button shows what
+  you can do with the thing under it, like a site, a person or a service. Next to things, it shows the
+  jobs of that screen. The last line, "More jobs", is the whole list of A. Esc closes the menu.
   The line at the top, like Home > Security > Security updates, says where you are. One click on a
   name in it goes there. Or with the arrows: up, over the box at the top, then left or right, and Enter.
 Back: the orange Back at the top left goes to the screen you came from, like Esc. From the home screen
@@ -1640,8 +1679,9 @@ Letters: type one and press Enter. L Linux shell, S settings, U undo, Q exit. / 
   ? explains the screen you are on.
 Linux: type any Linux command, like "ls -la" or "sudo systemctl status ssh". It runs as it is.
   Commands that delete data (rm -r, find -delete, mkfs...) ask first, and then once more.
-Linux shell: type L and press Enter. It shows the Linux commands that j++ ran, and starts in the folder
-  you opened last. Type exit, j++ or Ctrl+D to come back.
+Linux shell: type L and press Enter, also in a folder that is open. It starts in that folder, or in the
+  one you opened last. Above it stand the Linux commands of everything you did in j++, and the Up arrow
+  brings them back. Passwords are never in them. Type exit, j++ or Ctrl+D to come back.
 Names: the name of a job, exactly as it is in the lists, starts that job.
 Words: back, home, help, undo, search, actions, details, exit.
 

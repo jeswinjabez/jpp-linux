@@ -2,8 +2,9 @@
 
 It is made for a window of 124 x 42, where every box is 30 wide and 15 high. In a smaller window the same boxes shrink with
 everything in them, and in a bigger one they stay as they are, in the middle. Nothing is ever drawn outside of a box: put()
-and Sketch leave out what doesn't fit. What a click on something in a box does is told in spots: the numbers with a name at
-the bottom go to their own place (in Security also the two next to the picture), and everything above them only chooses the box.
+and Sketch leave out what doesn't fit. One click in a box only chooses it. What a double click opens is told in spots: the numbers
+with a name at the bottom go to their own place (in Security also the two next to the picture), and the picture above them opens the box
+itself. Only the name of a server needs just one click: all boxes show that one then.
 """
 import math
 
@@ -12,8 +13,8 @@ from .dots import RANK, _BITS
 from .theme import S, asc, fine_dots
 from .ui import HIGH, WIDE
 
-# Where a click goes to: a place, or a place and then a job there with what it is about.
-PICTURE = ("picture", "")       # a click there only chooses the box, also a double click
+# Where a double click goes to: a place, or a place and then a job there with what it is about.
+PICTURE = ("picture", "")       # the box itself
 LIVE = ("open", "proc.top", "cpu")
 LOGS, DISKS, SAVED, SHARED = (("open", f"go:{p}") for p in ("Keep it running/Logs", "Files and storage/Disks and swap", "Files and storage/Backups and snapshots", "Files and storage/Network shares"))
 PEOPLE, GROUPS = ("open", "go:People and access/People"), ("open", "go:People and access/Groups")
@@ -388,7 +389,7 @@ def security(b):
 def machines(b):
     """All servers, this one first. The orange one is the one that all the boxes are about. When there are more than fit, that one
     makes room, because its name stands in the first line of the screen. Under them the virtual machines that run here and aren't
-    in the list yet: a click adds them."""
+    in the list yet: a double click adds them."""
     p = b.ui.live.pulse
     everyone = [*p.all, *p.strangers]
     if len(everyone) > (4 if b.room >= 8 else b.room):
@@ -397,7 +398,7 @@ def machines(b):
     room = 4 if airy else b.room
     rows = everyone if len(everyone) <= room else everyone[:max(0, room - 1)]
     left, bar = 3 if b.pad == 2 else 1, 6 if b.pad == 2 else 4
-    first = 3 if airy or len(rows) < room and b.room >= 6 else 2
+    first = 3 if airy or len(everyone) < room and b.room >= 6 else 2
     at = 16 if b.w >= WIDE else b.w - b.pad - 1 - bar
     full = ("\u28ff" if airy else "\u2836") if fine_dots() else ":"
     for n, x in enumerate(rows):
@@ -461,7 +462,7 @@ DRAWN = {"Keep it running": running, "People and access": people, "Apps and webs
 # ---------- all of it ----------
 
 def screen(ui, scr, w, room):
-    """All boxes, as big as the window allows. Returns rows, {item number: where its box is} and the spots that a click finds."""
+    """All boxes, as big as the window allows. Returns rows, {item number: where its box is} and the spots that the mouse finds."""
     items = list(enumerate(scr.items))[1:]
     cols = scr.cols = 4 if w >= 74 else 2
     lines = -(-len(items) // cols)

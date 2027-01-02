@@ -266,13 +266,17 @@ def _():
     assert shows(t, "db-02"), t.text()
 
 
-@check(M, "A click on USERS while another server is shown: does j++ of THAT server open there, and lead back afterwards?")
+@check(M, "USERS while another server is shown: does one click only choose the box, and a double click open j++ of THAT server, and lead back afterwards?")
 def _():
     t = start()
     view(t, "db-02")
     full(t)
     r, c = t.find("USERS")[0]
     t.mouse(r, c + 1)
+    time.sleep(0.65)
+    t.read(0.2, 2)
+    assert t.at_home() and not t.has("Open j++ on db-02"), t.text()          # one click only chooses the box
+    t.mouse(r, c + 1, count=2)
     t.read(0.5, 3)
     assert t.has("Open j++ on db-02"), t.text()
     t.click("Open j++ on db-02")
@@ -297,6 +301,10 @@ def _():
     full(t)
     r, c = t.find("USERS")[0]
     t.mouse(r, c + 1)
+    time.sleep(0.65)
+    t.read(0.2, 2)
+    assert t.at_home() and not t.has("Open j++ on db-02"), t.text()          # one click only chooses the box
+    t.mouse(r, c + 1, count=2)
     t.read(0.5, 3)
     t.click("Open j++ on db-02")
     if t.has("Open j++ on db-02") and not t.has("SERVER OVERVIEW"):
@@ -425,7 +433,7 @@ def _():
     assert "2/2" in t.text(), t.text()
 
 
-@check(M, "With 9 servers: does the box keep its shape, with the chosen one in it, and '... more' leading to all?")
+@check(M, "With 9 servers: does the box keep its shape, with the chosen one in it, and '... more' in a row of its own, with a double click that leads to all?")
 def _():
     servers(LIST + [{"name": f"web-{n:02}-with-a-long-name", "host": SECOND, "user": "root", "port": 22, "groups": []} for n in range(2, 14)])
     t = start(True)
@@ -433,9 +441,13 @@ def _():
     boxes_ok(t)
     assert re.search(r"\d+ more", "\n".join(part(t, "MACHINES"))), t.text()
     r, c = [p for p in t.find("more >") if p[0] > 15][0]
-    t.mouse(r, c + 1)
+    assert "web-" not in t.lines()[r][c - 4:c + 16], t.text()              # not on top of a server
+    t.mouse(r, c + 1, count=2)
     t.read(0.5, 4)
-    assert "web-08" in t.text(), t.text()
+    assert t.crumbs()[-1:] == ["Many servers"], t.text()
+    t.click("All servers", count=2)
+    t.read(0.5, 4)
+    assert "web-13" in t.text(), t.text()
 
 
 @check(M, "In a window of 80 x 24: can another server be chosen with one click, too?")

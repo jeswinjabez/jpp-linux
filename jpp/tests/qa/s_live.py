@@ -392,13 +392,13 @@ def _():
     return f"{len(seen)} times in 9 s"
 
 
-@check(LIVE, "Opened from the home screen with a click on UP: is it there within 1.5 seconds, and does Back lead Home?")
+@check(LIVE, "Opened from the home screen with a double click on UP: is it there within 1.5 seconds, and does Back lead Home?")
 def _():
     t = live(True)
     t.home()
     r, c = [p for p in t.find("UP") if p[0] > 5][0]
     began = time.monotonic()
-    t.mouse(r, c, quiet=0.02, most=0.1)
+    t.mouse(r, c, count=2, quiet=0.02, most=0.1)
     t.read(until=lambda: bool(head(t)), most=8)
     took = time.monotonic() - began
     t.click("\u25c4 Back", dx=3)

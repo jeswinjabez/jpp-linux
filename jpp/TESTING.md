@@ -1,14 +1,14 @@
-# Testing j++ 1.0.1 in a Debian virtual machine
+# Testing j++ 1.1.0 in a Debian virtual machine
 
 1. Copy the file to the virtual machine. On your own computer:
 
-       scp ~/Downloads/jpp_1.0.1_all.deb YOURNAME@192.168.64.5:~
+       scp ~/Downloads/jpp_1.1.0_all.deb YOURNAME@192.168.64.5:~
 
    `ip -br addr` in the virtual machine shows its address. No remote login yet? `sudo apt install openssh-server`.
    If sudo says you're not allowed: `su -`, then `apt install sudo && usermod -aG sudo YOURNAME`, and log out and in.
 2. Log in with PuTTY and install it:
 
-       sudo apt install ./jpp_1.0.1_all.deb
+       sudo apt install ./jpp_1.1.0_all.deb
        j++
 
 3. The window grows to 124 x 42 letters by itself, also in the Windows command prompt (Windows Terminal may not follow: pull at its corner). j++ opens straight on the home screen and asks nothing. If the two rings in box 1 aren't drawn well, type `theme` and choose big dots, or choose the font Cascadia Mono in your window.
@@ -19,7 +19,7 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 
 - The window: `exit` and `L` give it its old size back. After `exit` in the Linux shell it is big again.
 - The home screen is live. Type `L` and Enter, then `timeout 20 sh -c 'while :; do :; done' &` and `exit`: the ring for the processor fills up. Stop a service (`sudo systemctl stop nginx`): the number for STOPPED in box 3 turns orange, and the alerts at the top right count it. In a bigger window the pictures are bigger.
-- Every number on the home screen is a door: click on UPDATES in box 1, on the ports in box 5, on STOPPED in box 3, on a disk in box 4. Click on the name of the server at the top: with more than one server in your list, you choose the one that all boxes show. The pictures themselves, like the rings, the graphs and the figures, don't open anything.
+- Every number on the home screen is a door: double click on UPDATES in box 1, on the ports in box 5, on STOPPED in box 3, on a disk in box 4. Click on the name of the server at the top: with more than one server in your list, you choose the one that all boxes show. One click only chooses the box. A double click on a picture, like the rings, the graphs and the figures, opens the whole box. Only the name of a server needs one click.
 - A click on the alerts at the top opens a page with all of them in plain words. The right mouse button on one: what's wrong, restart, the logs, snooze for 1 hour.
 - The small wheel at the top right opens the Settings, in groups. Each line shows how it is set now.
 - Every screen has an orange `Back` at the top. Click on it, or press Esc.
@@ -27,12 +27,14 @@ Make a snapshot of the virtual machine first. Then you can try everything and go
 - Box 3: open one of your websites a few times (`for i in $(seq 300); do curl -s localhost >/dev/null; done` in the Linux shell). The bars for this minute grow over the average.
 - Every number and bar must stay inside its box. Make the window smaller and bigger and look at the edges.
 - The home screen has seven boxes, and Favorites as the eighth. Open Network, then IP address, and type `address`: only the options of that section come. `create a database` isn't there, and a sentence says so. `open databases` or `vpn` takes you there at once. On the home screen, everything is searched.
+- Open a folder with a script in it, like `/tmp/try`: type `L` and Enter, and the Linux shell is in that folder. `exit`, then `./hello.sh`: it runs, and what it says stays until you press Enter.
+- Look at some things (`open ports`, a folder, a text file) and restart a service, then type `L`: all of it stands there as Linux commands. Press the Up arrow: they come back. Type a password in a command, like `mysql -pSECRET`, and look again: it is hidden.
 - One click on a box chooses it, a double click opens it. The mouse wheel scrolls everything that is longer than the window. Only Esc, or typing `back`, goes one level up. The arrows never leave a screen. In what you typed, Left and Right move the pointer, and only Backspace deletes. `exit` leaves j++.
 - `A` and Enter: the actions, which is everything j++ can do. Type a word to find something, Enter starts it.
 - `?` explains the screen you are on, also in the file list.
 - Click with the right mouse button on a box, on a line of a list (like a service, a person or a file), and on an empty place. Each has its own short menu. The last line, "More jobs", is the same list as `A`.
 - In PuTTY, Shift and the right button still pastes. If the right button opens PuTTY's own menu instead of j++'s, choose Window > Selection > Compromise in PuTTY's settings.
-- Open box 8, Favorites, and type `mailbox`: a click on a line pins it, and a check mark shows it. Nothing else opens or changes. Esc, and it is on the home screen: one click opens it. Remove it with the right mouse button, with `A` and Enter, or type `remove mailbox from favorites`.
+- Open box 8, Favorites, and type `mailbox`: a click on a line pins it, and a check mark shows it. Nothing else opens or changes. Esc, and it is on the home screen: a double click opens it. Remove it with the right mouse button, with `A` and Enter, or type `remove mailbox from favorites`.
 - Search on the home screen: type the name of a person or a website on this server, and it opens. Type `docker`, `ssh` or `printer`: the section for it opens. Every sentence gives a list, with the best job on top and up to eight close ones: Enter takes the best. Type `show disk` and open a line: after you only looked, the list is there again. After a change, the list closes. Esc goes back to the home screen.
 - The first line shows where you are. Try it: type `all services` on the home screen, then click on `Services` or `Home` in that line. Or press the Up arrow until the line is lit, choose with Left and Right, and press Enter.
 - SQL: type `select name from people`, `slect nme from peple where admn = yes` (the mistakes are corrected), `processes where memory > 100 order by memory desc`, `files from /var/log where size over 1 MB`, `services where state is failed`. And broken ones: `select users where permission = 'admin'`, `select process where runtime > 2 mins`, `display services where (select service status like 'off')`. The line under the title shows what was understood. Enter or a double click on a line opens it. Then `delete from people where name = anita`: nothing is deleted, and the normal job for it is offered. `select * from tables` shows everything you can ask.
@@ -128,6 +130,8 @@ New in this scan:
 **The list of questions.** After that, more than 1000 questions were written down, like "Does a click on Back lead Home when the last screen was Home?", "Can I read what I type into the search field of google.com?" or "Is the number under RUNNING what the server itself says?". The whole list is in `tests/qa/QUESTIONS.md`. About 720 of them are answered by a program that sits at a real terminal, types, clicks and reads the screen: the home screen and its clock, every one of the 1164 jobs started with the mouse alone and left with a click on Back, Favorites over updates and new installations, the Live view, switching between three servers, the Browser on 25 real websites, readable colours, seven window sizes and how long everything takes. The others are the real jobs: they change a server, and Linux commands look whether the result is right. First the whole list only collected what went wrong, then the repairs came together, and then the whole list ran again. It found about 40 mistakes in j++, for example a clock that was wrong in another time zone, favorites that got lost when two windows were open, and a screen that stood still when another server broke down. The second time found one more (a service that was restarted many times in a few seconds couldn't be restarted on other servers), the third time one sentence that should have been gone. In the end all 1050 questions were answered with yes. The long jobs on whole virtual machines, like disks, kernels and virtual machines, ran twice, and all others three times.
 
 **Virtual machines** were made, started, stopped, restarted, paused, copied, renamed, enlarged, put back to a snapshot and deleted for real on a whole machine, once by typing and once with the mouse alone.
+
+For 1.1.0 the questions came first, before any code: for each of the three new things every way to use it, and then all the other parts of j++ that it could harm, like Files, Favorites, search, the Linux shell, History, undo and the other boxes of the home screen. The code was written to fit them. Then all unit tests ran, and every new and every changed question, on three servers with Debian 13. This was no full check: what 1.1.0 doesn't touch was tested with 1.0.1. The one question about virtual machines that changed needs a whole machine, and the one about tmux a server of its own. Both wait for the next full check.
 
 For 1.0.1 a tester's checklist for a whole operating system was worked through first, with 1.0.0: 18,050 different checks that only collected what went wrong. 20 mistakes came out of it. They were repaired together, and then the checks of everything that had changed, and of all screens, ran again with 1.0.1 and found a few more, which are repaired too:
 

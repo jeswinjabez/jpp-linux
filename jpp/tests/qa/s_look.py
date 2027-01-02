@@ -198,8 +198,8 @@ def count(way, most, want):
     return fn
 
 
-WAYS = [("to see who uses the processor, from Home, with the mouse", [("UP", 1)], 1, "PROGRAM"), ("to see the disks, from Home, with the mouse", [("DISK", 1)], 1, r"(?i)disk"), ("to see all people, from Home, with the mouse", [("USERS", 1)], 1, "All people"),
-        ("to see the open ports, from Home, with the mouse", [("PORTS", 1)], 1, r"(?i)port"), ("to see the updates, from Home, with the mouse", [("UPDATES", 1)], 1, r"(?i)update"), ("to see the logs, from Home, with the mouse", [("LOGS", 1)], 1, r"(?i)logs"),
+WAYS = [("to see who uses the processor, from Home, with the mouse", [("UP", 2)], 2, "PROGRAM"), ("to see the disks, from Home, with the mouse", [("DISK", 2)], 2, r"(?i)disk"), ("to see all people, from Home, with the mouse", [("USERS", 2)], 2, "All people"),
+        ("to see the open ports, from Home, with the mouse", [("PORTS", 2)], 2, r"(?i)port"), ("to see the updates, from Home, with the mouse", [("UPDATES", 2)], 2, r"(?i)update"), ("to see the logs, from Home, with the mouse", [("LOGS", 2)], 2, r"(?i)logs"),
         ("to start adding a person: the words and Enter", [" add a person", "enter", "enter"], 3, r"Add a person"), ("to open the firewall: the words and Enter", [" open firewall", "enter"], 2, r"Firewall"), ("to open the help", ["?"], 1, r"(?i)help"),
         ("to open the Browser with the mouse", [("APPS & WEBSITES", 2), ("Browser", 2)], 4, r"(?i)browser|chromium"), ("to get to Linux", [" L", "enter"], 2, r"\$|#"), ("to open the settings with the mouse", ["SUN"], 1, r"Settings")]
 for what, way, most, want in WAYS:

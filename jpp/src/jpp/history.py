@@ -13,6 +13,7 @@ import time
 DIR = os.path.expanduser("~/.local/share/jpp")
 FILE = os.path.join(DIR, "history.jsonl")
 BACKUPS = os.path.join(DIR, "backups")
+heard = None                        # trail.py wants to know about every new one
 
 
 def _ensure():
@@ -54,6 +55,8 @@ def add(what, command, undo=None, undo_what=None, root=False, look=False, took=N
         entry["wrote"] = wrote
     with _alone(), open(FILE, "a") as f:
         f.write(json.dumps(entry) + "\n")
+    if heard:
+        heard(entry)
 
 
 def load():

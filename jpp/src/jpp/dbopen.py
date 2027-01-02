@@ -218,6 +218,7 @@ def opened(ui, db, name, typed="", hint=""):
     from . import inside, match
     place = {"name": name, "session": None}
     ui.prefill = typed
+    ui.opened(f"Opened the database {name}", f"sudo -u postgres psql {q(name)}" if db.kind == "postgres" else f"sqlite3 {q(name)}" if db.kind == "sqlite" else f"sudo {db.client} {q(name)}")
     if hint:
         ui.say(hint)
 

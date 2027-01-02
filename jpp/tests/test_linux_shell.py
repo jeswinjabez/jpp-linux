@@ -1,4 +1,4 @@
-"""L: the Linux shell starts in the folder that was open last, under the commands that j++ ran, and j++ goes on where it ended."""
+"""L: the Linux shell starts in the folder that was open last, under the commands of what was done, and j++ goes on where it ended."""
 import contextlib
 import io
 import os
@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401
-from jpp import history, system
+from jpp import history, system, trail
 from test_screens import make
 
 
@@ -58,13 +58,31 @@ class LinuxShell(unittest.TestCase):
 
     def test_it_shows_what_ran(self):
         a = make()
+        here = mock.patch.object(trail, "program", return_value=True)       # ufw may not be on this computer
+        here.start()
+        self.addCleanup(here.stop)
         self.assertEqual(self.shell(a, "exit\n").strip(), "")
         history.add("Turned on the firewall", "sudo ufw enable; sudo ufw status")
         history.add("Linux command", "uptime", look=True)
         text = self.shell(a, "exit\n")
-        self.assertRegex(text, r"What j\+\+ ran:\n\n\d\d:\d\d  Turned on the firewall\n       \$ sudo ufw enable; sudo ufw status\n\d\d:\d\d  \$ uptime\n")
-        a.since = "2999-01-01 00:00:00"                             # what ran before j++ was opened isn't shown
-        self.assertEqual(a.commands_so_far(), [])
+        self.assertRegex(text, r"What j\+\+ ran:\n\n\d\d:\d\d  Turned on the firewall\n       \$ (?:sudo )?ufw enable; (?:sudo )?ufw status\n\d\d:\d\d  \$ uptime\n")
+        self.assertEqual(make().trail.above(), [])                  # what ran before j++ was opened isn't shown
+
+    def test_the_up_arrow_has_the_commands_and_bash_keeps_none(self):
+        """They are in the list of bash, before what is typed there. The file they came in is gone, and ~/.bash_history has only what was typed."""
+        a = make()
+        a.trail.add("Opened /etc", "cd /etc")
+        a.trail.add("Linux command", "echo one two", typed=True)
+        os.makedirs(self.home + "/.cache/jpp", exist_ok=True)
+        with open(self.home + "/.bash_history", "w") as f:
+            f.write("before\n")
+        self.shell(a, "ls ~/.cache/jpp\nhistory\nexit\n")
+        lines = [" ".join(ln.split()[1:]) for ln in self.bash.stdout.splitlines() if ln.split()[:1] and ln.split()[0].isdigit()]
+        self.assertEqual(lines[:3], ["before", "cd /etc", "echo one two"])
+        self.assertNotIn("lshell.list", self.bash.stdout)
+        with open(self.home + "/.bash_history") as f:
+            self.assertEqual(f.read().split("\n")[:3], ["before", "ls ~/.cache/jpp", "history"])
+        self.assertFalse(os.path.exists(self.home + "/.cache/jpp/lshell.list"))
 
 
 class Disk(unittest.TestCase):

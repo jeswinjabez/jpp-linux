@@ -8,6 +8,7 @@ from unittest import mock
 
 from test_mouse import app, code, find
 from jpp import files, folders, places, spec, theme
+from jpp.app import App
 
 
 def spots(window):
@@ -193,6 +194,20 @@ class Boxes(Sandbox):
         self.assertTrue(w.look())
         self.assertEqual(w.src.path, self.here)
         self.assertIn("Couldn't open", w.ui.msg)
+
+    def test_linux_in_the_folder_that_is_open(self):
+        """L opens the shell there, ./hello.sh runs, and everything else that is typed means the same as before."""
+        self.make("hello.sh", "my script.sh", "Latest.txt", "windows.json", "plain.sh")
+        for name, text in (("hello.sh", "#!/bin/sh\n"), ("my script.sh", "#!/bin/sh\n"), ("windows.json", "{}"), ("plain.sh", "#!/bin/sh\n")):
+            with open(os.path.join(self.here, name), "w") as f:
+                f.write(text)
+            os.chmod(os.path.join(self.here, name), 0o644 if name == "plain.sh" else 0o755)
+        for typed, want in (("L", "shell"), ("./hello.sh", "./hello.sh"), ("./my\\ script.sh", "./my\\ script.sh"), ("./windows.json", None), ("./plain.sh", None), ("./gone.sh", None)):
+            did = []
+            with mock.patch.object(App, "linux_shell", lambda ui: did.append(("shell", os.getcwd()))), \
+                    mock.patch.object(App, "run_linux", lambda ui, line: did.append((line, os.getcwd()))):
+                self.after(*typed, "\n")
+            self.assertEqual(did, [(want, self.here)] if want else [], typed)
 
     def test_picking_a_file_or_a_folder(self):
         self.make("a.txt", "shop/")

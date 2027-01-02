@@ -1,5 +1,26 @@
 # What is new in j++
 
+## 1.1.0
+
+**Every step as a Linux command**
+
+- `L` opens the Linux shell, and above it stands everything you did in j++ as the matching Linux command: folders, files, lists you looked at, changes, undo. The Up arrow brings each one back, to run it again or to change it
+- Live view and other screens that refresh by themselves stand there once
+- Passwords, keys and tokens are never in them. A command that had one is only a note (`#`), so that Enter runs nothing wrong
+- j++ keeps them only while it is open. They don't go to History, to the log of the server or to your `.bash_history`
+
+**Linux right in a folder**
+
+- `L` and Enter in a folder opens the Linux shell in that folder
+- `./hello.sh` and Enter runs that program. Before, it only chose the file
+- What `sh`, `bash` and `python3` say with a file stays on the screen until you press Enter
+
+**Home screen**
+
+- One click only chooses a box, everywhere in it, also in Favorites. A double click opens: the picture the box itself, a number, a line or a favorite its own place
+- The name of a server is the only exception: one click, and all boxes show that one. The line at the top and the keys at the bottom need one click, as before
+- Repaired: with more servers than fit in the box Machines, the line "5 more >" lay on top of the last one, and a click there switched to a server that couldn't be seen
+
 ## 1.0.1
 
 A full check of 1.0.0 with 18,050 different checks found 20 mistakes. All of them are repaired here, and so are the ones that the check of this version found.

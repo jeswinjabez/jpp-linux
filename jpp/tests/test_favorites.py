@@ -1,4 +1,4 @@
-"""Favorites: pin with a click, open with a click, and three ways to take a pin away. Pinning never does anything else."""
+"""Favorites: pin with a click, open with a double click, and three ways to take a pin away. Pinning never does anything else."""
 import unittest
 from unittest import mock
 

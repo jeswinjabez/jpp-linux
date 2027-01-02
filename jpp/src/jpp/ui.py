@@ -230,6 +230,7 @@ class Ui:
         self.mouse = True
         self.clicked = (0, 0, None)
         self.spent = None            # when the click was that opened something
+        self.opened_at = 0, 0           # when and where a double click opened something on the home screen
         self.last_click, self.waiting = (0, 0, 0), []       # waiting: clicks that came together with another one
         self.pointer = (0, 0)        # where the mouse was with the last click
         self.did = None              # what that click was: click, double or right
@@ -519,6 +520,8 @@ class Ui:
             return what
         now = time.monotonic()
         then, row, col = self.last_click
+        if what == "click" and now - self.opened_at[0] < 0.6 and self.opened_at[1] == y:
+            return None                             # a third or fourth one, after the double click that opened something on the home screen
         again = what == "click" and row == y and abs(col - x) < 2 and now - then < 0.6
         self.last_click = (now, y, x) if what == "click" and not again else (0, 0, 0)
         if again and self.spent == then:
@@ -530,6 +533,11 @@ class Ui:
         with what is under the pointer by then."""
         self.spent = self.last_click[0]
         self.waiting = [w for w in self.waiting if w[2] != "double"]
+
+    def enough(self):
+        """A double click on the home screen opened something. More clicks right after it don't count for what is there now."""
+        self.opened_at = time.monotonic(), self.pointer[0]
+        self.waiting = [w for w in self.waiting if w[2] not in ("click", "double")]
 
     def getclick(self):
         """(row, column, what) for a mouse event. what: click, double, right, up, down or None."""
@@ -1245,11 +1253,24 @@ class Ui:
     def help_here(self, kind):
         self.page("Help for this screen", self.KEY_HELP[kind] + "\n\nFor the whole guide, type help and press Enter.")
 
+    def on_screen(self, page=True):
+        """Something that was asked for is on the screen now. page=False: a list to choose from."""
+
+    def keep_out(self, secret):
+        """A password that was typed or made: it never stands in a command that j++ shows."""
+
+    def answered(self, text):
+        """Something was typed for a job that asks one thing after the other."""
+
+    def opened(self, what, line):
+        """A folder or a file is open now. line: the Linux command that does the same."""
+
     def page(self, title, text, command=None, status="health", things=None):
         """Text to read. Typing works here too: Enter sends it to the main screen.
 
         things: what the lines are about, for the right mouse button (things.about). Those lines can be
         chosen with a click. One Thing: the whole page is about that."""
+        self.on_screen()
         top, buf, sel, wants, aimed = self.returning(title, 0), self.prefill, None, "", None
         self.prefill = ""
         self.heard = [*self.heard[-7:], str(text)[:4000]]
@@ -1354,10 +1375,12 @@ class Ui:
 
     def browse(self, window):
         """Show a window with boxes, like a folder. Gives back what was chosen."""
+        self.on_screen(page=False)
         return window.run()
 
     def read(self, window, tell=""):
         """Show a text in its own window, to read or to write in."""
+        self.on_screen(page=False)
         return window.run(tell)
 
     def chosen_row(self, line, width):
@@ -1528,6 +1551,7 @@ class Ui:
         mouse button (things.about). toggle: what one click or Enter does with a line, and then the list stays open."""
         if self.leaving():
             return None
+        self.on_screen(page=False)
         start = min(self.returning(title, start), max(0, len(items) - 1))
         buf, sel, scroll, wants, aimed = "", start, max(0, start - 2), "", None
         plain = [clean(t).lower() for t in items]
@@ -1867,6 +1891,10 @@ class Ui:
                     self.say("Type an answer and press Enter, or press Esc to go back.")
                     continue
                 self.msg = ""
+                if secret:
+                    self.keep_out(buf or default)
+                else:
+                    self.answered(typed or default)
                 return (buf if secret else typed) or default
             if k == "^u":
                 buf = ""
