@@ -64,7 +64,7 @@ A job that changes something important asks at the moment you start it, and not 
 
 - **Made for PuTTY:** everything is text, orange and white on pitch black with pictures made of dots, and fits PuTTY's standard 80 x 24 window. A bigger window shows bigger pictures. The number pad, Home and End work. Without UTF-8 or colours j++ falls back to plain characters.
 - **Where you are:** the line at the top shows the whole address, like Home › Security › Security updates, also when you came from a search. One click on a name in it goes there. With the arrows: up, past the box at the top, then left or right, and Enter.
-- **A live home screen:** the bars fill up to the real value and move every one or two seconds: processor, memory, disks, network in and out, apps that run and apps that stopped (in red), visits, the firewall. Over 80% is red. Every number and picture that has a place opens it with one click: the 5 updates open Updates, the ports open Ports, a stopped app opens the ones that stopped. In People and access, the figures are your accounts: orange is logged in now, white is not.
+- **A live home screen:** the bars fill up to the real value and move every one or two seconds: processor, memory, disks, network in and out, apps that run and apps that stopped (in red), visits, the firewall. Over 80% is red. Every number and every line that has a place opens it with one click (the pictures don't): the 5 updates open Updates, the ports open Ports, a stopped app opens the ones that stopped. In People and access, the figures are your accounts: orange is logged in now, white is not.
 - **How busy are the websites?** Apps and websites shows the requests of each minute as bars that move. Half the height is the average of the last two hours, so the bars go up when there is more to do than usual, and down when there is less. The numbers for now, the average and the volume stand below. Without a website, it shows what goes through the network.
 - **Several servers:** the box Machines lists your other servers with their own small bars. One click on a server, and all boxes show that one. A click on the name of the server at the top does the same. A double click works on it. What you turn on or off there changes only that server. The other servers need nothing but SSH and your login key.
 - **Folders to click:** files, the Trash, the logs, backups and everything else that you open or pick are small boxes with their real names, their size and the date. A double click opens, the box Up goes one folder up. Ctrl and a click, or the button "Select several", takes more than one, and Delete takes them all to the Trash. The right mouse button next to the boxes has: new text file, new folder, the biggest or the newest first, and the classic list.
@@ -78,7 +78,7 @@ A job that changes something important asks at the moment you start it, and not 
 - **Alerts:** only when something is wrong, it stands in red at the top. One click on it opens a page with every alert in plain words, and the right mouse button on one shows what can be done: what's wrong, restart, the logs, snooze.
 - **Settings:** the small wheel at the top opens what other computers have as settings, in groups, each with what is set now: system, devices, network, people and login, time and language, power, storage, programs, updates, alerts, protection and more. Type `settings` to get there.
 - **Back:** every screen has an orange Back at the top. Esc does the same.
-- **Undo:** `undo` takes back the last change, and Security › History the ones before. Before something is deleted for good, j++ asks. Type its name, or click twice.
+- **Undo:** `undo` takes back the last change, and Security › History the ones before. Before something is deleted for good, j++ asks twice. Press Y, or click.
 - **Plain English:** synonyms ("stop", "pause", "turn off"), typos and partial words all work. Every sentence gives a list: the best job on top, and up to eight close ones. Enter takes the best. Places, numbers, `undo`, `help` and Linux commands work at once, without a list.
 - **Search where you are:** the home screen searches everything. Inside an area, what you type is searched only there, and inside a section, like IP address, only in the options of that section, so one word is enough: "backup" in Databases is about its backups. Five looks at the server work everywhere: "ip address", "disk space", "who's logged in", "uptime" and "open ports". The names of the areas and sections work everywhere too: "databases", "logs", "open vpn" or "go to firewall" takes you there at once.
 - **Everything you find opens:** the home screen also finds the names of what is on your server. Type `anita`, `shop` or `shopdb` and that person, website or database opens. A single word, like `docker`, `ssh` or `printer`, opens the section for it. After you only looked at something the list is there again, so nothing you found gets lost. After a change the list closes.
@@ -158,6 +158,10 @@ This makes `dist/jpp_<version>_all.deb`. The package is named `jpp` because apt 
 - `repo/`: makes the page for `apt install j++`. `repo/SETUP.md` says how to set it up once
 - `tests/`: `cd tests && python3 -m unittest` (`machine_test.py`, `areas_test.py` with the other `areas_*.py`, and `menus_test.py` change and break a throwaway machine on purpose, see the top of those files)
 - `TESTING.md`: how to test in a Debian virtual machine
+
+## Help with j++
+
+[CONTRIBUTING.md](../CONTRIBUTING.md) says how to report a bug, suggest something and change the code. Security problems go to us privately: [SECURITY.md](../SECURITY.md).
 
 ## License
 
