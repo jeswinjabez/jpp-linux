@@ -953,6 +953,9 @@ class App(Ui):
     def keep_out(self, secret):
         self.trail.secret(secret)
 
+    def inner(self, name, target):
+        self.trail.inner(name, target)
+
     def answered(self, text):
         self.trail.answered(text)
 

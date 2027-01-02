@@ -173,7 +173,7 @@ class Job:
     """What one action has asked and done so far."""
     def __init__(self, name=None, target=None):
         self.name, self.target, self.looked, self.did, self.told = name, target, [], [], False
-        self.sql, self.answer, self.changed, self.seen = [], "", False, 0         # seen: how much of looked is in the list already
+        self.sql, self.answer, self.changed, self.seen, self.quiet = [], "", False, 0, False         # seen: how much of looked is in the list already. quiet: the next page is, too
 
 
 class Trail:
@@ -228,6 +228,13 @@ class Trail:
             self.job.told = True
         self.add(what, line)
 
+    def inner(self, name, target):
+        """A job inside another one, about one thing. The one that was started itself is no inner one."""
+        if self.job and self.job.name != name and name in SHOWS and isinstance(target, (str, int)):
+            for line in self.shows(Job(name, target)):
+                self.add(self.label(name), line)
+                self.job.quiet = True
+
     def answered(self, text):
         """What was typed for a job that asks without a form."""
         if self.job and not self.job.answer:
@@ -261,10 +268,10 @@ class Trail:
         if job is None or job.did and job.name not in SHOWS:
             return
         if job.told:
-            if page and not job.changed:                        # one thing of a list was opened, like a program in the Live view
+            if page and not job.changed and not job.quiet:      # one thing of a list was opened, like a program in the Live view
                 for line in self.asked(job.looked[job.seen:]):
                     self.add(title or self.label(job.name), line)
-            job.seen = len(job.looked)
+            job.seen, job.quiet = len(job.looked), False
             return
         job.seen = len(job.looked)
         lines = self.shows(job)

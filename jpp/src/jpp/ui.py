@@ -1259,6 +1259,9 @@ class Ui:
     def keep_out(self, secret):
         """A password that was typed or made: it never stands in a command that j++ shows."""
 
+    def inner(self, name, target):
+        """A job that another job calls for one thing, like "Files it has open" in the menu of a program."""
+
     def answered(self, text):
         """Something was typed for a job that asks one thing after the other."""
 

@@ -110,6 +110,20 @@ class Lines(unittest.TestCase):
             self.a.run_action("proc.top")
         self.assertEqual([(r["what"], r["line"]) for r in self.t.rows], [("Live view", "top"), ("The program systemd", "ps -fp 1")])
 
+    def test_a_job_inside_another_one(self):
+        from jpp import upkeep
+        pid = str(os.getpid())
+
+        def look(ui, target=None):
+            ui.on_screen(page=False)
+            upkeep.details(ui, pid, "python3")
+            ui.inner("proc.files", pid)
+            ui.trail.ran(["ls", "-l", f"/proc/{pid}/fd"], look=True)
+            ui.on_screen(title="Files it has open")
+        with mock.patch.dict(ACTIONS, {"proc.top": look}), mock.patch.object(trail, "program", return_value=True), mock.patch.object(self.a, "can_admin", return_value=False), mock.patch.object(self.a, "getkey", side_effect=["esc"] * 9):
+            self.a.run_action("proc.top")
+        self.assertEqual(self.t.lines(), ["top", f"ps -fp {pid}", f"ls -l /proc/{pid}/fd"])
+
     def test_what_j_plus_plus_looks_at_after_a_change_is_no_action(self):
         def change(ui, target=None):
             self.t.heard({"what": "Restarted it", "command": "true restart", "root": False})
